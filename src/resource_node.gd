@@ -4,6 +4,8 @@ extends StaticBody3D
 
 const Mat := preload("res://src/materials.gd")
 const Sounds := preload("res://src/sounds.gd")
+const Items := preload("res://src/items.gd")
+const Skills := preload("res://src/skills.gd")
 
 enum Kind { TREE, ROCK, BUSH }
 
@@ -11,11 +13,20 @@ const MAX_STOCK := [4, 4, 1]
 const REGROW_SECONDS := [300.0, 420.0, 45.0]
 const ITEM := ["Wood", "Stone", "Berries"]
 const AMOUNT := [2, 2, 3]
-const PROMPT := ["[E] Chop tree", "[E] Mine rock", "[E] Pick berries"]
+const SKILL := ["Woodcutting", "Mining", "Foraging"]
+## The kind of tool each needs: an axe, a pickaxe, or bare hands.
+const TOOL := ["axe", "pick", ""]
+## Experience for one swing at tier 1.
+const BASE_XP := [12.0, 12.0, 10.0]
+## Leaf colour of the better trees, and the colour of ore in the rock.
+const LEAF_TINT := [Color.WHITE, Color.WHITE, Color(0.07, 0.27, 0.13), Color(0.72, 0.25, 0.12), Color(0.25, 0.42, 0.52), Color(0.58, 0.3, 0.8)]
+const ORE_TINT := [Color.WHITE, Color.WHITE, Color(0.85, 0.45, 0.2), Color(0.3, 0.32, 0.38), Color(0.15, 0.3, 0.85), Color(0.9, 0.85, 1.0)]
 
 ## Index in the world's resource list; identical on every connected game.
 var id := -1
 var kind: int = Kind.TREE
+## 1 is an ordinary tree or rock; 2 to 5 need skill and better tools.
+var tier := 1
 var stock := 4
 var visual: Node3D
 var berries: Node3D
@@ -24,8 +35,11 @@ var base_scale := Vector3.ONE
 var fall: Tween
 
 
-func setup(k: int, rng: RandomNumberGenerator, ground_height: float) -> void:
+## `rng` must be used the same way whatever the tier, so that every game
+## still places everything identically.
+func setup(k: int, rng: RandomNumberGenerator, ground_height: float, t: int = 1) -> void:
 	kind = k
+	tier = t
 	stock = MAX_STOCK[kind]
 	visual = Node3D.new()
 	add_child(visual)
@@ -52,6 +66,8 @@ func setup(k: int, rng: RandomNumberGenerator, ground_height: float) -> void:
 			var grey: float = snappedf(rng.randf_range(0.42, 0.58), 0.04)
 			var stretch := Vector3(rng.randf_range(0.9, 1.4), rng.randf_range(0.6, 0.9), rng.randf_range(0.9, 1.4))
 			Mat.add_mesh(visual, Mat.rock(rng.randi()), Mat.make(Color(grey, grey * 0.98, grey * 0.94), 0.95), Vector3(0.0, 0.25, 0.0), stretch)
+			if tier > 1:
+				_build_ore(stretch)
 			var col := SphereShape3D.new()
 			col.radius = 0.75 * s
 			shape.shape = col
@@ -65,7 +81,32 @@ func setup(k: int, rng: RandomNumberGenerator, ground_height: float) -> void:
 
 
 func prompt_text() -> String:
-	return PROMPT[kind] if stock > 0 else ""
+	if stock <= 0:
+		return ""
+	var text: String = "[E] %s %s" % [["Chop", "Mine", "Pick"][kind], label()]
+	if tier > 1:
+		text += "\n%s level %d and a %s %s or better" % [SKILL[kind], Skills.TIER_LEVEL[tier], Skills.TIER_NAME[tier - 1], "axe" if kind == Kind.TREE else "pickaxe"]
+	return text
+
+
+## What this is called on screen.
+func label() -> String:
+	match kind:
+		Kind.TREE:
+			return "tree" if tier == 1 else Items.WOOD[tier].to_lower() + " tree"
+		Kind.ROCK:
+			return "rock" if tier == 1 else Items.ORE[tier].to_lower()
+	return "berries"
+
+
+## What one swing yields.
+func item() -> String:
+	match kind:
+		Kind.TREE:
+			return Items.WOOD[tier]
+		Kind.ROCK:
+			return Items.ORE[tier]
+	return "Berries"
 
 
 func max_stock() -> int:
@@ -73,7 +114,7 @@ func max_stock() -> int:
 
 
 func regrow_seconds() -> float:
-	return REGROW_SECONDS[kind]
+	return REGROW_SECONDS[kind] * (1.0 + 0.5 * (tier - 1))
 
 
 ## Apply the amount left, as decided by the server.
@@ -112,7 +153,22 @@ func set_stock(value: int, animate: bool) -> void:
 		create_tween().tween_property(visual, "scale", base_scale, 0.2)
 
 
+## Nuggets of ore showing in the rock. Uses its own random numbers.
+func _build_ore(stretch: Vector3) -> void:
+	var own := RandomNumberGenerator.new()
+	own.seed = id * 977 + 5
+	var ore: StandardMaterial3D = Mat.glowing(ORE_TINT[tier], 1.2) if tier == 5 else Mat.make(ORE_TINT[tier], 0.35)
+	ore.metallic = 0.0 if tier == 5 else 0.8
+	for n in 9:
+		var a: float = own.randf() * TAU
+		var up: float = own.randf_range(0.15, 0.9)
+		var out: float = sqrt(1.0 - up * up) * 0.5
+		Mat.add_mesh(visual, Mat.sphere(), ore, Vector3(cos(a) * out * stretch.x, 0.25 + up * 0.5 * stretch.y, sin(a) * out * stretch.z), Vector3.ONE * own.randf_range(0.12, 0.22))
+
+
 func _leaves(mesh: Mesh, tint: Color, pos: Vector3, scl: Vector3) -> void:
+	if kind == Kind.TREE and tier > 1:
+		tint = tint.lerp(LEAF_TINT[tier], 0.8)
 	var mi: MeshInstance3D = Mat.add_mesh(visual, mesh, Mat.shader("res://shaders/foliage.gdshader"), pos, scl)
 	mi.set_instance_shader_parameter("tint", tint)
 

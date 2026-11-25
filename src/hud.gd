@@ -4,6 +4,7 @@ extends CanvasLayer
 
 const Items := preload("res://src/items.gd")
 const StructureScript := preload("res://src/structure.gd")
+const Skills := preload("res://src/skills.gd")
 
 var player
 var bars := {}
@@ -16,6 +17,9 @@ var menu: Control
 var menu_open := false
 var craft_buttons: Array[Button] = []
 var build_buttons: Array[Button] = []
+var xp_label: Label
+var skill_labels := {}
+var skill_bars := {}
 var fish_panel: Control
 var fish_row: HBoxContainer
 var fish_bar: ProgressBar
@@ -48,10 +52,12 @@ func _ready() -> void:
 	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	message_label = _label(root, Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_END, 20)
+	xp_label = _label(root, Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_BEGIN, 18)
+	xp_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.5))
 
 	var help := _label(root, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_END, 15)
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	help.text = "WASD move   Shift sprint   Ctrl sneak   Space jump\nClick: attack / gather   E: use / feed / fish / drink\nTab: craft and build   F: eat   H: bandage   M: sound on/off\nEsc: release mouse, then Q: quit to menu"
+	help.text = "WASD move   Shift sprint   Ctrl sneak   Space jump\nClick: attack / gather   E: use / feed / fish / drink\nTab: craft, build, skills   F: eat   H: bandage   M: sound on/off\nEsc: release mouse, then Q: quit to menu"
 
 	var stats := VBoxContainer.new()
 	stats.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -80,6 +86,17 @@ func _process(_delta: float) -> void:
 	# Blank lines push the prompt just below the crosshair.
 	prompt_label.text = "" if menu_open else "\n\n\n\n" + player.prompt
 	message_label.text = player.message + "\n\n\n"
+
+	# The skill being trained, for a few seconds after each gain.
+	xp_label.visible = player.xp_time > 0.0 and not menu_open
+	if xp_label.visible:
+		var xp: int = player.skills.get(player.xp_skill, 0)
+		var lvl: int = Skills.level(xp)
+		xp_label.modulate.a = minf(player.xp_time, 1.0)
+		if lvl >= Skills.MAX_LEVEL:
+			xp_label.text = "%s %d   +%d xp" % [player.xp_skill, lvl, player.xp_gain]
+		else:
+			xp_label.text = "%s %d   +%d xp   %d to level %d" % [player.xp_skill, lvl, player.xp_gain, Skills.xp_for(lvl + 1) - xp, lvl + 1]
 
 	var lines := PackedStringArray(["Inventory"])
 	for item in player.inventory:
@@ -193,17 +210,23 @@ func close_menu() -> void:
 	menu.visible = false
 
 
-## Grey out what the player cannot afford right now.
+## Grey out what the player cannot make right now, and say why.
 func refresh_menu() -> void:
 	for i in craft_buttons.size():
 		var recipe: Dictionary = Items.RECIPES[i]
-		var owned: bool = recipe["once"] and player.count(recipe["item"]) > 0
-		var title: String = recipe["item"] + ("  (owned)" if owned else "")
-		craft_buttons[i].text = "%s\n%s  -  %s" % [title, Items.cost_text(recipe["cost"]), recipe["info"]]
-		craft_buttons[i].disabled = owned or not Items.can_afford(player.inventory, recipe["cost"])
+		var problem: String = player.world.craft_problem(recipe, player.inventory, player.skills, player.global_position)
+		var title: String = recipe["item"] + ("  (owned)" if problem == "Owned" else "")
+		var note: String = recipe["info"] if problem in ["", "Owned", "Not enough materials"] else problem
+		craft_buttons[i].text = "%s\n%s  -  %s" % [title, Items.cost_text(recipe["cost"]), note]
+		craft_buttons[i].disabled = problem != ""
 	for i in build_buttons.size():
 		var piece: Dictionary = StructureScript.PIECES[StructureScript.ORDER[i]]
 		build_buttons[i].disabled = not Items.can_afford(player.inventory, piece["cost"])
+	for skill in Skills.NAMES:
+		var xp: int = player.skills.get(skill, 0)
+		skill_labels[skill].text = "%s   %d" % [skill, Skills.level(xp)]
+		skill_bars[skill].value = Skills.progress(xp) * 100.0
+		skill_bars[skill].tooltip_text = "%d xp. %s" % [xp, Skills.INFO[skill]]
 
 
 func _build_menu() -> void:
@@ -226,7 +249,7 @@ func _build_menu() -> void:
 	box.add_theme_constant_override("separation", 14)
 	panel.add_child(box)
 	var title := Label.new()
-	title.text = "Craft and build"
+	title.text = "Craft, build, and skills"
 	title.add_theme_font_size_override("font_size", 28)
 	box.add_child(title)
 
@@ -234,7 +257,15 @@ func _build_menu() -> void:
 	columns.add_theme_constant_override("separation", 22)
 	box.add_child(columns)
 
-	var craft := _column(columns, "Craft")
+	# The list of recipes is long, so it scrolls.
+	var craft_side := _column(columns, "Craft")
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(400.0, 500.0)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	craft_side.add_child(scroll)
+	var craft := VBoxContainer.new()
+	craft.add_theme_constant_override("separation", 6)
+	scroll.add_child(craft)
 	for i in Items.RECIPES.size():
 		var b := _menu_button(craft)
 		b.pressed.connect(_on_craft.bind(i))
@@ -248,8 +279,18 @@ func _build_menu() -> void:
 		b.pressed.connect(_on_build.bind(kind))
 		build_buttons.append(b)
 
+	var learned := _column(columns, "Skills")
+	for skill in Skills.NAMES:
+		skill_labels[skill] = Label.new()
+		learned.add_child(skill_labels[skill])
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(200.0, 10.0)
+		bar.show_percentage = false
+		learned.add_child(bar)
+		skill_bars[skill] = bar
+
 	var hint := Label.new()
-	hint.text = "Tab or Esc closes this. Fiber comes from bushes; hide and meat from animals."
+	hint.text = "Tab or Esc closes this. Better trees and ore lie further from the middle of the island. Point at a skill's bar for what it does."
 	hint.modulate = Color(1.0, 1.0, 1.0, 0.65)
 	box.add_child(hint)
 
@@ -269,7 +310,7 @@ func _column(parent: Control, heading: String) -> VBoxContainer:
 func _menu_button(parent: Control) -> Button:
 	var b := Button.new()
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(430.0, 54.0)
+	b.custom_minimum_size = Vector2(380.0, 54.0)
 	b.focus_mode = Control.FOCUS_NONE
 	parent.add_child(b)
 	return b

@@ -20,9 +20,10 @@ Playable prototype, built with [Godot 4](https://godotengine.org/) (made on 4.7)
 - Day/night cycle with a moving sun, drifting clouds, starry nights, and passing rain showers
 - Health, hunger, thirst, stamina, and warmth; sprinting burns food and water faster, long falls hurt, and cold nights, rain, and water chill you
 - Gathering wood, stone, berries, and fiber; used-up trees, rocks, and bushes grow back over time
-- Crafting: stone axe, stone pickaxe, spear, fishing rod, hide armor, and bandages
+- Ten skills that level up as you use them and are never lost, and five tiers of trees, ore, fish, and tools that they open up
+- Crafting: axes, pickaxes, and spears in stone and four metals, plus a fishing rod, hide armor, and bandages
 - Fishing: cast into open water, then press a random run of keys before the time runs out
-- Building: floors, walls, doorways, and roofs that snap together into houses, plus campfires and beds
+- Building: floors, walls, doorways, and roofs that snap together into houses, plus campfires, beds, furnaces, and workbenches
 - Deer to hunt, and boars and wolves that hunt you; wolves see further at night, and predators keep away from campfires
 - Taming: feed an animal until it is yours; it follows you, and tame boars and wolves fight wild ones
 - Sound: footsteps, tools, animal calls, fire, rain, wind, waves, birds, and crickets, all generated in code
@@ -47,6 +48,42 @@ Press **Tab** for the craft and build menu.
 - **Warmth:** it drops at night, in the rain, and fastest in water. A campfire restores it quickly, a roof keeps the rain off and halves the night chill, and hide armor halves all of it. At zero you start losing health.
 - **Building:** pick a piece from the menu and it follows your aim. Left click places it, R turns it, the mouse wheel changes piece, and right click stops. Start with a floor; walls snap to its edges and roofs sit on the walls. Aim at a piece and press X to take it apart for half the materials.
 - **Bed:** placing a bed makes it the place you wake up after dying.
+
+### Skills and tiers
+
+![Skills beside the craft and build lists](docs/skills.png)
+
+Everything you do trains one of ten skills, each from level 1 to 99. Early levels come quickly and each later one costs about a tenth more than the last. Skills are saved with your character and are never lost. Press **Tab** to see them; the skill you are training shows at the top of the screen as you earn experience.
+
+| Skill | Trained by | What it does |
+| --- | --- | --- |
+| Woodcutting | Chopping trees | Opens better trees at 15, 35, 55, and 75 |
+| Mining | Mining rock and ore | Opens better ore at 15, 35, 55, and 75 |
+| Foraging | Picking bushes | One more berry per bush every 20 levels |
+| Fishing | Landing fish | Opens bigger fish at 15, 35, 55, and 75 |
+| Hunting | Killing animals | More meat and hide at 20 and 50 |
+| Cooking | Cooking at a campfire | A growing chance of an extra portion |
+| Crafting | Crafting and smelting | Opens better tools at 5, 12, 25, and 40 |
+| Building | Placing pieces | Nothing yet |
+| Taming | Feeding animals | Animals need one meal fewer from 20 |
+| Combat | Hitting animals | 1% more damage per level |
+
+![A furnace, a workbench, and a copper axe](docs/tiers.png)
+
+There are five tiers of material:
+
+| Tier | Tree gives | Rock gives | Fish | Tools | Level |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Wood | Stone | Fish | Stone | 1 |
+| 2 | Hardwood | Copper ore | Trout | Copper | 15 |
+| 3 | Redwood | Iron ore | Pike | Iron | 35 |
+| 4 | Ironwood | Cobalt ore | Sturgeon | Cobalt | 55 |
+| 5 | Elderwood | Star ore | Deepfin | Star | 75 |
+
+- **Where:** ordinary trees and rocks are everywhere. Better ones start a short walk from the middle of the island and improve towards the coast. Better trees have differently coloured leaves, and ore shows as coloured nuggets in the rock.
+- **What you need:** the skill level, and an axe or pickaxe at most one tier below. A stone axe chops hardwood; a copper axe chops redwood. A tool of the same tier or better doubles what you get.
+- **Metal tools:** build a **furnace** to smelt two ore and one wood into a bar, and a **workbench** to make an axe, pickaxe, or spear from bars and that tier's wood. You must be standing close to them.
+- **Fish:** half the time you hook the best fish your Fishing level allows. Better fish ask for more keys with less time for each.
 
 ### Fishing
 
@@ -135,7 +172,7 @@ The server holds every character: what they carry, their health, hunger, thirst 
 | Space | Jump |
 | Left click | Attack an animal, gather, or place a piece |
 | E | Gather, cook at a campfire, feed or command an animal, cast a fishing line, or drink at the water's edge |
-| Tab | Craft and build menu |
+| Tab | Craft, build, and skills menu |
 | F | Eat (cooked meat first, then berries) |
 | H | Use a bandage |
 | M | Sound off / on |
@@ -154,7 +191,7 @@ shaders/   ground, water, grass, leaves, clouds, and smoke
 src/       game scripts
 ```
 
-The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Items and recipes are in `src/items.gd`, building pieces in `src/structure.gd`, and animals in `src/creature.gd`.
+The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Items and recipes are in `src/items.gd`, skills and the level curve in `src/skills.gd`, building pieces in `src/structure.gd`, and animals in `src/creature.gd`.
 
 ## Command-line options
 
@@ -176,6 +213,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--new-world` | Erase the saved world and start again |
 | `--save=PATH` | Keep the world in a different file |
 | `--profile=NAME` | Use a separate player id, to be a second person on one PC |
+| `--test-skills` | Self-test: check that better trees and ore are locked, then smelt a bar and make a copper axe |
 | `--test-cheat` | Self-test: ask the server for things the character cannot pay for |
 | `--allow-test-requests` | On a server: let joining games run the self-tests against it |
 | `--mute` | Start with sound off |

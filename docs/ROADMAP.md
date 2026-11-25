@@ -15,10 +15,11 @@ This replaces the earlier "no warfare" direction. Fighting between players is no
 - One small island, rebuilt from the same seed every time, with everything that changes on it saved.
 - Up to 8 players, with one player's PC or a stand-alone server acting as the server.
 - Gathering, six craftable items, house building, three animals, taming, fishing, weather, warmth, and sound.
-- No skills, one tier of every resource, no trading, no teams, and players cannot hurt each other.
+- Ten skills and five tiers of trees, ore, fish, and tools, all on the one small island.
+- No trading, no teams, and players cannot hurt each other.
 - The server holds every character's inventory and needs, and checks every request against them. Movement is still each player's own.
 
-Phase 1 is done; Phase 2 is next.
+Phase 1 is done. Phase 2 is partly done: the skills and tiers are in; the bigger map is not.
 
 ## Phases
 
@@ -38,7 +39,7 @@ Nothing long-term is possible until progress is kept.
 
 **Left for later phases:** the item table has tiers but not yet weight or stack sizes (Phase 3 needs them); players still report their own movement and hard landings (Phase 6 moves hits and movement checks to the server); a stand-alone server has no clean stop command, so it relies on its saves each minute and whenever a player leaves.
 
-### Phase 2: Skills and tiers (L)
+### Phase 2: Skills and tiers (L) — partly done
 
 The long-term reason to keep playing.
 
@@ -48,18 +49,28 @@ The long-term reason to keep playing.
 
   | Tier | Trees | Rock and ore | Fish | Needs level |
   | --- | --- | --- | --- | --- |
-  | 1 | Pine | Stone | Minnow | 1 |
-  | 2 | Oak | Copper, tin | Trout | 15 |
-  | 3 | Ash | Iron, coal | Pike | 35 |
-  | 4 | Ironwood | Silver, gold | Sturgeon | 55 |
+  | 1 | Wood | Stone | Fish | 1 |
+  | 2 | Hardwood | Copper | Trout | 15 |
+  | 3 | Redwood | Iron | Pike | 35 |
+  | 4 | Ironwood | Cobalt | Sturgeon | 55 |
   | 5 | Elderwood | Star metal | Deepfin | 75 |
 
-- **Tool and gear tiers** to match: stone, bronze, iron, steel, and star metal, made at a workbench, furnace, and forge.
+- **Tool and gear tiers** to match: stone, copper, iron, cobalt, and star metal, made at a furnace and a workbench.
 - **Harder fishing for better fish:** longer key runs and shorter timers at higher tiers.
 - **A bigger map with regions.** Higher tiers are found further from the starting shore, in places with tougher animals and harsher weather.
 - A skills screen, level-up messages, and a sound for each level gained.
 
-**Done when:** a new character cannot chop oak, a level 15 woodcutter with a bronze axe can, and both facts survive a restart and a death.
+**Done when:** a new character cannot chop hardwood, a level 15 woodcutter with a stone axe can, and both facts survive a restart and a death.
+
+**Built so far:** the ten skills and their experience, the level curve, tiered trees, ore, and fish, smelting, metal axes, pickaxes, and spears, harder fishing for better fish, the skills list, and level-up messages and sound.
+
+**Still to do in this phase:**
+
+- The bigger map with regions. For now the tiers are laid out in rings on the existing island, which is a few minutes' walk across.
+- Tougher animals for the outer regions, and Hunting tiers to go with them.
+- Armor and fishing rods in the better metals.
+- Something for the Building skill to unlock.
+- Balance: every rate is a first guess and none has been played.
 
 ### Phase 3: Death that costs something (M)
 

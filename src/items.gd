@@ -1,27 +1,56 @@
 extends RefCounted
 ## Every item in the game, what can be crafted, and helpers for inventories.
 
-## What each item is and does. Later tiers and new items are added here.
+## Materials by tier (index 0 is unused). Trees give wood, rocks give stone
+## or ore, ore is smelted into bars, and the fish get bigger.
+const WOOD := ["", "Wood", "Hardwood", "Redwood", "Ironwood", "Elderwood"]
+const ORE := ["", "Stone", "Copper Ore", "Iron Ore", "Cobalt Ore", "Star Ore"]
+const BAR := ["", "", "Copper Bar", "Iron Bar", "Cobalt Bar", "Star Bar"]
+const METAL := ["", "Stone", "Copper", "Iron", "Cobalt", "Star"]
+const FISH := ["", "Raw Fish", "Raw Trout", "Raw Pike", "Raw Sturgeon", "Raw Deepfin"]
+
+## What each item is and does.
 ##   food / water   hunger and thirst restored by eating one
 ##   cooks_to       what it becomes at a campfire
+##   tool           "axe", "pick", or "spear"; with its tier, what it can work
 ##   damage / reach as a weapon (the hardest-hitting one carried is used)
-##   doubles        the material this tool gathers twice as fast
 ##   armor          what bites are multiplied by
 ##   insulation     what cold is multiplied by
 ##   heals          health restored by using one
 const ITEMS := {
-	"Wood": {"tier": 1},
-	"Stone": {"tier": 1},
+	"Wood": {"tier": 1}, "Hardwood": {"tier": 2}, "Redwood": {"tier": 3}, "Ironwood": {"tier": 4}, "Elderwood": {"tier": 5},
+	"Stone": {"tier": 1}, "Copper Ore": {"tier": 2}, "Iron Ore": {"tier": 3}, "Cobalt Ore": {"tier": 4}, "Star Ore": {"tier": 5},
+	"Copper Bar": {"tier": 2}, "Iron Bar": {"tier": 3}, "Cobalt Bar": {"tier": 4}, "Star Bar": {"tier": 5},
 	"Fiber": {"tier": 1},
 	"Hide": {"tier": 1},
 	"Berries": {"tier": 1, "food": 12.0, "water": 3.0},
 	"Raw Meat": {"tier": 1, "cooks_to": "Cooked Meat"},
-	"Raw Fish": {"tier": 1, "cooks_to": "Cooked Fish"},
 	"Cooked Meat": {"tier": 1, "food": 40.0},
+	"Raw Fish": {"tier": 1, "cooks_to": "Cooked Fish"},
+	"Raw Trout": {"tier": 2, "cooks_to": "Cooked Trout"},
+	"Raw Pike": {"tier": 3, "cooks_to": "Cooked Pike"},
+	"Raw Sturgeon": {"tier": 4, "cooks_to": "Cooked Sturgeon"},
+	"Raw Deepfin": {"tier": 5, "cooks_to": "Cooked Deepfin"},
 	"Cooked Fish": {"tier": 1, "food": 30.0},
-	"Stone Axe": {"tier": 1, "damage": 18.0, "reach": 3.5, "doubles": "Wood"},
-	"Stone Pickaxe": {"tier": 1, "doubles": "Stone"},
-	"Spear": {"tier": 1, "damage": 34.0, "reach": 4.3},
+	"Cooked Trout": {"tier": 2, "food": 38.0},
+	"Cooked Pike": {"tier": 3, "food": 48.0},
+	"Cooked Sturgeon": {"tier": 4, "food": 60.0},
+	"Cooked Deepfin": {"tier": 5, "food": 75.0},
+	"Stone Axe": {"tier": 1, "tool": "axe", "damage": 18.0, "reach": 3.5},
+	"Copper Axe": {"tier": 2, "tool": "axe", "damage": 24.0, "reach": 3.5},
+	"Iron Axe": {"tier": 3, "tool": "axe", "damage": 30.0, "reach": 3.5},
+	"Cobalt Axe": {"tier": 4, "tool": "axe", "damage": 38.0, "reach": 3.5},
+	"Star Axe": {"tier": 5, "tool": "axe", "damage": 48.0, "reach": 3.5},
+	"Stone Pickaxe": {"tier": 1, "tool": "pick"},
+	"Copper Pickaxe": {"tier": 2, "tool": "pick"},
+	"Iron Pickaxe": {"tier": 3, "tool": "pick"},
+	"Cobalt Pickaxe": {"tier": 4, "tool": "pick"},
+	"Star Pickaxe": {"tier": 5, "tool": "pick"},
+	"Spear": {"tier": 1, "tool": "spear", "damage": 34.0, "reach": 4.3},
+	"Copper Spear": {"tier": 2, "tool": "spear", "damage": 44.0, "reach": 4.3},
+	"Iron Spear": {"tier": 3, "tool": "spear", "damage": 56.0, "reach": 4.3},
+	"Cobalt Spear": {"tier": 4, "tool": "spear", "damage": 70.0, "reach": 4.3},
+	"Star Spear": {"tier": 5, "tool": "spear", "damage": 88.0, "reach": 4.3},
 	"Fishing Rod": {"tier": 1},
 	"Hide Armor": {"tier": 1, "armor": 0.6, "insulation": 0.5},
 	"Bandage": {"tier": 1, "heals": 35.0},
@@ -29,15 +58,32 @@ const ITEMS := {
 ## Fighting with nothing in hand.
 const FISTS := {"damage": 10.0, "reach": 3.5}
 
+## What can be crafted. `station` is a building that must be close by, and
+## `tier` sets the Crafting level needed and the experience earned.
+static var RECIPES: Array = _recipes()
 
-const RECIPES := [
-	{"item": "Stone Axe", "cost": {"Wood": 3, "Stone": 2, "Fiber": 2}, "once": true, "info": "Twice the wood per swing; hits harder than fists"},
-	{"item": "Stone Pickaxe", "cost": {"Wood": 3, "Stone": 3, "Fiber": 2}, "once": true, "info": "Twice the stone per swing"},
-	{"item": "Spear", "cost": {"Wood": 4, "Stone": 1, "Fiber": 2}, "once": true, "info": "Long reach; hits three times as hard as fists"},
-	{"item": "Fishing Rod", "cost": {"Wood": 3, "Fiber": 3}, "once": true, "info": "Aim at open water and press E to cast"},
-	{"item": "Hide Armor", "cost": {"Hide": 4, "Fiber": 4}, "once": true, "info": "Bites hurt 40% less, and you lose warmth half as fast"},
-	{"item": "Bandage", "cost": {"Fiber": 3}, "once": false, "info": "Press H to heal"},
-]
+
+static func _recipes() -> Array:
+	var list: Array = [
+		{"item": "Stone Axe", "cost": {"Wood": 3, "Stone": 2, "Fiber": 2}, "once": true, "info": "Twice the wood per swing; hits harder than fists"},
+		{"item": "Stone Pickaxe", "cost": {"Wood": 3, "Stone": 3, "Fiber": 2}, "once": true, "info": "Twice the stone per swing"},
+		{"item": "Spear", "cost": {"Wood": 4, "Stone": 1, "Fiber": 2}, "once": true, "info": "Long reach; hits three times as hard as fists"},
+		{"item": "Fishing Rod", "cost": {"Wood": 3, "Fiber": 3}, "once": true, "info": "Aim at open water and press E to cast"},
+		{"item": "Hide Armor", "cost": {"Hide": 4, "Fiber": 4}, "once": true, "info": "Bites hurt 40% less, and you lose warmth half as fast"},
+		{"item": "Bandage", "cost": {"Fiber": 3}, "once": false, "info": "Press H to heal"},
+	]
+	for recipe in list:
+		recipe["tier"] = 1
+		recipe["station"] = ""
+	for tier in range(2, 6):
+		var metal: String = METAL[tier]
+		var bar: String = BAR[tier]
+		var wood: String = WOOD[tier]
+		list.append({"item": bar, "cost": {ORE[tier]: 2, "Wood": 1}, "once": false, "tier": tier, "station": "furnace", "info": "Smelted from ore"})
+		list.append({"item": metal + " Axe", "cost": {bar: 2, wood: 2, "Fiber": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Twice the %s and below per swing" % wood.to_lower()})
+		list.append({"item": metal + " Pickaxe", "cost": {bar: 3, wood: 2, "Fiber": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Twice the %s and below per swing" % ORE[tier].to_lower()})
+		list.append({"item": metal + " Spear", "cost": {bar: 2, wood: 3, "Fiber": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Hits for %d" % int(ITEMS[metal + " Spear"]["damage"])})
+	return list
 
 
 static func cost_text(cost: Dictionary) -> String:
@@ -63,7 +109,7 @@ static func has(inventory: Dictionary, item: String) -> bool:
 	return int(inventory.get(item, 0)) > 0
 
 
-## The hardest-hitting weapon carried, as {damage, reach}.
+## The hardest-hitting weapon carried, as its entry in ITEMS (or FISTS).
 static func weapon(inventory: Dictionary) -> Dictionary:
 	var best: Dictionary = FISTS
 	for item in inventory:
@@ -71,6 +117,23 @@ static func weapon(inventory: Dictionary) -> Dictionary:
 		if has(inventory, item) and info.get("damage", 0.0) > best["damage"]:
 			best = info
 	return best
+
+
+## The best tool of a kind carried ("axe", "pick", or "spear"), or "".
+static func best_tool(inventory: Dictionary, kind: String) -> String:
+	var best := ""
+	for item in inventory:
+		var info: Dictionary = ITEMS.get(item, {})
+		if has(inventory, item) and info.get("tool", "") == kind:
+			if best == "" or info["tier"] > ITEMS[best]["tier"]:
+				best = item
+	return best
+
+
+## The tier of the best tool of a kind carried, or 0 with none.
+static func tool_tier(inventory: Dictionary, kind: String) -> int:
+	var best: String = best_tool(inventory, kind)
+	return 0 if best == "" else ITEMS[best]["tier"]
 
 
 ## The most filling thing carried that can be eaten as it is, or "".
@@ -85,10 +148,10 @@ static func best_food(inventory: Dictionary) -> String:
 	return best
 
 
-## True if a carried tool gathers this material twice as fast.
-static func doubles(inventory: Dictionary, material: String) -> bool:
+## True if anything carried needs cooking.
+static func has_raw(inventory: Dictionary) -> bool:
 	for item in inventory:
-		if has(inventory, item) and ITEMS.get(item, {}).get("doubles", "") == material:
+		if has(inventory, item) and ITEMS.get(item, {}).has("cooks_to"):
 			return true
 	return false
 

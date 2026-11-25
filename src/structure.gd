@@ -10,7 +10,7 @@ const WALL_HEIGHT := 2.8
 ## How far walls and posts reach below floor level, to cover sloping ground.
 const SKIRT := 1.5
 
-const ORDER := ["floor", "wall", "doorway", "roof", "campfire", "bed"]
+const ORDER := ["floor", "wall", "doorway", "roof", "campfire", "bed", "workbench", "furnace"]
 const PIECES := {
 	"floor": {"name": "Floor", "cost": {"Wood": 4}, "grid": true, "info": "A level wooden floor on posts"},
 	"wall": {"name": "Wall", "cost": {"Wood": 4}, "grid": true, "info": "Snaps to the nearest edge of a floor square"},
@@ -18,6 +18,8 @@ const PIECES := {
 	"roof": {"name": "Roof", "cost": {"Wood": 3, "Fiber": 2}, "grid": true, "info": "Sits on top of the walls; R turns the ridge"},
 	"campfire": {"name": "Campfire", "cost": {"Wood": 5, "Stone": 3}, "grid": false, "info": "Cooks meat, lights the night, keeps predators away"},
 	"bed": {"name": "Bed", "cost": {"Wood": 6, "Fiber": 4, "Hide": 2}, "grid": false, "info": "You wake up here instead of where you started"},
+	"workbench": {"name": "Workbench", "cost": {"Wood": 8, "Stone": 2}, "grid": false, "info": "Stand close to craft metal tools"},
+	"furnace": {"name": "Furnace", "cost": {"Stone": 12, "Wood": 2}, "grid": false, "info": "Stand close to smelt ore into bars"},
 }
 
 var id := -1
@@ -81,6 +83,29 @@ func setup(k: String, ghost_material: Material = null) -> void:
 			_box(Vector3(0.9, 0.14, 1.9), Vector3(0.0, 0.42, 0.0), _m(Mat.make(Color(0.82, 0.76, 0.64), 0.95)), false)
 			_box(Vector3(0.92, 0.06, 1.0), Vector3(0.0, 0.5, 0.4), _m(Mat.make(Color(0.5, 0.35, 0.24), 0.95)), false)
 			Mat.add_mesh(self, Mat.sphere(), _m(Mat.make(Color(0.95, 0.93, 0.88), 0.9)), Vector3(0.0, 0.53, -0.7), Vector3(0.6, 0.16, 0.35))
+		"workbench":
+			_box(Vector3(1.7, 0.12, 0.85), Vector3(0.0, 0.9, 0.0), wood)
+			_box(Vector3(1.5, 0.08, 0.7), Vector3(0.0, 0.3, 0.0), wood)
+			for x in [-1.0, 1.0]:
+				for z in [-1.0, 1.0]:
+					_box(Vector3(0.12, 0.9, 0.12), Vector3(x * 0.76, 0.45, z * 0.34), beam)
+			# A block to hammer on and a mallet left lying.
+			_box(Vector3(0.4, 0.2, 0.3), Vector3(-0.45, 1.06, 0.0), _m(Mat.make(Color(0.36, 0.36, 0.39), 0.5)), false)
+			_box(Vector3(0.5, 0.06, 0.06), Vector3(0.35, 0.99, 0.1), beam, false)
+			_box(Vector3(0.14, 0.12, 0.2), Vector3(0.58, 1.0, 0.1), _m(Mat.make(Color(0.5, 0.5, 0.52), 0.8)), false)
+		"furnace":
+			var stone: Material = _m(Mat.make(Color(0.44, 0.43, 0.42), 0.95))
+			_box(Vector3(1.2, 1.3, 1.2), Vector3(0.0, 0.65, 0.0), stone)
+			_box(Vector3(0.9, 0.25, 0.9), Vector3(0.0, 1.42, 0.0), stone)
+			_box(Vector3(0.42, 0.7, 0.42), Vector3(0.0, 1.9, 0.0), stone)
+			if ghost == null:
+				_box(Vector3(0.5, 0.4, 0.06), Vector3(0.0, 0.5, -0.61), Mat.glowing(Color(1.0, 0.5, 0.12), 3.0), false)
+				var glow := OmniLight3D.new()
+				glow.position = Vector3(0.0, 0.5, -1.0)
+				glow.light_color = Color(1.0, 0.55, 0.25)
+				glow.light_energy = 1.2
+				glow.omni_range = 5.0
+				add_child(glow)
 
 
 
@@ -99,6 +124,10 @@ func prompt_text() -> String:
 			return "[E] Cook meat"
 		"bed":
 			return "[E] Wake up here from now on"
+		"workbench":
+			return "Workbench: stand here and press Tab to craft metal tools"
+		"furnace":
+			return "Furnace: stand here and press Tab to smelt ore"
 	return ""
 
 

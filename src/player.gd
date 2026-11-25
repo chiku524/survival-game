@@ -5,6 +5,7 @@ extends CharacterBody3D
 
 const Mat := preload("res://src/materials.gd")
 const Items := preload("res://src/items.gd")
+const Skills := preload("res://src/skills.gd")
 const StructureScript := preload("res://src/structure.gd")
 const Sounds := preload("res://src/sounds.gd")
 
@@ -31,6 +32,8 @@ const SAFE_FALL_SPEED := 11.0
 const NET_INTERVAL := 0.05
 const SWING_INTERVAL := 0.45
 const HAND_REST := Vector3(0.36, -0.33, -0.5)
+## Tool head colours: stone, copper, iron, cobalt, star metal.
+const HEAD_COLOR := [Color.WHITE, Color(0.5, 0.5, 0.52), Color(0.82, 0.48, 0.24), Color(0.62, 0.63, 0.66), Color(0.2, 0.36, 0.85), Color(0.9, 0.88, 1.0)]
 
 var world
 var terrain
@@ -45,6 +48,12 @@ var thirst := 100.0
 var warmth := 100.0
 var sheltered := false
 var inventory := {}
+## Skill name to total experience.
+var skills := {}
+## The skill that last earned experience, shown briefly by the HUD.
+var xp_skill := ""
+var xp_gain := 0
+var xp_time := 0.0
 ## Stamina only affects movement, so each game keeps its own.
 var stamina := 100.0
 
@@ -226,6 +235,7 @@ func _physics_process(delta: float) -> void:
 	_update_prompt()
 
 	swing_timer = maxf(swing_timer - delta, 0.0)
+	xp_time = maxf(xp_time - delta, 0.0)
 	hurt_flash = maxf(hurt_flash - delta * 1.8, 0.0)
 	if message_time > 0.0:
 		message_time -= delta
@@ -267,6 +277,22 @@ func set_needs(new_health: float, new_hunger: float, new_thirst: float, new_warm
 	sheltered = under_roof
 
 
+## The server's word on experience just earned.
+func xp_gained(skill: String, total: int, gained: int) -> void:
+	var before: int = Skills.level(total - gained)
+	skills[skill] = total
+	# Gains in quick succession add up on screen.
+	xp_gain = gained + (xp_gain if xp_skill == skill and xp_time > 0.0 else 0)
+	xp_skill = skill
+	xp_time = 3.0
+	var now: int = Skills.level(total)
+	if now > before:
+		Sounds.play(self, "level_up", -6.0, 1.0, 0.0)
+		show_message("%s is now level %d" % [skill, now])
+	if hud != null and hud.menu_open:
+		hud.refresh_menu()
+
+
 func show_message(text: String) -> void:
 	message = text
 	message_time = 2.0
@@ -274,10 +300,8 @@ func show_message(text: String) -> void:
 
 ## Ask the server to craft something. Returns false if it clearly cannot be.
 func craft(recipe_index: int) -> bool:
-	var recipe: Dictionary = Items.RECIPES[recipe_index]
-	if recipe["once"] and count(recipe["item"]) > 0:
-		return false
-	if not Items.can_afford(inventory, recipe["cost"]):
+	var problem: String = world.craft_problem(Items.RECIPES[recipe_index], inventory, skills, global_position)
+	if problem != "":
 		return false
 	Sounds.play(self, "craft", -8.0)
 	world.request("craft", recipe_index)
@@ -433,7 +457,7 @@ func _near_water() -> bool:
 
 
 func _cook() -> void:
-	if count("Raw Meat") + count("Raw Fish") > 0:
+	if Items.has_raw(inventory):
 		Sounds.play(self, "sizzle", -8.0)
 	world.request("cook")
 
@@ -518,9 +542,9 @@ func _demolish() -> void:
 ## Show the best thing carried: spear, then axe, then pickaxe.
 func _update_hand() -> void:
 	var want := ""
-	for item in ["Spear", "Stone Axe", "Stone Pickaxe"]:
-		if count(item) > 0:
-			want = item
+	for kind in ["spear", "axe", "pick"]:
+		want = Items.best_tool(inventory, kind)
+		if want != "":
 			break
 	if fishing != Fishing.NONE:
 		want = "Fishing Rod"
@@ -530,7 +554,9 @@ func _update_hand() -> void:
 	for child in hand.get_children():
 		child.queue_free()
 	var wood: Material = Mat.planks()
-	var stone: Material = Mat.make(Color(0.5, 0.5, 0.52), 0.8)
+	# The head is the colour of what it is made of.
+	var tier: int = Items.ITEMS[want]["tier"] if want != "" else 1
+	var stone: Material = Mat.make(HEAD_COLOR[tier], 0.8 if tier == 1 else 0.35)
 	if want == "Fishing Rod":
 		# Held out to the right, leaning forward over the water.
 		var rod := Node3D.new()
@@ -541,7 +567,7 @@ func _update_hand() -> void:
 		rod_tip = Node3D.new()
 		rod_tip.position.y = 1.7
 		rod.add_child(rod_tip)
-	elif want == "Spear":
+	elif want.ends_with("Spear"):
 		# The shaft and tip point forward, away from the camera.
 		Mat.add_mesh(hand, Mat.limb(), wood, Vector3(0.0, 0.0, -0.2), Vector3(0.035, 1.5, 0.035), Vector3(-PI * 0.5, 0.0, 0.0))
 		Mat.add_mesh(hand, Mat.cone(), stone, Vector3(0.0, 0.0, -1.05), Vector3(0.032, 0.17, 0.032), Vector3(-PI * 0.5, 0.0, 0.0))
@@ -550,8 +576,8 @@ func _update_hand() -> void:
 		tool.rotation.x = -0.5
 		hand.add_child(tool)
 		Mat.add_mesh(tool, Mat.limb(), wood, Vector3(0.0, 0.2, 0.0), Vector3(0.055, 0.62, 0.055))
-		var head := Vector3(0.05, 0.17, 0.22) if want == "Stone Axe" else Vector3(0.05, 0.07, 0.46)
-		var offset: float = -0.09 if want == "Stone Axe" else 0.0
+		var head := Vector3(0.05, 0.17, 0.22) if want.ends_with(" Axe") else Vector3(0.05, 0.07, 0.46)
+		var offset: float = -0.09 if want.ends_with(" Axe") else 0.0
 		Mat.add_mesh(tool, Mat.box(head), stone, Vector3(0.0, 0.47, offset))
 	for child in hand.find_children("*", "MeshInstance3D", true, false):
 		child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -561,7 +587,7 @@ func _swing() -> void:
 	swing_timer = SWING_INTERVAL
 	Sounds.play(self, "swing", -11.0)
 	var t := create_tween()
-	if hand_item == "Spear":
+	if hand_item.ends_with("Spear"):
 		t.tween_property(hand, "position:z", HAND_REST.z - 0.45, 0.08)
 		t.tween_property(hand, "position:z", HAND_REST.z, 0.22)
 	else:
@@ -699,7 +725,7 @@ func stop_fishing(text: String, tell: bool = true) -> void:
 
 
 ## The server says a fish is on: these letters, in this order.
-func fish_bite(keys: String) -> void:
+func fish_bite(keys: String, seconds: float) -> void:
 	if fishing != Fishing.WAITING:
 		return
 	fishing = Fishing.BITE
@@ -707,7 +733,7 @@ func fish_bite(keys: String) -> void:
 	fish_keys = []
 	for letter in keys:
 		fish_keys.append(letter)
-	fish_limit = FISH_BASE_SECONDS + FISH_SECONDS_PER_KEY * fish_keys.size()
+	fish_limit = seconds
 	fish_timer = fish_limit
 	Sounds.play(self, "plop", -2.0)
 
