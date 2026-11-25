@@ -12,17 +12,17 @@ const SKIRT := 1.5
 
 const ORDER := ["floor", "wall", "doorway", "roof", "campfire", "bed", "workbench", "furnace", "chest", "townhall", "outpost"]
 const PIECES := {
-	"floor": {"name": "Floor", "cost": {"Wood": 4}, "grid": true, "info": "A level wooden floor on posts"},
-	"wall": {"name": "Wall", "cost": {"Wood": 4}, "grid": true, "info": "Snaps to the nearest edge of a floor square"},
-	"doorway": {"name": "Doorway", "cost": {"Wood": 3}, "grid": true, "info": "A wall with an opening to walk through"},
-	"roof": {"name": "Roof", "cost": {"Wood": 3, "Fiber": 2}, "grid": true, "info": "Sits on top of the walls; R turns the ridge"},
+	"floor": {"health": 300, "name": "Floor", "cost": {"Wood": 4}, "grid": true, "info": "A level wooden floor on posts"},
+	"wall": {"health": 400, "name": "Wall", "cost": {"Wood": 4}, "grid": true, "info": "Snaps to the nearest edge of a floor square"},
+	"doorway": {"health": 350, "name": "Doorway", "cost": {"Wood": 3}, "grid": true, "info": "A wall with an opening to walk through"},
+	"roof": {"health": 250, "name": "Roof", "cost": {"Wood": 3, "Fiber": 2}, "grid": true, "info": "Sits on top of the walls; R turns the ridge"},
 	"campfire": {"name": "Campfire", "cost": {"Wood": 5, "Stone": 3}, "grid": false, "info": "Cooks meat, lights the night, keeps predators away"},
 	"bed": {"name": "Bed", "cost": {"Wood": 6, "Fiber": 4, "Hide": 2}, "grid": false, "info": "You wake up here instead of where you started"},
 	"workbench": {"name": "Workbench", "cost": {"Wood": 8, "Stone": 2}, "grid": false, "info": "Stand close to craft metal tools"},
-	"chest": {"name": "Chest", "cost": {"Wood": 10}, "grid": false, "info": "Keeps things safe when you die"},
+	"chest": {"health": 200, "name": "Chest", "cost": {"Wood": 10}, "grid": false, "info": "Keeps things safe when you die"},
 	"furnace": {"name": "Furnace", "cost": {"Stone": 12, "Wood": 2}, "grid": false, "info": "Stand close to smelt ore into bars"},
-	"townhall": {"name": "Town Hall", "cost": {"Wood": 40, "Stone": 30}, "grid": false, "info": "Founds a civilization and claims the land around it"},
-	"outpost": {"name": "Outpost", "cost": {"Wood": 20, "Stone": 10}, "grid": false, "info": "Claims more land beside your civilization's own"},
+	"townhall": {"health": 2500, "name": "Town Hall", "cost": {"Wood": 40, "Stone": 30}, "grid": false, "info": "Founds a civilization and claims the land around it"},
+	"outpost": {"health": 800, "name": "Outpost", "cost": {"Wood": 20, "Stone": 10}, "grid": false, "info": "Claims more land beside your civilization's own"},
 }
 
 var id := -1
@@ -33,6 +33,8 @@ var owner_key := ""
 ## Server: what is in this chest, and the uses left on any worn tools in it.
 var items := {}
 var wear := {}
+## How much more breaking this can take in a war.
+var health := 150.0
 ## Server: the civilization a town hall or outpost belongs to, or 0.
 var civ := 0
 ## The flag of a town hall or outpost, in its civilization's colour.
@@ -45,8 +47,13 @@ var light: OmniLight3D
 var flicker := 0.0
 
 
+func max_health() -> float:
+	return PIECES[kind].get("health", 150)
+
+
 func setup(k: String, ghost_material: Material = null) -> void:
 	kind = k
+	health = max_health()
 	ghost = ghost_material
 	if ghost != null:
 		collision_layer = 0

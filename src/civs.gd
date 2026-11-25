@@ -18,6 +18,16 @@ const UPKEEP_DAYS := 6
 ## civilization is gone.
 const LAPSE_AFTER := 2
 const FADE_AFTER := 6
+## Declaring war costs this from the treasury, and fighting begins this many
+## hours later.
+const WAR_COST := 100
+const WAR_NOTICE_HOURS := 24.0
+## A town this young cannot have war declared on it.
+const NEW_TOWN_DAYS := 3
+## After a surrender the two cannot go to war again for this long.
+const TRUCE_DAYS := 3
+const SURRENDER_SHARE := 0.3
+const CONQUER_SHARE := 0.5
 
 var world
 var civs := {}
@@ -26,6 +36,10 @@ var next_id := 1
 var relations := {}
 ## "from:to", to "ally" or "peace": an offer waiting for the other leader.
 var asks := {}
+## For each pair at war, {"at": the hour fighting begins, "on": begun}.
+var wars := {}
+## For each pair, the day until which neither may declare war on the other.
+var truces := {}
 var upkeep_day := 0
 var next_cid := 1
 
@@ -54,7 +68,7 @@ static func pair(a: int, b: int) -> String:
 
 
 func save() -> Dictionary:
-	return {"civs": civs, "next_id": next_id, "relations": relations, "asks": asks, "upkeep_day": upkeep_day, "next_cid": next_cid}
+	return {"civs": civs, "next_id": next_id, "relations": relations, "asks": asks, "upkeep_day": upkeep_day, "next_cid": next_cid, "wars": wars, "truces": truces}
 
 
 func restore(data: Dictionary) -> void:
@@ -64,6 +78,8 @@ func restore(data: Dictionary) -> void:
 	asks = data.get("asks", {})
 	upkeep_day = data.get("upkeep_day", 0)
 	next_cid = data.get("next_cid", 1)
+	wars = data.get("wars", {})
+	truces = data.get("truces", {})
 
 
 ## A character has come into the world: give it a public number, and forget
@@ -107,7 +123,10 @@ func public() -> Dictionary:
 		var c: Dictionary = world.characters[world.peer_key[peer]]
 		if c.get("civ", 0) != 0:
 			who[peer] = c["civ"]
-	return {"civs": list, "rel": relations, "who": who}
+	var starts := {}
+	for k in wars:
+		starts[k] = wars[k]["at"]
+	return {"civs": list, "rel": relations, "who": who, "wars": starts}
 
 
 ## What one player may know about their own civilization.
@@ -215,7 +234,7 @@ func disband(id: int, reason: String, hall_at: Vector3, has_hall: bool) -> void:
 	# Whatever was in the treasury is left where the hall stood.
 	if civ["coins"] > 0 and has_hall:
 		world._drop_bag(hall_at + Vector3(0.0, 0.3, 3.5), {"Coins": civ["coins"]}, "Treasury of %s" % civ["name"], world.BAG_SECONDS)
-	for table in [relations, asks]:
+	for table in [relations, asks, wars, truces]:
 		for k in table.keys():
 			var ends: PackedStringArray = k.split(":")
 			if int(ends[0]) == id or int(ends[1]) == id:
@@ -368,11 +387,36 @@ func _relate(peer: int, civ: Dictionary, other: Dictionary, want: String) -> voi
 		"war":
 			if now == "war":
 				return
+			if world.day - other["founded"] < NEW_TOWN_DAYS:
+				world._notice(peer, "%s was founded too recently to be attacked" % other["name"])
+				return
+			if world.day < truces.get(k, 0):
+				world._notice(peer, "There is a truce with %s until day %d" % [other["name"], truces[k]])
+				return
+			if civ["coins"] < WAR_COST:
+				world._notice(peer, "Declaring war costs %d coins from the treasury" % WAR_COST)
+				return
+			civ["coins"] -= WAR_COST
 			relations[k] = "war"
+			wars[k] = {"at": now_hours() + WAR_NOTICE_HOURS, "on": false}
 			asks.erase(out)
 			asks.erase(back)
-			tell(civ["id"], "%s has declared war on %s" % [civ["name"], other["name"]])
-			tell(other["id"], "%s has declared war on %s" % [civ["name"], other["name"]])
+			tell(civ["id"], "%s has declared war on %s. Fighting begins in a day." % [civ["name"], other["name"]])
+			tell(other["id"], "%s has declared war on %s. Fighting begins in a day." % [civ["name"], other["name"]])
+		"surrender":
+			# Give up: a share of the treasury buys an end to it and a truce.
+			if now != "war":
+				return
+			var share: int = int(civ["coins"] * SURRENDER_SHARE)
+			civ["coins"] -= share
+			other["coins"] += share
+			relations.erase(k)
+			wars.erase(k)
+			asks.erase(out)
+			asks.erase(back)
+			truces[k] = world.day + TRUCE_DAYS
+			tell(civ["id"], "%s has surrendered to %s and paid %d coins" % [civ["name"], other["name"], share])
+			tell(other["id"], "%s has surrendered to %s and paid %d coins" % [civ["name"], other["name"], share])
 		"ally":
 			if now == "war":
 				world._notice(peer, "Make peace first")
@@ -397,6 +441,7 @@ func _relate(peer: int, civ: Dictionary, other: Dictionary, want: String) -> voi
 			elif now == "war" and asks.get(back, "") == "peace":
 				asks.erase(back)
 				relations.erase(k)
+				wars.erase(k)
 				tell(civ["id"], "%s and %s are at peace" % [civ["name"], other["name"]])
 				tell(other["id"], "%s and %s are at peace" % [civ["name"], other["name"]])
 			elif now == "war":
@@ -406,6 +451,43 @@ func _relate(peer: int, civ: Dictionary, other: Dictionary, want: String) -> voi
 			else:
 				# Take back an offer that has not been answered.
 				asks.erase(out)
+
+
+## The time as hours since the world began.
+func now_hours() -> float:
+	return world.day * 24.0 + world.time_of_day
+
+
+## True once a declared war between two civilizations has begun.
+func at_war(a: int, b: int) -> bool:
+	return a != 0 and b != 0 and a != b and wars.get(pair(a, b), {}).get("on", false)
+
+
+## A town hall has been broken in a war: the winner takes a share of the
+## treasury and the loser is no more.
+func conquered(loser: int, winner: int, at: Vector3) -> void:
+	var lost: Dictionary = civs[loser]
+	var title: String = lost["name"]
+	if civs.has(winner):
+		var share: int = int(lost["coins"] * CONQUER_SHARE)
+		lost["coins"] -= share
+		civs[winner]["coins"] += share
+		tell(winner, "%s has fallen. Your treasury takes %d coins." % [title, share])
+		disband(loser, "%s has fallen to %s." % [title, civs[winner]["name"]], at, true)
+	else:
+		disband(loser, "%s has fallen." % title, at, true)
+	push()
+
+
+## Wars begin when their day's notice is up.
+func tick() -> void:
+	for k in wars:
+		if not wars[k]["on"] and now_hours() >= wars[k]["at"]:
+			wars[k]["on"] = true
+			var ends: PackedStringArray = k.split(":")
+			for id in [int(ends[0]), int(ends[1])]:
+				tell(id, "The war between %s and %s has begun" % [civs[int(ends[0])]["name"], civs[int(ends[1])]["name"]])
+			push()
 
 
 ## Take upkeep when it falls due. Land that is not paid for stops being

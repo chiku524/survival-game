@@ -24,6 +24,8 @@ Playable prototype, built with [Godot 4](https://godotengine.org/) (made on 4.7)
 - Crafting: axes, pickaxes, and spears in stone and four metals, plus a fishing rod, hide armor, and bandages
 - Fishing: cast into open water, then press a random run of keys before the time runs out
 - Building: floors, walls, doorways, and roofs that snap together into houses, plus campfires, beds, furnaces, workbenches, and chests
+- Fighting decided by the server: stamina, blocking, bows, armor tiers, and rules for who may fight where
+- Wars between civilizations: a day's notice, buildings broken in war hours, and town halls that fall
 - Civilizations: a town hall, claimed land, ranks, a treasury, levels, upkeep, alliances, and a map
 - Three safe market towns with a bank, an exchange for buy and sell offers, coins, and hand-to-hand trade
 - Death that costs what you carry but never your skills, storage chests, carry weight, and tools that wear out
@@ -79,12 +81,35 @@ Build a **Town Hall** (Tab, then Build; 40 wood and 30 stone) to found a civiliz
 - **Ranks:** the leader renames the civilization, picks its colour, promotes and removes people, hands over the leadership, and deals with other civilizations. Officers invite players, remove members, and build outposts. Members build and use the chests. If the leader leaves, the most senior member takes over.
 - **Level:** members give coins and goods at the panel. Coins go into the treasury; goods are used up. Both count towards the level, at what the town would have paid for them. Levels come at 300, 1,200, 4,000 and 12,000 points, and each brings more land, four more members (8 at level 1), and another outpost.
 - **Upkeep:** every six days the treasury pays 10 coins per level and 10 per outpost. After two missed payments the land stops being protected until the debt is paid; after six the civilization is gone. Its buildings stay where they are.
-- **Others:** a leader can offer another civilization an alliance, which the other leader must accept, or declare war, which needs no agreement. Peace after a war needs both. For now these only change what the map and the panel say: players still cannot hurt each other.
+- **Others:** a leader can offer another civilization an alliance, which the other leader must accept, or declare war, which needs no agreement. Peace after a war needs both. What a war allows is under Fighting and war below.
 - **Ending it:** when the leader takes the town hall down the civilization ends, and its treasury is left in a bag where the hall stood.
 
 ![The map with two civilizations](docs/borders.png)
 
 Press **N** for the map. It shows the regions, the market towns, every civilization's land in its colour, and the members of your own civilization. Other players are not shown.
+
+### Fighting and war
+
+Every blow is decided by the server, which knows where everyone is, what they carry, and whether they may fight at all.
+
+- **Swings and stamina:** a swing costs 10 stamina and a bow shot 14. Sprinting spends the same stamina, so arriving out of breath matters. With too little you cannot swing.
+- **Blocking:** hold the **right mouse button**. A blow or bite from the front does 30% of its harm and costs you stamina instead; with none left your guard breaks. You walk slowly and cannot swing while blocking, and stamina does not come back.
+- **Bows:** craft a Bow and Arrows (five at a time), and press **Q** to loose one where you are looking, up to 45 m. Arrows fly straight and work on animals too.
+- **Armor:** copper, iron, cobalt and star armor take 50%, 58%, 66% and 74% off blows and bites, against 40% for hide. Only the best piece you carry counts, and hide is still the warmest.
+- **Against players** weapons do 60% of what they do to animals. A player killed by another drops a bag like anyone else.
+
+Where you may fight another player:
+
+- **Never** in a market town, never your own civilization's members, and never allies.
+- **In the wilds,** anyone, except a newcomer: for their first three days a character cannot be attacked unless they attack someone first.
+- **On claimed land,** only the two sides of a war that has begun.
+
+War between civilizations:
+
+- **Declaring** costs 100 coins from the treasury, and fighting begins a full day later. A town less than three days old cannot have war declared on it.
+- **Breaking buildings:** once the war has begun, and only between 12:00 and 24:00, press **X** at a building on the enemy's land to strike it. An axe does its full damage, anything else barely marks it, and a **Battering Ram** does 150 a blow but weighs 45, more than half of what you can carry. A wall takes 400, an outpost 800, and a town hall 2,500. Damage that does not finish a building is made good at the start of each day. A broken chest spills what it held.
+- **Winning:** break the enemy's town hall and their civilization is ended; half its treasury goes to yours and the rest is left where the hall stood.
+- **Ending it otherwise:** both leaders can agree to peace, or one can yield, which pays 30% of their treasury to the other and brings a three-day truce.
 
 ### Dying, chests, and wear
 
@@ -217,7 +242,7 @@ This works as-is for players on the same home network. To play over the internet
 
 The first time you host, Windows may ask whether to allow Godot through the firewall; it needs to be allowed for others to connect.
 
-What is shared: the island, the time of day, the weather, the animals, their health and who has tamed them, everything anyone has built, and which trees, rocks, and bushes have been used up. Other players do not see your fishing line. Players cannot hurt each other.
+What is shared: the island, the time of day, the weather, the animals, their health and who has tamed them, everything anyone has built, and which trees, rocks, and bushes have been used up. Other players do not see your fishing line or your raised guard.
 
 To try multiplayer on one PC, start the game twice, host in one window, and join `127.0.0.1` in the other. Both windows share this PC's player id, so the second one is given a separate character.
 
@@ -227,7 +252,7 @@ To try multiplayer on one PC, start the game twice, host in one window, and join
 
 ### Who decides what
 
-The server holds every character: what they carry, their health, hunger, thirst and warmth, and where they wake up. Crafting, building, eating, cooking, feeding animals, and fishing are all requests that the server checks against what it knows, so a tampered game cannot give itself items. Movement is still each player's own, as is stamina.
+The server holds every character: what they carry, their health, hunger, thirst and warmth, and where they wake up. Crafting, building, eating, cooking, feeding animals, and fishing are all requests that the server checks against what it knows, so a tampered game cannot give itself items. Blows between players, arrows, and damage to buildings are worked out by the server from where it knows everyone to be, and it keeps each player's stamina. Movement is still each player's own.
 
 ## Controls
 
@@ -246,6 +271,8 @@ The server holds every character: what they carry, their health, hunger, thirst 
 | T | Trade with the player beside you |
 | C | Your civilization |
 | N | Map |
+| Right mouse (hold) | Block |
+| Q | Loose an arrow |
 | M | Sound off / on |
 | R / mouse wheel / right click | While building: turn, change piece, stop |
 | X | Take apart the piece you are aiming at |
@@ -262,7 +289,7 @@ shaders/   ground, water, grass, leaves, clouds, and smoke
 src/       game scripts
 ```
 
-The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Items and recipes are in `src/items.gd`, skills and the level curve in `src/skills.gd`, building pieces in `src/structure.gd`, civilizations in `src/civs.gd`, and animals in `src/creature.gd`.
+The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Items and recipes are in `src/items.gd`, skills and the level curve in `src/skills.gd`, building pieces in `src/structure.gd`, civilizations in `src/civs.gd`, fighting in `src/combat.gd`, and animals in `src/creature.gd`.
 
 ## Command-line options
 
@@ -288,6 +315,8 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-market` | Self-test: the safe zone, selling to the town, offers, and the bank |
 | `--test-trade` | Self-test for a host and a client together: an exchange deal and a hand-to-hand trade |
 | `--test-civ` | Self-test: founding a civilization, giving, an outpost, upkeep, and taking the hall down |
+| `--test-bow` | Self-test: making arrows and shooting a deer |
+| `--test-war` | Self-test for a host and a client together: blows, blocking, arrows, where fighting is refused, a declared war, and a town hall broken down |
 | `--test-civs` | Self-test for a host and a client together: inviting, ranks, land that keeps others out, a second town, and an alliance |
 | `--test-death` | Self-test: use a chest, wear out and mend a tool, die, and fetch the bag |
 | `--test-skills` | Self-test: check that better trees and ore are locked, then smelt a bar and make a copper axe |

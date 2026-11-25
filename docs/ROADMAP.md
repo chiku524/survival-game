@@ -19,10 +19,11 @@ This replaces the earlier "no warfare" direction. Fighting between players is no
 - Dying drops what you carry in a bag; chests, carry weight, and tool wear are in.
 - Three safe market towns with a bank and an exchange, coins, and hand-to-hand trade.
 - Civilizations with a town hall, claimed land, ranks, a treasury, levels, upkeep, alliances and declared wars, and a map.
-- Players cannot hurt each other, so a war is only a word for now.
+- Fighting between players decided by the server, with stamina, blocking, bows and armor tiers.
+- Declared wars with a day's notice, buildings that can be broken in war hours, and town halls that fall.
 - The server holds every character's inventory and needs, and checks every request against them. Movement is still each player's own.
 
-Phases 1 to 5 are done apart from the loose ends listed under each. Phase 6 is next.
+Phases 1 to 6 are done apart from the loose ends listed under each. What is left is Phase 7 and those loose ends.
 
 ## Phases
 
@@ -145,7 +146,7 @@ From a group of friends to a nation.
 - An invitation never runs out, and there is no chat between members.
 - Upkeep, level thresholds, and sizes are first guesses. A server that is always on goes through a day every eight minutes, so upkeep falls due about every 48 minutes.
 
-### Phase 6: Combat and war (L)
+### Phase 6: Combat and war (L) — done
 
 - **Combat rework first:** stamina-based swings, blocking, bows and thrown spears, armor tiers, and hits decided by the server. The current click-to-hit will not hold up between players.
 - **Where fighting is allowed:** never in market towns; in the wilds between any players; inside claimed land only during a war.
@@ -155,6 +156,20 @@ From a group of friends to a nation.
 - **Protection for newcomers:** new characters and newly founded towns cannot be attacked for a time.
 
 **Done when:** one civilization can declare war on another, breach a wall during war hours, and take territory, while a solo player in a market town is untouched throughout.
+
+**Built:** server-decided blows and arrows, stamina kept by the server, blocking, a bow, four tiers of metal armor, rules for where players may fight, protection for new characters and new towns, declaring war for coins with a day's notice, breaking buildings during war hours with axes or a battering ram, town halls that fall and give up half their treasury, yielding with a truce, and peace by agreement.
+
+**Loose ends:**
+
+- No thrown spears and no catapults. The ram is carried, not wheeled.
+- Arrows fly straight and land at once; there is no drop or travel time, and other players do not see you raise your guard.
+- War hours follow the game's clock, where a day lasts eight minutes, so they do not yet keep a town safe while its people sleep. A real server needs them tied to real time.
+- A fallen town's land is simply freed. The winner does not take over its buildings or outposts.
+- Buildings outside claimed land can still be taken apart by anyone, as before.
+- No gates or stone walls; a siege breaks the same wooden pieces houses are made of.
+- Tamed animals do not join fights between players.
+- Movement is still each player's own, so a tampered game could dodge or close distance unfairly.
+- Every number here is a first guess and nothing has been fought by hand.
 
 ### Phase 7: Polish and scale (ongoing)
 

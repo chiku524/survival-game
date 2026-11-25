@@ -12,6 +12,8 @@ var speed := 0.0
 var label: Label3D
 var legs: Array[Node3D] = []
 var phase := 0.0
+## Something solid to aim at; its "peer" meta says whose body it is.
+var body: StaticBody3D
 
 
 func setup(id: int, player_name: String) -> void:
@@ -32,6 +34,17 @@ func setup(id: int, player_name: String) -> void:
 		add_child(hip)
 		Mat.add_mesh(hip, Mat.capsule(), trousers, Vector3(0.0, -0.43, 0.0), Vector3(0.2, 0.43, 0.2))
 		legs.append(hip)
+
+	body = StaticBody3D.new()
+	body.set_meta("peer", id)
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.35
+	capsule.height = 1.8
+	shape.shape = capsule
+	shape.position.y = 0.9
+	body.add_child(shape)
+	add_child(body)
 
 	label = Label3D.new()
 	label.position.y = 2.15

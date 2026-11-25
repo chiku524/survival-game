@@ -14,8 +14,9 @@ const FISH := ["", "Raw Fish", "Raw Trout", "Raw Pike", "Raw Sturgeon", "Raw Dee
 ##   cooks_to       what it becomes at a campfire
 ##   tool           "axe", "pick", or "spear"; with its tier, what it can work
 ##   damage / reach as a weapon (the hardest-hitting one carried is used)
-##   armor          what bites are multiplied by
-##   insulation     what cold is multiplied by
+##   armor          what bites and blows are multiplied by (the best one counts)
+##   insulation     what cold is multiplied by (the best one counts)
+##   siege          harm done to a building by one blow
 ##   heals          health restored by using one
 ##   weight         how heavy one is, where `weight_of` cannot work it out
 const ITEMS := {
@@ -55,6 +56,13 @@ const ITEMS := {
 	"Star Spear": {"tier": 5, "tool": "spear", "damage": 88.0, "reach": 4.3},
 	"Fishing Rod": {"tier": 1, "weight": 1.0},
 	"Hide Armor": {"tier": 1, "armor": 0.6, "insulation": 0.5, "weight": 4.0},
+	"Copper Armor": {"tier": 2, "armor": 0.5, "insulation": 0.8, "weight": 8.0},
+	"Iron Armor": {"tier": 3, "armor": 0.42, "insulation": 0.8, "weight": 9.0},
+	"Cobalt Armor": {"tier": 4, "armor": 0.34, "insulation": 0.8, "weight": 10.0},
+	"Star Armor": {"tier": 5, "armor": 0.26, "insulation": 0.8, "weight": 10.0},
+	"Bow": {"tier": 1, "weight": 2.0},
+	"Arrow": {"tier": 1, "weight": 0.1},
+	"Battering Ram": {"tier": 2, "weight": 45.0, "siege": 150.0},
 	"Bandage": {"tier": 1, "heals": 35.0, "weight": 0.2},
 }
 ## Fighting with nothing in hand.
@@ -79,6 +87,8 @@ static func _recipes() -> Array:
 		{"item": "Fishing Rod", "cost": {"Wood": 3, "Fiber": 3}, "once": true, "info": "Aim at open water and press E to cast"},
 		{"item": "Hide Armor", "cost": {"Hide": 4, "Fiber": 4}, "once": true, "info": "Bites hurt 40% less, and you lose warmth half as fast"},
 		{"item": "Bandage", "cost": {"Fiber": 3}, "once": false, "info": "Press H to heal"},
+		{"item": "Bow", "cost": {"Wood": 4, "Fiber": 6}, "once": true, "info": "Press Q to loose an arrow, up to 45 m"},
+		{"item": "Arrow", "cost": {"Wood": 1, "Stone": 1, "Fiber": 1}, "once": false, "makes": 5, "info": "Makes five"},
 	]
 	for recipe in list:
 		recipe["tier"] = 1
@@ -90,7 +100,9 @@ static func _recipes() -> Array:
 		list.append({"item": bar, "cost": {ORE[tier]: 2, "Wood": 1}, "once": false, "tier": tier, "station": "furnace", "info": "Smelted from ore"})
 		list.append({"item": metal + " Axe", "cost": {bar: 2, wood: 2, "Fiber": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Twice the %s and below per swing" % wood.to_lower()})
 		list.append({"item": metal + " Pickaxe", "cost": {bar: 3, wood: 2, "Fiber": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Twice the %s and below per swing" % ORE[tier].to_lower()})
+		list.append({"item": metal + " Armor", "cost": {bar: 6, "Hide": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Bites and blows hurt %d%% less" % roundi((1.0 - ITEMS[metal + " Armor"]["armor"]) * 100.0)})
 		list.append({"item": metal + " Spear", "cost": {bar: 2, wood: 3, "Fiber": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Hits for %d" % int(ITEMS[metal + " Spear"]["damage"])})
+	list.append({"item": "Battering Ram", "cost": {"Hardwood": 20, "Copper Bar": 4, "Fiber": 10}, "once": true, "tier": 2, "station": "workbench", "info": "Breaks buildings in a war; very heavy. Press X at an enemy building"})
 	return list
 
 
@@ -164,14 +176,24 @@ static func has_raw(inventory: Dictionary) -> bool:
 	return false
 
 
-## Everything carried that protects, multiplied together: 1 is no protection.
-## `field` is "armor" or "insulation".
+## The best protection carried: 1 is none. `field` is "armor" or
+## "insulation". Only the best piece counts; two coats are no warmer.
 static func protection(inventory: Dictionary, field: String) -> float:
 	var factor := 1.0
 	for item in inventory:
 		if has(inventory, item):
-			factor *= ITEMS.get(item, {}).get(field, 1.0)
+			factor = minf(factor, ITEMS.get(item, {}).get(field, 1.0))
 	return factor
+
+
+## The armor that is taking the blows: the most protective carried, or "".
+static func best_armor(inventory: Dictionary) -> String:
+	var best := ""
+	for item in inventory:
+		var info: Dictionary = ITEMS.get(item, {})
+		if has(inventory, item) and info.has("armor") and (best == "" or info["armor"] < ITEMS[best]["armor"]):
+			best = item
+	return best
 
 
 ## How heavy one of an item is.
@@ -201,8 +223,10 @@ static func max_uses(item: String) -> int:
 	var info: Dictionary = ITEMS.get(item, {})
 	if info.has("tool"):
 		return TOOL_USES[info["tier"]]
-	if item == "Fishing Rod":
+	if item == "Fishing Rod" or item == "Battering Ram":
 		return 60
+	if item == "Bow":
+		return 100
 	if info.has("armor"):
 		return 150
 	return 0

@@ -81,6 +81,8 @@ var swing_timer := 0.0
 var hand: Node3D
 var hand_item := ""
 var sneaking := false
+## Holding the right mouse button: blows from the front do far less.
+var blocking := false
 var eye_drop := 0.0
 
 var fishing: int = Fishing.NONE
@@ -141,6 +143,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and captured:
 		rotate_y(-event.relative.x * MOUSE_SENS)
 		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * MOUSE_SENS, -1.5, 1.5)
+	elif event is InputEventMouseButton and not event.pressed:
+		if event.button_index == MOUSE_BUTTON_RIGHT and blocking:
+			_block(false)
 	elif event is InputEventMouseButton and event.pressed:
 		if not captured:
 			hud.close_menu()
@@ -148,7 +153,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			_primary()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			stop_building()
+			if build_kind != "":
+				stop_building()
+			else:
+				_block(true)
 		elif build_kind != "" and event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_cycle_piece(-1)
 		elif build_kind != "" and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -179,6 +187,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_T:
 				if captured:
 					world.request("trade_ask")
+			KEY_Q:
+				if captured:
+					_shoot()
 			KEY_C:
 				if hud.civ.panel.visible:
 					hud.toggle_menu()
@@ -214,8 +225,11 @@ func _physics_process(delta: float) -> void:
 	var was_on_floor: bool = is_on_floor()
 
 	sneaking = Input.is_physical_key_pressed(KEY_CTRL) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	var sprinting: bool = Input.is_physical_key_pressed(KEY_SHIFT) and stamina > 0.0 and input != Vector2.ZERO and not wading and not sneaking and not overloaded()
+	var sprinting: bool = Input.is_physical_key_pressed(KEY_SHIFT) and stamina > 0.0 and input != Vector2.ZERO and not wading and not sneaking and not overloaded() and not blocking
 	var speed: float = SPRINT_SPEED if sprinting else WALK_SPEED
+	if blocking:
+		speed *= 0.5
+	hand.rotation.z = lerp_angle(hand.rotation.z, 1.0 if blocking else 0.0, 14.0 * delta)
 	if overloaded():
 		speed *= 0.45
 	if sneaking:
@@ -316,12 +330,15 @@ func set_inventory(items: Dictionary, gained: Dictionary, uses: Dictionary = {})
 		hud.refresh_menu()
 
 
-func set_needs(new_health: float, new_hunger: float, new_thirst: float, new_warmth: float, under_roof: bool) -> void:
+func set_needs(new_health: float, new_hunger: float, new_thirst: float, new_warmth: float, under_roof: bool, new_stamina: float = -1.0) -> void:
 	health = new_health
 	hunger = new_hunger
 	thirst = new_thirst
 	warmth = new_warmth
 	sheltered = under_roof
+	# The server keeps the stamina that fighting spends.
+	if new_stamina >= 0.0:
+		stamina = new_stamina
 
 
 ## The server's word on experience just earned.
@@ -365,11 +382,26 @@ func attack_damage() -> float:
 	return Items.weapon(inventory)["damage"]
 
 
-## Called by the world when an animal gets its teeth in.
-func hurt(source: String) -> void:
-	hurt_flash = 1.0
-	Sounds.play(self, "bite", -3.0)
-	show_message("A %s attacks you" % source.to_lower())
+## Called by the world when something hurts this player.
+func hurt(text: String, blocked: bool = false) -> void:
+	hurt_flash = 0.4 if blocked else 1.0
+	Sounds.play(self, "hit" if blocked else "bite", -3.0)
+	show_message(text + ("  (blocked)" if blocked else ""))
+
+
+func _block(on: bool) -> void:
+	blocking = on
+	world.request("block", on)
+
+
+## Q: loose an arrow the way you are looking.
+func _shoot() -> void:
+	if count("Bow") == 0 or count("Arrow") == 0:
+		show_message("You need a bow and arrows (Tab to craft them)")
+	elif swing_timer <= 0.0 and not blocking:
+		_swing()
+		swing_timer = 0.9
+		world.request("shoot", -camera.global_transform.basis.z)
 
 
 # --- Looking and acting -----------------------------------------------------
@@ -419,6 +451,9 @@ func _update_prompt() -> void:
 	if not hit.is_empty():
 		var obj: Object = hit["collider"]
 		var dist: float = hit["distance"]
+		if obj.has_meta("peer"):
+			prompt = "%s\n[Click] Attack   [T] Trade" % world.player_names.get(obj.get_meta("peer"), "Player")
+			return
 		if obj.has_method("creature_name"):
 			if obj.owner_id == multiplayer.get_unique_id():
 				prompt = "Your %s\n[E] Tell it to %s" % [obj.creature_name().to_lower(), "follow" if obj.staying else "stay"]
@@ -432,7 +467,11 @@ func _update_prompt() -> void:
 			return
 		if obj.has_method("structure_kind"):
 			var text: String = obj.prompt_text()
-			prompt = (text + "\n" if text != "" else "") + "[X] Take apart"
+			var land: Dictionary = world.claim_at(obj.global_position)
+			var mine: bool = land.is_empty() or land["id"] == world.my_civ()
+			prompt = (text + "\n" if text != "" else "") + ("[X] Take apart" if mine else "%s   [X] Break it down, in a war" % land["name"])
+			if obj.health < obj.max_health():
+				prompt += "   (%d%% sound)" % ceili(obj.health / obj.max_health() * 100.0)
 			return
 		if obj.has_method("prompt_text") and dist <= REACH and obj.prompt_text() != "":
 			prompt = obj.prompt_text()
@@ -449,8 +488,13 @@ func _primary() -> void:
 		_place()
 		return
 	var hit: Dictionary = _aim(AIM_REACH)
+	if not hit.is_empty() and hit["collider"].has_meta("peer"):
+		if swing_timer <= 0.0 and not blocking:
+			_swing()
+			world.request("hit", hit["collider"].get_meta("peer"))
+		return
 	if not hit.is_empty() and hit["collider"].has_method("creature_name"):
-		if swing_timer > 0.0:
+		if swing_timer > 0.0 or blocking:
 			return
 		_swing()
 		if hit["distance"] <= _weapon_reach() and not hit["collider"].is_tame():
@@ -729,6 +773,7 @@ func respawned(at: Vector3, reason: String) -> void:
 	global_position = at
 	velocity = Vector3.ZERO
 	stamina = 100.0
+	blocking = false
 	stop_fishing("", false)
 	show_message((reason + " You wake up, rested").strip_edges() if reason != "" else "")
 

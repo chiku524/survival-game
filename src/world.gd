@@ -25,6 +25,7 @@ const Skills := preload("res://src/skills.gd")
 const BagScript := preload("res://src/bag.gd")
 const TownScript := preload("res://src/town.gd")
 const CivScript := preload("res://src/civs.gd")
+const CombatScript := preload("res://src/combat.gd")
 const AmbienceScript := preload("res://src/ambience.gd")
 const Sounds := preload("res://src/sounds.gd")
 
@@ -139,7 +140,9 @@ var trade_asks := {}
 ## Civilizations. The server runs them; `civ_public` is what every game is
 ## told: names, colours, levels, land, and which player belongs to which.
 var civ
-var civ_public := {"civs": [], "rel": {}, "who": {}}
+var civ_public := {"civs": [], "rel": {}, "who": {}, "wars": {}}
+## Server: who may hurt whom, and how much.
+var combat
 var trades := {}
 
 
@@ -159,6 +162,8 @@ func _ready() -> void:
 	var test_trade := false
 	var test_civ := false
 	var test_civs := false
+	var test_war := false
+	var test_bow := false
 	var save_arg := ""
 	var profile := ""
 	var time_arg := -1.0
@@ -194,6 +199,10 @@ func _ready() -> void:
 			test_civ = true
 		elif arg == "--test-civs":
 			test_civs = true
+		elif arg == "--test-war":
+			test_war = true
+		elif arg == "--test-bow":
+			test_bow = true
 		elif arg.begins_with("--region="):
 			look_region = int(arg.trim_prefix("--region="))
 		elif arg == "--allow-test-requests":
@@ -226,6 +235,8 @@ func _ready() -> void:
 	_build_towns()
 	civ = CivScript.new()
 	civ.world = self
+	combat = CombatScript.new()
+	combat.world = self
 	# New players arrive inside the first town, where nothing can hurt them.
 	spawn = towns[0].position + Vector3(0.0, 0.5, 9.0)
 	_scatter(ResourceScript.Kind.TREE, 900, 1.0, 11.0)
@@ -274,7 +285,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs
+	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_bow
 	allow_tests = allow_tests or testing
 	is_host = multiplayer.is_server()
 	my_key = _load_key(profile)
@@ -307,7 +318,11 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	if test_civ:
+	if test_bow:
+		_test_bow()
+	elif test_war:
+		_test_war(shot_path)
+	elif test_civ:
 		_test_civ(shot_path)
 	elif test_civs:
 		_test_civs(shot_path)
@@ -475,6 +490,18 @@ func civ_entry(id: int) -> Dictionary:
 ## The civilization this game's player belongs to, or 0.
 func my_civ() -> int:
 	return civ_public["who"].get(multiplayer.get_unique_id(), 0)
+
+
+## How two civilizations stand with each other, in words.
+func relation_text(a: int, b: int) -> String:
+	var k: String = CivScript.pair(a, b)
+	match civ_public["rel"].get(k, ""):
+		"ally":
+			return "allied"
+		"war":
+			var hours: float = civ_public["wars"].get(k, 0.0) - (day * 24.0 + time_of_day)
+			return "AT WAR" if hours <= 0.0 else "war begins in %d h" % ceili(hours)
+	return "neutral"
 
 
 ## Why something cannot be built at a place by a member of civilization
@@ -678,22 +705,9 @@ func request_remove(id: int) -> void:
 		srv_remove.rpc_id(1, id)
 
 
-## Server: an animal has bitten someone.
-func damage_player(id: int, amount: float, source: String) -> void:
-	var c = _char(id)
-	if c == null:
-		return
-	# Nothing can be hurt inside a market town.
-	if town_at(c["pos"]) != "":
-		return
-	c["health"] -= amount * Items.protection(c["inventory"], "armor")
-	if Items.has(c["inventory"], "Hide Armor"):
-		_wear(id, "Hide Armor")
-		_push_inventory(id)
-	if _is_local(id):
-		player.hurt(source)
-	else:
-		cl_hurt.rpc_id(id, source)
+## Server: an animal at `from` has bitten someone.
+func damage_player(id: int, amount: float, source: String, from: Variant = null) -> void:
+	combat.hurt(id, amount, "A %s attacks you" % source.to_lower(), from)
 
 
 ## Where a new animal of this kind should appear. Predators start well away
@@ -812,7 +826,7 @@ func srv_join(player_name: String, key: String) -> void:
 			stocks[node.id] = node.stock
 	var built: Array = []
 	for node in structures.values():
-		built.append([node.id, node.kind, node.position, node.rotation.y, node.owner_id])
+		built.append([node.id, node.kind, node.position, node.rotation.y, node.owner_id, node.health])
 	var tamed: Array = []
 	for animal in creatures:
 		if animal.is_tame():
@@ -843,6 +857,7 @@ func cl_world_state(state: Dictionary) -> void:
 		resources[id].set_stock(stocks[id], false)
 	for entry in state["built"]:
 		_add_structure(entry[0], entry[1], entry[2], entry[3], entry[4])
+		structures[entry[0]].health = entry[5]
 	for entry in state["tamed"]:
 		cl_creature_owner(entry[0], entry[1], entry[2], entry[3])
 	cl_civs(state["civs"])
@@ -987,8 +1002,8 @@ func cl_trade_end(text: String) -> void:
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func cl_needs(health: float, hunger: float, thirst: float, warmth: float, sheltered: bool) -> void:
-	player.set_needs(health, hunger, thirst, warmth, sheltered)
+func cl_needs(health: float, hunger: float, thirst: float, warmth: float, sheltered: bool, stamina: float) -> void:
+	player.set_needs(health, hunger, thirst, warmth, sheltered, stamina)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1012,8 +1027,35 @@ func cl_fish_end(text: String) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func cl_hurt(source: String) -> void:
-	player.hurt(source)
+func cl_hurt(text: String, blocked: bool) -> void:
+	player.hurt(text, blocked)
+
+
+## An arrow has flown: show it for a moment.
+@rpc("authority", "call_local", "reliable")
+func cl_arrow(from: Vector3, to: Vector3) -> void:
+	if from.distance_to(to) < 0.5:
+		return
+	var shaft := MeshInstance3D.new()
+	shaft.mesh = Mat.box(Vector3(0.03, 0.03, 1.0))
+	shaft.material_override = Mat.make(Color(0.85, 0.8, 0.65), 0.8)
+	add_child(shaft)
+	shaft.look_at_from_position(from, to, Vector3.UP if absf((to - from).normalized().y) < 0.95 else Vector3.RIGHT)
+	Sounds.play_at(self, from, "swing", -6.0, 1.5)
+	Sounds.play_at(self, to, "hit", -8.0, 1.3)
+	var t := create_tween()
+	t.tween_property(shaft, "global_position", to, clampf(from.distance_to(to) / 90.0, 0.05, 0.5))
+	t.tween_interval(0.6)
+	t.tween_callback(shaft.queue_free)
+
+
+@rpc("authority", "call_local", "reliable")
+func cl_structure_hit(id: int, health: float) -> void:
+	if structures.has(id):
+		var louder: bool = health < structures[id].health
+		structures[id].health = health
+		if louder:
+			Sounds.play_at(self, structures[id].position + Vector3(0.0, 1.0, 0.0), "hit", -2.0, 0.7)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -1083,10 +1125,16 @@ func _attack(peer: int, index: int) -> void:
 	var creature = creatures[index]
 	if not creature.is_alive() or creature.is_tame() or not _peer_within(peer, creature.global_position, MAX_ATTACK_DISTANCE):
 		return
-	var damage: float = Items.weapon(c["inventory"])["damage"] * (1.0 + Skills.level_of(c["skills"], "Combat") / 100.0)
-	_xp(peer, "Combat", minf(damage, creature.health) * 0.5)
+	if not combat.ready(peer, c, CombatScript.SWING_STAMINA, CombatScript.SWING_SECONDS):
+		return
 	_wear(peer, Items.weapon_name(c["inventory"]))
 	_push_inventory(peer)
+	_hit_creature(peer, c, creature, Items.weapon(c["inventory"])["damage"] * (1.0 + Skills.level_of(c["skills"], "Combat") / 100.0))
+
+
+## Server: a blow or an arrow has landed on an animal.
+func _hit_creature(peer: int, c: Dictionary, creature, damage: float) -> void:
+	_xp(peer, "Combat", minf(damage, creature.health) * 0.5)
 	if creature.take_damage(damage):
 		# A practised hunter wastes less of the animal.
 		var hunting: int = Skills.level_of(c["skills"], "Hunting")
@@ -1204,7 +1252,10 @@ func _remove(peer: int, id: int) -> void:
 		return
 	var problem: String = civ.remove_problem(peer, _char(peer), node)
 	if problem != "":
-		_notice(peer, problem)
+		# In a war, what cannot be taken apart can be broken down.
+		var blow: String = combat.siege(peer, _char(peer), node)
+		if blow != "hit":
+			_notice(peer, problem if blow == "" else blow)
 		return
 	if Items.weight(node.items) > 0.0:
 		_notice(peer, "Empty the chest first")
@@ -1301,7 +1352,7 @@ func _enter(peer: int, player_name: String, key: String) -> Dictionary:
 		key += "+"
 	peer_key[peer] = key
 	if not characters.has(key):
-		characters[key] = {"inventory": {}, "skills": {}, "health": 100.0, "hunger": 100.0, "thirst": 100.0, "warmth": 100.0, "pos": Vector3.ZERO, "has_pos": false}
+		characters[key] = {"inventory": {}, "skills": {}, "health": 100.0, "hunger": 100.0, "thirst": 100.0, "warmth": 100.0, "pos": Vector3.ZERO, "has_pos": false, "born": day}
 	var c: Dictionary = characters[key]
 	if not c.has("spawn"):
 		c["spawn"] = _spawn_for(peer)
@@ -1313,6 +1364,9 @@ func _enter(peer: int, player_name: String, key: String) -> Dictionary:
 			c[part] = {}
 	c["sheltered"] = false
 	c["shelter_timer"] = 0.0
+	c["stamina"] = 100.0
+	c["blocking"] = false
+	c["next_swing"] = 0
 	civ.enter(c, key)
 	player_names[peer] = player_name
 	# Their animals have been waiting for them.
@@ -1343,6 +1397,11 @@ func _tick_characters(delta: float) -> void:
 		c["hunger"] = maxf(c["hunger"] - 0.2 * effort * delta, 0.0)
 		c["thirst"] = maxf(c["thirst"] - 0.28 * effort * delta, 0.0)
 		_tick_warmth(peer, c, pos, delta)
+		# Sprinting spends stamina; a raised guard keeps it from coming back.
+		if speed > 6.0:
+			c["stamina"] = maxf(c["stamina"] - 18.0 * delta, 0.0)
+		elif not c["blocking"]:
+			c["stamina"] = minf(c["stamina"] + 12.0 * delta, 100.0)
 		if c["hunger"] <= 0.0 or c["thirst"] <= 0.0:
 			c["health"] -= 2.0 * delta
 		elif c["hunger"] > 40.0 and c["thirst"] > 40.0 and c["warmth"] > 20.0:
@@ -1353,9 +1412,9 @@ func _tick_characters(delta: float) -> void:
 			_kill(peer, "You died.")
 
 		if _is_local(peer):
-			player.set_needs(c["health"], c["hunger"], c["thirst"], c["warmth"], c["sheltered"])
+			player.set_needs(c["health"], c["hunger"], c["thirst"], c["warmth"], c["sheltered"], c["stamina"])
 		elif send:
-			cl_needs.rpc_id(peer, c["health"], c["hunger"], c["thirst"], c["warmth"], c["sheltered"])
+			cl_needs.rpc_id(peer, c["health"], c["hunger"], c["thirst"], c["warmth"], c["sheltered"], c["stamina"])
 
 
 ## Cold comes from the night, the rain, and the water. A campfire warms you
@@ -1410,8 +1469,9 @@ func _kill(peer: int, reason: String) -> void:
 		at.y = maxf(terrain.height_at(at.x, at.z), terrain.water_level)
 		_drop_bag(at, dropped, "%s's bag" % c["name"], BAG_SECONDS)
 		reason += " What you carried is in a bag where you fell."
-	for need in ["health", "hunger", "thirst", "warmth"]:
+	for need in ["health", "hunger", "thirst", "warmth", "stamina"]:
 		c[need] = 100.0
+	c["blocking"] = false
 	fishers.erase(peer)
 	_push_inventory(peer)
 	_send_home(peer, reason)
@@ -1661,7 +1721,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				return
 			Items.pay(inv, recipe["cost"])
 			c["wear"].erase(recipe["item"])
-			_grant(peer, recipe["item"], 1)
+			_grant(peer, recipe["item"], recipe.get("makes", 1))
 			var worth: float = 30.0 if recipe["once"] else (12.0 if recipe["station"] == "furnace" else 5.0)
 			_xp(peer, "Crafting", worth * Skills.TIER_XP[recipe["tier"]])
 		"repair":
@@ -1881,6 +1941,22 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		"test_bite":
 			if allow_tests and fishers.has(peer):
 				fishers[peer]["bite_in"] = 0.3
+		"hit":
+			if typeof(arg) == TYPE_INT:
+				combat.hit(peer, arg)
+		"shoot":
+			if typeof(arg) == TYPE_VECTOR3:
+				combat.shoot(peer, arg)
+		"block":
+			c["blocking"] = typeof(arg) == TYPE_BOOL and arg and c["stamina"] > 5.0
+		"test_born":
+			# Command-line tests only: an old hand, not a newcomer.
+			if allow_tests:
+				c["born"] = -100
+		"test_time":
+			if allow_tests and typeof(arg) == TYPE_FLOAT:
+				time_of_day = arg
+				time_timer = 0.0
 		"test_day":
 			# Command-line tests only: let days go by.
 			if allow_tests and typeof(arg) == TYPE_INT:
@@ -1947,7 +2023,7 @@ func save_world() -> void:
 		return
 	var built: Array = []
 	for node in structures.values():
-		built.append([node.id, node.kind, node.position, node.rotation.y, node.owner_key, node.items, node.wear, node.civ])
+		built.append([node.id, node.kind, node.position, node.rotation.y, node.owner_key, node.items, node.wear, node.civ, node.health])
 	var dropped: Array = []
 	for bag in bags.values():
 		dropped.append([bag.position, bag.items, bag.label, bag.time_left])
@@ -2013,6 +2089,8 @@ func _load_world() -> void:
 			structures[entry[0]].wear = entry[6]
 		if entry.size() > 7:
 			structures[entry[0]].civ = entry[7]
+		if entry.size() > 8:
+			structures[entry[0]].health = entry[8]
 	next_structure_id = data["next_structure_id"]
 	offers = data.get("offers", {})
 	next_offer_id = data.get("next_offer_id", 1)
@@ -2052,6 +2130,8 @@ func _server_tick(delta: float) -> void:
 			cl_bag_remove.rpc(id)
 
 	civ.daily()
+	civ.tick()
+	combat.tick()
 
 	save_timer -= delta
 	if save_timer <= 0.0:
@@ -2816,6 +2896,7 @@ func _test_civs(shot_path: String) -> void:
 		if entry["id"] != my_civ():
 			theirs = entry["id"]
 	if is_host:
+		request("civ_give", ["Coins", 150])
 		request("civ_rel", [theirs, "ally"])
 	await until.call(16.5)
 	if not is_host:
@@ -2835,6 +2916,166 @@ func _test_civs(shot_path: String) -> void:
 	await until.call(19.5)
 	print("TEST war: relations=%s message='%s'" % [civ_public["rel"], player.message])
 	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
+	get_tree().quit()
+
+
+## `--test-war` is run by a host and a client together: blows, blocking and
+## arrows in the wild, land where nobody may fight, a declared war, a town
+## hall broken down, and the spoils.
+func _test_war(shot_path: String) -> void:
+	while remote_players.is_empty():
+		await get_tree().create_timer(0.2).timeout
+	var began: int = Time.get_ticks_msec()
+	var until := func(t: float) -> void:
+		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
+	var other: int = remote_players.keys()[0]
+	var me: int = multiplayer.get_unique_id()
+	await until.call(1.0)
+	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 300, "Spear": 1, "Bow": 1, "Arrow": 10, "Stone Axe": 1, "Battering Ram": 1, "Copper Armor": 1})
+	if is_host:
+		request("test_time", 13.0)
+	var site: Vector3 = _test_site(towns[0].position, 100.0)
+	var wild: Vector3 = site + Vector3(0.0, 0.0, 12.0)
+	_test_go(wild + Vector3(-1.2 if is_host else 1.2, 0.0, 0.0))
+	await until.call(2.5)
+	if is_host:
+		request("hit", other)
+	await until.call(3.5)
+	if is_host:
+		print("TEST newcomer: message='%s'" % player.message)
+	else:
+		print("TEST newcomer: health=%.0f" % player.health)
+	request("test_born")
+	await until.call(4.5)
+	if is_host:
+		request("hit", other)
+	await until.call(5.5)
+	if not is_host:
+		print("TEST blow: health=%.0f message='%s' armor_uses=%s" % [player.health, player.message, player.wear.get("Copper Armor")])
+		player.look_at_point(remote_players[other].global_position + Vector3(0.0, 1.5, 0.0))
+		player._block(true)
+	await until.call(6.5)
+	var before: float = player.health
+	if is_host:
+		request("hit", other)
+	await until.call(7.5)
+	if not is_host:
+		print("TEST blocked: health_change=%.0f stamina=%.0f message='%s'" % [player.health - before, player.stamina, player.message])
+		player._block(false)
+	else:
+		_test_go(wild + Vector3(-9.0, 0.0, 0.0))
+	await until.call(8.0)
+	before = player.health
+	await until.call(8.7)
+	if is_host:
+		var aim: Vector3 = remote_players[other].global_position + Vector3(0.0, 1.0, 0.0) - (player.global_position + Vector3(0.0, 1.55, 0.0))
+		request("shoot", aim.normalized())
+	await until.call(9.5)
+	if is_host:
+		print("TEST arrow loosed: arrows=%d stamina=%.0f" % [player.count("Arrow"), player.stamina])
+		_test_go(site + Vector3(0.0, 0.0, 7.0))
+	else:
+		print("TEST arrow: health_change=%.0f message='%s'" % [player.health - before, player.message])
+	await until.call(10.5)
+	var second: Vector3 = _test_site(site, 135.0)
+	if is_host:
+		request_place("townhall", site, 0.0)
+	else:
+		_test_go(second + Vector3(0.0, 0.0, 7.0))
+	await until.call(11.5)
+	if not is_host:
+		request_place("townhall", second, 0.0)
+	await until.call(12.5)
+	request("civ_give", ["Coins", 200])
+	if not is_host:
+		_test_go(site + Vector3(1.5, 0.0, 7.0))
+	await until.call(14.0)
+	var theirs: int = 0
+	for entry in civ_public["civs"]:
+		if entry["id"] != my_civ():
+			theirs = entry["id"]
+	var hall: int = -1
+	for id in structures:
+		if structures[id].kind == "townhall" and structures[id].position.distance_to(site) < 1.0:
+			hall = id
+	if is_host:
+		request("hit", other)
+	else:
+		request("civ_rel", [theirs, "war"])
+	await until.call(15.0)
+	print("TEST peace on claimed land: message='%s' health=%.0f" % [player.message, player.health])
+	if is_host:
+		request("test_day", 4)
+	await until.call(16.0)
+	if not is_host:
+		request("civ_rel", [theirs, "war"])
+	await until.call(17.0)
+	if not is_host:
+		request("civ_open")
+		request_remove(hall)
+	await until.call(18.0)
+	print("TEST declared: relation='%s' message='%s' hall=%.0f" % [relation_text(theirs, my_civ()), player.message, structures[hall].health])
+	if not is_host:
+		print("TEST war chest: treasury=%d" % hud.civ.state["coins"])
+		hud.toggle_menu()
+	if is_host:
+		request("test_day", 1)
+	await until.call(19.5)
+	print("TEST begun: relation='%s' message='%s'" % [relation_text(theirs, my_civ()), player.message])
+	before = player.health
+	if is_host:
+		request("hit", other)
+	else:
+		for i in 3:
+			request_remove(hall)
+			await get_tree().create_timer(1.1).timeout
+	await until.call(23.5)
+	if is_host:
+		print("TEST siege: hall=%.0f of %.0f" % [structures[hall].health, structures[hall].max_health()])
+		if shot_path != "":
+			hud.civ.toggle_map()
+			await get_tree().create_timer(0.6).timeout
+			get_viewport().get_texture().get_image().save_png(shot_path)
+			hud.toggle_menu()
+		structures[hall].health = 100.0
+	else:
+		print("TEST fight on claimed land in a war: health_change=%.0f message='%s'" % [player.health - before, player.message])
+	await until.call(25.0)
+	if not is_host:
+		request_remove(hall)
+	await until.call(26.5)
+	request("civ_open")
+	await get_tree().create_timer(0.5).timeout
+	print("TEST fallen: civs=%s my_civ=%d treasury=%s bags=%d halls=%d message='%s'" % [civ_public["civs"].map(func(e): return e["name"]), my_civ(), hud.civ.state.get("coins"), bags.size(), structures.values().filter(func(n): return n.kind == "townhall").size(), player.message])
+	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
+	get_tree().quit()
+
+
+## `--test-bow` makes arrows and shoots the nearest deer.
+func _test_bow() -> void:
+	await get_tree().create_timer(2.0).timeout
+	request("test_set", {"Wood": 10, "Stone": 10, "Fiber": 20})
+	for i in Items.RECIPES.size():
+		if Items.RECIPES[i]["item"] in ["Bow", "Arrow"]:
+			request("craft", i)
+	await get_tree().create_timer(0.4).timeout
+	print("TEST made: %s" % player.inventory)
+	var deer = null
+	for animal in creatures:
+		if animal.kind == CreatureScript.Kind.DEER and (deer == null or animal.global_position.distance_to(player.global_position) < deer.global_position.distance_to(player.global_position)):
+			deer = animal
+	var shots := 0
+	while deer.is_alive() and shots < 6:
+		var at: Vector3 = deer.global_position
+		player.global_position = Vector3(at.x + 9.0, terrain.height_at(at.x + 9.0, at.z) + 0.6, at.z)
+		player.velocity = Vector3.ZERO
+		await get_tree().create_timer(0.15).timeout
+		var aim: Vector3 = deer.global_position + Vector3(0.0, 0.7, 0.0) - (player.global_position + Vector3(0.0, 1.55, 0.0))
+		request("shoot", aim.normalized())
+		shots += 1
+		await get_tree().create_timer(1.0).timeout
+		print("TEST shot %d: deer_health=%.0f of %.0f arrows=%d stamina=%.0f" % [shots, deer.health, deer.max_health(), player.count("Arrow"), player.stamina])
+	print("TEST hunted: alive=%s inventory=%s bow_uses=%s skills=%s" % [deer.is_alive(), player.inventory, player.wear.get("Bow"), player.skills])
 	get_tree().quit()
 
 

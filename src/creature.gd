@@ -285,7 +285,7 @@ func _simulate(delta: float) -> void:
 			if bite_timer <= 0.0:
 				bite_timer = ATTACK_INTERVAL
 				_lunge()
-				world.damage_player(near["id"], bite(), creature_name())
+				world.damage_player(near["id"], bite(), creature_name(), global_position)
 		else:
 			gait = Gait.RUN
 	else:

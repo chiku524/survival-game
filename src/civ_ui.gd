@@ -80,7 +80,7 @@ func build() -> void:
 	others = hud.market._list(right, Vector2(360.0, 200.0))
 
 	var hint := Label.new()
-	hint.text = "C or Esc closes this. N shows the map. Coins you give pay the upkeep; goods are used up. Both raise the level."
+	hint.text = "C or Esc closes this. N shows the map. Coins you give pay the upkeep; goods are used up. Both raise the level. War costs 100 coins and begins a day after it is declared."
 	hint.modulate = Color(1.0, 1.0, 1.0, 0.65)
 	box.add_child(hint)
 
@@ -197,7 +197,7 @@ func refresh() -> void:
 		var now: String = world.civ_public["rel"].get(Civs.pair(civ["id"], state["id"]), "neutral") if member else "neutral"
 		var row := HBoxContainer.new()
 		others.add_child(row)
-		var note: String = {"neutral": "neutral", "ally": "allied", "war": "AT WAR"}[now]
+		var note: String = world.relation_text(civ["id"], state["id"]) if member else "neutral"
 		if asked.has(civ["id"]):
 			note += ", offers %s" % ("an alliance" if asked[civ["id"]] == "ally" else "peace")
 		_text(row, "%s\nlevel %d, %s" % [civ["name"], civ["level"], note], 190.0)
@@ -209,6 +209,8 @@ func refresh() -> void:
 			hud.market._button(row, "War", func(): world.request("civ_rel", [civ["id"], "war"]))
 		if now != "neutral":
 			hud.market._button(row, "Peace" if now == "war" else "End", func(): world.request("civ_rel", [civ["id"], "neutral"]))
+		if now == "war":
+			hud.market._button(row, "Yield", func(): world.request("civ_rel", [civ["id"], "surrender"]))
 
 
 func _text(parent: Control, text: String, width: float) -> void:
@@ -275,7 +277,7 @@ class MapView extends Control:
 					if civ["id"] == mine:
 						tag += " (yours)"
 					elif now != "":
-						tag += " (allied)" if now == "ally" else " (at war)"
+						tag += " (%s)" % world.relation_text(civ["id"], mine).to_lower()
 					draw_string_outline(font, at + Vector2(8.0, -6.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color.BLACK)
 					draw_string(font, at + Vector2(8.0, -6.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
 

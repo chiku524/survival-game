@@ -68,7 +68,7 @@ func _ready() -> void:
 
 	var help := _label(root, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_END, 15)
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	help.text = "WASD move   Shift sprint   Ctrl sneak   Space jump\nClick: attack / gather   E: use / feed / fish / drink\nTab: craft, build, skills   F: eat   H: bandage   T: trade\nC: civilization   N: map   M: sound on/off\nEsc: release mouse, then Q: quit to menu"
+	help.text = "WASD move   Shift sprint   Ctrl sneak   Space jump\nClick: attack / gather   Right click: block   Q: shoot\nE: use / feed / fish / drink   X: take apart\nTab: craft, build, skills   F: eat   H: bandage   T: trade\nC: civilization   N: map   M: sound on/off\nEsc: release mouse, then Q: quit to menu"
 
 	var stats := VBoxContainer.new()
 	stats.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
