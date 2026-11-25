@@ -139,6 +139,34 @@ static func weapon(inventory: Dictionary) -> Dictionary:
 	return best
 
 
+## Everything carried that can be held in the hand, in a steady order:
+## spears, axes, pickaxes, each from the best down, then the bow.
+static func holdable(inventory: Dictionary) -> Array:
+	var out: Array = []
+	for kind in ["spear", "axe", "pick"]:
+		for tier in range(5, 0, -1):
+			for item in ITEMS:
+				if ITEMS[item].get("tool", "") == kind and ITEMS[item]["tier"] == tier and has(inventory, item):
+					out.append(item)
+	if has(inventory, "Bow"):
+		out.append("Bow")
+	return out
+
+
+## What a blow is struck with: the thing held if the player has chosen one,
+## otherwise the hardest-hitting thing carried. "" means bare hands, which
+## is also all that a pickaxe or a bow is worth in a fight.
+static func striking(inventory: Dictionary, held: String) -> String:
+	if held == "" or not has(inventory, held):
+		return weapon_name(inventory)
+	return held if ITEMS[held].has("damage") else ""
+
+
+static func striking_info(inventory: Dictionary, held: String) -> Dictionary:
+	var item: String = striking(inventory, held)
+	return FISTS if item == "" else ITEMS[item]
+
+
 ## The best tool of a kind carried ("axe", "pick", or "spear"), or "".
 static func best_tool(inventory: Dictionary, kind: String) -> String:
 	var best := ""

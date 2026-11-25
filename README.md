@@ -47,7 +47,7 @@ Press **Tab** for the craft and build menu.
 ![Craft and build menu](docs/crafting.png)
 
 - **Materials:** trees give wood, rocks give stone, and bushes give berries and fiber. Animals give raw meat and hide.
-- **Tools:** the axe and pickaxe double what you gather. The spear is the best weapon; without one you fight with the axe or your fists.
+- **Tools:** the axe and pickaxe double what you gather. The spear is the best weapon; without one you fight with the axe or your fists. The game shows and uses whatever suits the job unless you turn the mouse wheel, which goes round everything you can hold: spears, axes, pickaxes, and the bow. A blow is then struck with what you hold (a pickaxe or bow is worth no more than fists), a click with the bow in hand looses an arrow, and trees and rocks are still worked with the right tool whatever you hold. One stop on the wheel hands the choice back to the game.
 - **Animals:** deer run away. Boars charge when you get close and can be outrun. Wolves are faster than you can walk, so fight, sprint, or get to a fire. Killed animals return elsewhere after a few minutes.
 - **Food:** cook raw meat and fish at a campfire (E), then eat with F. Cooked meat fills the most, then cooked fish, then berries.
 - **Warmth:** it drops at night, in the rain, and fastest in water. A campfire restores it quickly, a roof keeps the rain off and halves the night chill, and hide armor halves all of it. At zero you start losing health.
@@ -287,6 +287,7 @@ The server holds every character: what they carry, their health, hunger, thirst 
 
 Every key except Esc and the mouse buttons can be changed in Settings.
 | R / mouse wheel / right click | While building: turn, change piece, stop |
+| Mouse wheel | Otherwise: change what you hold |
 | X | Take apart the piece you are aiming at |
 | Esc | Release the mouse |
 | Q (after Esc) | Quit to the menu |
@@ -332,6 +333,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-settings` | Self-test: the first steps guide, changing keys, and the settings screen |
 | `--test-lan` | Self-test: sit at the menu for five seconds and report the games heard on the network |
 | `--test-speed` | Self-test for a client of a server that is not taking test requests: claim to jump 70 m and see whether the server puts you back |
+| `--test-hold` | Self-test: turning the mouse wheel through what is carried, and striking with what is held |
 | `--test-bow` | Self-test: making arrows and shooting a deer |
 | `--test-war` | Self-test for a host and a client together: blows, blocking, arrows, where fighting is refused, a declared war, and a town hall broken down |
 | `--test-civs` | Self-test for a host and a client together: inviting, ranks, land that keeps others out, a second town, and an alliance |

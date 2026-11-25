@@ -81,6 +81,9 @@ var net_timer := 0.0
 var swing_timer := 0.0
 var hand: Node3D
 var hand_item := ""
+## What the player has chosen to hold with the mouse wheel, or "" to let
+## the game show and use whatever suits the job.
+var held := ""
 var sneaking := false
 ## Holding the right mouse button: blows from the front do far less.
 var blocking := false
@@ -161,10 +164,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				stop_building()
 			else:
 				_block(true)
-		elif build_kind != "" and event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_cycle_piece(-1)
-		elif build_kind != "" and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_cycle_piece(1)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			if build_kind != "":
+				_cycle_piece(-1)
+			else:
+				cycle_held(-1)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			if build_kind != "":
+				_cycle_piece(1)
+			else:
+				cycle_held(1)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_ESCAPE:
 			if hud.menu_open:
@@ -387,7 +396,7 @@ func craft(recipe_index: int) -> bool:
 
 
 func attack_damage() -> float:
-	return Items.weapon(inventory)["damage"]
+	return Items.striking_info(inventory, held)["damage"]
 
 
 ## Called by the world when something hurts this player.
@@ -440,7 +449,7 @@ func _aim(reach: float) -> Dictionary:
 
 
 func _weapon_reach() -> float:
-	return Items.weapon(inventory)["reach"]
+	return Items.striking_info(inventory, held)["reach"]
 
 
 func _update_prompt() -> void:
@@ -496,6 +505,11 @@ func _primary() -> void:
 		_place()
 		return
 	var hit: Dictionary = _aim(AIM_REACH)
+	# With the bow in hand a click looses an arrow, unless it is aimed at
+	# something to gather or use.
+	if held == "Bow" and (hit.is_empty() or hit["collider"].has_meta("peer") or (hit["collider"].has_method("creature_name") and not hit["collider"].is_tame())):
+		_shoot()
+		return
 	if not hit.is_empty() and hit["collider"].has_meta("peer"):
 		if swing_timer <= 0.0 and not blocking:
 			_swing()
@@ -669,13 +683,36 @@ func _demolish() -> void:
 
 # --- Held tool --------------------------------------------------------------
 
-## Show the best thing carried: spear, then axe, then pickaxe.
+## The mouse wheel: hold the next or the last thing carried. One stop on the
+## way round is "whatever suits", which is how the game starts out.
+func cycle_held(step: int) -> void:
+	var choices: Array = [""] + Items.holdable(inventory)
+	if choices.size() == 1:
+		show_message("You have nothing to hold yet")
+		return
+	held = choices[posmod(choices.find(held) + step, choices.size())]
+	world.request("hold", held)
+	_update_hand()
+	if held == "":
+		show_message("Holding whatever suits the job")
+	elif held == "Bow":
+		show_message("Holding your bow: click to loose an arrow")
+	else:
+		show_message("Holding your %s" % held.to_lower())
+
+
+## Show what the player chose to hold, or else the best thing carried:
+## spear, then axe, then pickaxe.
 func _update_hand() -> void:
-	var want := ""
+	if held != "" and count(held) == 0:
+		# It broke, or was sold, banked, or lost.
+		held = ""
+		world.request("hold", "")
+	var want: String = held
 	for kind in ["spear", "axe", "pick"]:
-		want = Items.best_tool(inventory, kind)
 		if want != "":
 			break
+		want = Items.best_tool(inventory, kind)
 	if fishing != Fishing.NONE:
 		want = "Fishing Rod"
 	if want == hand_item:
@@ -697,6 +734,18 @@ func _update_hand() -> void:
 		rod_tip = Node3D.new()
 		rod_tip.position.y = 1.7
 		rod.add_child(rod_tip)
+	elif want == "Bow":
+		# Upright at arm's length, its belly curving away, with the string.
+		var bow := Node3D.new()
+		bow.position = Vector3(-0.02, 0.12, -0.3)
+		bow.rotation = Vector3(0.0, 1.0, 0.12)
+		hand.add_child(bow)
+		var stave: Array = []
+		for i in 7:
+			var along: float = i / 3.0 - 1.0
+			stave.append([Vector3(0.0, along * 0.55, -0.17 * (1.0 - along * along)), 0.012 + 0.008 * (1.0 - absf(along)), 0.016 + 0.01 * (1.0 - absf(along)), Color.WHITE])
+		Mat.add_mesh(bow, Mat.loft("held_bow", stave, 8), wood, Vector3.ZERO)
+		Mat.add_mesh(bow, Mat.box(Vector3(0.004, 1.1, 0.004)), Mat.make(Color(0.85, 0.8, 0.7), 0.9), Vector3.ZERO)
 	elif want.ends_with("Spear"):
 		# The shaft and tip point forward, away from the camera.
 		Mat.add_mesh(hand, Mat.limb(), wood, Vector3(0.0, 0.0, -0.2), Vector3(0.035, 1.5, 0.035), Vector3(-PI * 0.5, 0.0, 0.0))

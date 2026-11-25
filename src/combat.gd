@@ -117,7 +117,7 @@ func hit(peer: int, target: int) -> void:
 	var problem: String = fight_problem(peer, target)
 	if c == null or problem == "There is nobody there":
 		return
-	var weapon: Dictionary = Items.weapon(c["inventory"])
+	var weapon: Dictionary = Items.striking_info(c["inventory"], c.get("held", ""))
 	if world.player_position(peer).distance_to(world.player_position(target)) > weapon["reach"] + 2.0:
 		return
 	if problem != "":
@@ -125,7 +125,7 @@ func hit(peer: int, target: int) -> void:
 		return
 	if not ready(peer, c, SWING_STAMINA, SWING_SECONDS):
 		return
-	world._wear(peer, Items.weapon_name(c["inventory"]))
+	world._wear(peer, Items.striking(c["inventory"], c.get("held", "")))
 	world._push_inventory(peer)
 	_strike(peer, target, weapon["damage"] * (1.0 + Skills.level_of(c["skills"], "Combat") / 100.0), "%s hits you" % c["name"])
 

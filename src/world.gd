@@ -174,6 +174,7 @@ func _ready() -> void:
 	var test_civs := false
 	var test_war := false
 	var test_bow := false
+	var test_hold := false
 	var test_speed := false
 	var test_settings := false
 	var save_arg := ""
@@ -215,6 +216,8 @@ func _ready() -> void:
 			test_war = true
 		elif arg == "--test-bow":
 			test_bow = true
+		elif arg == "--test-hold":
+			test_hold = true
 		elif arg == "--test-speed":
 			test_speed = true
 		elif arg == "--test-settings":
@@ -304,7 +307,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_bow or test_settings
+	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_bow or test_hold or test_settings
 	allow_tests = allow_tests or testing
 	is_host = multiplayer.is_server()
 	my_key = _load_key(profile)
@@ -343,6 +346,8 @@ func _ready() -> void:
 		_test_speed()
 	elif test_bow:
 		_test_bow()
+	elif test_hold:
+		_test_hold(shot_path)
 	elif test_war:
 		_test_war(shot_path)
 	elif test_civ:
@@ -1180,9 +1185,10 @@ func _attack(peer: int, index: int) -> void:
 		return
 	if not combat.ready(peer, c, CombatScript.SWING_STAMINA, CombatScript.SWING_SECONDS):
 		return
-	_wear(peer, Items.weapon_name(c["inventory"]))
+	var struck_with: Dictionary = Items.striking_info(c["inventory"], c.get("held", ""))
+	_wear(peer, Items.striking(c["inventory"], c.get("held", "")))
 	_push_inventory(peer)
-	_hit_creature(peer, c, creature, Items.weapon(c["inventory"])["damage"] * (1.0 + Skills.level_of(c["skills"], "Combat") / 100.0))
+	_hit_creature(peer, c, creature, struck_with["damage"] * (1.0 + Skills.level_of(c["skills"], "Combat") / 100.0))
 
 
 ## Server: a blow or an arrow has landed on an animal.
@@ -2001,6 +2007,9 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		"shoot":
 			if typeof(arg) == TYPE_VECTOR3:
 				combat.shoot(peer, arg)
+		"hold":
+			# What the player has chosen to hold; "" lets the game choose.
+			c["held"] = arg if typeof(arg) == TYPE_STRING and Items.has(c["inventory"], arg) else ""
 		"block":
 			c["blocking"] = typeof(arg) == TYPE_BOOL and arg and c["stamina"] > 5.0
 		"test_born":
@@ -3155,6 +3164,54 @@ func _test_bow() -> void:
 		await get_tree().create_timer(1.0).timeout
 		print("TEST shot %d: deer_health=%.0f of %.0f arrows=%d stamina=%.0f" % [shots, deer.health, deer.max_health(), player.count("Arrow"), player.stamina])
 	print("TEST hunted: alive=%s inventory=%s bow_uses=%s skills=%s" % [deer.is_alive(), player.inventory, player.wear.get("Bow"), player.skills])
+	get_tree().quit()
+
+
+## `--test-hold`: turn the wheel through what is carried, and see that a
+## blow is struck with whatever is held.
+func _test_hold(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	player.cycle_held(1)
+	print("TEST empty hands: held='%s' message='%s'" % [player.held, player.message])
+	request("test_set", {"Spear": 1, "Stone Axe": 1, "Copper Axe": 1, "Stone Pickaxe": 1, "Bow": 1, "Arrow": 3})
+	await get_tree().create_timer(0.4).timeout
+	print("TEST can hold: %s; by default shows '%s', damage %.0f" % [Items.holdable(player.inventory), player.hand_item, player.attack_damage()])
+	var seen: Array = []
+	for i in 6:
+		player.cycle_held(1)
+		seen.append("%s (%s, %.0f)" % [player.held if player.held != "" else "best", player.hand_item, player.attack_damage()])
+	print("TEST wheel down: %s" % [seen])
+	player.cycle_held(-1)
+	print("TEST wheel up: held='%s'" % player.held)
+	# Strike the nearest boar once with the axe, then once left to choose.
+	var boar = null
+	for animal in creatures:
+		if animal.kind == CreatureScript.Kind.BOAR and (boar == null or animal.global_position.distance_to(player.global_position) < boar.global_position.distance_to(player.global_position)):
+			boar = animal
+	boar.posed = true
+	var results: Array = []
+	for choice in ["Stone Axe", "Stone Pickaxe", ""]:
+		while player.held != choice:
+			player.cycle_held(1)
+		var at: Vector3 = boar.global_position
+		player.global_position = Vector3(at.x + 1.6, at.y + 0.3, at.z)
+		player.velocity = Vector3.ZERO
+		await get_tree().create_timer(0.5).timeout
+		var before: float = boar.health
+		request_attack(boar.index)
+		await get_tree().create_timer(0.6).timeout
+		results.append("%s: -%.0f" % [choice if choice != "" else "best", before - boar.health])
+	print("TEST blows on a boar: %s wear=%s" % [results, player.wear])
+	# Losing the thing held goes back to the best.
+	while player.held != "Bow":
+		player.cycle_held(1)
+	if shot_path != "":
+		player.look_at_point(player.global_position + Vector3(4.0, 1.4, 4.0))
+		await get_tree().create_timer(0.5).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path)
+	request("test_set", {"Spear": 1, "Bow": 0})
+	await get_tree().create_timer(0.4).timeout
+	print("TEST bow gone: held='%s' shows '%s'" % [player.held, player.hand_item])
 	get_tree().quit()
 
 
