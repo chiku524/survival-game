@@ -1,0 +1,149 @@
+extends RefCounted
+## This PC's settings: mouse, sound, view, keys, and the servers joined
+## lately. Kept in user://settings.cfg and shared by every script.
+
+const PATH := "user://settings.cfg"
+## Everything that can be rebound, in the order shown, with its usual key.
+const ACTIONS := [
+	["forward", "Move forward", KEY_W], ["back", "Move back", KEY_S], ["left", "Move left", KEY_A], ["right", "Move right", KEY_D],
+	["jump", "Jump", KEY_SPACE], ["sprint", "Sprint", KEY_SHIFT], ["sneak", "Sneak", KEY_CTRL],
+	["use", "Use, gather, feed, fish, drink", KEY_E], ["eat", "Eat", KEY_F], ["bandage", "Use a bandage", KEY_H],
+	["shoot", "Loose an arrow", KEY_Q], ["take_apart", "Take apart or break down", KEY_X], ["turn", "Turn the piece being built", KEY_R],
+	["trade", "Trade with a player", KEY_T], ["menu", "Craft, build, skills", KEY_TAB], ["civ", "Civilization", KEY_C],
+	["map", "Map", KEY_N], ["mute", "Sound on or off", KEY_M],
+]
+## The letters written in prompts, and the action each stands for.
+const PROMPT_KEYS := {"E": "use", "X": "take_apart", "T": "trade", "R": "turn", "Q": "shoot", "F": "eat", "H": "bandage", "C": "civ", "N": "map"}
+
+static var sensitivity := 1.0
+static var volume := 1.0
+static var fov := 75.0
+static var fullscreen := false
+static var tutorial := true
+static var keys := {}
+static var recent: Array = []
+## Set when tests run, so a tester's own settings change nothing.
+static var frozen := false
+
+
+static func defaults() -> void:
+	sensitivity = 1.0
+	volume = 1.0
+	fov = 75.0
+	fullscreen = false
+	keys = {}
+	for action in ACTIONS:
+		keys[action[0]] = action[2]
+
+
+static func load_file() -> void:
+	defaults()
+	if frozen:
+		return
+	var config := ConfigFile.new()
+	if config.load(PATH) != OK:
+		return
+	sensitivity = clampf(config.get_value("play", "sensitivity", 1.0), 0.2, 3.0)
+	volume = clampf(config.get_value("play", "volume", 1.0), 0.0, 1.0)
+	fov = clampf(config.get_value("play", "fov", 75.0), 60.0, 100.0)
+	fullscreen = config.get_value("play", "fullscreen", false)
+	tutorial = config.get_value("play", "tutorial", true)
+	recent = config.get_value("play", "recent", [])
+	for action in ACTIONS:
+		keys[action[0]] = int(config.get_value("keys", action[0], action[2]))
+
+
+static func save_file() -> void:
+	if frozen:
+		return
+	var config := ConfigFile.new()
+	config.set_value("play", "sensitivity", sensitivity)
+	config.set_value("play", "volume", volume)
+	config.set_value("play", "fov", fov)
+	config.set_value("play", "fullscreen", fullscreen)
+	config.set_value("play", "tutorial", tutorial)
+	config.set_value("play", "recent", recent)
+	for action in keys:
+		config.set_value("keys", action, keys[action])
+	config.save(PATH)
+
+
+## Put the sound level and window mode into effect.
+static func apply() -> void:
+	if frozen:
+		return
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
+	var want: int = DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+	if DisplayServer.window_get_mode() != want and not (not fullscreen and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MAXIMIZED):
+		DisplayServer.window_set_mode(want)
+
+
+## The three settings that sliders change, by name.
+static func value(id: String) -> float:
+	return {"sensitivity": sensitivity, "volume": volume, "fov": fov}[id]
+
+
+static func put(id: String, v: float) -> void:
+	match id:
+		"sensitivity":
+			sensitivity = v
+		"volume":
+			volume = v
+		"fov":
+			fov = v
+
+
+static func key(action: String) -> int:
+	return keys.get(action, KEY_NONE)
+
+
+static func down(action: String) -> bool:
+	return Input.is_physical_key_pressed(key(action))
+
+
+## The action a key is bound to, or "".
+static func action_for(code: int) -> String:
+	for action in keys:
+		if keys[action] == code:
+			return action
+	return ""
+
+
+static func key_name(action: String) -> String:
+	return OS.get_keycode_string(key(action))
+
+
+## Give a key to an action. Whatever had that key takes the old one, so no
+## two actions ever share.
+static func bind(action: String, code: int) -> void:
+	var other: String = action_for(code)
+	if other != "" and other != action:
+		keys[other] = keys[action]
+	keys[action] = code
+
+
+static func rebound() -> bool:
+	for action in ACTIONS:
+		if keys.get(action[0], action[2]) != action[2]:
+			return true
+	return false
+
+
+## Prompts are written with the usual keys, like "[E] Open chest". Show the
+## keys this player has chosen instead.
+static func show(text: String) -> String:
+	if not rebound() or text == "":
+		return text
+	for letter in PROMPT_KEYS:
+		text = text.replace("[%s]" % letter, "{%s}" % PROMPT_KEYS[letter])
+	for letter in PROMPT_KEYS:
+		text = text.replace("{%s}" % PROMPT_KEYS[letter], "[%s]" % key_name(PROMPT_KEYS[letter]))
+	return text
+
+
+## Remember a server that was joined, newest first.
+static func remember(address: String) -> void:
+	recent.erase(address)
+	recent.push_front(address)
+	recent = recent.slice(0, 5)
+	save_file()

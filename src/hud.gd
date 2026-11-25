@@ -7,6 +7,9 @@ const StructureScript := preload("res://src/structure.gd")
 const Skills := preload("res://src/skills.gd")
 const MarketScript := preload("res://src/market_ui.gd")
 const CivUi := preload("res://src/civ_ui.gd")
+const Settings := preload("res://src/settings.gd")
+const SettingsUi := preload("res://src/settings_ui.gd")
+const TutorialScript := preload("res://src/tutorial.gd")
 
 var player
 var bars := {}
@@ -31,6 +34,8 @@ var chest_title: Label
 ## The exchange and player-trade panels.
 var market
 var civ
+var settings
+var help: Label
 var fish_panel: Control
 var fish_row: HBoxContainer
 var fish_bar: ProgressBar
@@ -66,9 +71,9 @@ func _ready() -> void:
 	xp_label = _label(root, Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_BEGIN, 18)
 	xp_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.5))
 
-	var help := _label(root, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_END, 15)
+	help = _label(root, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_END, 15)
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	help.text = "WASD move   Shift sprint   Ctrl sneak   Space jump\nClick: attack / gather   Right click: block   Q: shoot\nE: use / feed / fish / drink   X: take apart\nTab: craft, build, skills   F: eat   H: bandage   T: trade\nC: civilization   N: map   M: sound on/off\nEsc: release mouse, then Q: quit to menu"
+	write_help()
 
 	var stats := VBoxContainer.new()
 	stats.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -94,6 +99,15 @@ func _ready() -> void:
 	civ.player = player
 	add_child(civ)
 	civ.build()
+	var guide = TutorialScript.new()
+	guide.player = player
+	add_child(guide)
+	settings = SettingsUi.new()
+	add_child(settings)
+	settings.closed.connect(func():
+		write_help()
+		if menu_open:
+			toggle_menu())
 
 
 func _process(_delta: float) -> void:
@@ -106,7 +120,7 @@ func _process(_delta: float) -> void:
 	flash.color.a = player.hurt_flash * 0.35
 
 	# Blank lines push the prompt just below the crosshair.
-	prompt_label.text = "" if menu_open else "\n\n\n\n" + player.prompt
+	prompt_label.text = "" if menu_open else "\n\n\n\n" + Settings.show(player.prompt)
 	message_label.text = player.message + "\n\n\n"
 
 	# The skill being trained, for a few seconds after each gain.
@@ -138,6 +152,17 @@ func set_clock(day: int, time_of_day: float, status: String) -> void:
 	clock_label.text = "Day %d   %02d:%02d" % [day, hours, minutes]
 	if status != "":
 		clock_label.text += "\n" + status
+
+
+## The line of keys in the corner, with whatever the player has chosen.
+func write_help() -> void:
+	var k := func(action: String) -> String: return Settings.key_name(action)
+	help.text = "%s %s %s %s move   %s sprint   %s sneak   %s jump\n" % [k.call("forward"), k.call("left"), k.call("back"), k.call("right"), k.call("sprint"), k.call("sneak"), k.call("jump")]
+	help.text += "Click: attack / gather   Right click: block   %s: shoot\n" % k.call("shoot")
+	help.text += "%s: use / feed / fish / drink   %s: take apart\n" % [k.call("use"), k.call("take_apart")]
+	help.text += "%s: craft, build, skills, settings   %s: eat   %s: bandage   %s: trade\n" % [k.call("menu"), k.call("eat"), k.call("bandage"), k.call("trade")]
+	help.text += "%s: civilization   %s: map   %s: sound on/off\n" % [k.call("civ"), k.call("map"), k.call("mute")]
+	help.text += "Esc: release mouse, then Q: quit to menu"
 
 
 # --- Fishing ----------------------------------------------------------------
@@ -238,6 +263,9 @@ func close_menu() -> void:
 	chest_id = -1
 	market.close()
 	civ.close()
+	if settings.visible:
+		settings.visible = false
+		Settings.save_file()
 
 
 ## Show one of the other panels in place of whatever is open.
@@ -433,6 +461,14 @@ func _build_menu() -> void:
 	hint.text = "Tab or Esc closes this. Press T beside another player to trade, C for your civilization, N for the map. Better trees and ore lie further from the middle of the island. Point at a skill's bar for what it does."
 	hint.modulate = Color(1.0, 1.0, 1.0, 0.65)
 	box.add_child(hint)
+	var gear := Button.new()
+	gear.text = "Settings: mouse, sound, view, and keys"
+	gear.focus_mode = Control.FOCUS_NONE
+	gear.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	gear.pressed.connect(func():
+		open_panel(settings)
+		settings.open())
+	box.add_child(gear)
 
 
 func _column(parent: Control, heading: String) -> VBoxContainer:

@@ -222,6 +222,16 @@ On Windows, double-click `play.cmd`, or run it from a terminal in this folder:
 
 Add `--editor` to open the project in the Godot editor instead. If `godot` is on your PATH, `godot --path .` also works.
 
+## Settings and first steps
+
+![The settings screen](docs/settings.png)
+
+**Settings** is on the start menu, and in the game at the bottom of the Tab menu. It has mouse speed, sound level, field of view, full screen, and every key. To change a key, click it and press the one you want; if another action had that key, the two swap. Prompts and the list of keys in the corner follow your choices. The settings are kept in `settings.cfg` beside the saved world.
+
+![The first steps guide](docs/first-steps.png)
+
+A new player gets a short guide at the left of the screen: gather wood, fiber and stone, craft an axe and a spear, build a campfire, eat, and sell something in town. Each step is ticked off as you do it, steps you have already done are skipped, and it turns itself off at the end. It can be switched off or back on in Settings.
+
 ## Saving
 
 The world is saved every minute, when a player leaves, and when the host quits. Starting **Play solo** or **Host a game** carries on from where the world was left; solo and hosted play share the one world. Tick **Start a new world** on the menu to erase it and begin again.
@@ -236,9 +246,9 @@ The world is saved every minute, when a player leaves, and when the host quits. 
 One player hosts and the others join.
 
 1. The host picks **Host a game**. The top-left corner of the screen then shows the address to share, for example `192.168.1.20:24565`.
-2. Everyone else types the host's address (without the `:24565`) into the box next to **Join**.
+2. Everyone else on the same network sees the game listed on the start menu under **Games on your network**, with its host's name and how many are playing, and clicks it. Typing the host's address (without the `:24565`) into the box next to **Join** also works, and addresses you have joined before are listed too.
 
-This works as-is for players on the same home network. To play over the internet, the host needs to forward UDP port 24565 on their router to their PC and share their public IP address instead, or everyone can join a virtual network such as Tailscale or ZeroTier.
+The list only hears games on the same network, and only one game on a PC can listen at a time. Everything here works as-is for players on the same home network. To play over the internet, the host needs to forward UDP port 24565 on their router to their PC and share their public IP address instead, or everyone can join a virtual network such as Tailscale or ZeroTier.
 
 The first time you host, Windows may ask whether to allow Godot through the firewall; it needs to be allowed for others to connect.
 
@@ -248,11 +258,11 @@ To try multiplayer on one PC, start the game twice, host in one window, and join
 
 ### A server on its own
 
-`server.cmd` runs the world with no window and nobody playing on it, so it can stay up while players come and go. It uses the same saved world and the same port. Close its console window to stop it; anything from the last minute that was not yet saved is lost.
+`server.cmd` runs the world with no window and nobody playing on it, so it can stay up while players come and go. It uses the same saved world and the same port. Type `players`, `save`, or `stop` into its window and press Enter; `stop` saves the world and ends the server. Closing the window instead loses anything from the last minute that was not yet saved. A game holds eight players unless started with `--max-players=N` (up to 32).
 
 ### Who decides what
 
-The server holds every character: what they carry, their health, hunger, thirst and warmth, and where they wake up. Crafting, building, eating, cooking, feeding animals, and fishing are all requests that the server checks against what it knows, so a tampered game cannot give itself items. Blows between players, arrows, and damage to buildings are worked out by the server from where it knows everyone to be, and it keeps each player's stamina. Movement is still each player's own.
+The server holds every character: what they carry, their health, hunger, thirst and warmth, and where they wake up. Crafting, building, eating, cooking, feeding animals, and fishing are all requests that the server checks against what it knows, so a tampered game cannot give itself items. Blows between players, arrows, and damage to buildings are worked out by the server from where it knows everyone to be, and it keeps each player's stamina. Movement is each player's own, but the server will not believe a player who claims to travel faster than a sprint, or than a trudge when overloaded: it keeps them where they were and tells their game to put them back.
 
 ## Controls
 
@@ -274,6 +284,8 @@ The server holds every character: what they carry, their health, hunger, thirst 
 | Right mouse (hold) | Block |
 | Q | Loose an arrow |
 | M | Sound off / on |
+
+Every key except Esc and the mouse buttons can be changed in Settings.
 | R / mouse wheel / right click | While building: turn, change piece, stop |
 | X | Take apart the piece you are aiming at |
 | Esc | Release the mouse |
@@ -289,7 +301,7 @@ shaders/   ground, water, grass, leaves, clouds, and smoke
 src/       game scripts
 ```
 
-The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Items and recipes are in `src/items.gd`, skills and the level curve in `src/skills.gd`, building pieces in `src/structure.gd`, civilizations in `src/civs.gd`, fighting in `src/combat.gd`, and animals in `src/creature.gd`.
+The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Items and recipes are in `src/items.gd`, skills and the level curve in `src/skills.gd`, building pieces in `src/structure.gd`, settings in `src/settings.gd`, civilizations in `src/civs.gd`, fighting in `src/combat.gd`, and animals in `src/creature.gd`.
 
 ## Command-line options
 
@@ -315,6 +327,10 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-market` | Self-test: the safe zone, selling to the town, offers, and the bank |
 | `--test-trade` | Self-test for a host and a client together: an exchange deal and a hand-to-hand trade |
 | `--test-civ` | Self-test: founding a civilization, giving, an outpost, upkeep, and taking the hall down |
+| `--max-players=N` | With `--host` or `--server`: how many can play, from 2 to 32 (8 if not given) |
+| `--test-settings` | Self-test: the first steps guide, changing keys, and the settings screen |
+| `--test-lan` | Self-test: sit at the menu for five seconds and report the games heard on the network |
+| `--test-speed` | Self-test for a client of a server that is not taking test requests: claim to jump 70 m and see whether the server puts you back |
 | `--test-bow` | Self-test: making arrows and shooting a deer |
 | `--test-war` | Self-test for a host and a client together: blows, blocking, arrows, where fighting is refused, a declared war, and a town hall broken down |
 | `--test-civs` | Self-test for a host and a client together: inviting, ranks, land that keeps others out, a second town, and an alliance |

@@ -8,6 +8,7 @@ const Items := preload("res://src/items.gd")
 const Skills := preload("res://src/skills.gd")
 const StructureScript := preload("res://src/structure.gd")
 const Sounds := preload("res://src/sounds.gd")
+const Settings := preload("res://src/settings.gd")
 
 const WALK_SPEED := 4.6
 const SPRINT_SPEED := 7.8
@@ -137,12 +138,15 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# A test plays by itself; a stray click on its window must not join in.
+	if Settings.frozen:
+		return
 	var captured: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if fishing != Fishing.NONE and _fishing_input(event, captured):
 		return
 	if event is InputEventMouseMotion and captured:
-		rotate_y(-event.relative.x * MOUSE_SENS)
-		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * MOUSE_SENS, -1.5, 1.5)
+		rotate_y(-event.relative.x * MOUSE_SENS * Settings.sensitivity)
+		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * MOUSE_SENS * Settings.sensitivity, -1.5, 1.5)
 	elif event is InputEventMouseButton and not event.pressed:
 		if event.button_index == MOUSE_BUTTON_RIGHT and blocking:
 			_block(false)
@@ -162,58 +166,62 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif build_kind != "" and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_cycle_piece(1)
 	elif event is InputEventKey and event.pressed and not event.echo:
-		match event.physical_keycode:
-			KEY_ESCAPE:
-				if hud.menu_open:
-					hud.close_menu()
-				elif build_kind != "":
-					stop_building()
-				else:
-					Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			KEY_TAB:
+		if event.physical_keycode == KEY_ESCAPE:
+			if hud.menu_open:
+				hud.close_menu()
+			elif build_kind != "":
+				stop_building()
+			else:
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			return
+		match Settings.action_for(event.physical_keycode):
+			"menu":
 				hud.toggle_menu()
-			KEY_E:
+			"use":
 				if captured:
 					_interact()
-			KEY_F:
-				_eat()
-			KEY_H:
-				_bandage()
-			KEY_R:
+			"eat":
+				if captured:
+					_eat()
+			"bandage":
+				if captured:
+					_bandage()
+			"turn":
 				build_turn += 1
-			KEY_X:
+			"take_apart":
 				if captured:
 					_demolish()
-			KEY_T:
+			"trade":
 				if captured:
 					world.request("trade_ask")
-			KEY_Q:
+			"shoot":
 				if captured:
 					_shoot()
-			KEY_C:
+			"civ":
 				if hud.civ.panel.visible:
 					hud.toggle_menu()
 				elif captured:
 					world.request("civ_open")
-			KEY_N:
+			"map":
 				if captured or hud.civ.map_panel.visible:
 					hud.civ.toggle_map()
-			KEY_M:
-				var off: bool = not AudioServer.is_bus_mute(0)
-				AudioServer.set_bus_mute(0, off)
-				show_message("Sound off" if off else "Sound on")
+			"mute":
+				if captured:
+					var off: bool = not AudioServer.is_bus_mute(0)
+					AudioServer.set_bus_mute(0, off)
+					show_message("Sound off" if off else "Sound on")
 
 
 func _physics_process(delta: float) -> void:
 	var input := Vector2.ZERO
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		if Input.is_physical_key_pressed(KEY_W):
+		if Settings.down("forward"):
 			input.y -= 1.0
-		if Input.is_physical_key_pressed(KEY_S):
+		if Settings.down("back"):
 			input.y += 1.0
-		if Input.is_physical_key_pressed(KEY_A):
+		if Settings.down("left"):
 			input.x -= 1.0
-		if Input.is_physical_key_pressed(KEY_D):
+		if Settings.down("right"):
 			input.x += 1.0
 	input = input.normalized()
 	if fishing != Fishing.NONE:
@@ -224,8 +232,8 @@ func _physics_process(delta: float) -> void:
 	var floating: bool = depth > 1.4
 	var was_on_floor: bool = is_on_floor()
 
-	sneaking = Input.is_physical_key_pressed(KEY_CTRL) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	var sprinting: bool = Input.is_physical_key_pressed(KEY_SHIFT) and stamina > 0.0 and input != Vector2.ZERO and not wading and not sneaking and not overloaded() and not blocking
+	sneaking = Settings.down("sneak") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var sprinting: bool = Settings.down("sprint") and stamina > 0.0 and input != Vector2.ZERO and not wading and not sneaking and not overloaded() and not blocking
 	var speed: float = SPRINT_SPEED if sprinting else WALK_SPEED
 	if blocking:
 		speed *= 0.5
@@ -249,7 +257,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y = move_toward(velocity.y, 1.5, 30.0 * delta)
 	elif not was_on_floor:
 		velocity.y -= GRAVITY * delta
-	elif Input.is_physical_key_pressed(KEY_SPACE) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and fishing == Fishing.NONE:
+	elif Settings.down("jump") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and fishing == Fishing.NONE:
 		velocity.y = JUMP_VELOCITY
 
 	var fall_speed: float = -velocity.y
@@ -734,7 +742,7 @@ func _update_camera(delta: float, ground_speed: float, sprinting: bool) -> void:
 	eye_drop = move_toward(eye_drop, 0.55 if sneaking else 0.0, 3.0 * delta)
 	camera.position.y = EYE_HEIGHT - eye_drop + sin(bob_phase * 2.0) * 0.045 * bob_strength
 	camera.position.x = cos(bob_phase) * 0.03 * bob_strength
-	camera.fov = lerpf(camera.fov, 82.0 if sprinting else 75.0, 8.0 * delta)
+	camera.fov = lerpf(camera.fov, Settings.fov + (7.0 if sprinting else 0.0), 8.0 * delta)
 
 
 ## Grass, planks, or water, whichever is underfoot.
@@ -776,6 +784,12 @@ func respawned(at: Vector3, reason: String) -> void:
 	blocking = false
 	stop_fishing("", false)
 	show_message((reason + " You wake up, rested").strip_edges() if reason != "" else "")
+
+
+## The server did not accept where this game said the player was.
+func corrected(at: Vector3) -> void:
+	global_position = at
+	velocity = Vector3.ZERO
 
 
 # --- Fishing ----------------------------------------------------------------

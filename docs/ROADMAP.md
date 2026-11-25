@@ -23,7 +23,7 @@ This replaces the earlier "no warfare" direction. Fighting between players is no
 - Declared wars with a day's notice, buildings that can be broken in war hours, and town halls that fall.
 - The server holds every character's inventory and needs, and checks every request against them. Movement is still each player's own.
 
-Phases 1 to 6 are done apart from the loose ends listed under each. What is left is Phase 7 and those loose ends.
+Phases 1 to 6 are done apart from the loose ends listed under each, and the parts of Phase 7 that code alone can do are in. What is left needs an artist, real players, or both.
 
 ## Phases
 
@@ -177,6 +177,24 @@ From a group of friends to a nation.
 - More players per world, and steps against cheating.
 - Balance: experience rates, prices, upkeep, and war costs all need tuning with real players.
 - Quality of life: key rebinding, settings, a tutorial, and a server browser.
+
+**Built so far:**
+
+- A settings screen: mouse speed, sound level, field of view, full screen, and every key rebindable, with prompts that follow.
+- A first steps guide for new players that ticks itself off.
+- A list of games on the same network on the start menu, and of addresses joined before.
+- The server refuses movement faster than a sprint and puts the player back.
+- Up to 32 players with `--max-players`, and a stand-alone server that can be told to save and stop.
+- Self-tests no longer take the mouse or react to clicks on their windows.
+
+**Still to do:**
+
+- **Needs an artist:** models, animation, and music. Everything is still built from boxes and synthesized sound, and nobody has listened to the sounds.
+- **Needs real players:** experience rates, prices, upkeep, damage, and war costs are all first guesses, and nothing has been played by hand. War hours need tying to real time on a real server.
+- **A browser for games over the internet.** That needs a list kept on a server somewhere; the list here only hears the local network.
+- **Movement is only loosely checked.** The server stops speeding and teleporting as it sees them, but other players' games are sent a cheat's claimed position directly, and walls are not checked. Proper prevention means the server moving every player itself.
+- **More than a few dozen players** would need the server to send each player only what is near them. Nothing above eight has been tried.
+- A few messages still name the usual keys ("Press C to run it") whatever the player has chosen.
 
 ## Why this order
 

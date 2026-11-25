@@ -26,6 +26,7 @@ const BagScript := preload("res://src/bag.gd")
 const TownScript := preload("res://src/town.gd")
 const CivScript := preload("res://src/civs.gd")
 const CombatScript := preload("res://src/combat.gd")
+const Settings := preload("res://src/settings.gd")
 const AmbienceScript := preload("res://src/ambience.gd")
 const Sounds := preload("res://src/sounds.gd")
 
@@ -137,6 +138,11 @@ var next_offer_id := 1
 var last_price := {}
 ## Server: who has asked whom to trade, and trades under way, by network id.
 var trade_asks := {}
+## Server: where each player was last accepted to be, to catch games that
+## claim to move faster than anyone can.
+var moves := {}
+## Set by a test that wants the first steps guide on screen.
+var show_guide := false
 ## Civilizations. The server runs them; `civ_public` is what every game is
 ## told: names, colours, levels, land, and which player belongs to which.
 var civ
@@ -164,6 +170,8 @@ func _ready() -> void:
 	var test_civs := false
 	var test_war := false
 	var test_bow := false
+	var test_speed := false
+	var test_settings := false
 	var save_arg := ""
 	var profile := ""
 	var time_arg := -1.0
@@ -203,6 +211,10 @@ func _ready() -> void:
 			test_war = true
 		elif arg == "--test-bow":
 			test_bow = true
+		elif arg == "--test-speed":
+			test_speed = true
+		elif arg == "--test-settings":
+			test_settings = true
 		elif arg.begins_with("--region="):
 			look_region = int(arg.trim_prefix("--region="))
 		elif arg == "--allow-test-requests":
@@ -247,7 +259,8 @@ func _ready() -> void:
 	player.world = self
 	player.terrain = terrain
 	player.spawn_point = _spawn_for(multiplayer.get_unique_id())
-	player.capture_mouse = shot_path == ""
+	# A test never takes the mouse: it would catch whatever is being clicked.
+	player.capture_mouse = shot_path == "" and not Settings.frozen
 	add_child(player)
 	player.global_position = player.spawn_point
 
@@ -285,7 +298,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_bow
+	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_bow or test_settings
 	allow_tests = allow_tests or testing
 	is_host = multiplayer.is_server()
 	my_key = _load_key(profile)
@@ -318,7 +331,11 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	if test_bow:
+	if test_settings:
+		_test_settings(shot_path)
+	elif test_speed:
+		_test_speed()
+	elif test_bow:
 		_test_bow()
 	elif test_war:
 		_test_war(shot_path)
@@ -883,7 +900,37 @@ func cl_player_joined(id: int, player_name: String) -> void:
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func sync_player(pos: Vector3, yaw: float) -> void:
 	var id: int = multiplayer.get_remote_sender_id()
+	if is_host and not allow_tests and peer_key.has(id) and not _believable(id, pos):
+		return
 	_ensure_remote(id).set_target(pos, yaw)
+
+
+## Server: could this player have got from where they last were to `pos`?
+## If not, they stay where they were until enough time has gone by, and
+## their game is told so.
+func _believable(id: int, pos: Vector3) -> bool:
+	var now: int = Time.get_ticks_msec()
+	if not moves.has(id):
+		moves[id] = {"pos": pos, "time": now, "strikes": 0}
+		return true
+	var m: Dictionary = moves[id]
+	var dt: float = clampf((now - m["time"]) / 1000.0, 0.02, 30.0)
+	var top: float = PlayerScript.SPRINT_SPEED
+	if Items.weight(_char(id)["inventory"]) > Items.CARRY_LIMIT:
+		top = PlayerScript.WALK_SPEED * 0.45
+	var flat: float = Vector2(pos.x - m["pos"].x, pos.z - m["pos"].z).length()
+	if flat > top * 1.4 * dt + 1.5 or pos.y - m["pos"].y > 9.0 * dt + 1.5:
+		m["strikes"] += 1
+		if m["strikes"] % 4 == 3:
+			cl_correct.rpc_id(id, m["pos"])
+		return false
+	moves[id] = {"pos": pos, "time": now, "strikes": 0}
+	return true
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_correct(at: Vector3) -> void:
+	player.corrected(at)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1695,6 +1742,7 @@ func _finish_trade(peer: int) -> void:
 
 func _send_home(peer: int, reason: String) -> void:
 	var c: Dictionary = _char(peer)
+	moves.erase(peer)
 	if _is_local(peer):
 		player.respawned(c["spawn"], reason)
 	else:
@@ -2197,6 +2245,7 @@ func _on_peer_disconnected(id: int) -> void:
 		trade_asks.erase(id)
 		peer_key.erase(id)
 		fishers.erase(id)
+		moves.erase(id)
 		civ.push()
 		save_world()
 	player_names.erase(id)
@@ -3076,6 +3125,61 @@ func _test_bow() -> void:
 		await get_tree().create_timer(1.0).timeout
 		print("TEST shot %d: deer_health=%.0f of %.0f arrows=%d stamina=%.0f" % [shots, deer.health, deer.max_health(), player.count("Arrow"), player.stamina])
 	print("TEST hunted: alive=%s inventory=%s bow_uses=%s skills=%s" % [deer.is_alive(), player.inventory, player.wear.get("Bow"), player.skills])
+	get_tree().quit()
+
+
+## `--test-speed` is for a client of a server that is not taking test
+## requests: it walks a little, then claims to be far away, and reports
+## whether the server put it back. It does not count as a test on the
+## server, so it is checked like any player.
+func _test_speed() -> void:
+	await get_tree().create_timer(3.0).timeout
+	var start: Vector3 = player.global_position
+	for i in 10:
+		player.global_position += Vector3(0.3, 0.0, 0.0)
+		await get_tree().create_timer(0.1).timeout
+	await get_tree().create_timer(0.5).timeout
+	print("TEST walked: %.1f m from the start" % player.global_position.distance_to(start))
+	var honest: Vector3 = player.global_position
+	player.global_position += Vector3(0.0, 0.0, -70.0)
+	player.global_position.y = terrain.height_at(player.global_position.x, player.global_position.z) + 1.0
+	await get_tree().create_timer(1.5).timeout
+	print("TEST jumped 70 m: now %.1f m from where the server last agreed" % player.global_position.distance_to(honest))
+	get_tree().quit()
+
+
+## `--test-settings` shows the first steps guide, changes a key, and opens
+## the settings screen.
+func _test_settings(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	show_guide = true
+	var guide = hud.get_children().filter(func(n): return n.has_method("_keys"))[0]
+	await get_tree().create_timer(0.3).timeout
+	print("TEST guide: '%s'" % guide.label.text.replace("
+", " / "))
+	if shot_path != "":
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-guide.png"))
+	request("test_set", {"Wood": 5, "Fiber": 3, "Stone": 3})
+	await get_tree().create_timer(0.4).timeout
+	print("TEST guide after gathering: '%s'" % guide.label.text.replace("
+", " / "))
+	Settings.bind("use", KEY_G)
+	Settings.bind("take_apart", KEY_E)
+	hud.write_help()
+	print("TEST keys: G is '%s', E is '%s', X is '%s'; prompt='%s'" % [Settings.action_for(KEY_G), Settings.action_for(KEY_E), Settings.action_for(KEY_X), Settings.show("[E] Open chest / [X] Take apart")])
+	print("TEST help: %s" % hud.help.text.split("
+")[2])
+	hud.open_panel(hud.settings)
+	hud.settings.open()
+	hud.settings.sliders["fov"].value = 90.0
+	hud.settings.sliders["sensitivity"].value = 1.5
+	await get_tree().create_timer(0.5).timeout
+	print("TEST sliders: fov=%.0f sensitivity=%.2f camera_fov=%.0f frozen=%s" % [Settings.fov, Settings.sensitivity, player.camera.fov, Settings.frozen])
+	if shot_path != "":
+		get_viewport().get_texture().get_image().save_png(shot_path)
+	hud.settings.close()
+	await get_tree().create_timer(0.2).timeout
+	print("TEST closed: menu_open=%s settings_visible=%s" % [hud.menu_open, hud.settings.visible])
 	get_tree().quit()
 
 
