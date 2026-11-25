@@ -12,14 +12,14 @@ This replaces the earlier "no warfare" direction. Fighting between players is no
 
 ## Where the game is today
 
-- One small island, rebuilt from the same seed every time, with everything that changes on it saved.
+- One island about 600 metres across in five regions, rebuilt from the same seed every time, with everything that changes on it saved.
 - Up to 8 players, with one player's PC or a stand-alone server acting as the server.
 - Gathering, six craftable items, house building, three animals, taming, fishing, weather, warmth, and sound.
-- Ten skills and five tiers of trees, ore, fish, and tools, all on the one small island.
+- Ten skills and five tiers of trees, ore, fish, and tools, with tougher animals and cold in the outer regions.
 - No trading, no teams, and players cannot hurt each other.
 - The server holds every character's inventory and needs, and checks every request against them. Movement is still each player's own.
 
-Phase 1 is done. Phase 2 is partly done: the skills and tiers are in; the bigger map is not.
+Phases 1 and 2 are done apart from the loose ends listed under Phase 2. Phase 3 is next.
 
 ## Phases
 
@@ -39,7 +39,7 @@ Nothing long-term is possible until progress is kept.
 
 **Left for later phases:** the item table has tiers but not yet weight or stack sizes (Phase 3 needs them); players still report their own movement and hard landings (Phase 6 moves hits and movement checks to the server); a stand-alone server has no clean stop command, so it relies on its saves each minute and whenever a player leaves.
 
-### Phase 2: Skills and tiers (L) — partly done
+### Phase 2: Skills and tiers (L) — done
 
 The long-term reason to keep playing.
 
@@ -62,14 +62,14 @@ The long-term reason to keep playing.
 
 **Done when:** a new character cannot chop hardwood, a level 15 woodcutter with a stone axe can, and both facts survive a restart and a death.
 
-**Built so far:** the ten skills and their experience, the level curve, tiered trees, ore, and fish, smelting, metal axes, pickaxes, and spears, harder fishing for better fish, the skills list, and level-up messages and sound.
+**Built:** the ten skills and their experience, the level curve, tiered trees, ore, and fish, smelting, metal axes, pickaxes, and spears, harder fishing for better fish, the skills list, level-up messages and sound, and an island about six times the area in five regions with tougher animals and cold in the outer ones.
 
-**Still to do in this phase:**
+**Loose ends:**
 
-- The bigger map with regions. For now the tiers are laid out in rings on the existing island, which is a few minutes' walk across.
-- Tougher animals for the outer regions, and Hunting tiers to go with them.
 - Armor and fishing rods in the better metals.
 - Something for the Building skill to unlock.
+- New kinds of animal for the outer regions; for now they are bigger, tougher deer, boars, and wolves.
+- A map. The screen shows the region and a compass heading, which is enough to find the way north but not to find your house again.
 - Balance: every rate is a first guess and none has been played.
 
 ### Phase 3: Death that costs something (M)
@@ -156,6 +156,6 @@ These change how later phases are built. Each has a recommendation, used above u
 ## Risks
 
 - **Scope.** This is a much larger game than the one that exists. Phases 1 to 3 make a complete game on their own; treat 4 to 6 as a second project built on top.
-- **Networking.** The current design sends every animal to every player ten times a second and has one PC as the server. It works for 8 players and will need reworking for 50.
+- **Networking.** The current design sends all 62 animals to every player ten times a second and has one PC as the server. It works for 8 players and will need reworking for 50.
 - **Balance.** Economies and wars are easy to build and hard to make fair. Expect several rounds of tuning with real players.
 - **Art.** Everything is generated in code. That will carry skills and tiers, but towns and armies will look plain without real models.

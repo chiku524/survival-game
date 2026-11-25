@@ -80,6 +80,13 @@ func setup(k: int, rng: RandomNumberGenerator, ground_height: float, t: int = 1)
 			shape.position.y = 0.45 * s
 
 
+## Stop drawing this once it is too far away to matter.
+func cull_beyond(distance: float) -> void:
+	for mesh in visual.find_children("*", "MeshInstance3D", true, false):
+		mesh.visibility_range_end = distance
+		mesh.visibility_range_end_margin = 12.0
+
+
 func prompt_text() -> String:
 	if stock <= 0:
 		return ""

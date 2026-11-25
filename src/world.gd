@@ -28,20 +28,22 @@ const Sounds := preload("res://src/sounds.gd")
 ## Real seconds for one full in-game day.
 const DAY_LENGTH := 480.0
 ## How many deer, boars, and wolves live on the island.
-const CREATURE_COUNTS := [8, 6, 7]
+const CREATURE_COUNTS := [24, 18, 20]
 const MAX_HARVEST_DISTANCE := 8.0
 const MAX_ATTACK_DISTANCE := 7.5
 const MAX_BUILD_DISTANCE := 11.0
 const MAX_FEED_DISTANCE := 7.5
 const CREATURE_SYNC_INTERVAL := 0.1
+const CREATURES_PER_MESSAGE := 24
 const TIME_SYNC_INTERVAL := 5.0
 const NEEDS_SYNC_INTERVAL := 0.2
 const AUTOSAVE_SECONDS := 60.0
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 const DEFAULT_SAVE := "user://world.sav"
-## Better trees and ore are found further from the middle of the island:
-## the distance at which tiers 2, 3, 4, and 5 begin.
-const TIER_DISTANCE := [34.0, 54.0, 72.0, 90.0]
+## Trees and rocks are not drawn beyond this distance.
+const RESOURCE_VIEW_DISTANCE := 330.0
+## How much colder the last two regions are than anywhere else.
+const REGION_COLD := [0.0, 0.0, 0.0, 0.0, 0.15, 0.4]
 
 ## Set by the menu before the world enters the scene.
 var local_name := "Player"
@@ -92,6 +94,8 @@ var is_host := false
 var testing := false
 ## Server: let clients run the command-line self-tests against this world.
 var allow_tests := false
+## Command line: stand in this region for a screenshot.
+var look_region := 0
 ## Where the world is saved; "" means it is not.
 var save_path := ""
 var save_timer := AUTOSAVE_SECONDS
@@ -143,6 +147,8 @@ func _ready() -> void:
 			test_cheat = true
 		elif arg == "--test-skills":
 			test_skills = true
+		elif arg.begins_with("--region="):
+			look_region = int(arg.trim_prefix("--region="))
 		elif arg == "--allow-test-requests":
 			allow_tests = true
 		elif arg == "--test-harvest":
@@ -171,9 +177,9 @@ func _ready() -> void:
 
 	# Everything placed with `rng` must happen in the same order in every game.
 	spawn = _find_spawn()
-	_scatter(ResourceScript.Kind.TREE, 220, 1.0, 8.0)
-	_scatter(ResourceScript.Kind.ROCK, 70, 0.6, 12.0)
-	_scatter(ResourceScript.Kind.BUSH, 60, 0.9, 5.5)
+	_scatter(ResourceScript.Kind.TREE, 900, 1.0, 11.0)
+	_scatter(ResourceScript.Kind.ROCK, 300, 0.6, 18.0)
+	_scatter(ResourceScript.Kind.BUSH, 260, 0.9, 7.0)
 
 	player = PlayerScript.new()
 	player.world = self
@@ -191,8 +197,11 @@ func _ready() -> void:
 			creature.kind = kind
 			creature.index = creatures.size()
 			creature.puppet = not multiplayer.is_server()
+			# Where it starts decides how tough it is, in every game alike.
+			var home: Vector3 = creature_point(kind, false)
+			creature.tier = terrain.region_at(home.x, home.z)
 			add_child(creature)
-			creature.global_position = creature_point(kind, false)
+			creature.global_position = home
 			creature.target_pos = creature.global_position
 			creatures.append(creature)
 
@@ -253,7 +262,8 @@ func _process(delta: float) -> void:
 	rain.amount_ratio = rain_amount
 	rain.global_position = player.global_position + Vector3(0.0, 11.0, 0.0)
 	_update_sky()
-	hud.set_clock(day, time_of_day, status_line())
+	var where: String = "%s   facing %s" % [terrain.REGION_NAME[maxi(player.region, 1)], player.heading()]
+	hud.set_clock(day, time_of_day, (where + "\n" + status_line()).strip_edges())
 
 	if is_host:
 		_server_tick(delta)
@@ -338,9 +348,7 @@ func nearest_threat(from: Vector3, radius: float) -> Variant:
 func pet_kill(owner_id: int, victim) -> void:
 	if _char(owner_id) == null:
 		return
-	var drops: Dictionary = CreatureScript.DROPS[victim.kind]
-	for item in drops:
-		_grant(owner_id, item, drops[item])
+	_grant_all(owner_id, victim.drops())
 
 
 ## True if a campfire is burning within `radius` of the point.
@@ -440,22 +448,23 @@ func damage_player(id: int, amount: float, source: String) -> void:
 
 
 ## Where a new animal of this kind should appear. Predators start well away
-## from where players begin, and animals come back out of sight.
-func creature_point(kind: int, avoid_players: bool) -> Vector3:
+## from where players begin. Animals coming back do so out of sight and in
+## their own region (`region` 0 means anywhere).
+func creature_point(kind: int, avoid_players: bool, region: int = 0) -> Vector3:
 	var r: RandomNumberGenerator = live_rng if avoid_players else rng
 	var point := Vector3.ZERO
-	for attempt in 20:
+	for attempt in 60:
 		match kind:
 			CreatureScript.Kind.DEER:
-				point = _random_land_point(1.0, 6.0, 12.0, r)
+				point = _random_land_point(1.0, 9.0, 12.0, r)
 			CreatureScript.Kind.BOAR:
-				point = _random_land_point(1.0, 5.5, 38.0, r)
+				point = _random_land_point(1.0, 9.0, 38.0, r)
 			_:
-				point = _random_land_point(3.0, 14.0, 55.0, r)
+				point = _random_land_point(2.0, 16.0, 55.0, r)
 		if not avoid_players:
 			break
 		var who: Vector3 = nearest_player(point)["pos"]
-		if who.distance_to(point) > 35.0:
+		if who.distance_to(point) > 35.0 and (region == 0 or terrain.region_at(point.x, point.z) == region):
 			break
 	return point
 
@@ -714,9 +723,12 @@ func cl_hurt(source: String) -> void:
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func cl_creatures(data: PackedFloat32Array) -> void:
-	for i in mini(creatures.size(), data.size() / 6):
-		var o: int = i * 6
+func cl_creatures(first: int, data: PackedFloat32Array) -> void:
+	for n in data.size() / 6:
+		var i: int = first + n
+		if i >= creatures.size():
+			break
+		var o: int = n * 6
 		creatures[i].set_target(Vector3(data[o], data[o + 1], data[o + 2]), data[o + 3], int(data[o + 4]), data[o + 5])
 
 
@@ -782,11 +794,11 @@ func _attack(peer: int, index: int) -> void:
 		# A practised hunter wastes less of the animal.
 		var hunting: int = Skills.level_of(c["skills"], "Hunting")
 		var bonus: int = 2 if hunting >= 50 else (1 if hunting >= 20 else 0)
-		var drops: Dictionary = CreatureScript.DROPS[creature.kind].duplicate()
+		var drops: Dictionary = creature.drops()
 		for item in drops:
 			drops[item] += bonus
 		_grant_all(peer, drops)
-		_xp(peer, "Hunting", [25.0, 40.0, 50.0][creature.kind])
+		_xp(peer, "Hunting", [25.0, 40.0, 50.0][creature.kind] * (1.0 + 1.5 * (creature.tier - 1)))
 
 
 ## Check an offer of food. Enough meals and the animal belongs to the player.
@@ -947,8 +959,10 @@ func _enter(peer: int, player_name: String, key: String) -> Dictionary:
 		key += "+"
 	peer_key[peer] = key
 	if not characters.has(key):
-		characters[key] = {"inventory": {}, "skills": {}, "health": 100.0, "hunger": 100.0, "thirst": 100.0, "warmth": 100.0, "spawn": _spawn_for(peer), "pos": Vector3.ZERO, "has_pos": false}
+		characters[key] = {"inventory": {}, "skills": {}, "health": 100.0, "hunger": 100.0, "thirst": 100.0, "warmth": 100.0, "pos": Vector3.ZERO, "has_pos": false}
 	var c: Dictionary = characters[key]
+	if not c.has("spawn"):
+		c["spawn"] = _spawn_for(peer)
 	c["name"] = player_name
 	if not c.has("skills"):
 		c["skills"] = {}
@@ -1017,6 +1031,9 @@ func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float) -> void:
 		cold += 0.45
 	if terrain.water_level - pos.y > 0.5:
 		cold += 0.7
+	# The moor is chilly and the peaks are freezing, day and night.
+	var harsh: float = REGION_COLD[terrain.region_at(pos.x, pos.z)]
+	cold += harsh * (0.5 if c["sheltered"] else 1.0)
 	cold *= Items.protection(c["inventory"], "insulation")
 
 	var before: float = c["warmth"]
@@ -1259,6 +1276,16 @@ func _load_world() -> void:
 		return
 	var file := FileAccess.open(save_path, FileAccess.READ)
 	var data = file.get_var() if file != null else null
+	if typeof(data) == TYPE_DICTIONARY and data.get("version", 0) == 1:
+		# A world from the small island: the land has changed, so buildings
+		# and animals cannot be kept, but every character keeps what they
+		# carry and all their skills.
+		characters = data["characters"]
+		for key in characters:
+			characters[key]["has_pos"] = false
+			characters[key].erase("spawn")
+		print("The saved world is from the smaller island. Starting a new world; %d characters keep their skills and belongings." % characters.size())
+		return
 	if typeof(data) != TYPE_DICTIONARY or data.get("version", 0) != SAVE_VERSION:
 		push_warning("The saved world at %s could not be read; starting a new one" % save_path)
 		return
@@ -1307,15 +1334,19 @@ func _server_tick(delta: float) -> void:
 	creature_timer -= delta
 	if creature_timer <= 0.0:
 		creature_timer = CREATURE_SYNC_INTERVAL
-		var data := PackedFloat32Array()
-		for c in creatures:
-			data.append(c.global_position.x)
-			data.append(c.global_position.y)
-			data.append(c.global_position.z)
-			data.append(c.rotation.y)
-			data.append(float(c.gait))
-			data.append(c.health)
-		cl_creatures.rpc(data)
+		# Sent a herd at a time, to keep each message small enough to
+		# travel in one piece.
+		for first in range(0, creatures.size(), CREATURES_PER_MESSAGE):
+			var data := PackedFloat32Array()
+			for i in range(first, mini(first + CREATURES_PER_MESSAGE, creatures.size())):
+				var c = creatures[i]
+				data.append(c.global_position.x)
+				data.append(c.global_position.y)
+				data.append(c.global_position.z)
+				data.append(c.rotation.y)
+				data.append(float(c.gait))
+				data.append(c.health)
+			cl_creatures.rpc(first, data)
 	time_timer -= delta
 	if time_timer <= 0.0:
 		time_timer = TIME_SYNC_INTERVAL
@@ -1489,14 +1520,15 @@ func _build_rain() -> void:
 
 
 func _find_spawn() -> Vector3:
+	var start: Vector2 = terrain.start_point()
 	for r in range(0, 60, 3):
 		for a in 12:
-			var x: float = cos(a * TAU / 12.0) * r
-			var z: float = sin(a * TAU / 12.0) * r
+			var x: float = start.x + cos(a * TAU / 12.0) * r
+			var z: float = start.y + sin(a * TAU / 12.0) * r
 			var h: float = terrain.height_at(x, z)
 			if h > 1.8 and h < 5.0:
 				return Vector3(x, h + 0.5, z)
-	return Vector3(0.0, terrain.height_at(0.0, 0.0) + 0.5, 0.0)
+	return Vector3(start.x, terrain.height_at(start.x, start.y) + 0.5, start.y)
 
 
 ## Players start in a ring around the spawn so they do not overlap.
@@ -1529,25 +1561,22 @@ func _scatter(kind: int, count: int, min_h: float, max_h: float) -> void:
 		var node = ResourceScript.new()
 		node.id = resources.size()
 		node.setup(kind, rng, p.y, _tier_at(p, node.id, kind))
+		node.cull_beyond(RESOURCE_VIEW_DISTANCE)
 		add_child(node)
 		node.global_position = p
 		node.rotation.y = rng.randf() * TAU
 		resources.append(node)
 
 
-## Which tier a tree or rock is. Half of them everywhere are ordinary. Of
-## the rest, most are the best tier found that far from the middle of the
-## island and a few are lower. Worked out from the id alone, so it is the
-## same in every game.
+## Which tier a tree or rock is. Four in ten everywhere are ordinary. Of the
+## rest, most are the tier of the region they stand in and a few are lower.
+## Worked out from the id alone, so it is the same in every game.
 func _tier_at(p: Vector3, id: int, kind: int) -> int:
 	if kind == ResourceScript.Kind.BUSH:
 		return 1
-	var top: int = 1
-	for start in TIER_DISTANCE:
-		if Vector2(p.x, p.z).length() >= start:
-			top += 1
+	var top: int = terrain.region_at(p.x, p.z)
 	var roll: float = float((id * 2654435761) % 1000) / 1000.0
-	if roll < 0.5:
+	if roll < 0.4:
 		return 1
 	if roll < 0.85:
 		return top
@@ -1580,7 +1609,17 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 		request("eat")
 		await get_tree().create_timer(1.0).timeout
 		print("TEST cheat: inventory=%s structures=%d" % [player.inventory, structures.size()])
-	if test_skills:
+	if look_region > 0:
+		# `--region=N` stands at the nearest tree of that region's own tier.
+		var tree = _nearest_resource(ResourceScript.Kind.TREE, look_region)
+		var at: Vector3 = tree.global_position + Vector3(7.0, 0.0, 7.0)
+		player.global_position = Vector3(at.x, terrain.height_at(at.x, at.z) + 0.6, at.z)
+		await get_tree().create_timer(0.3).timeout
+		player.look_at_point(tree.global_position + Vector3(0.0, 2.5, 0.0))
+		await get_tree().create_timer(2.5).timeout
+		var beast = nearest_threat(player.global_position, 400.0)
+		print("TEST region: %s tree='%s' nearest_predator='%s' health=%.0f bite=%.0f" % [terrain.REGION_NAME[look_region], tree.label(), beast.creature_name(), beast.max_health(), beast.bite()])
+	elif test_skills:
 		await _test_skills()
 	elif test_survival:
 		await _test_survival()
@@ -1629,6 +1668,10 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 			if int(player.skills.get(skill, 0)) > 0:
 				levels.append("%s %d (%d xp)" % [skill, Skills.level_of(player.skills, skill), player.skills[skill]])
 		print("TEST skills: %s" % ", ".join(levels))
+		var by_tier := [0, 0, 0, 0, 0, 0]
+		for c in creatures:
+			by_tier[c.tier] += 1
+		print("TEST world: region=%s facing=%s animals_by_region=%s resources=%d fps=%d draw_calls=%d frame_ms=%.1f" % [terrain.REGION_NAME[maxi(player.region, 1)], player.heading(), by_tier.slice(1), resources.size(), Performance.get_monitor(Performance.TIME_FPS), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0])
 		var playing: Array = []
 		for node in find_children("*", "", true, false):
 			if (node is AudioStreamPlayer or node is AudioStreamPlayer3D) and node.playing and not node.stream_paused:
@@ -1745,7 +1788,7 @@ func _test_fishing() -> void:
 	# Walk outwards from the start until there is water, then step back.
 	var water := Vector3.ZERO
 	var land := Vector3.ZERO
-	for r in range(6, 130, 2):
+	for r in range(6, 200, 2):
 		for a in 24:
 			var p := Vector3(spawn.x + cos(a * TAU / 24.0) * r, 0.0, spawn.z + sin(a * TAU / 24.0) * r)
 			if water == Vector3.ZERO and terrain.height_at(p.x, p.z) < -0.9:

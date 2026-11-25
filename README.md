@@ -49,6 +49,26 @@ Press **Tab** for the craft and build menu.
 - **Building:** pick a piece from the menu and it follows your aim. Left click places it, R turns it, the mouse wheel changes piece, and right click stops. Start with a floor; walls snap to its edges and roofs sit on the walls. Aim at a piece and press X to take it apart for half the materials.
 - **Bed:** placing a bed makes it the place you wake up after dying.
 
+### Regions
+
+![The Red Hills](docs/red-hills.png)
+
+The island is about 600 metres across and split into five regions. You start on the south shore, and each region further north is hillier, richer, and more dangerous. The top-left corner of the screen shows the region you are in and the way you are facing; north is always towards the better regions.
+
+| Region | Found there | Animals | Cold |
+| --- | --- | --- | --- |
+| Meadowlands | Wood, stone | Ordinary | No |
+| Deepwood | Hardwood, copper ore | Hardy | No |
+| Red Hills | Redwood, iron ore | Fierce | No |
+| Ironmoor | Ironwood, cobalt ore | Dire | Chilly day and night |
+| Starfall Peaks | Elderwood, star ore | Elder | Freezing day and night |
+
+![Starfall Peaks](docs/starfall-peaks.png)
+
+- **Resources:** four in ten trees and rocks everywhere are ordinary. Most of the rest are the region's own tier, and a few are from the regions before it.
+- **Animals:** each region's animals have more health, bite harder, and are a little bigger than the last. An elder wolf has nearly four times the health of an ordinary one and bites three times as hard. They give more meat, hide, and Hunting experience, and they come back in their own region.
+- **Cold:** in Ironmoor and Starfall Peaks you lose warmth all the time, on top of night, rain, and water. A roof halves it, hide armor halves it again, and a campfire still warms you.
+
 ### Skills and tiers
 
 ![Skills beside the craft and build lists](docs/skills.png)
@@ -80,7 +100,7 @@ There are five tiers of material:
 | 4 | Ironwood | Cobalt ore | Sturgeon | Cobalt | 55 |
 | 5 | Elderwood | Star ore | Deepfin | Star | 75 |
 
-- **Where:** ordinary trees and rocks are everywhere. Better ones start a short walk from the middle of the island and improve towards the coast. Better trees have differently coloured leaves, and ore shows as coloured nuggets in the rock.
+- **Where:** each tier belongs to a region; see Regions above. Better trees have differently coloured leaves, and ore shows as coloured nuggets in the rock.
 - **What you need:** the skill level, and an axe or pickaxe at most one tier below. A stone axe chops hardwood; a copper axe chops redwood. A tool of the same tier or better doubles what you get.
 - **Metal tools:** build a **furnace** to smelt two ore and one wood into a bar, and a **workbench** to make an axe, pickaxe, or spear from bars and that tier's wood. You must be standing close to them.
 - **Fish:** half the time you hook the best fish your Fishing level allows. Better fish ask for more keys with less time for each.
@@ -136,6 +156,7 @@ The world is saved every minute, when a player leaves, and when the host quits. 
 
 - **What is kept:** buildings, used-up trees and rocks, the animals and who has tamed them, the day, time and weather, and for every player what they carry, their health and other needs, where they were standing, and their bed.
 - **Whose character is whose:** each PC keeps a private random id, so the host recognises you when you come back, even under a different name. If your animals' owner is away they wait where they are.
+- **Older saves:** a world saved on the earlier, smaller island cannot be kept, but its characters keep what they carry and their skills.
 - **Where:** the save is `world.sav` in Godot's user data folder for this game (on Windows, `%APPDATA%\Godot\app_userdata\Survival Game\`).
 
 ## Multiplayer
@@ -213,6 +234,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--new-world` | Erase the saved world and start again |
 | `--save=PATH` | Keep the world in a different file |
 | `--profile=NAME` | Use a separate player id, to be a second person on one PC |
+| `--region=N` | With `--screenshot`: stand in region 1 to 5 |
 | `--test-skills` | Self-test: check that better trees and ore are locked, then smelt a bar and make a copper axe |
 | `--test-cheat` | Self-test: ask the server for things the character cannot pay for |
 | `--allow-test-requests` | On a server: let joining games run the self-tests against it |

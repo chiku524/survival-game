@@ -11,6 +11,8 @@ enum Kind { DEER, BOAR, WOLF }
 enum Gait { IDLE, WALK, RUN, DEAD }
 
 const NAME := ["Deer", "Boar", "Wolf"]
+## Animals of the outer regions are bigger, tougher, and bite harder.
+const TIER_PREFIX := ["", "", "Hardy", "Fierce", "Dire", "Elder"]
 const MAX_HEALTH := [30.0, 50.0, 60.0]
 const WALK_SPEED := [1.6, 1.3, 2.0]
 const RUN_SPEED := [6.5, 5.4, 7.2]
@@ -36,6 +38,8 @@ const FIRE_FEAR := 6.5
 var world
 var terrain
 var kind: int = Kind.DEER
+## The region this animal belongs to, 1 to 5. Set before it enters the world.
+var tier := 1
 ## Position in the world's creature list; identical on every connected game.
 var index := -1
 ## True on a client: position comes from the server.
@@ -76,7 +80,7 @@ var growl_wait := 0.0
 func _ready() -> void:
 	rng.randomize()
 	voice_timer = rng.randf_range(5.0, 70.0)
-	health = MAX_HEALTH[kind]
+	health = max_health()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.35
 	capsule.height = BODY_HEIGHT[kind]
@@ -93,6 +97,7 @@ func _ready() -> void:
 			_build_boar()
 		Kind.WOLF:
 			_build_wolf()
+	model.scale = _size()
 	target_pos = global_position
 
 	label = Label3D.new()
@@ -107,11 +112,27 @@ func _ready() -> void:
 
 
 func creature_name() -> String:
-	return NAME[kind]
+	return NAME[kind] if tier == 1 else "%s %s" % [TIER_PREFIX[tier], NAME[kind].to_lower()]
 
 
 func max_health() -> float:
-	return MAX_HEALTH[kind]
+	return MAX_HEALTH[kind] * (1.0 + 0.7 * (tier - 1))
+
+
+func bite() -> float:
+	return BITE[kind] * (1.0 + 0.5 * (tier - 1))
+
+
+## What a kill yields: more from the bigger animals.
+func drops() -> Dictionary:
+	var out: Dictionary = DROPS[kind].duplicate()
+	for item in out:
+		out[item] += tier - 1
+	return out
+
+
+func _size() -> Vector3:
+	return Vector3.ONE * (1.0 + 0.08 * (tier - 1))
 
 
 func is_alive() -> bool:
@@ -210,8 +231,8 @@ func _simulate(delta: float) -> void:
 	if gait == Gait.DEAD:
 		respawn_timer -= delta
 		if respawn_timer <= 0.0:
-			global_position = world.creature_point(kind, true)
-			health = MAX_HEALTH[kind]
+			global_position = world.creature_point(kind, true, tier)
+			health = max_health()
 			gait = Gait.IDLE
 			timer = 0.0
 			alert = 0.0
@@ -259,7 +280,7 @@ func _simulate(delta: float) -> void:
 			if bite_timer <= 0.0:
 				bite_timer = ATTACK_INTERVAL
 				_lunge()
-				world.damage_player(near["id"], BITE[kind], NAME[kind])
+				world.damage_player(near["id"], bite(), creature_name())
 		else:
 			gait = Gait.RUN
 	else:
@@ -308,7 +329,7 @@ func _tame_brain(delta: float) -> void:
 				if bite_timer <= 0.0:
 					bite_timer = ATTACK_INTERVAL
 					_lunge()
-					if foe.take_damage(BITE[kind] * 1.5):
+					if foe.take_damage(bite() * 1.5):
 						world.pet_kill(owner_id, foe)
 			else:
 				gait = Gait.RUN
@@ -393,8 +414,8 @@ func _show(alive: bool) -> void:
 
 ## A quick swell when hit.
 func _pop() -> void:
-	model.scale = Vector3.ONE * 1.18
-	create_tween().tween_property(model, "scale", Vector3.ONE, 0.25)
+	model.scale = _size() * 1.18
+	create_tween().tween_property(model, "scale", _size(), 0.25)
 
 
 func _lunge() -> void:

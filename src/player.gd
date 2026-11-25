@@ -54,6 +54,9 @@ var skills := {}
 var xp_skill := ""
 var xp_gain := 0
 var xp_time := 0.0
+## The region last announced on screen.
+var region := 0
+var region_timer := 0.0
 ## Stamina only affects movement, so each game keeps its own.
 var stamina := 100.0
 
@@ -236,6 +239,14 @@ func _physics_process(delta: float) -> void:
 
 	swing_timer = maxf(swing_timer - delta, 0.0)
 	xp_time = maxf(xp_time - delta, 0.0)
+	region_timer -= delta
+	if region_timer <= 0.0:
+		region_timer = 0.5
+		var now: int = terrain.region_at(global_position.x, global_position.z)
+		if now != region:
+			if region != 0:
+				show_message("You enter the %s" % terrain.REGION_NAME[now])
+			region = now
 	hurt_flash = maxf(hurt_flash - delta * 1.8, 0.0)
 	if message_time > 0.0:
 		message_time -= delta
@@ -325,6 +336,13 @@ func look_at_point(point: Vector3) -> void:
 	var to: Vector3 = point - camera.global_position
 	rotation.y = atan2(-to.x, -to.z)
 	camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
+
+
+## Which way the player faces, as a compass point. North is away from the
+## starting shore, towards the richer regions.
+func heading() -> String:
+	var points := ["N", "NW", "W", "SW", "S", "SE", "E", "NE"]
+	return points[posmod(roundi(rotation.y / (TAU / 8.0)), 8)]
 
 
 ## What the crosshair is on, up to `reach` metres away. Empty if nothing.
