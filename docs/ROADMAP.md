@@ -16,10 +16,11 @@ This replaces the earlier "no warfare" direction. Fighting between players is no
 - Up to 8 players, with one player's PC or a stand-alone server acting as the server.
 - Gathering, six craftable items, house building, three animals, taming, fishing, weather, warmth, and sound.
 - Ten skills and five tiers of trees, ore, fish, and tools, with tougher animals and cold in the outer regions.
+- Dying drops what you carry in a bag; chests, carry weight, and tool wear are in.
 - No trading, no teams, and players cannot hurt each other.
 - The server holds every character's inventory and needs, and checks every request against them. Movement is still each player's own.
 
-Phases 1 and 2 are done apart from the loose ends listed under Phase 2. Phase 3 is next.
+Phases 1 to 3 are done apart from the loose ends listed under Phases 2 and 3. Phase 4 is next.
 
 ## Phases
 
@@ -72,7 +73,7 @@ The long-term reason to keep playing.
 - A map. The screen shows the region and a compass heading, which is enough to find the way north but not to find your house again.
 - Balance: every rate is a first guess and none has been played.
 
-### Phase 3: Death that costs something (M)
+### Phase 3: Death that costs something (M) — done
 
 The survival pressure that makes the skills worth having.
 
@@ -83,6 +84,15 @@ The survival pressure that makes the skills worth having.
 - Weight limits, so you cannot carry everything you own.
 
 **Done when:** dying far from home is a real setback and a reason to plan, but never erases hours of skill progress.
+
+**Built:** bags on death that last five minutes, with tools and armor kept; chests; carry weight; wear, breaking, and repair for tools, rods, and armor; wolf packs.
+
+**Loose ends:**
+
+- A new predator for each region. Danger still comes from tougher wolves and boars, now in packs.
+- Night is no more dangerous than before, beyond wolves seeing further.
+- Weight is enforced by each player's own game, like the rest of movement.
+- Chests have no owners or locks; that comes with civilizations in Phase 5.
 
 ### Phase 4: Market towns and trade (L)
 

@@ -272,6 +272,9 @@ func _simulate(delta: float) -> void:
 		gait = Gait.RUN
 		timer = 1.5
 	elif hunting:
+		# One wolf starting a hunt brings the rest of the pack.
+		if gait != Gait.RUN and kind == Kind.WOLF and alert <= 0.0:
+			world.rouse_pack(self)
 		dir = to_player.normalized()
 		timer = 0.5
 		if dist < ATTACK_RANGE:

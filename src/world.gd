@@ -22,6 +22,7 @@ const HudScript := preload("res://src/hud.gd")
 const StructureScript := preload("res://src/structure.gd")
 const Items := preload("res://src/items.gd")
 const Skills := preload("res://src/skills.gd")
+const BagScript := preload("res://src/bag.gd")
 const AmbienceScript := preload("res://src/ambience.gd")
 const Sounds := preload("res://src/sounds.gd")
 
@@ -40,6 +41,10 @@ const NEEDS_SYNC_INTERVAL := 0.2
 const AUTOSAVE_SECONDS := 60.0
 const SAVE_VERSION := 2
 const DEFAULT_SAVE := "user://world.sav"
+## How long a dead player's bag lies there before it rots away.
+const BAG_SECONDS := 300.0
+## How much weight a chest holds.
+const CHEST_LIMIT := 300.0
 ## Trees and rocks are not drawn beyond this distance.
 const RESOURCE_VIEW_DISTANCE := 330.0
 ## How much colder the last two regions are than anywhere else.
@@ -109,6 +114,9 @@ var characters := {}
 var peer_key := {}
 ## Server: lines in the water, by network id.
 var fishers := {}
+## Bags dropped by dead players, by bag id.
+var bags := {}
+var next_bag_id := 1
 
 
 func _ready() -> void:
@@ -122,6 +130,7 @@ func _ready() -> void:
 	var test_fishing := false
 	var test_cheat := false
 	var test_skills := false
+	var test_death := false
 	var save_arg := ""
 	var profile := ""
 	var time_arg := -1.0
@@ -147,6 +156,8 @@ func _ready() -> void:
 			test_cheat = true
 		elif arg == "--test-skills":
 			test_skills = true
+		elif arg == "--test-death":
+			test_death = true
 		elif arg.begins_with("--region="):
 			look_region = int(arg.trim_prefix("--region="))
 		elif arg == "--allow-test-requests":
@@ -199,6 +210,13 @@ func _ready() -> void:
 			creature.puppet = not multiplayer.is_server()
 			# Where it starts decides how tough it is, in every game alike.
 			var home: Vector3 = creature_point(kind, false)
+			if kind == CreatureScript.Kind.WOLF and i % 3 != 0:
+				# Wolves keep to packs of three.
+				var leader: Vector3 = creatures[creatures.size() - (i % 3)].global_position
+				var beside := Vector3(leader.x + rng.randf_range(-7.0, 7.0), 0.0, leader.z + rng.randf_range(-7.0, 7.0))
+				beside.y = terrain.height_at(beside.x, beside.z)
+				if beside.y > 1.0:
+					home = beside
 			creature.tier = terrain.region_at(home.x, home.z)
 			add_child(creature)
 			creature.global_position = home
@@ -216,7 +234,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills
+	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death
 	allow_tests = allow_tests or testing
 	is_host = multiplayer.is_server()
 	my_key = _load_key(profile)
@@ -243,13 +261,13 @@ func _ready() -> void:
 			var mine: Dictionary = _enter(1, local_name, my_key)
 			if mine["has_pos"]:
 				player.global_position = mine["pos"]
-			player.set_inventory(mine["inventory"], {})
+			player.set_inventory(mine["inventory"], {}, mine["wear"])
 			player.skills = mine["skills"]
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
 	if testing:
-		_run_debug(shot_path, shot_delay, test_harvest, test_survival, look_at, show_menu, test_taming, test_fishing, test_cheat, test_skills)
+		_run_debug(shot_path, shot_delay, test_harvest, test_survival, look_at, show_menu, test_taming, test_fishing, test_cheat, test_skills, test_death)
 
 
 func _process(delta: float) -> void:
@@ -363,6 +381,28 @@ func near_structure(kind: String, point: Vector3, radius: float) -> bool:
 	return false
 
 
+## Why something owned cannot be mended right now, or "" if it can.
+func repair_problem(recipe: Dictionary, inventory: Dictionary, wear: Dictionary, at: Vector3) -> String:
+	var item: String = recipe["item"]
+	var most: int = Items.max_uses(item)
+	if most == 0 or not Items.has(inventory, item) or int(wear.get(item, most)) >= most:
+		return "Not worn"
+	if recipe["station"] != "" and not near_structure(recipe["station"], at, 6.0):
+		return "Needs a %s close by" % recipe["station"]
+	if not Items.can_afford(inventory, Items.repair_cost(recipe)):
+		return "Not enough materials"
+	return ""
+
+
+## Server: a wolf has started hunting; put the wolves around it on edge so
+## they join in.
+func rouse_pack(wolf) -> void:
+	for other in creatures:
+		if other != wolf and other.kind == CreatureScript.Kind.WOLF and other.is_alive() and not other.is_tame():
+			if other.global_position.distance_to(wolf.global_position) < 30.0:
+				other.alert = 8.0
+
+
 ## Why this recipe cannot be made right now, or "" if it can. Used by the
 ## menu to grey things out and by the server to decide.
 func craft_problem(recipe: Dictionary, inventory: Dictionary, skills: Dictionary, at: Vector3) -> String:
@@ -441,6 +481,9 @@ func damage_player(id: int, amount: float, source: String) -> void:
 	if c == null:
 		return
 	c["health"] -= amount * Items.protection(c["inventory"], "armor")
+	if Items.has(c["inventory"], "Hide Armor"):
+		_wear(id, "Hide Armor")
+		_push_inventory(id)
 	if _is_local(id):
 		player.hurt(source)
 	else:
@@ -567,7 +610,10 @@ func srv_join(player_name: String, key: String) -> void:
 	for animal in creatures:
 		if animal.is_tame():
 			tamed.append([animal.index, animal.owner_id, animal.staying, _owner_name(animal.owner_key)])
-	var you := {"inventory": c["inventory"], "skills": c["skills"], "has_pos": c["has_pos"], "pos": c["pos"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
+	var dropped: Array = []
+	for bag in bags.values():
+		dropped.append([bag.id, bag.position, bag.label])
+	var you := {"inventory": c["inventory"], "wear": c["wear"], "bags": dropped, "skills": c["skills"], "has_pos": c["has_pos"], "pos": c["pos"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
 	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "stocks": stocks, "built": built, "tamed": tamed, "rain": raining, "you": you})
 	cl_player_joined.rpc(id, clean)
 	print("%s joined" % clean)
@@ -594,8 +640,10 @@ func cl_world_state(state: Dictionary) -> void:
 	var you: Dictionary = state["you"]
 	if you["has_pos"]:
 		player.global_position = you["pos"]
-	player.set_inventory(you["inventory"], {})
+	player.set_inventory(you["inventory"], {}, you["wear"])
 	player.skills = you["skills"]
+	for entry in you["bags"]:
+		cl_bag_add(entry[0], entry[1], entry[2])
 	var needs: Array = you["needs"]
 	player.set_needs(needs[0], needs[1], needs[2], needs[3], false)
 
@@ -688,8 +736,29 @@ func cl_structure_remove(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func cl_inventory(items: Dictionary, gained: Dictionary) -> void:
-	player.set_inventory(items, gained)
+func cl_inventory(items: Dictionary, gained: Dictionary, wear: Dictionary) -> void:
+	player.set_inventory(items, gained, wear)
+
+
+@rpc("authority", "call_local", "reliable")
+func cl_bag_add(id: int, at: Vector3, label: String) -> void:
+	var bag = BagScript.new()
+	bag.setup(id, label)
+	add_child(bag)
+	bag.position = at
+	bags[id] = bag
+
+
+@rpc("authority", "call_local", "reliable")
+func cl_bag_remove(id: int) -> void:
+	if bags.has(id):
+		bags[id].queue_free()
+		bags.erase(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_chest(id: int, items: Dictionary) -> void:
+	hud.show_chest(id, items)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -772,6 +841,7 @@ func _harvest(peer: int, id: int) -> void:
 	# A tool as good as the tree or rock doubles what comes off it.
 	if tool_kind != "" and tool_tier >= node.tier:
 		amount *= 2
+	_wear(peer, Items.best_tool(c["inventory"], tool_kind))
 	var gained := {node.item(): amount}
 	if node.kind == ResourceScript.Kind.BUSH:
 		gained["Berries"] += lvl / 20
@@ -790,6 +860,8 @@ func _attack(peer: int, index: int) -> void:
 		return
 	var damage: float = Items.weapon(c["inventory"])["damage"] * (1.0 + Skills.level_of(c["skills"], "Combat") / 100.0)
 	_xp(peer, "Combat", minf(damage, creature.health) * 0.5)
+	_wear(peer, Items.weapon_name(c["inventory"]))
+	_push_inventory(peer)
 	if creature.take_damage(damage):
 		# A practised hunter wastes less of the animal.
 		var hunting: int = Skills.level_of(c["skills"], "Hunting")
@@ -885,6 +957,9 @@ func _remove(peer: int, id: int) -> void:
 	var node = structures[id]
 	if not _peer_within(peer, node.position, MAX_BUILD_DISTANCE + 3.0):
 		return
+	if Items.weight(node.items) > 0.0:
+		_notice(peer, "Empty the chest first")
+		return
 	var cost: Dictionary = StructureScript.PIECES[node.kind]["cost"]
 	cl_structure_remove.rpc(id)
 	var back := {}
@@ -914,9 +989,25 @@ func _push_inventory(peer: int, gained: Dictionary = {}) -> void:
 	if c == null:
 		return
 	if _is_local(peer):
-		player.set_inventory(c["inventory"], gained)
+		player.set_inventory(c["inventory"], gained, c["wear"])
 	else:
-		cl_inventory.rpc_id(peer, c["inventory"], gained)
+		cl_inventory.rpc_id(peer, c["inventory"], gained, c["wear"])
+
+
+## Server: one more use of a tool or piece of gear. It breaks when used up.
+## The caller sends the inventory afterwards.
+func _wear(peer: int, item: String) -> void:
+	var c = _char(peer)
+	var most: int = Items.max_uses(item)
+	if c == null or most == 0 or not Items.has(c["inventory"], item):
+		return
+	var left: int = int(c["wear"].get(item, most)) - 1
+	if left > 0:
+		c["wear"][item] = left
+		return
+	c["inventory"][item] = 0
+	c["wear"].erase(item)
+	_notice(peer, "Your %s broke" % item.to_lower())
 
 
 ## Server: experience earned in a skill.
@@ -966,6 +1057,8 @@ func _enter(peer: int, player_name: String, key: String) -> Dictionary:
 	c["name"] = player_name
 	if not c.has("skills"):
 		c["skills"] = {}
+	if not c.has("wear"):
+		c["wear"] = {}
 	c["sheltered"] = false
 	c["shelter_timer"] = 0.0
 	player_names[peer] = player_name
@@ -1049,14 +1142,41 @@ func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float) -> void:
 		_notice(peer, "You are freezing")
 
 
-## A character has died: they wake at their bed or starting point. What they
-## carry stays with them for now.
+## A character has died. They keep their skills, tools, and gear, and wake at
+## their bed or starting point; everything else they carried is left in a
+## bag where they fell.
 func _kill(peer: int, reason: String) -> void:
 	var c: Dictionary = _char(peer)
+	var dropped := {}
+	for item in c["inventory"].keys():
+		if Items.has(c["inventory"], item) and not Items.kept_on_death(item):
+			dropped[item] = c["inventory"][item]
+			c["inventory"][item] = 0
+	if not dropped.is_empty():
+		var at: Vector3 = c["pos"]
+		at.y = maxf(terrain.height_at(at.x, at.z), terrain.water_level)
+		_drop_bag(at, dropped, "%s's bag" % c["name"], BAG_SECONDS)
+		reason += " What you carried is in a bag where you fell."
 	for need in ["health", "hunger", "thirst", "warmth"]:
 		c[need] = 100.0
 	fishers.erase(peer)
+	_push_inventory(peer)
 	_send_home(peer, reason)
+
+
+func _drop_bag(at: Vector3, items: Dictionary, label: String, seconds: float) -> void:
+	cl_bag_add.rpc(next_bag_id, at, label)
+	bags[next_bag_id].items = items
+	bags[next_bag_id].time_left = seconds
+	next_bag_id += 1
+
+
+## Server: send a player what is in a chest they are looking into.
+func _show_chest(peer: int, id: int) -> void:
+	if _is_local(peer):
+		hud.show_chest(id, structures[id].items)
+	else:
+		cl_chest.rpc_id(peer, id, structures[id].items)
 
 
 func _send_home(peer: int, reason: String) -> void:
@@ -1086,9 +1206,63 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				_notice(peer, problem)
 				return
 			Items.pay(inv, recipe["cost"])
+			c["wear"].erase(recipe["item"])
 			_grant(peer, recipe["item"], 1)
 			var worth: float = 30.0 if recipe["once"] else (12.0 if recipe["station"] == "furnace" else 5.0)
 			_xp(peer, "Crafting", worth * Skills.TIER_XP[recipe["tier"]])
+		"repair":
+			if typeof(arg) != TYPE_INT or arg < 0 or arg >= Items.RECIPES.size():
+				return
+			var worn: Dictionary = Items.RECIPES[arg]
+			var trouble: String = repair_problem(worn, inv, c["wear"], pos)
+			if trouble != "":
+				_notice(peer, trouble)
+				return
+			Items.pay(inv, Items.repair_cost(worn))
+			c["wear"].erase(worn["item"])
+			_push_inventory(peer)
+			_notice(peer, "Your %s is as good as new" % worn["item"].to_lower())
+			_xp(peer, "Crafting", 8.0 * Skills.TIER_XP[worn["tier"]])
+		"loot":
+			if typeof(arg) != TYPE_INT or not bags.has(arg) or pos.distance_to(bags[arg].position) > 7.0:
+				return
+			var found: Dictionary = bags[arg].items
+			cl_bag_remove.rpc(arg)
+			_grant_all(peer, found)
+		"chest_open":
+			if typeof(arg) == TYPE_INT and structures.has(arg) and structures[arg].kind == "chest" and pos.distance_to(structures[arg].position) < 7.0:
+				_show_chest(peer, arg)
+		"chest_put", "chest_take":
+			# arg is [chest id, item, how many].
+			if typeof(arg) != TYPE_ARRAY or arg.size() != 3 or typeof(arg[0]) != TYPE_INT or typeof(arg[1]) != TYPE_STRING or typeof(arg[2]) != TYPE_INT:
+				return
+			if not structures.has(arg[0]) or structures[arg[0]].kind != "chest" or pos.distance_to(structures[arg[0]].position) > 7.0:
+				return
+			var chest: Dictionary = structures[arg[0]].items
+			var from: Dictionary = inv if action == "chest_put" else chest
+			var to: Dictionary = chest if action == "chest_put" else inv
+			var item: String = arg[1]
+			var amount: int = mini(arg[2], int(from.get(item, 0)))
+			if action == "chest_put":
+				# Only as many as the chest has room for.
+				amount = mini(amount, int((CHEST_LIMIT - Items.weight(chest)) / Items.weight_of(item)))
+				if amount <= 0 and int(from.get(item, 0)) > 0:
+					_notice(peer, "The chest is full")
+			if amount <= 0:
+				return
+			from[item] -= amount
+			to[item] = int(to.get(item, 0)) + amount
+			# A tool's wear travels with it.
+			if Items.max_uses(item) > 0:
+				var marks: Dictionary = structures[arg[0]].wear
+				if action == "chest_put" and c["wear"].has(item):
+					marks[item] = c["wear"][item]
+					c["wear"].erase(item)
+				elif action == "chest_take" and marks.has(item):
+					c["wear"][item] = marks[item]
+					marks.erase(item)
+			_push_inventory(peer)
+			_show_chest(peer, arg[0])
 		"cook":
 			if not near_fire(pos, 6.0):
 				return
@@ -1150,6 +1324,8 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			var ok: bool = typeof(arg) == TYPE_VECTOR3 and Items.has(inv, "Fishing Rod")
 			ok = ok and pos.distance_to(arg) < PlayerScript.CAST_REACH + 4.0 and terrain.height_at(arg.x, arg.z) < terrain.water_level - 0.3
 			if ok:
+				_wear(peer, "Fishing Rod")
+				_push_inventory(peer)
 				# Half the time the best fish this angler can land, else a lesser one.
 				var top: int = Skills.tier_for(Skills.level_of(c["skills"], "Fishing"))
 				var tier: int = top if live_rng.randf() < 0.5 else live_rng.randi_range(1, top)
@@ -1181,6 +1357,15 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				for skill in arg:
 					c["skills"][skill] = int(arg[skill])
 					_xp(peer, skill, 1.0)
+		"test_die":
+			if allow_tests:
+				c["health"] = -5.0
+		"test_wear":
+			# Command-line tests only: set the uses left on things.
+			if allow_tests and typeof(arg) == TYPE_DICTIONARY:
+				for worn_item in arg:
+					c["wear"][worn_item] = int(arg[worn_item])
+				_push_inventory(peer)
 		"test_bite":
 			if allow_tests and fishers.has(peer):
 				fishers[peer]["bite_in"] = 0.3
@@ -1242,7 +1427,10 @@ func save_world() -> void:
 		return
 	var built: Array = []
 	for node in structures.values():
-		built.append([node.id, node.kind, node.position, node.rotation.y, node.owner_key])
+		built.append([node.id, node.kind, node.position, node.rotation.y, node.owner_key, node.items, node.wear])
+	var dropped: Array = []
+	for bag in bags.values():
+		dropped.append([bag.position, bag.items, bag.label, bag.time_left])
 	var stocks := {}
 	for node in resources:
 		if node.stock != node.max_stock():
@@ -1255,7 +1443,7 @@ func save_world() -> void:
 		"raining": raining, "weather_timer": weather_timer,
 		"next_structure_id": next_structure_id, "structures": built,
 		"stocks": stocks, "regrow": regrow, "creatures": animals,
-		"characters": characters,
+		"characters": characters, "bags": dropped,
 	}
 	# Write beside the old file first, so a crash cannot leave half a save.
 	var file := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
@@ -1298,7 +1486,12 @@ func _load_world() -> void:
 	for entry in data["structures"]:
 		_add_structure(entry[0], entry[1], entry[2], entry[3], 0)
 		structures[entry[0]].owner_key = entry[4]
+		if entry.size() > 6:
+			structures[entry[0]].items = entry[5]
+			structures[entry[0]].wear = entry[6]
 	next_structure_id = data["next_structure_id"]
+	for entry in data.get("bags", []):
+		_drop_bag(entry[0], entry[1], entry[2], entry[3])
 	var stocks: Dictionary = data["stocks"]
 	for id in stocks:
 		resources[id].set_stock(stocks[id], false)
@@ -1318,6 +1511,11 @@ func _server_tick(delta: float) -> void:
 			cl_resource_update.rpc(id, resources[id].max_stock())
 
 	# Showers come and go.
+	for id in bags.keys():
+		bags[id].time_left -= delta
+		if bags[id].time_left <= 0.0:
+			cl_bag_remove.rpc(id)
+
 	save_timer -= delta
 	if save_timer <= 0.0:
 		save_timer = AUTOSAVE_SECONDS
@@ -1589,7 +1787,7 @@ func _tier_at(p: Vector3, id: int, kind: int) -> int:
 ## `--test-survival` crafts everything, fights a wolf, and builds a small house.
 ## `--screenshot=PATH` saves an image and quits, looking at a house or another
 ## player if there is one. `--delay=SECONDS` sets how long to wait first.
-func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_survival: bool, look_at: int, show_menu: bool, test_taming: bool, test_fishing: bool, test_cheat: bool, test_skills: bool) -> void:
+func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_survival: bool, look_at: int, show_menu: bool, test_taming: bool, test_fishing: bool, test_cheat: bool, test_skills: bool, test_death: bool) -> void:
 	await get_tree().create_timer(delay).timeout
 	if test_harvest:
 		var best = null
@@ -1609,7 +1807,9 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 		request("eat")
 		await get_tree().create_timer(1.0).timeout
 		print("TEST cheat: inventory=%s structures=%d" % [player.inventory, structures.size()])
-	if look_region > 0:
+	if test_death:
+		await _test_death()
+	elif look_region > 0:
 		# `--region=N` stands at the nearest tree of that region's own tier.
 		var tree = _nearest_resource(ResourceScript.Kind.TREE, look_region)
 		var at: Vector3 = tree.global_position + Vector3(7.0, 0.0, 7.0)
@@ -1662,6 +1862,11 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 			if c.is_tame():
 				tame += 1
 		print("TEST state: players=%d names=%s structures=%d creatures_alive=%d/%d tame=%d raining=%s warmth=%.1f sheltered=%s" % [remote_players.size() + 1, player_names.values(), structures.size(), alive, creatures.size(), tame, raining, player.warmth, player.sheltered])
+		var stored := {}
+		for node in structures.values():
+			if node.kind == "chest":
+				stored = node.items
+		print("TEST storage: bags=%d chest=%s weight=%.0f/%d overloaded=%s wear=%s" % [bags.size(), stored, player.carried_weight, int(Items.CARRY_LIMIT), player.overloaded(), player.wear])
 		print("TEST character: day=%d health=%.0f hunger=%.0f inventory=%s at=%s" % [day, player.health, player.hunger, player.inventory, player.global_position.round()])
 		var levels := PackedStringArray()
 		for skill in Skills.NAMES:
@@ -1827,6 +2032,63 @@ func _test_fishing() -> void:
 			player.fish_press(keys[0])
 			player.fish_press(keys[1])
 			await get_tree().create_timer(0.3).timeout
+
+
+## `--test-death` stores things in a chest, wears and mends a tool, dies,
+## and goes back for the bag.
+func _test_death() -> void:
+	request("test_set", {"Wood": 30, "Stone": 6, "Fiber": 10, "Raw Meat": 2})
+	await get_tree().create_timer(0.4).timeout
+	request("craft", 0)
+	var here: Vector3 = player.global_position
+	player.build_piece("chest", Vector3(here.x + 1.5, terrain.height_at(here.x + 1.5, here.z), here.z), 0.0)
+	await get_tree().create_timer(0.5).timeout
+	var chest: int = structures.keys()[0]
+	request("chest_open", chest)
+	request("chest_put", [chest, "Wood", 8])
+	request("chest_put", [chest, "Raw Meat", 1])
+	request("chest_take", [chest, "Wood", 3])
+	request("chest_put", [chest, "Wood", 9999])
+	await get_tree().create_timer(0.5).timeout
+	print("TEST chest: carried=%s chest_shown=%s weight=%.1f" % [player.inventory, hud.chest_items, player.carried_weight])
+	if hud.menu_open:
+		hud.toggle_menu()
+
+	var tree = _nearest_resource(ResourceScript.Kind.TREE, 1)
+	await _test_swing(tree, 3)
+	print("TEST wear: axe_uses_left=%s of %d" % [player.wear.get("Stone Axe", "full"), Items.max_uses("Stone Axe")])
+	request("test_wear", {"Stone Axe": 2})
+	request("repair", 0)
+	await get_tree().create_timer(0.4).timeout
+	print("TEST repair: axe_condition=%.2f message='%s' inventory=%s" % [player.condition("Stone Axe"), player.message, player.inventory])
+	request("test_wear", {"Stone Axe": 1})
+	await _test_swing(tree, 1)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST broke: axe=%d message='%s'" % [player.count("Stone Axe"), player.message])
+	request("craft", 0)
+	await get_tree().create_timer(0.3).timeout
+
+	var fell_at: Vector3 = player.global_position
+	request("test_die")
+	await get_tree().create_timer(0.6).timeout
+	print("TEST died: kept=%s bags=%d back_at_start=%s message='%s'" % [player.inventory, bags.size(), player.global_position.distance_to(fell_at) > 5.0 or fell_at.distance_to(_spawn_for(multiplayer.get_unique_id())) < 5.0, player.message])
+	var bag = bags.values()[0]
+	player.global_position = bag.position + Vector3(1.0, 0.6, 0.0)
+	await get_tree().create_timer(0.4).timeout
+	request("loot", bag.id)
+	await get_tree().create_timer(0.4).timeout
+	print("TEST looted: inventory=%s bags=%d" % [player.inventory, bags.size()])
+	request("test_die")
+	await get_tree().create_timer(0.6).timeout
+	request("test_set", {"Stone": 80})
+	await get_tree().create_timer(0.4).timeout
+	print("TEST heavy: weight=%.0f overloaded=%s" % [player.carried_weight, player.overloaded()])
+	request("test_set", {"Wood": 4})
+	player.global_position = here + Vector3(-2.0, 1.0, -3.0)
+	player.look_at_point(Vector3(here.x + 1.5, here.y + 0.3, here.z))
+	await get_tree().create_timer(0.5).timeout
+	request("chest_open", chest)
+	await get_tree().create_timer(0.4).timeout
 
 
 ## `--test-skills` checks that better trees and ore are locked behind skill

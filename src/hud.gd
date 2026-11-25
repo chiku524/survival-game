@@ -20,6 +20,11 @@ var build_buttons: Array[Button] = []
 var xp_label: Label
 var skill_labels := {}
 var skill_bars := {}
+## The chest being looked into, or -1.
+var chest_id := -1
+var chest_items := {}
+var chest_panel: Control
+var chest_columns: Array[VBoxContainer] = []
 var fish_panel: Control
 var fish_row: HBoxContainer
 var fish_bar: ProgressBar
@@ -72,6 +77,7 @@ func _ready() -> void:
 
 	_build_fishing()
 	_build_menu()
+	_build_chest()
 
 
 func _process(_delta: float) -> void:
@@ -101,9 +107,12 @@ func _process(_delta: float) -> void:
 	var lines := PackedStringArray(["Inventory"])
 	for item in player.inventory:
 		if int(player.inventory[item]) > 0:
-			lines.append("%s  x%d" % [item, player.inventory[item]])
+			# Worn tools show how much life they have left.
+			var worn: String = "  (%d%%)" % ceili(player.condition(item) * 100.0) if player.condition(item) < 1.0 else ""
+			lines.append("%s  x%d%s" % [item, player.inventory[item], worn])
 	if lines.size() == 1:
 		lines.append("(empty)")
+	lines.append("Weight  %d / %d%s" % [roundi(player.carried_weight), int(Items.CARRY_LIMIT), "  TOO HEAVY" if player.overloaded() else ""])
 	inv_label.text = "\n".join(lines)
 
 
@@ -199,6 +208,7 @@ func toggle_menu() -> void:
 		if player.capture_mouse:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	else:
+		chest_panel.visible = false
 		menu_open = true
 		menu.visible = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -208,10 +218,105 @@ func toggle_menu() -> void:
 func close_menu() -> void:
 	menu_open = false
 	menu.visible = false
+	chest_panel.visible = false
+	chest_id = -1
+
+
+## The server has sent what is in a chest: show it beside what you carry.
+func show_chest(id: int, items: Dictionary) -> void:
+	if id != chest_id and menu_open:
+		close_menu()
+	chest_id = id
+	chest_items = items
+	menu_open = true
+	chest_panel.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_fill_chest()
+
+
+func _fill_chest() -> void:
+	var sides := [player.inventory, chest_items]
+	for side in 2:
+		var column: VBoxContainer = chest_columns[side]
+		for old in column.get_children():
+			old.queue_free()
+		var any := false
+		for item in sides[side]:
+			var amount: int = sides[side][item]
+			if amount <= 0:
+				continue
+			any = true
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 6)
+			column.add_child(row)
+			var label := Label.new()
+			label.text = "%s  x%d" % [item, amount]
+			label.custom_minimum_size = Vector2(230.0, 0.0)
+			row.add_child(label)
+			for all in [false, true]:
+				var move: int = amount if all else 1
+				var b := Button.new()
+				b.text = "All" if all else "1"
+				b.custom_minimum_size = Vector2(54.0, 34.0)
+				b.focus_mode = Control.FOCUS_NONE
+				b.pressed.connect(_on_chest_move.bind(side, item, move))
+				row.add_child(b)
+		if not any:
+			var empty := Label.new()
+			empty.text = "(nothing)"
+			empty.modulate = Color(1.0, 1.0, 1.0, 0.6)
+			column.add_child(empty)
+
+
+func _on_chest_move(side: int, item: String, amount: int) -> void:
+	player.world.request("chest_put" if side == 0 else "chest_take", [chest_id, item, amount])
+
+
+func _build_chest() -> void:
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.visible = false
+	add_child(center)
+	chest_panel = center
+
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.07, 0.11, 0.11, 0.93)
+	style.set_corner_radius_all(10)
+	style.set_content_margin_all(22)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", style)
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	panel.add_child(box)
+	var title := Label.new()
+	title.text = "Chest"
+	title.add_theme_font_size_override("font_size", 28)
+	box.add_child(title)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 30)
+	box.add_child(columns)
+	for heading in ["You carry  (click to put in)", "In the chest  (click to take out)"]:
+		var side := _column(columns, heading)
+		var scroll := ScrollContainer.new()
+		scroll.custom_minimum_size = Vector2(370.0, 420.0)
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		side.add_child(scroll)
+		var list := VBoxContainer.new()
+		list.add_theme_constant_override("separation", 4)
+		scroll.add_child(list)
+		chest_columns.append(list)
+	var hint := Label.new()
+	hint.text = "Tab or Esc closes this. What is in a chest stays there when you die."
+	hint.modulate = Color(1.0, 1.0, 1.0, 0.65)
+	box.add_child(hint)
 
 
 ## Grey out what the player cannot make right now, and say why.
 func refresh_menu() -> void:
+	if chest_id >= 0:
+		_fill_chest()
 	for i in craft_buttons.size():
 		var recipe: Dictionary = Items.RECIPES[i]
 		var problem: String = player.world.craft_problem(recipe, player.inventory, player.skills, player.global_position)
@@ -219,6 +324,11 @@ func refresh_menu() -> void:
 		var note: String = recipe["info"] if problem in ["", "Owned", "Not enough materials"] else problem
 		craft_buttons[i].text = "%s\n%s  -  %s" % [title, Items.cost_text(recipe["cost"]), note]
 		craft_buttons[i].disabled = problem != ""
+		# Something owned and worn can be mended for half the materials.
+		if problem == "Owned" and player.condition(recipe["item"]) < 1.0:
+			var mend: String = player.world.repair_problem(recipe, player.inventory, player.wear, player.global_position)
+			craft_buttons[i].text = "%s  (owned, %d%% left)\nRepair: %s%s" % [recipe["item"], ceili(player.condition(recipe["item"]) * 100.0), Items.cost_text(Items.repair_cost(recipe)), "" if mend == "" else "  -  " + mend]
+			craft_buttons[i].disabled = mend != ""
 	for i in build_buttons.size():
 		var piece: Dictionary = StructureScript.PIECES[StructureScript.ORDER[i]]
 		build_buttons[i].disabled = not Items.can_afford(player.inventory, piece["cost"])

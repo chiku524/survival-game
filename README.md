@@ -23,7 +23,8 @@ Playable prototype, built with [Godot 4](https://godotengine.org/) (made on 4.7)
 - Ten skills that level up as you use them and are never lost, and five tiers of trees, ore, fish, and tools that they open up
 - Crafting: axes, pickaxes, and spears in stone and four metals, plus a fishing rod, hide armor, and bandages
 - Fishing: cast into open water, then press a random run of keys before the time runs out
-- Building: floors, walls, doorways, and roofs that snap together into houses, plus campfires, beds, furnaces, and workbenches
+- Building: floors, walls, doorways, and roofs that snap together into houses, plus campfires, beds, furnaces, workbenches, and chests
+- Death that costs what you carry but never your skills, storage chests, carry weight, and tools that wear out
 - Deer to hunt, and boars and wolves that hunt you; wolves see further at night, and predators keep away from campfires
 - Taming: feed an animal until it is yours; it follows you, and tame boars and wolves fight wild ones
 - Sound: footsteps, tools, animal calls, fire, rain, wind, waves, birds, and crickets, all generated in code
@@ -48,6 +49,16 @@ Press **Tab** for the craft and build menu.
 - **Warmth:** it drops at night, in the rain, and fastest in water. A campfire restores it quickly, a roof keeps the rain off and halves the night chill, and hide armor halves all of it. At zero you start losing health.
 - **Building:** pick a piece from the menu and it follows your aim. Left click places it, R turns it, the mouse wheel changes piece, and right click stops. Start with a floor; walls snap to its edges and roofs sit on the walls. Aim at a piece and press X to take it apart for half the materials.
 - **Bed:** placing a bed makes it the place you wake up after dying.
+
+### Dying, chests, and wear
+
+![A chest beside what you carry](docs/chest.png)
+
+- **Dying:** you keep your skills, your tools, and your armor, and wake at your bed or the starting shore. Everything else you carried is left in a bag where you fell. The bag lasts five minutes and anyone can pick it up.
+- **Chests:** build a chest and press **E** on it to move things in and out. What is in a chest stays there when you die. A chest holds 300 weight and cannot be taken apart until it is empty. For now anyone can open any chest.
+- **Weight:** everything has a weight, shown under your inventory. Carry more than 80 and you slow to a trudge and cannot sprint.
+- **Wear:** tools, the fishing rod, and armor wear out with use and then break. A stone tool lasts 120 swings and a star one 700; the inventory shows what is left once something is worn. Open the menu to repair anything worn for half its materials, at a workbench for metal tools.
+- **Wolf packs:** wolves live in threes, and when one starts a hunt the others near it join in.
 
 ### Regions
 
@@ -154,7 +165,7 @@ Add `--editor` to open the project in the Godot editor instead. If `godot` is on
 
 The world is saved every minute, when a player leaves, and when the host quits. Starting **Play solo** or **Host a game** carries on from where the world was left; solo and hosted play share the one world. Tick **Start a new world** on the menu to erase it and begin again.
 
-- **What is kept:** buildings, used-up trees and rocks, the animals and who has tamed them, the day, time and weather, and for every player what they carry, their health and other needs, where they were standing, and their bed.
+- **What is kept:** buildings and what is in chests, bags left by the dead, used-up trees and rocks, the animals and who has tamed them, the day, time and weather, and for every player what they carry, their health and other needs, where they were standing, and their bed.
 - **Whose character is whose:** each PC keeps a private random id, so the host recognises you when you come back, even under a different name. If your animals' owner is away they wait where they are.
 - **Older saves:** a world saved on the earlier, smaller island cannot be kept, but its characters keep what they carry and their skills.
 - **Where:** the save is `world.sav` in Godot's user data folder for this game (on Windows, `%APPDATA%\Godot\app_userdata\Survival Game\`).
@@ -235,6 +246,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--save=PATH` | Keep the world in a different file |
 | `--profile=NAME` | Use a separate player id, to be a second person on one PC |
 | `--region=N` | With `--screenshot`: stand in region 1 to 5 |
+| `--test-death` | Self-test: use a chest, wear out and mend a tool, die, and fetch the bag |
 | `--test-skills` | Self-test: check that better trees and ore are locked, then smelt a bar and make a copper axe |
 | `--test-cheat` | Self-test: ask the server for things the character cannot pay for |
 | `--allow-test-requests` | On a server: let joining games run the self-tests against it |

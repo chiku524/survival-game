@@ -48,6 +48,9 @@ var thirst := 100.0
 var warmth := 100.0
 var sheltered := false
 var inventory := {}
+## Uses left on worn tools and gear, by item name.
+var wear := {}
+var carried_weight := 0.0
 ## Skill name to total experience.
 var skills := {}
 ## The skill that last earned experience, shown briefly by the HUD.
@@ -198,8 +201,10 @@ func _physics_process(delta: float) -> void:
 	var was_on_floor: bool = is_on_floor()
 
 	sneaking = Input.is_physical_key_pressed(KEY_CTRL) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	var sprinting: bool = Input.is_physical_key_pressed(KEY_SHIFT) and stamina > 0.0 and input != Vector2.ZERO and not wading and not sneaking
+	var sprinting: bool = Input.is_physical_key_pressed(KEY_SHIFT) and stamina > 0.0 and input != Vector2.ZERO and not wading and not sneaking and not overloaded()
 	var speed: float = SPRINT_SPEED if sprinting else WALK_SPEED
+	if overloaded():
+		speed *= 0.45
 	if sneaking:
 		speed = SNEAK_SPEED
 	if wading:
@@ -265,10 +270,24 @@ func count(item: String) -> int:
 	return int(inventory.get(item, 0))
 
 
+## True when carrying too much to do more than trudge.
+func overloaded() -> bool:
+	return carried_weight > Items.CARRY_LIMIT
+
+
+## How worn something is, from 1 (new) down to 0. Things that do not wear
+## are always 1.
+func condition(item: String) -> float:
+	var most: int = Items.max_uses(item)
+	return 1.0 if most == 0 else float(wear.get(item, most)) / most
+
+
 ## The server's word on what this player carries. `gained` lists anything
 ## just picked up, to show on screen.
-func set_inventory(items: Dictionary, gained: Dictionary) -> void:
+func set_inventory(items: Dictionary, gained: Dictionary, uses: Dictionary = {}) -> void:
 	inventory = items
+	wear = uses
+	carried_weight = Items.weight(items)
 	for item in gained:
 		var text: String = "+%d %s" % [gained[item], item]
 		# Several things picked up at once share one line.
@@ -309,9 +328,15 @@ func show_message(text: String) -> void:
 	message_time = 2.0
 
 
-## Ask the server to craft something. Returns false if it clearly cannot be.
+## Ask the server to craft something, or to mend it if it is owned and worn.
+## Returns false if it clearly cannot be done.
 func craft(recipe_index: int) -> bool:
-	var problem: String = world.craft_problem(Items.RECIPES[recipe_index], inventory, skills, global_position)
+	var recipe: Dictionary = Items.RECIPES[recipe_index]
+	var problem: String = world.craft_problem(recipe, inventory, skills, global_position)
+	if problem == "Owned" and world.repair_problem(recipe, inventory, wear, global_position) == "":
+		Sounds.play(self, "craft", -8.0)
+		world.request("repair", recipe_index)
+		return true
 	if problem != "":
 		return false
 	Sounds.play(self, "craft", -8.0)
@@ -425,10 +450,17 @@ func _interact() -> void:
 		if obj.has_method("creature_name"):
 			_interact_creature(obj, hit["distance"])
 			return
+		if obj.has_method("bag_id"):
+			if hit["distance"] <= REACH + 1.0:
+				world.request("loot", obj.bag_id())
+			return
 		if obj.has_method("structure_kind"):
 			match obj.structure_kind():
 				"campfire":
 					_cook()
+					return
+				"chest":
+					world.request("chest_open", obj.id)
 					return
 				"bed":
 					world.request("bed", obj.id)

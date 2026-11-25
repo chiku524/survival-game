@@ -17,13 +17,14 @@ const FISH := ["", "Raw Fish", "Raw Trout", "Raw Pike", "Raw Sturgeon", "Raw Dee
 ##   armor          what bites are multiplied by
 ##   insulation     what cold is multiplied by
 ##   heals          health restored by using one
+##   weight         how heavy one is, where `weight_of` cannot work it out
 const ITEMS := {
 	"Wood": {"tier": 1}, "Hardwood": {"tier": 2}, "Redwood": {"tier": 3}, "Ironwood": {"tier": 4}, "Elderwood": {"tier": 5},
-	"Stone": {"tier": 1}, "Copper Ore": {"tier": 2}, "Iron Ore": {"tier": 3}, "Cobalt Ore": {"tier": 4}, "Star Ore": {"tier": 5},
+	"Stone": {"tier": 1, "weight": 1.5}, "Copper Ore": {"tier": 2}, "Iron Ore": {"tier": 3}, "Cobalt Ore": {"tier": 4}, "Star Ore": {"tier": 5},
 	"Copper Bar": {"tier": 2}, "Iron Bar": {"tier": 3}, "Cobalt Bar": {"tier": 4}, "Star Bar": {"tier": 5},
-	"Fiber": {"tier": 1},
-	"Hide": {"tier": 1},
-	"Berries": {"tier": 1, "food": 12.0, "water": 3.0},
+	"Fiber": {"tier": 1, "weight": 0.2},
+	"Hide": {"tier": 1, "weight": 1.0},
+	"Berries": {"tier": 1, "food": 12.0, "water": 3.0, "weight": 0.1},
 	"Raw Meat": {"tier": 1, "cooks_to": "Cooked Meat"},
 	"Cooked Meat": {"tier": 1, "food": 40.0},
 	"Raw Fish": {"tier": 1, "cooks_to": "Cooked Fish"},
@@ -51,12 +52,16 @@ const ITEMS := {
 	"Iron Spear": {"tier": 3, "tool": "spear", "damage": 56.0, "reach": 4.3},
 	"Cobalt Spear": {"tier": 4, "tool": "spear", "damage": 70.0, "reach": 4.3},
 	"Star Spear": {"tier": 5, "tool": "spear", "damage": 88.0, "reach": 4.3},
-	"Fishing Rod": {"tier": 1},
-	"Hide Armor": {"tier": 1, "armor": 0.6, "insulation": 0.5},
-	"Bandage": {"tier": 1, "heals": 35.0},
+	"Fishing Rod": {"tier": 1, "weight": 1.0},
+	"Hide Armor": {"tier": 1, "armor": 0.6, "insulation": 0.5, "weight": 4.0},
+	"Bandage": {"tier": 1, "heals": 35.0, "weight": 0.2},
 }
 ## Fighting with nothing in hand.
 const FISTS := {"damage": 10.0, "reach": 3.5}
+## Carrying more than this slows you to a trudge.
+const CARRY_LIMIT := 80.0
+## How many swings, by tier, before a tool breaks.
+const TOOL_USES := [0, 120, 200, 320, 480, 700]
 
 ## What can be crafted. `station` is a building that must be close by, and
 ## `tier` sets the Crafting level needed and the experience earned.
@@ -164,3 +169,62 @@ static func protection(inventory: Dictionary, field: String) -> float:
 		if has(inventory, item):
 			factor *= ITEMS.get(item, {}).get(field, 1.0)
 	return factor
+
+
+## How heavy one of an item is.
+static func weight_of(item: String) -> float:
+	var info: Dictionary = ITEMS.get(item, {})
+	if info.has("weight"):
+		return info["weight"]
+	if info.has("tool"):
+		return 2.0 if info["tool"] == "spear" else 3.0
+	if item in ORE or item in BAR:
+		return 2.0
+	if item in WOOD:
+		return 1.0
+	return 0.5
+
+
+## How heavy everything in an inventory is together.
+static func weight(inventory: Dictionary) -> float:
+	var total := 0.0
+	for item in inventory:
+		total += weight_of(item) * int(inventory[item])
+	return total
+
+
+## How many uses a new one of these has before it breaks; 0 if it never does.
+static func max_uses(item: String) -> int:
+	var info: Dictionary = ITEMS.get(item, {})
+	if info.has("tool"):
+		return TOOL_USES[info["tier"]]
+	if item == "Fishing Rod":
+		return 60
+	if info.has("armor"):
+		return 150
+	return 0
+
+
+## Tools and gear stay with you when you die; everything else is dropped.
+static func kept_on_death(item: String) -> bool:
+	return max_uses(item) > 0
+
+
+## The name of the hardest-hitting weapon carried, or "" for fists.
+static func weapon_name(inventory: Dictionary) -> String:
+	var best := ""
+	var most: float = FISTS["damage"]
+	for item in inventory:
+		var damage: float = ITEMS.get(item, {}).get("damage", 0.0)
+		if has(inventory, item) and damage > most:
+			most = damage
+			best = item
+	return best
+
+
+## What it costs to mend something made from this recipe: half, rounded up.
+static func repair_cost(recipe: Dictionary) -> Dictionary:
+	var cost := {}
+	for item in recipe["cost"]:
+		cost[item] = (int(recipe["cost"][item]) + 1) / 2
+	return cost

@@ -10,7 +10,7 @@ const WALL_HEIGHT := 2.8
 ## How far walls and posts reach below floor level, to cover sloping ground.
 const SKIRT := 1.5
 
-const ORDER := ["floor", "wall", "doorway", "roof", "campfire", "bed", "workbench", "furnace"]
+const ORDER := ["floor", "wall", "doorway", "roof", "campfire", "bed", "workbench", "furnace", "chest"]
 const PIECES := {
 	"floor": {"name": "Floor", "cost": {"Wood": 4}, "grid": true, "info": "A level wooden floor on posts"},
 	"wall": {"name": "Wall", "cost": {"Wood": 4}, "grid": true, "info": "Snaps to the nearest edge of a floor square"},
@@ -19,6 +19,7 @@ const PIECES := {
 	"campfire": {"name": "Campfire", "cost": {"Wood": 5, "Stone": 3}, "grid": false, "info": "Cooks meat, lights the night, keeps predators away"},
 	"bed": {"name": "Bed", "cost": {"Wood": 6, "Fiber": 4, "Hide": 2}, "grid": false, "info": "You wake up here instead of where you started"},
 	"workbench": {"name": "Workbench", "cost": {"Wood": 8, "Stone": 2}, "grid": false, "info": "Stand close to craft metal tools"},
+	"chest": {"name": "Chest", "cost": {"Wood": 10}, "grid": false, "info": "Keeps things safe when you die"},
 	"furnace": {"name": "Furnace", "cost": {"Stone": 12, "Wood": 2}, "grid": false, "info": "Stand close to smelt ore into bars"},
 }
 
@@ -27,6 +28,9 @@ var kind := ""
 var owner_id := 0
 ## Server: the lasting key of the player who built this.
 var owner_key := ""
+## Server: what is in this chest, and the uses left on any worn tools in it.
+var items := {}
+var wear := {}
 ## Set for the see-through placement preview, which is not solid.
 var ghost: Material = null
 var flame: Node3D
@@ -83,6 +87,10 @@ func setup(k: String, ghost_material: Material = null) -> void:
 			_box(Vector3(0.9, 0.14, 1.9), Vector3(0.0, 0.42, 0.0), _m(Mat.make(Color(0.82, 0.76, 0.64), 0.95)), false)
 			_box(Vector3(0.92, 0.06, 1.0), Vector3(0.0, 0.5, 0.4), _m(Mat.make(Color(0.5, 0.35, 0.24), 0.95)), false)
 			Mat.add_mesh(self, Mat.sphere(), _m(Mat.make(Color(0.95, 0.93, 0.88), 0.9)), Vector3(0.0, 0.53, -0.7), Vector3(0.6, 0.16, 0.35))
+		"chest":
+			_box(Vector3(1.0, 0.55, 0.6), Vector3(0.0, 0.275, 0.0), wood)
+			_box(Vector3(1.06, 0.16, 0.66), Vector3(0.0, 0.63, 0.0), beam)
+			_box(Vector3(0.14, 0.2, 0.05), Vector3(0.0, 0.5, -0.32), _m(Mat.make(Color(0.6, 0.6, 0.62), 0.4)), false)
 		"workbench":
 			_box(Vector3(1.7, 0.12, 0.85), Vector3(0.0, 0.9, 0.0), wood)
 			_box(Vector3(1.5, 0.08, 0.7), Vector3(0.0, 0.3, 0.0), wood)
@@ -124,6 +132,8 @@ func prompt_text() -> String:
 			return "[E] Cook meat"
 		"bed":
 			return "[E] Wake up here from now on"
+		"chest":
+			return "[E] Open chest"
 		"workbench":
 			return "Workbench: stand here and press Tab to craft metal tools"
 		"furnace":
