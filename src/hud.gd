@@ -1,0 +1,326 @@
+extends CanvasLayer
+## On-screen display: needs bars, clock, inventory, crosshair, prompts, and
+## the crafting and building menu.
+
+const Items := preload("res://src/items.gd")
+const StructureScript := preload("res://src/structure.gd")
+
+var player
+var bars := {}
+var clock_label: Label
+var inv_label: Label
+var prompt_label: Label
+var message_label: Label
+var flash: ColorRect
+var menu: Control
+var menu_open := false
+var craft_buttons: Array[Button] = []
+var build_buttons: Array[Button] = []
+var fish_panel: Control
+var fish_row: HBoxContainer
+var fish_bar: ProgressBar
+var fish_labels: Array[Label] = []
+var fish_shown: Array = []
+var fish_styles: Array[StyleBoxFlat] = []
+
+
+func _ready() -> void:
+	flash = ColorRect.new()
+	flash.color = Color(0.8, 0.05, 0.05, 0.0)
+	flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(flash)
+
+	var root := MarginContainer.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side in ["left", "top", "right", "bottom"]:
+		root.add_theme_constant_override("margin_" + side, 24)
+	add_child(root)
+
+	clock_label = _label(root, Control.SIZE_SHRINK_BEGIN, Control.SIZE_SHRINK_BEGIN, 22)
+	inv_label = _label(root, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_BEGIN, 18)
+	inv_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+	var crosshair := _label(root, Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_CENTER, 22)
+	crosshair.text = "+"
+	prompt_label = _label(root, Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_CENTER, 20)
+	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	message_label = _label(root, Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_END, 20)
+
+	var help := _label(root, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_END, 15)
+	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	help.text = "WASD move   Shift sprint   Ctrl sneak   Space jump\nClick: attack / gather   E: use / feed / fish / drink\nTab: craft and build   F: eat   H: bandage   M: sound on/off\nEsc: release mouse, then Q: quit to menu"
+
+	var stats := VBoxContainer.new()
+	stats.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	stats.size_flags_vertical = Control.SIZE_SHRINK_END
+	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(stats)
+	_bar(stats, "Health", Color(0.86, 0.25, 0.27))
+	_bar(stats, "Hunger", Color(0.92, 0.62, 0.2))
+	_bar(stats, "Thirst", Color(0.25, 0.6, 0.92))
+	_bar(stats, "Stamina", Color(0.45, 0.8, 0.35))
+	_bar(stats, "Warmth", Color(0.96, 0.47, 0.2))
+
+	_build_fishing()
+	_build_menu()
+
+
+func _process(_delta: float) -> void:
+	bars["Health"].value = player.health
+	bars["Hunger"].value = player.hunger
+	bars["Thirst"].value = player.thirst
+	bars["Stamina"].value = player.stamina
+	bars["Warmth"].value = player.warmth
+	_update_fishing()
+	flash.color.a = player.hurt_flash * 0.35
+
+	# Blank lines push the prompt just below the crosshair.
+	prompt_label.text = "" if menu_open else "\n\n\n\n" + player.prompt
+	message_label.text = player.message + "\n\n\n"
+
+	var lines := PackedStringArray(["Inventory"])
+	for item in player.inventory:
+		if int(player.inventory[item]) > 0:
+			lines.append("%s  x%d" % [item, player.inventory[item]])
+	if lines.size() == 1:
+		lines.append("(empty)")
+	inv_label.text = "\n".join(lines)
+
+
+func set_clock(day: int, time_of_day: float, status: String) -> void:
+	var hours: int = int(time_of_day)
+	var minutes: int = int(fmod(time_of_day, 1.0) * 60.0)
+	clock_label.text = "Day %d   %02d:%02d" % [day, hours, minutes]
+	if status != "":
+		clock_label.text += "\n" + status
+
+
+# --- Fishing ----------------------------------------------------------------
+
+## The row of keys to press while a fish is on the line.
+func _build_fishing() -> void:
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.visible = false
+	add_child(center)
+	fish_panel = center
+
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 10)
+	center.add_child(box)
+	# Pushes the keys below the crosshair.
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0.0, 300.0)
+	box.add_child(gap)
+	var title := _label(box, Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_CENTER, 22)
+	title.text = "A fish is on the line! Press the keys in order"
+	fish_row = HBoxContainer.new()
+	fish_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	fish_row.add_theme_constant_override("separation", 8)
+	fish_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(fish_row)
+
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.3, 0.75, 0.95)
+	fill.set_corner_radius_all(5)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.0, 0.0, 0.0, 0.5)
+	back.set_corner_radius_all(5)
+	fish_bar = ProgressBar.new()
+	fish_bar.custom_minimum_size = Vector2(360.0, 14.0)
+	fish_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	fish_bar.show_percentage = false
+	fish_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fish_bar.add_theme_stylebox_override("fill", fill)
+	fish_bar.add_theme_stylebox_override("background", back)
+	box.add_child(fish_bar)
+
+	# Done, current, and still to come.
+	for color in [Color(0.2, 0.6, 0.3, 0.95), Color(1.0, 0.82, 0.25, 0.98), Color(0.05, 0.08, 0.1, 0.8)]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = color
+		style.set_corner_radius_all(8)
+		fish_styles.append(style)
+
+
+func _update_fishing() -> void:
+	var biting: bool = player.fishing == player.Fishing.BITE and not menu_open
+	fish_panel.visible = biting
+	if not biting:
+		return
+	if fish_shown != player.fish_keys:
+		fish_shown = player.fish_keys.duplicate()
+		for old in fish_labels:
+			old.queue_free()
+		fish_labels.clear()
+		for key in fish_shown:
+			var l := Label.new()
+			l.text = key
+			l.custom_minimum_size = Vector2(58.0, 58.0)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			l.add_theme_font_size_override("font_size", 32)
+			fish_row.add_child(l)
+			fish_labels.append(l)
+	for i in fish_labels.size():
+		var state: int = 0 if i < player.fish_index else (1 if i == player.fish_index else 2)
+		fish_labels[i].add_theme_stylebox_override("normal", fish_styles[state])
+		fish_labels[i].add_theme_color_override("font_color", Color.BLACK if state == 1 else Color.WHITE)
+	fish_bar.value = player.fish_progress * 100.0
+
+
+# --- Crafting and building menu ---------------------------------------------
+
+func toggle_menu() -> void:
+	if menu_open:
+		close_menu()
+		if player.capture_mouse:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	else:
+		menu_open = true
+		menu.visible = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		refresh_menu()
+
+
+func close_menu() -> void:
+	menu_open = false
+	menu.visible = false
+
+
+## Grey out what the player cannot afford right now.
+func refresh_menu() -> void:
+	for i in craft_buttons.size():
+		var recipe: Dictionary = Items.RECIPES[i]
+		var owned: bool = recipe["once"] and player.count(recipe["item"]) > 0
+		var title: String = recipe["item"] + ("  (owned)" if owned else "")
+		craft_buttons[i].text = "%s\n%s  -  %s" % [title, Items.cost_text(recipe["cost"]), recipe["info"]]
+		craft_buttons[i].disabled = owned or not Items.can_afford(player.inventory, recipe["cost"])
+	for i in build_buttons.size():
+		var piece: Dictionary = StructureScript.PIECES[StructureScript.ORDER[i]]
+		build_buttons[i].disabled = not Items.can_afford(player.inventory, piece["cost"])
+
+
+func _build_menu() -> void:
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.visible = false
+	add_child(center)
+	menu = center
+
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.07, 0.11, 0.11, 0.93)
+	style.set_corner_radius_all(10)
+	style.set_content_margin_all(22)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", style)
+	center.add_child(panel)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	panel.add_child(box)
+	var title := Label.new()
+	title.text = "Craft and build"
+	title.add_theme_font_size_override("font_size", 28)
+	box.add_child(title)
+
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 22)
+	box.add_child(columns)
+
+	var craft := _column(columns, "Craft")
+	for i in Items.RECIPES.size():
+		var b := _menu_button(craft)
+		b.pressed.connect(_on_craft.bind(i))
+		craft_buttons.append(b)
+
+	var build := _column(columns, "Build")
+	for kind in StructureScript.ORDER:
+		var piece: Dictionary = StructureScript.PIECES[kind]
+		var b := _menu_button(build)
+		b.text = "%s\n%s  -  %s" % [piece["name"], Items.cost_text(piece["cost"]), piece["info"]]
+		b.pressed.connect(_on_build.bind(kind))
+		build_buttons.append(b)
+
+	var hint := Label.new()
+	hint.text = "Tab or Esc closes this. Fiber comes from bushes; hide and meat from animals."
+	hint.modulate = Color(1.0, 1.0, 1.0, 0.65)
+	box.add_child(hint)
+
+
+func _column(parent: Control, heading: String) -> VBoxContainer:
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	parent.add_child(col)
+	var label := Label.new()
+	label.text = heading
+	label.add_theme_font_size_override("font_size", 20)
+	label.modulate = Color(1.0, 0.85, 0.5)
+	col.add_child(label)
+	return col
+
+
+func _menu_button(parent: Control) -> Button:
+	var b := Button.new()
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(430.0, 54.0)
+	b.focus_mode = Control.FOCUS_NONE
+	parent.add_child(b)
+	return b
+
+
+func _on_craft(index: int) -> void:
+	player.craft(index)
+	refresh_menu()
+
+
+func _on_build(kind: String) -> void:
+	close_menu()
+	if player.capture_mouse:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	player.start_building(kind)
+
+
+func _label(parent: Control, h_flag: int, v_flag: int, font_size: int) -> Label:
+	var label := Label.new()
+	label.size_flags_horizontal = h_flag
+	label.size_flags_vertical = v_flag
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
+	label.add_theme_constant_override("outline_size", 6)
+	parent.add_child(label)
+	return label
+
+
+func _bar(parent: Control, title: String, color: Color) -> void:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(row)
+	var label := _label(row, Control.SIZE_FILL, Control.SIZE_SHRINK_CENTER, 16)
+	label.text = title
+	label.custom_minimum_size = Vector2(76.0, 0.0)
+
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = color
+	fill.set_corner_radius_all(5)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.0, 0.0, 0.0, 0.5)
+	back.set_corner_radius_all(5)
+
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(230.0, 18.0)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.show_percentage = false
+	bar.max_value = 100.0
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_theme_stylebox_override("fill", fill)
+	bar.add_theme_stylebox_override("background", back)
+	row.add_child(bar)
+	bars[title] = bar

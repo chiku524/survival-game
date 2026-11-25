@@ -1,0 +1,852 @@
+extends CharacterBody3D
+## The local first-person player: movement, survival needs, inventory,
+## crafting, fighting, and building. Needs and inventory belong to each
+## player's own game.
+
+const Mat := preload("res://src/materials.gd")
+const Items := preload("res://src/items.gd")
+const StructureScript := preload("res://src/structure.gd")
+const Sounds := preload("res://src/sounds.gd")
+
+const WALK_SPEED := 4.6
+const SPRINT_SPEED := 7.8
+const SNEAK_SPEED := 1.9
+const CAST_REACH := 14.0
+## Letters a fish can make you press, and the time allowed.
+const FISH_KEYS := "WASDQERF"
+const FISH_BASE_SECONDS := 1.5
+const FISH_SECONDS_PER_KEY := 0.8
+
+enum Fishing { NONE, WAITING, BITE }
+const JUMP_VELOCITY := 5.5
+const GRAVITY := 18.0
+const MOUSE_SENS := 0.0025
+const REACH := 3.5
+const SPEAR_REACH := 4.3
+const AIM_REACH := 5.0
+const BUILD_REACH := 7.0
+const EYE_HEIGHT := 1.65
+## Landing faster than this (about a 3.4 m drop) hurts.
+const SAFE_FALL_SPEED := 11.0
+const NET_INTERVAL := 0.05
+const SWING_INTERVAL := 0.45
+const HAND_REST := Vector3(0.36, -0.33, -0.5)
+
+var world
+var terrain
+var hud
+var spawn_point := Vector3.ZERO
+var capture_mouse := true
+
+var health := 100.0
+var hunger := 100.0
+var thirst := 100.0
+var stamina := 100.0
+## Drops at night, in rain, and in water; a fire or a roof brings it back.
+var warmth := 100.0
+var sheltered := false
+var shelter_timer := 0.0
+var inventory := {}
+
+## Shown under the crosshair by the HUD.
+var prompt := ""
+var message := ""
+var message_time := 0.0
+## 1 right after being hurt, fading to 0; the HUD tints the screen with it.
+var hurt_flash := 0.0
+
+var camera: Camera3D
+var bob_phase := 0.0
+var bob_strength := 0.0
+var step_count := 0
+var net_timer := 0.0
+var swing_timer := 0.0
+var hand: Node3D
+var hand_item := ""
+var sneaking := false
+var eye_drop := 0.0
+
+var fishing: int = Fishing.NONE
+## Letters to press, in order, once a fish bites.
+var fish_keys: Array = []
+var fish_index := 0
+var fish_timer := 0.0
+var fish_limit := 1.0
+## Fraction of the time left to land the fish.
+var fish_progress := 0.0
+var fish_clock := 0.0
+var bobber: Node3D
+var rod_tip: Node3D
+var line: MeshInstance3D
+
+## The piece being placed, or "" when not building.
+var build_kind := ""
+var build_turn := 0
+var ghost: Node3D
+var ghost_mat: StandardMaterial3D
+var ghost_ok := false
+var ghost_pos := Vector3.ZERO
+var ghost_yaw := 0.0
+
+
+func _ready() -> void:
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.35
+	capsule.height = 1.8
+	var shape := CollisionShape3D.new()
+	shape.shape = capsule
+	shape.position.y = 0.9
+	add_child(shape)
+
+	camera = Camera3D.new()
+	camera.position.y = EYE_HEIGHT
+	camera.near = 0.08
+	camera.far = 4000.0
+	add_child(camera)
+	camera.current = true
+
+	hand = Node3D.new()
+	hand.position = HAND_REST
+	camera.add_child(hand)
+
+	ghost_mat = StandardMaterial3D.new()
+	ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ghost_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	if capture_mouse:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var captured: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if fishing != Fishing.NONE and _fishing_input(event, captured):
+		return
+	if event is InputEventMouseMotion and captured:
+		rotate_y(-event.relative.x * MOUSE_SENS)
+		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * MOUSE_SENS, -1.5, 1.5)
+	elif event is InputEventMouseButton and event.pressed:
+		if not captured:
+			hud.close_menu()
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			_primary()
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			stop_building()
+		elif build_kind != "" and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_cycle_piece(-1)
+		elif build_kind != "" and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_cycle_piece(1)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		match event.physical_keycode:
+			KEY_ESCAPE:
+				if hud.menu_open:
+					hud.close_menu()
+				elif build_kind != "":
+					stop_building()
+				else:
+					Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			KEY_TAB:
+				hud.toggle_menu()
+			KEY_E:
+				if captured:
+					_interact()
+			KEY_F:
+				_eat()
+			KEY_H:
+				_bandage()
+			KEY_R:
+				build_turn += 1
+			KEY_X:
+				if captured:
+					_demolish()
+			KEY_M:
+				var off: bool = not AudioServer.is_bus_mute(0)
+				AudioServer.set_bus_mute(0, off)
+				show_message("Sound off" if off else "Sound on")
+
+
+func _physics_process(delta: float) -> void:
+	var input := Vector2.ZERO
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if Input.is_physical_key_pressed(KEY_W):
+			input.y -= 1.0
+		if Input.is_physical_key_pressed(KEY_S):
+			input.y += 1.0
+		if Input.is_physical_key_pressed(KEY_A):
+			input.x -= 1.0
+		if Input.is_physical_key_pressed(KEY_D):
+			input.x += 1.0
+	input = input.normalized()
+	if fishing != Fishing.NONE:
+		input = Vector2.ZERO
+
+	var depth: float = terrain.water_level - global_position.y
+	var wading: bool = depth > 0.5
+	var floating: bool = depth > 1.4
+	var was_on_floor: bool = is_on_floor()
+
+	sneaking = Input.is_physical_key_pressed(KEY_CTRL) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var sprinting: bool = Input.is_physical_key_pressed(KEY_SHIFT) and stamina > 0.0 and input != Vector2.ZERO and not wading and not sneaking
+	var speed: float = SPRINT_SPEED if sprinting else WALK_SPEED
+	if sneaking:
+		speed = SNEAK_SPEED
+	if wading:
+		speed *= 0.55
+
+	# Ease in and out of movement instead of snapping to full speed.
+	var dir: Vector3 = transform.basis * Vector3(input.x, 0.0, input.y)
+	var accel: float = 40.0 if was_on_floor or floating else 9.0
+	var flat := Vector2(velocity.x, velocity.z).move_toward(Vector2(dir.x, dir.z) * speed, accel * delta)
+	velocity.x = flat.x
+	velocity.z = flat.y
+
+	if floating:
+		# Bob at the surface instead of walking along the sea floor.
+		velocity.y = move_toward(velocity.y, 1.5, 30.0 * delta)
+	elif not was_on_floor:
+		velocity.y -= GRAVITY * delta
+	elif Input.is_physical_key_pressed(KEY_SPACE) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and fishing == Fishing.NONE:
+		velocity.y = JUMP_VELOCITY
+
+	var fall_speed: float = -velocity.y
+	move_and_slide()
+	if is_on_floor() and not was_on_floor and fall_speed > 3.0:
+		_footstep(-8.0)
+	if is_on_floor() and not was_on_floor and fall_speed > SAFE_FALL_SPEED and not wading:
+		Sounds.play(self, "hit", -4.0)
+		health -= (fall_speed - SAFE_FALL_SPEED) * 6.0
+		hurt_flash = 1.0
+		show_message("That fall hurt")
+
+	_keep_in_bounds()
+	_update_camera(delta, flat.length(), sprinting)
+	_update_needs(delta, sprinting, wading)
+	_update_ghost()
+	_update_fishing(delta)
+	_update_prompt()
+
+	swing_timer = maxf(swing_timer - delta, 0.0)
+	hurt_flash = maxf(hurt_flash - delta * 1.8, 0.0)
+	if message_time > 0.0:
+		message_time -= delta
+		if message_time <= 0.0:
+			message = ""
+
+	net_timer -= delta
+	if net_timer <= 0.0:
+		net_timer = NET_INTERVAL
+		world.send_player_state(global_position, rotation.y)
+
+
+# --- Inventory and crafting -------------------------------------------------
+
+func count(item: String) -> int:
+	return int(inventory.get(item, 0))
+
+
+func add_item(item: String, amount: int) -> void:
+	inventory[item] = count(item) + amount
+	var text: String = "+%d %s" % [amount, item]
+	# Several things picked up at once share one line.
+	if message_time > 1.9 and message.begins_with("+"):
+		text = message + ",  " + text
+	show_message(text)
+	_update_hand()
+
+
+func show_message(text: String) -> void:
+	message = text
+	message_time = 2.0
+
+
+func craft(recipe_index: int) -> bool:
+	var recipe: Dictionary = Items.RECIPES[recipe_index]
+	var item: String = recipe["item"]
+	if recipe["once"] and count(item) > 0:
+		return false
+	if not Items.can_afford(inventory, recipe["cost"]):
+		return false
+	Items.pay(inventory, recipe["cost"])
+	Sounds.play(self, "craft", -8.0)
+	add_item(item, 1)
+	return true
+
+
+func attack_damage() -> float:
+	if count("Spear") > 0:
+		return 34.0
+	if count("Stone Axe") > 0:
+		return 18.0
+	return 10.0
+
+
+## Called by the world when an animal gets its teeth in.
+func take_damage(amount: float, source: String) -> void:
+	if count("Hide Armor") > 0:
+		amount *= 0.6
+	health -= amount
+	hurt_flash = 1.0
+	Sounds.play(self, "bite", -3.0)
+	show_message("A %s attacks you" % source.to_lower())
+
+
+# --- Looking and acting -----------------------------------------------------
+
+func look_at_point(point: Vector3) -> void:
+	var to: Vector3 = point - camera.global_position
+	rotation.y = atan2(-to.x, -to.z)
+	camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
+
+
+## What the crosshair is on, up to `reach` metres away. Empty if nothing.
+func _aim(reach: float) -> Dictionary:
+	var from: Vector3 = camera.global_position
+	var to: Vector3 = from - camera.global_transform.basis.z * reach
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	query.exclude = [get_rid()]
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		hit["distance"] = from.distance_to(hit["position"])
+	return hit
+
+
+func _weapon_reach() -> float:
+	return SPEAR_REACH if count("Spear") > 0 else REACH
+
+
+func _update_prompt() -> void:
+	if build_kind != "":
+		var piece: Dictionary = StructureScript.PIECES[build_kind]
+		prompt = "%s  (%s)\n[Click] place   [R] turn   [Wheel] change piece   [Right click] stop" % [piece["name"], Items.cost_text(piece["cost"])]
+		return
+	if fishing == Fishing.WAITING:
+		prompt = "Waiting for a bite...\n[Esc] or move to reel in"
+		return
+	if fishing == Fishing.BITE:
+		prompt = ""
+		return
+	prompt = ""
+	var hit: Dictionary = _aim(AIM_REACH)
+	if not hit.is_empty():
+		var obj: Object = hit["collider"]
+		var dist: float = hit["distance"]
+		if obj.has_method("creature_name"):
+			if obj.owner_id == multiplayer.get_unique_id():
+				prompt = "Your %s\n[E] Tell it to %s" % [obj.creature_name().to_lower(), "follow" if obj.staying else "stay"]
+			elif obj.is_tame():
+				prompt = obj.label.text
+			elif dist <= _weapon_reach() + 1.0:
+				prompt = "%s   %d / %d\n[Click] Attack" % [obj.creature_name(), ceili(obj.health), int(obj.max_health())]
+				var food: String = _food_for(obj)
+				if food != "":
+					prompt += "   [E] Feed %s" % food.to_lower()
+			return
+		if obj.has_method("structure_kind"):
+			var text: String = obj.prompt_text()
+			prompt = (text + "\n" if text != "" else "") + "[X] Take apart"
+			return
+		if obj.has_method("prompt_text") and dist <= REACH and obj.prompt_text() != "":
+			prompt = obj.prompt_text()
+			return
+	if _cast_point() != null:
+		prompt = "[E] Cast your line"
+	elif _near_water():
+		prompt = "[E] Drink"
+
+
+## Left click: place, attack, or gather.
+func _primary() -> void:
+	if build_kind != "":
+		_place()
+		return
+	var hit: Dictionary = _aim(AIM_REACH)
+	if not hit.is_empty() and hit["collider"].has_method("creature_name"):
+		if swing_timer > 0.0:
+			return
+		_swing()
+		if hit["distance"] <= _weapon_reach() and not hit["collider"].is_tame():
+			world.request_attack(hit["collider"].index, attack_damage())
+		return
+	_interact()
+
+
+## E: gather, cook, set a bed, or drink.
+func _interact() -> void:
+	var hit: Dictionary = _aim(AIM_REACH)
+	if not hit.is_empty():
+		var obj: Object = hit["collider"]
+		if obj.has_method("creature_name"):
+			_interact_creature(obj, hit["distance"])
+			return
+		if obj.has_method("structure_kind"):
+			match obj.structure_kind():
+				"campfire":
+					_cook()
+					return
+				"bed":
+					spawn_point = obj.global_position + Vector3(0.0, 0.8, 0.0)
+					show_message("You will wake up here from now on")
+					return
+		elif obj.has_method("prompt_text") and not obj.has_method("creature_name"):
+			if hit["distance"] <= REACH and obj.prompt_text() != "" and swing_timer <= 0.0:
+				_swing()
+				# The right tool doubles what comes off a tree or a rock.
+				var boosted: bool = (obj.kind == 0 and count("Stone Axe") > 0) or (obj.kind == 1 and count("Stone Pickaxe") > 0)
+				world.request_harvest(obj.id, boosted)
+			return
+	var cast = _cast_point()
+	if cast != null:
+		start_fishing(cast)
+	elif _near_water():
+		thirst = minf(thirst + 25.0, 100.0)
+		Sounds.play(self, "drink", -8.0)
+		show_message("You drink some water")
+
+
+## The first thing carried that this animal will eat, or "".
+func _food_for(creature: Object) -> String:
+	for item in creature.FOOD[creature.kind]:
+		if count(item) > 0:
+			return item
+	return ""
+
+
+## E on an animal: feed a wild one to tame it, or tell your own to stay/follow.
+func _interact_creature(creature: Object, distance: float) -> void:
+	if creature.owner_id == multiplayer.get_unique_id():
+		world.request_command(creature.index)
+	elif creature.is_tame() or distance > _weapon_reach() + 1.0:
+		pass
+	else:
+		var food: String = _food_for(creature)
+		if food == "":
+			show_message("%s eat %s" % [creature.creature_name() + ("" if creature.kind == 0 else "s"), " or ".join(creature.FOOD[creature.kind]).to_lower()])
+		else:
+			inventory[food] = count(food) - 1
+			world.request_feed(creature.index, food)
+			Sounds.play(self, "eat", -12.0)
+
+
+func _near_water() -> bool:
+	return global_position.y < terrain.water_level + 0.5
+
+
+func _cook() -> void:
+	var meat: int = count("Raw Meat")
+	var fish: int = count("Raw Fish")
+	if meat + fish <= 0:
+		show_message("You have nothing raw to cook")
+		return
+	Sounds.play(self, "sizzle", -8.0)
+	if meat > 0:
+		inventory["Raw Meat"] = 0
+		add_item("Cooked Meat", meat)
+	if fish > 0:
+		inventory["Raw Fish"] = 0
+		add_item("Cooked Fish", fish)
+
+
+func _eat() -> void:
+	if count("Cooked Meat") > 0:
+		inventory["Cooked Meat"] = count("Cooked Meat") - 1
+		hunger = minf(hunger + 40.0, 100.0)
+		show_message("You eat cooked meat")
+		Sounds.play(self, "eat", -8.0)
+	elif count("Cooked Fish") > 0:
+		inventory["Cooked Fish"] = count("Cooked Fish") - 1
+		hunger = minf(hunger + 30.0, 100.0)
+		show_message("You eat cooked fish")
+		Sounds.play(self, "eat", -8.0)
+	elif count("Berries") > 0:
+		inventory["Berries"] = count("Berries") - 1
+		hunger = minf(hunger + 12.0, 100.0)
+		thirst = minf(thirst + 3.0, 100.0)
+		show_message("You eat a berry")
+		Sounds.play(self, "eat", -12.0, 1.3)
+	elif count("Raw Meat") + count("Raw Fish") > 0:
+		show_message("Raw food needs cooking at a campfire")
+	else:
+		show_message("Nothing to eat")
+
+
+func _bandage() -> void:
+	if count("Bandage") <= 0:
+		show_message("No bandages. Craft one from fiber (Tab)")
+	elif health >= 100.0:
+		show_message("You are not hurt")
+	else:
+		inventory["Bandage"] = count("Bandage") - 1
+		health = minf(health + 35.0, 100.0)
+		show_message("You bandage your wounds")
+		Sounds.play(self, "rustle", -10.0)
+
+
+# --- Building ---------------------------------------------------------------
+
+func start_building(kind: String) -> void:
+	stop_building()
+	build_kind = kind
+	ghost = StructureScript.new()
+	ghost.setup(kind, ghost_mat)
+	world.add_child(ghost)
+	_update_ghost()
+
+
+func stop_building() -> void:
+	build_kind = ""
+	if ghost != null:
+		ghost.queue_free()
+		ghost = null
+
+
+func _cycle_piece(step: int) -> void:
+	var order: Array = StructureScript.ORDER
+	start_building(order[posmod(order.find(build_kind) + step, order.size())])
+
+
+func _update_ghost() -> void:
+	if build_kind == "":
+		return
+	var hit: Dictionary = _aim(BUILD_REACH)
+	var forward: Vector3 = -camera.global_transform.basis.z
+	var point: Vector3 = camera.global_position + forward * 5.0
+	var normal := Vector3.UP
+	if not hit.is_empty():
+		point = hit["position"]
+		normal = hit["normal"]
+	var snap: Dictionary = world.snap_piece(build_kind, point, forward, not hit.is_empty(), normal, rotation.y, build_turn)
+	ghost_pos = snap["pos"]
+	ghost_yaw = snap["yaw"]
+	ghost_ok = snap["ok"] and Items.can_afford(inventory, StructureScript.PIECES[build_kind]["cost"])
+	ghost.global_position = ghost_pos
+	ghost.rotation.y = ghost_yaw
+	ghost_mat.albedo_color = Color(0.45, 1.0, 0.5, 0.5) if ghost_ok else Color(1.0, 0.3, 0.25, 0.45)
+
+
+func _place() -> void:
+	var cost: Dictionary = StructureScript.PIECES[build_kind]["cost"]
+	if not Items.can_afford(inventory, cost):
+		show_message("Not enough materials: needs %s" % Items.cost_text(cost))
+	elif not ghost_ok:
+		show_message("Can't build there")
+	else:
+		build_piece(build_kind, ghost_pos, ghost_yaw)
+
+
+## Pay for a piece and ask the server to put it in the world.
+func build_piece(kind: String, pos: Vector3, yaw: float) -> void:
+	Items.pay(inventory, StructureScript.PIECES[kind]["cost"])
+	world.request_place(kind, pos, yaw)
+
+
+func _demolish() -> void:
+	var hit: Dictionary = _aim(AIM_REACH)
+	if not hit.is_empty() and hit["collider"].has_method("structure_kind"):
+		world.request_remove(hit["collider"].id)
+
+
+# --- Held tool --------------------------------------------------------------
+
+## Show the best thing carried: spear, then axe, then pickaxe.
+func _update_hand() -> void:
+	var want := ""
+	for item in ["Spear", "Stone Axe", "Stone Pickaxe"]:
+		if count(item) > 0:
+			want = item
+			break
+	if fishing != Fishing.NONE:
+		want = "Fishing Rod"
+	if want == hand_item:
+		return
+	hand_item = want
+	for child in hand.get_children():
+		child.queue_free()
+	var wood: Material = Mat.planks()
+	var stone: Material = Mat.make(Color(0.5, 0.5, 0.52), 0.8)
+	if want == "Fishing Rod":
+		# Held out to the right, leaning forward over the water.
+		var rod := Node3D.new()
+		rod.position = Vector3(0.12, 0.0, -0.2)
+		rod.rotation = Vector3(-0.8, 0.0, -0.35)
+		hand.add_child(rod)
+		Mat.add_mesh(rod, Mat.limb(), wood, Vector3(0.0, 0.85, 0.0), Vector3(0.022, 1.7, 0.022))
+		rod_tip = Node3D.new()
+		rod_tip.position.y = 1.7
+		rod.add_child(rod_tip)
+	elif want == "Spear":
+		# The shaft and tip point forward, away from the camera.
+		Mat.add_mesh(hand, Mat.limb(), wood, Vector3(0.0, 0.0, -0.2), Vector3(0.035, 1.5, 0.035), Vector3(-PI * 0.5, 0.0, 0.0))
+		Mat.add_mesh(hand, Mat.cone(), stone, Vector3(0.0, 0.0, -1.05), Vector3(0.032, 0.17, 0.032), Vector3(-PI * 0.5, 0.0, 0.0))
+	elif want != "":
+		var tool := Node3D.new()
+		tool.rotation.x = -0.5
+		hand.add_child(tool)
+		Mat.add_mesh(tool, Mat.limb(), wood, Vector3(0.0, 0.2, 0.0), Vector3(0.055, 0.62, 0.055))
+		var head := Vector3(0.05, 0.17, 0.22) if want == "Stone Axe" else Vector3(0.05, 0.07, 0.46)
+		var offset: float = -0.09 if want == "Stone Axe" else 0.0
+		Mat.add_mesh(tool, Mat.box(head), stone, Vector3(0.0, 0.47, offset))
+	for child in hand.find_children("*", "MeshInstance3D", true, false):
+		child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _swing() -> void:
+	swing_timer = SWING_INTERVAL
+	Sounds.play(self, "swing", -11.0)
+	var t := create_tween()
+	if hand_item == "Spear":
+		t.tween_property(hand, "position:z", HAND_REST.z - 0.45, 0.08)
+		t.tween_property(hand, "position:z", HAND_REST.z, 0.22)
+	else:
+		t.tween_property(hand, "rotation:x", -0.9, 0.09)
+		t.tween_property(hand, "rotation:x", 0.0, 0.22)
+
+
+# --- Body -------------------------------------------------------------------
+
+## Head bob while walking and a wider view while sprinting.
+func _update_camera(delta: float, ground_speed: float, sprinting: bool) -> void:
+	var walking: bool = is_on_floor() and ground_speed > 0.5
+	bob_strength = move_toward(bob_strength, 1.0 if walking else 0.0, 5.0 * delta)
+	var swimming: bool = terrain.water_level - global_position.y > 1.4 and ground_speed > 0.5
+	if walking or swimming:
+		bob_phase += ground_speed * delta * 1.7
+		# One footfall each time the view dips.
+		var steps: int = floori((bob_phase * 2.0 + PI * 0.5) / TAU)
+		if steps != step_count:
+			step_count = steps
+			_footstep(-24.0 if sneaking else (-10.0 if sprinting else -14.0))
+	eye_drop = move_toward(eye_drop, 0.55 if sneaking else 0.0, 3.0 * delta)
+	camera.position.y = EYE_HEIGHT - eye_drop + sin(bob_phase * 2.0) * 0.045 * bob_strength
+	camera.position.x = cos(bob_phase) * 0.03 * bob_strength
+	camera.fov = lerpf(camera.fov, 82.0 if sprinting else 75.0, 8.0 * delta)
+
+
+## Grass, planks, or water, whichever is underfoot.
+func _footstep(volume: float) -> void:
+	var sound := "step"
+	if terrain.water_level - global_position.y > 0.1:
+		sound = "step_water"
+	else:
+		for i in get_slide_collision_count():
+			var under: Object = get_slide_collision(i).get_collider()
+			if under != null and under.has_method("structure_kind"):
+				sound = "step_wood"
+	Sounds.play(self, sound, volume, 1.0, 0.12)
+
+
+func _update_needs(delta: float, sprinting: bool, wading: bool) -> void:
+	# Running burns food and water faster.
+	var effort: float = 2.2 if sprinting else 1.0
+	hunger = maxf(hunger - 0.2 * effort * delta, 0.0)
+	thirst = maxf(thirst - 0.28 * effort * delta, 0.0)
+	if sprinting:
+		stamina = maxf(stamina - 18.0 * delta, 0.0)
+	else:
+		stamina = minf(stamina + 12.0 * delta, 100.0)
+
+	_update_warmth(delta, wading)
+	if hunger <= 0.0 or thirst <= 0.0:
+		health -= 2.0 * delta
+	elif hunger > 40.0 and thirst > 40.0 and warmth > 20.0:
+		health = minf(health + 1.0 * delta, 100.0)
+	if warmth <= 0.0:
+		health -= 1.5 * delta
+
+	if health <= 0.0:
+		_respawn("You died.")
+
+
+func _keep_in_bounds() -> void:
+	var limit: float = terrain.play_radius()
+	var flat := Vector2(global_position.x, global_position.z)
+	if flat.length() > limit:
+		flat = flat.limit_length(limit)
+		global_position = Vector3(flat.x, global_position.y, flat.y)
+	if global_position.y < -40.0:
+		_respawn("")
+
+
+func _respawn(reason: String) -> void:
+	global_position = spawn_point
+	velocity = Vector3.ZERO
+	health = 100.0
+	hunger = 100.0
+	thirst = 100.0
+	stamina = 100.0
+	warmth = 100.0
+	stop_fishing("")
+	show_message((reason + " You wake up, rested").strip_edges())
+
+
+## Cold comes from the night, the rain, and the water. A campfire warms you
+## quickly, a roof keeps the rain off, and hide armor halves the chill.
+func _update_warmth(delta: float, wading: bool) -> void:
+	shelter_timer -= delta
+	if shelter_timer <= 0.0:
+		shelter_timer = 0.5
+		var from: Vector3 = global_position + Vector3(0.0, 1.7, 0.0)
+		var query := PhysicsRayQueryParameters3D.create(from, from + Vector3(0.0, 7.0, 0.0))
+		query.exclude = [get_rid()]
+		var above: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+		sheltered = not above.is_empty() and above["collider"].has_method("structure_kind")
+
+	var cold: float = 0.0
+	if world.is_night():
+		cold += 0.2 if sheltered else 0.4
+	if world.rain_amount > 0.3 and not sheltered:
+		cold += 0.45
+	if wading:
+		cold += 0.7
+	if count("Hide Armor") > 0:
+		cold *= 0.5
+
+	var before: float = warmth
+	if world.near_fire(global_position, 7.0):
+		warmth = minf(warmth + 7.0 * delta, 100.0)
+	elif cold > 0.0:
+		warmth = maxf(warmth - cold * delta, 0.0)
+	else:
+		warmth = minf(warmth + 1.2 * delta, 100.0)
+	if before >= 30.0 and warmth < 30.0:
+		show_message("You are getting cold. Find a fire or a roof")
+	elif before > 0.0 and warmth <= 0.0:
+		show_message("You are freezing")
+
+
+# --- Fishing ----------------------------------------------------------------
+
+## The patch of open water under the crosshair, or null if there is none in
+## reach or the player has no rod.
+func _cast_point() -> Variant:
+	if count("Fishing Rod") <= 0 or fishing != Fishing.NONE or build_kind != "":
+		return null
+	var from: Vector3 = camera.global_position
+	var dir: Vector3 = -camera.global_transform.basis.z
+	if dir.y > -0.05:
+		return null
+	var t: float = (from.y - terrain.water_level) / -dir.y
+	if t < 2.0 or t > CAST_REACH:
+		return null
+	var point: Vector3 = from + dir * t
+	if terrain.height_at(point.x, point.z) > terrain.water_level - 0.35:
+		return null
+	if not _aim(t).is_empty():
+		return null
+	return point
+
+
+func start_fishing(point: Vector3) -> void:
+	fishing = Fishing.WAITING
+	fish_timer = randf_range(2.5, 7.0)
+	fish_keys = []
+	fish_index = 0
+	fish_clock = 0.0
+
+	bobber = Node3D.new()
+	world.add_child(bobber)
+	bobber.global_position = Vector3(point.x, terrain.water_level, point.z)
+	Mat.add_mesh(bobber, Mat.sphere(), Mat.make(Color(0.95, 0.95, 0.92), 0.4), Vector3(0.0, -0.02, 0.0), Vector3.ONE * 0.13)
+	Mat.add_mesh(bobber, Mat.sphere(), Mat.make(Color(0.85, 0.12, 0.1), 0.4), Vector3(0.0, 0.04, 0.0), Vector3(0.115, 0.1, 0.115))
+
+	var thread := CylinderMesh.new()
+	thread.top_radius = 0.004
+	thread.bottom_radius = 0.004
+	thread.height = 1.0
+	thread.radial_segments = 4
+	line = MeshInstance3D.new()
+	line.mesh = thread
+	line.material_override = Mat.make(Color(0.92, 0.92, 0.9), 0.6)
+	line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(line)
+
+	_update_hand()
+	Sounds.play(self, "cast", -6.0)
+	show_message("You cast your line")
+
+
+## Reel in. `text` says why, or is "" to say nothing.
+func stop_fishing(text: String) -> void:
+	if fishing == Fishing.NONE:
+		return
+	fishing = Fishing.NONE
+	fish_keys = []
+	bobber.queue_free()
+	line.queue_free()
+	bobber = null
+	line = null
+	_update_hand()
+	if text != "":
+		show_message(text)
+
+
+func _update_fishing(delta: float) -> void:
+	if fishing == Fishing.NONE:
+		return
+	fish_clock += delta
+	fish_timer -= delta
+	var dip: float = 0.0
+	if fishing == Fishing.WAITING and fish_timer <= 0.0:
+		# A bite: more keys means a bigger fish.
+		fishing = Fishing.BITE
+		fish_index = 0
+		fish_keys = []
+		for i in randi_range(4, 7):
+			fish_keys.append(FISH_KEYS[randi() % FISH_KEYS.length()])
+		fish_limit = FISH_BASE_SECONDS + FISH_SECONDS_PER_KEY * fish_keys.size()
+		fish_timer = fish_limit
+		Sounds.play(self, "plop", -2.0)
+	elif fishing == Fishing.BITE:
+		dip = -0.1 + sin(fish_clock * 30.0) * 0.03
+		if fish_timer <= 0.0:
+			Sounds.play(self, "fail", -8.0)
+			stop_fishing("Too slow. The fish got away")
+			return
+	fish_progress = clampf(fish_timer / fish_limit, 0.0, 1.0)
+	bobber.position.y = terrain.water_level + sin(fish_clock * 2.5) * 0.025 + dip
+
+	# Stretch the line from the rod tip to the bobber.
+	var a: Vector3 = rod_tip.global_position
+	var b: Vector3 = bobber.global_position
+	var along: Vector3 = b - a
+	var y: Vector3 = along.normalized()
+	var x: Vector3 = y.cross(Vector3.UP).normalized()
+	line.global_transform = Transform3D(Basis(x, y * along.length(), x.cross(y)), (a + b) * 0.5)
+
+
+## Keys and clicks while the line is out. Returns true if the event was used.
+func _fishing_input(event: InputEvent, captured: bool) -> bool:
+	if event is InputEventMouseButton and event.pressed and captured:
+		stop_fishing("You reel in your line")
+		return true
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return false
+	var code: int = event.physical_keycode
+	if code == KEY_ESCAPE:
+		stop_fishing("You reel in your line")
+	elif fishing == Fishing.BITE:
+		var letter: String = OS.get_keycode_string(code)
+		if letter.length() == 1 and FISH_KEYS.contains(letter):
+			fish_press(letter)
+	elif code in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_SPACE]:
+		stop_fishing("You reel in your line")
+	return true
+
+
+## One key of the sequence. The wrong one loses the fish.
+func fish_press(letter: String) -> void:
+	if fishing != Fishing.BITE:
+		return
+	if letter != fish_keys[fish_index]:
+		Sounds.play(self, "fail", -8.0)
+		stop_fishing("Wrong key. The fish got away")
+		return
+	# Each right key rings a little higher than the last.
+	Sounds.play(self, "tick", -10.0, 1.0 + fish_index * 0.07, 0.0)
+	fish_index += 1
+	if fish_index >= fish_keys.size():
+		var big: bool = fish_keys.size() >= 6
+		stop_fishing("")
+		Sounds.play(self, "catch", -6.0)
+		add_item("Raw Fish", 2 if big else 1)
+		if big:
+			show_message("A big one!  +2 Raw Fish")
