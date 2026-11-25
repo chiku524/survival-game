@@ -24,6 +24,7 @@ Playable prototype, built with [Godot 4](https://godotengine.org/) (made on 4.7)
 - Crafting: axes, pickaxes, and spears in stone and four metals, plus a fishing rod, hide armor, and bandages
 - Fishing: cast into open water, then press a random run of keys before the time runs out
 - Building: floors, walls, doorways, and roofs that snap together into houses, plus campfires, beds, furnaces, workbenches, and chests
+- Civilizations: a town hall, claimed land, ranks, a treasury, levels, upkeep, alliances, and a map
 - Three safe market towns with a bank, an exchange for buy and sell offers, coins, and hand-to-hand trade
 - Death that costs what you carry but never your skills, storage chests, carry weight, and tools that wear out
 - Deer to hunt, and boars and wolves that hunt you; wolves see further at night, and predators keep away from campfires
@@ -65,6 +66,25 @@ There are three market towns, each a ring of lanterns around a tall banner: **So
 
 - **The exchange:** press **E** at the stall. Pick an item, set how many and a price, and offer to sell or to buy. If someone has a matching offer the deal is done at once, at the price of the offer that was waiting; otherwise yours waits, even while you are away, and is filled when someone matches it. Goods or coins you are owed wait at any exchange for you to collect. Sellers pay a 5% fee. You can have ten offers at a time, and tools and armor cannot be sold there.
 - **Hand to hand:** stand beside another player and both press **T**. Each puts goods or coins into the deal, and it happens only when both have confirmed; changing an offer clears both confirmations. This works anywhere and includes tools, with their wear.
+
+### Civilizations
+
+![A town hall flying its civilization's colour](docs/town-hall.png)
+
+Build a **Town Hall** (Tab, then Build; 40 wood and 30 stone) to found a civilization. It must stand well away from a market town and from anyone else's land. Press **C**, or **E** at the hall, to run it.
+
+![The civilization panel](docs/civilization.png)
+
+- **Land:** the hall claims the ground around it, from 36 m at level 1 to 60 m at level 5. Only members can build there, take buildings apart, or open its chests. Outposts (20 wood, 10 stone) claim 22 m more each; they must stand beside land you already hold, and you may have one per level.
+- **Ranks:** the leader renames the civilization, picks its colour, promotes and removes people, hands over the leadership, and deals with other civilizations. Officers invite players, remove members, and build outposts. Members build and use the chests. If the leader leaves, the most senior member takes over.
+- **Level:** members give coins and goods at the panel. Coins go into the treasury; goods are used up. Both count towards the level, at what the town would have paid for them. Levels come at 300, 1,200, 4,000 and 12,000 points, and each brings more land, four more members (8 at level 1), and another outpost.
+- **Upkeep:** every six days the treasury pays 10 coins per level and 10 per outpost. After two missed payments the land stops being protected until the debt is paid; after six the civilization is gone. Its buildings stay where they are.
+- **Others:** a leader can offer another civilization an alliance, which the other leader must accept, or declare war, which needs no agreement. Peace after a war needs both. For now these only change what the map and the panel say: players still cannot hurt each other.
+- **Ending it:** when the leader takes the town hall down the civilization ends, and its treasury is left in a bag where the hall stood.
+
+![The map with two civilizations](docs/borders.png)
+
+Press **N** for the map. It shows the regions, the market towns, every civilization's land in its colour, and the members of your own civilization. Other players are not shown.
 
 ### Dying, chests, and wear
 
@@ -181,7 +201,7 @@ Add `--editor` to open the project in the Godot editor instead. If `godot` is on
 
 The world is saved every minute, when a player leaves, and when the host quits. Starting **Play solo** or **Host a game** carries on from where the world was left; solo and hosted play share the one world. Tick **Start a new world** on the menu to erase it and begin again.
 
-- **What is kept:** offers at the exchange, bank boxes, buildings and what is in chests, bags left by the dead, used-up trees and rocks, the animals and who has tamed them, the day, time and weather, and for every player what they carry, their health and other needs, where they were standing, and their bed.
+- **What is kept:** civilizations with their members, land, treasuries and dealings, offers at the exchange, bank boxes, buildings and what is in chests, bags left by the dead, used-up trees and rocks, the animals and who has tamed them, the day, time and weather, and for every player what they carry, their health and other needs, where they were standing, and their bed.
 - **Whose character is whose:** each PC keeps a private random id, so the host recognises you when you come back, even under a different name. If your animals' owner is away they wait where they are.
 - **Older saves:** a world saved on the earlier, smaller island cannot be kept, but its characters keep what they carry and their skills.
 - **Where:** the save is `world.sav` in Godot's user data folder for this game (on Windows, `%APPDATA%\Godot\app_userdata\Survival Game\`).
@@ -224,6 +244,8 @@ The server holds every character: what they carry, their health, hunger, thirst 
 | F | Eat (cooked meat first, then berries) |
 | H | Use a bandage |
 | T | Trade with the player beside you |
+| C | Your civilization |
+| N | Map |
 | M | Sound off / on |
 | R / mouse wheel / right click | While building: turn, change piece, stop |
 | X | Take apart the piece you are aiming at |
@@ -240,7 +262,7 @@ shaders/   ground, water, grass, leaves, clouds, and smoke
 src/       game scripts
 ```
 
-The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Items and recipes are in `src/items.gd`, skills and the level curve in `src/skills.gd`, building pieces in `src/structure.gd`, and animals in `src/creature.gd`.
+The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Items and recipes are in `src/items.gd`, skills and the level curve in `src/skills.gd`, building pieces in `src/structure.gd`, civilizations in `src/civs.gd`, and animals in `src/creature.gd`.
 
 ## Command-line options
 
@@ -265,6 +287,8 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--region=N` | With `--screenshot`: stand in region 1 to 5 |
 | `--test-market` | Self-test: the safe zone, selling to the town, offers, and the bank |
 | `--test-trade` | Self-test for a host and a client together: an exchange deal and a hand-to-hand trade |
+| `--test-civ` | Self-test: founding a civilization, giving, an outpost, upkeep, and taking the hall down |
+| `--test-civs` | Self-test for a host and a client together: inviting, ranks, land that keeps others out, a second town, and an alliance |
 | `--test-death` | Self-test: use a chest, wear out and mend a tool, die, and fetch the bag |
 | `--test-skills` | Self-test: check that better trees and ore are locked, then smelt a bar and make a copper axe |
 | `--test-cheat` | Self-test: ask the server for things the character cannot pay for |

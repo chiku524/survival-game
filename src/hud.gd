@@ -6,6 +6,7 @@ const Items := preload("res://src/items.gd")
 const StructureScript := preload("res://src/structure.gd")
 const Skills := preload("res://src/skills.gd")
 const MarketScript := preload("res://src/market_ui.gd")
+const CivUi := preload("res://src/civ_ui.gd")
 
 var player
 var bars := {}
@@ -29,6 +30,7 @@ var chest_columns: Array[VBoxContainer] = []
 var chest_title: Label
 ## The exchange and player-trade panels.
 var market
+var civ
 var fish_panel: Control
 var fish_row: HBoxContainer
 var fish_bar: ProgressBar
@@ -66,7 +68,7 @@ func _ready() -> void:
 
 	var help := _label(root, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_END, 15)
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	help.text = "WASD move   Shift sprint   Ctrl sneak   Space jump\nClick: attack / gather   E: use / feed / fish / drink\nTab: craft, build, skills   F: eat   H: bandage   T: trade   M: sound on/off\nEsc: release mouse, then Q: quit to menu"
+	help.text = "WASD move   Shift sprint   Ctrl sneak   Space jump\nClick: attack / gather   E: use / feed / fish / drink\nTab: craft, build, skills   F: eat   H: bandage   T: trade\nC: civilization   N: map   M: sound on/off\nEsc: release mouse, then Q: quit to menu"
 
 	var stats := VBoxContainer.new()
 	stats.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -87,6 +89,11 @@ func _ready() -> void:
 	market.player = player
 	add_child(market)
 	market.build()
+	civ = CivUi.new()
+	civ.hud = self
+	civ.player = player
+	add_child(civ)
+	civ.build()
 
 
 func _process(_delta: float) -> void:
@@ -230,6 +237,7 @@ func close_menu() -> void:
 	chest_panel.visible = false
 	chest_id = -1
 	market.close()
+	civ.close()
 
 
 ## Show one of the other panels in place of whatever is open.
@@ -338,6 +346,7 @@ func refresh_menu() -> void:
 	if chest_panel.visible:
 		_fill_chest()
 	market.refresh()
+	civ.refresh()
 	for i in craft_buttons.size():
 		var recipe: Dictionary = Items.RECIPES[i]
 		var problem: String = player.world.craft_problem(recipe, player.inventory, player.skills, player.global_position)
@@ -421,7 +430,7 @@ func _build_menu() -> void:
 		skill_bars[skill] = bar
 
 	var hint := Label.new()
-	hint.text = "Tab or Esc closes this. Press T beside another player to trade. Better trees and ore lie further from the middle of the island. Point at a skill's bar for what it does."
+	hint.text = "Tab or Esc closes this. Press T beside another player to trade, C for your civilization, N for the map. Better trees and ore lie further from the middle of the island. Point at a skill's bar for what it does."
 	hint.modulate = Color(1.0, 1.0, 1.0, 0.65)
 	box.add_child(hint)
 

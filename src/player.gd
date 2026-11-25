@@ -179,6 +179,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_T:
 				if captured:
 					world.request("trade_ask")
+			KEY_C:
+				if hud.civ.panel.visible:
+					hud.toggle_menu()
+				elif captured:
+					world.request("civ_open")
+			KEY_N:
+				if captured or hud.civ.map_panel.visible:
+					hud.civ.toggle_map()
 			KEY_M:
 				var off: bool = not AudioServer.is_bus_mute(0)
 				AudioServer.set_bus_mute(0, off)
@@ -478,6 +486,9 @@ func _interact() -> void:
 				"bed":
 					world.request("bed", obj.id)
 					return
+				"townhall":
+					world.request("civ_open")
+					return
 		elif obj.has_method("prompt_text") and not obj.has_method("creature_name"):
 			if hit["distance"] <= REACH and obj.prompt_text() != "" and swing_timer <= 0.0:
 				_swing()
@@ -539,6 +550,9 @@ func _bandage() -> void:
 
 # --- Building ---------------------------------------------------------------
 
+var ghost_why := ""
+
+
 func start_building(kind: String) -> void:
 	stop_building()
 	build_kind = kind
@@ -573,6 +587,7 @@ func _update_ghost() -> void:
 	var snap: Dictionary = world.snap_piece(build_kind, point, forward, not hit.is_empty(), normal, rotation.y, build_turn)
 	ghost_pos = snap["pos"]
 	ghost_yaw = snap["yaw"]
+	ghost_why = snap["why"]
 	ghost_ok = snap["ok"] and Items.can_afford(inventory, StructureScript.PIECES[build_kind]["cost"])
 	ghost.global_position = ghost_pos
 	ghost.rotation.y = ghost_yaw
@@ -584,7 +599,7 @@ func _place() -> void:
 	if not Items.can_afford(inventory, cost):
 		show_message("Not enough materials: needs %s" % Items.cost_text(cost))
 	elif not ghost_ok:
-		show_message("Can't build there")
+		show_message(ghost_why if ghost_why != "" else "Can't build there")
 	else:
 		build_piece(build_kind, ghost_pos, ghost_yaw)
 

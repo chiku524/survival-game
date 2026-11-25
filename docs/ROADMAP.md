@@ -18,10 +18,11 @@ This replaces the earlier "no warfare" direction. Fighting between players is no
 - Ten skills and five tiers of trees, ore, fish, and tools, with tougher animals and cold in the outer regions.
 - Dying drops what you carry in a bag; chests, carry weight, and tool wear are in.
 - Three safe market towns with a bank and an exchange, coins, and hand-to-hand trade.
-- No teams, and players cannot hurt each other.
+- Civilizations with a town hall, claimed land, ranks, a treasury, levels, upkeep, alliances and declared wars, and a map.
+- Players cannot hurt each other, so a war is only a word for now.
 - The server holds every character's inventory and needs, and checks every request against them. Movement is still each player's own.
 
-Phases 1 to 4 are done apart from the loose ends listed under each. Phase 5 is next.
+Phases 1 to 5 are done apart from the loose ends listed under each. Phase 6 is next.
 
 ## Phases
 
@@ -117,7 +118,7 @@ Safe places to meet, and a reason for specialists to exist.
 - Prices the town pays are first guesses, and nothing yet takes coins out of the world except the 5% fee.
 - The towns are a stall, a strongroom, and a ring of lanterns on open ground. They need walls, paths, and people to feel like towns.
 
-### Phase 5: Civilizations (L)
+### Phase 5: Civilizations (L) — done
 
 From a group of friends to a nation.
 
@@ -131,6 +132,18 @@ From a group of friends to a nation.
 - A map that shows territory, towns, and borders.
 
 **Done when:** two groups can each found a town, see each other's borders on the map, and choose to ally.
+
+**Built:** town halls that found a civilization, three ranks, invitations, land claimed by the hall and by outposts where only members build and open chests, a treasury filled by members, five levels, upkeep that lets unpaid land lapse and abandoned civilizations fade, alliances and wars between leaders, and a map.
+
+**Loose ends:**
+
+- No buildings that need many hands yet: no walls, gates, or great forge. Members build with the ordinary pieces.
+- The banner is a colour, not a design.
+- War and alliance change nothing but the map and the panel until Phase 6.
+- Shared storage is any chest on the land, open to every member alike. Nothing is reserved for officers, and nobody can take coins back out of the treasury.
+- Land grows with level, so a hall could in time reach land where someone built just outside it. Halls are kept far enough apart that two halls never overlap.
+- An invitation never runs out, and there is no chat between members.
+- Upkeep, level thresholds, and sizes are first guesses. A server that is always on goes through a day every eight minutes, so upkeep falls due about every 48 minutes.
 
 ### Phase 6: Combat and war (L)
 

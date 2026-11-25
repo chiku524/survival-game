@@ -24,6 +24,7 @@ const Items := preload("res://src/items.gd")
 const Skills := preload("res://src/skills.gd")
 const BagScript := preload("res://src/bag.gd")
 const TownScript := preload("res://src/town.gd")
+const CivScript := preload("res://src/civs.gd")
 const AmbienceScript := preload("res://src/ambience.gd")
 const Sounds := preload("res://src/sounds.gd")
 
@@ -135,6 +136,10 @@ var next_offer_id := 1
 var last_price := {}
 ## Server: who has asked whom to trade, and trades under way, by network id.
 var trade_asks := {}
+## Civilizations. The server runs them; `civ_public` is what every game is
+## told: names, colours, levels, land, and which player belongs to which.
+var civ
+var civ_public := {"civs": [], "rel": {}, "who": {}}
 var trades := {}
 
 
@@ -152,6 +157,8 @@ func _ready() -> void:
 	var test_death := false
 	var test_market := false
 	var test_trade := false
+	var test_civ := false
+	var test_civs := false
 	var save_arg := ""
 	var profile := ""
 	var time_arg := -1.0
@@ -183,6 +190,10 @@ func _ready() -> void:
 			test_market = true
 		elif arg == "--test-trade":
 			test_trade = true
+		elif arg == "--test-civ":
+			test_civ = true
+		elif arg == "--test-civs":
+			test_civs = true
 		elif arg.begins_with("--region="):
 			look_region = int(arg.trim_prefix("--region="))
 		elif arg == "--allow-test-requests":
@@ -213,6 +224,8 @@ func _ready() -> void:
 
 	# Everything placed with `rng` must happen in the same order in every game.
 	_build_towns()
+	civ = CivScript.new()
+	civ.world = self
 	# New players arrive inside the first town, where nothing can hurt them.
 	spawn = towns[0].position + Vector3(0.0, 0.5, 9.0)
 	_scatter(ResourceScript.Kind.TREE, 900, 1.0, 11.0)
@@ -261,7 +274,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade
+	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs
 	allow_tests = allow_tests or testing
 	is_host = multiplayer.is_server()
 	my_key = _load_key(profile)
@@ -290,10 +303,15 @@ func _ready() -> void:
 				player.global_position = mine["pos"]
 			player.set_inventory(mine["inventory"], {}, mine["wear"])
 			player.skills = mine["skills"]
+		civ.push()
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	if test_market:
+	if test_civ:
+		_test_civ(shot_path)
+	elif test_civs:
+		_test_civs(shot_path)
+	elif test_market:
 		_test_market(shot_path)
 	elif test_trade:
 		_test_trade(shot_path)
@@ -311,7 +329,13 @@ func _process(delta: float) -> void:
 	rain.amount_ratio = rain_amount
 	rain.global_position = player.global_position + Vector3(0.0, 11.0, 0.0)
 	_update_sky()
-	var where: String = "%s   facing %s" % [player.town + " (safe)" if player.town != "" else terrain.REGION_NAME[maxi(player.region, 1)], player.heading()]
+	var land: Dictionary = claim_at(player.global_position)
+	var place: String = terrain.REGION_NAME[maxi(player.region, 1)]
+	if player.town != "":
+		place = player.town + " (safe)"
+	elif not land.is_empty():
+		place = "Land of %s" % land["name"]
+	var where: String = "%s   facing %s" % [place, player.heading()]
 	hud.set_clock(day, time_of_day, (where + "\n" + status_line()).strip_edges())
 
 	if is_host:
@@ -427,6 +451,103 @@ func _at_service(point: Vector3, kind: String) -> bool:
 		if service.global_position.distance_to(point) < 8.0:
 			return true
 	return false
+
+
+## The civilization whose land a point is on, as its public entry, or {}.
+## Land whose upkeep is unpaid protects nobody.
+func claim_at(point: Vector3) -> Dictionary:
+	for entry in civ_public["civs"]:
+		if entry["lapsed"]:
+			continue
+		for claim in entry["claims"]:
+			if Vector2(point.x - claim[1], point.z - claim[2]).length() < claim[3]:
+				return entry
+	return {}
+
+
+func civ_entry(id: int) -> Dictionary:
+	for entry in civ_public["civs"]:
+		if entry["id"] == id:
+			return entry
+	return {}
+
+
+## The civilization this game's player belongs to, or 0.
+func my_civ() -> int:
+	return civ_public["who"].get(multiplayer.get_unique_id(), 0)
+
+
+## Why something cannot be built at a place by a member of civilization
+## `mine` (0 for none), or "". Used for the placement preview and by the
+## server.
+func site_problem(kind: String, pos: Vector3, mine: int) -> String:
+	if town_at(pos, 3.0) != "":
+		return "Nothing can be built in a town"
+	var land: Dictionary = claim_at(pos)
+	if not land.is_empty() and land["id"] != mine:
+		return "This land belongs to %s" % land["name"]
+	if kind != "townhall" and kind != "outpost":
+		return ""
+	var hall: bool = kind == "townhall"
+	var reach: float = CivScript.MAX_HALL_RADIUS if hall else CivScript.OUTPOST_RADIUS
+	if hall and mine != 0:
+		return "You already belong to a civilization"
+	if not hall and mine == 0:
+		return "Found a civilization with a town hall first"
+	if town_at(pos, reach + 10.0) != "":
+		return "Too close to a market town"
+	var beside := false
+	var outposts := 0
+	var level := 1
+	for entry in civ_public["civs"]:
+		for claim in entry["claims"]:
+			var d: float = Vector2(pos.x - claim[1], pos.z - claim[2]).length()
+			if entry["id"] == mine:
+				level = entry["level"]
+				beside = beside or d < claim[3] + reach + 8.0
+				if not claim[4]:
+					outposts += 1
+			elif d < (CivScript.MAX_HALL_RADIUS if claim[4] else claim[3]) + reach + 10.0:
+				return "Too close to the land of %s" % entry["name"]
+	if not hall and not beside:
+		return "An outpost must stand beside your own land"
+	if not hall and outposts >= level:
+		return "Your civilization needs a higher level for another outpost"
+	return ""
+
+
+## Server: send a player what they may know about their own civilization.
+func send_civ(peer: int, state: Dictionary, open: bool) -> void:
+	if _is_local(peer):
+		hud.civ.show_state(state, open)
+	else:
+		cl_civ.rpc_id(peer, state, open)
+
+
+## A player's name as shown over their head, with their civilization.
+func _display_name(id: int) -> String:
+	var entry: Dictionary = civ_entry(civ_public["who"].get(id, 0))
+	var known: String = player_names.get(id, "Player")
+	return known if entry.is_empty() else "%s\n%s" % [known, entry["name"]]
+
+
+@rpc("authority", "call_local", "reliable")
+func cl_civs(public: Dictionary) -> void:
+	civ_public = public
+	for node in structures.values():
+		node.set_banner(Color(0.6, 0.6, 0.6), "")
+	for entry in public["civs"]:
+		for claim in entry["claims"]:
+			if structures.has(claim[0]):
+				structures[claim[0]].set_banner(CivScript.COLORS[entry["color"]], entry["name"] if claim[4] else "")
+	for id in remote_players:
+		remote_players[id].set_player_name(_display_name(id))
+	hud.civ.refresh()
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_civ(state: Dictionary, open: bool) -> void:
+	hud.civ.show_state(state, open)
 
 
 ## Put each town on the nearest fairly level ground to where it is meant to
@@ -634,9 +755,10 @@ func snap_piece(kind: String, point: Vector3, forward: Vector3, has_hit: bool, n
 			yaw = (turns % 2) * PI * 0.5
 		pos.y = build_level(pos)
 		ok = terrain.height_at(pos.x, pos.z) > terrain.water_level + 0.2 and not occupied.has(_slot_key(kind, pos))
-	if pos.distance_to(player.global_position) > MAX_BUILD_DISTANCE or town_at(pos, 3.0) != "":
+	var why: String = site_problem(kind, pos, my_civ())
+	if pos.distance_to(player.global_position) > MAX_BUILD_DISTANCE or why != "":
 		ok = false
-	return {"pos": pos, "yaw": yaw, "ok": ok}
+	return {"pos": pos, "yaw": yaw, "ok": ok, "why": why}
 
 
 ## Floor height for a new house piece: level with the nearest piece already
@@ -699,8 +821,9 @@ func srv_join(player_name: String, key: String) -> void:
 	for bag in bags.values():
 		dropped.append([bag.id, bag.position, bag.label])
 	var you := {"inventory": c["inventory"], "wear": c["wear"], "bags": dropped, "skills": c["skills"], "has_pos": c["has_pos"], "pos": c["pos"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
-	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "stocks": stocks, "built": built, "tamed": tamed, "rain": raining, "you": you})
+	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "stocks": stocks, "built": built, "tamed": tamed, "rain": raining, "you": you, "civs": civ.public()})
 	cl_player_joined.rpc(id, clean)
+	civ.push()
 	print("%s joined" % clean)
 
 
@@ -722,6 +845,7 @@ func cl_world_state(state: Dictionary) -> void:
 		_add_structure(entry[0], entry[1], entry[2], entry[3], entry[4])
 	for entry in state["tamed"]:
 		cl_creature_owner(entry[0], entry[1], entry[2], entry[3])
+	cl_civs(state["civs"])
 	var you: Dictionary = state["you"]
 	if you["has_pos"]:
 		player.global_position = you["pos"]
@@ -1045,16 +1169,26 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 	var taken: bool = piece["grid"] and occupied.has(_slot_key(kind, pos))
 	if taken or not _peer_within(peer, pos, MAX_BUILD_DISTANCE + 3.0):
 		return
-	if town_at(pos, 3.0) != "":
-		_notice(peer, "Nothing can be built in a town")
+	var problem: String = site_problem(kind, pos, c["civ"])
+	if problem == "" and kind == "outpost" and civ.rank(peer) < 1:
+		problem = "Only officers can build an outpost"
+	if problem != "":
+		_notice(peer, problem)
 		return
 	if not Items.can_afford(c["inventory"], piece["cost"]):
 		return
 	Items.pay(c["inventory"], piece["cost"])
 	_push_inventory(peer)
 	cl_structure_add.rpc(next_structure_id, kind, pos, yaw, peer)
-	structures[next_structure_id].owner_key = peer_key[peer]
+	var built = structures[next_structure_id]
+	built.owner_key = peer_key[peer]
 	next_structure_id += 1
+	if kind == "townhall":
+		civ.founded(peer, c, built)
+	elif kind == "outpost":
+		built.civ = c["civ"]
+	if kind in ["townhall", "outpost"]:
+		civ.push()
 	_xp(peer, "Building", 10.0)
 	if kind == "bed":
 		c["spawn"] = pos + Vector3(0.0, 0.8, 0.0)
@@ -1068,11 +1202,17 @@ func _remove(peer: int, id: int) -> void:
 	var node = structures[id]
 	if not _peer_within(peer, node.position, MAX_BUILD_DISTANCE + 3.0):
 		return
+	var problem: String = civ.remove_problem(peer, _char(peer), node)
+	if problem != "":
+		_notice(peer, problem)
+		return
 	if Items.weight(node.items) > 0.0:
 		_notice(peer, "Empty the chest first")
 		return
 	var cost: Dictionary = StructureScript.PIECES[node.kind]["cost"]
+	var gone: Array = [node.kind, node.civ, node.position]
 	cl_structure_remove.rpc(id)
+	civ.removed(gone[0], gone[1], gone[2])
 	var back := {}
 	for item in cost:
 		if int(cost[item]) / 2 > 0:
@@ -1173,6 +1313,7 @@ func _enter(peer: int, player_name: String, key: String) -> Dictionary:
 			c[part] = {}
 	c["sheltered"] = false
 	c["shelter_timer"] = 0.0
+	civ.enter(c, key)
 	player_names[peer] = player_name
 	# Their animals have been waiting for them.
 	for animal in creatures:
@@ -1297,7 +1438,12 @@ func _container(peer: int, id: int) -> Variant:
 		return {"items": c["bank"], "wear": c["bank_wear"], "limit": BANK_LIMIT, "title": "Your bank box"}
 	if not structures.has(id) or structures[id].kind != "chest" or at.distance_to(structures[id].position) > 7.0:
 		return null
-	return {"items": structures[id].items, "wear": structures[id].wear, "limit": CHEST_LIMIT, "title": "Chest"}
+	# A chest on a civilization's land is for its members only.
+	var land: Dictionary = claim_at(structures[id].position)
+	if not land.is_empty() and land["id"] != c["civ"]:
+		_notice(peer, "This chest belongs to %s" % land["name"])
+		return null
+	return {"items": structures[id].items, "wear": structures[id].wear, "limit": CHEST_LIMIT, "title": "Chest" if land.is_empty() else "Chest of %s" % land["name"]}
 
 
 ## Server: send a player what is in a chest or bank box they are using.
@@ -1735,6 +1881,14 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		"test_bite":
 			if allow_tests and fishers.has(peer):
 				fishers[peer]["bite_in"] = 0.3
+		"test_day":
+			# Command-line tests only: let days go by.
+			if allow_tests and typeof(arg) == TYPE_INT:
+				day += arg
+				time_timer = 0.0
+		_:
+			if action.begins_with("civ_"):
+				civ.handle(peer, c, action, arg)
 
 
 ## Fish bite when the server says so, and it picks the keys.
@@ -1793,7 +1947,7 @@ func save_world() -> void:
 		return
 	var built: Array = []
 	for node in structures.values():
-		built.append([node.id, node.kind, node.position, node.rotation.y, node.owner_key, node.items, node.wear])
+		built.append([node.id, node.kind, node.position, node.rotation.y, node.owner_key, node.items, node.wear, node.civ])
 	var dropped: Array = []
 	for bag in bags.values():
 		dropped.append([bag.position, bag.items, bag.label, bag.time_left])
@@ -1811,6 +1965,7 @@ func save_world() -> void:
 		"stocks": stocks, "regrow": regrow, "creatures": animals,
 		"characters": characters, "bags": dropped,
 		"offers": offers, "next_offer_id": next_offer_id, "last_price": last_price,
+		"civs": civ.save(),
 	}
 	# Write beside the old file first, so a crash cannot leave half a save.
 	var file := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
@@ -1856,10 +2011,13 @@ func _load_world() -> void:
 		if entry.size() > 6:
 			structures[entry[0]].items = entry[5]
 			structures[entry[0]].wear = entry[6]
+		if entry.size() > 7:
+			structures[entry[0]].civ = entry[7]
 	next_structure_id = data["next_structure_id"]
 	offers = data.get("offers", {})
 	next_offer_id = data.get("next_offer_id", 1)
 	last_price = data.get("last_price", {})
+	civ.restore(data.get("civs", {}))
 	for entry in data.get("bags", []):
 		_drop_bag(entry[0], entry[1], entry[2], entry[3])
 	var stocks: Dictionary = data["stocks"]
@@ -1870,7 +2028,7 @@ func _load_world() -> void:
 	for i in mini(animals.size(), creatures.size()):
 		var a: Array = animals[i]
 		creatures[i].restore(a[0], a[1], a[2], a[3], a[4], a[5], a[6], _owner_name(a[4]))
-	print("Loaded the saved world: day %d, %d buildings, %d characters" % [day, structures.size(), characters.size()])
+	print("Loaded the saved world: day %d, %d buildings, %d characters, %d civilizations" % [day, structures.size(), characters.size(), civ.civs.size()])
 
 
 func _server_tick(delta: float) -> void:
@@ -1892,6 +2050,8 @@ func _server_tick(delta: float) -> void:
 		bags[id].time_left -= delta
 		if bags[id].time_left <= 0.0:
 			cl_bag_remove.rpc(id)
+
+	civ.daily()
 
 	save_timer -= delta
 	if save_timer <= 0.0:
@@ -1929,7 +2089,7 @@ func _server_tick(delta: float) -> void:
 
 
 func _ensure_remote(id: int) -> Node3D:
-	var known_name: String = player_names.get(id, "Player")
+	var known_name: String = _display_name(id)
 	if remote_players.has(id):
 		remote_players[id].set_player_name(known_name)
 		return remote_players[id]
@@ -1957,6 +2117,7 @@ func _on_peer_disconnected(id: int) -> void:
 		trade_asks.erase(id)
 		peer_key.erase(id)
 		fishers.erase(id)
+		civ.push()
 		save_world()
 	player_names.erase(id)
 
@@ -2494,6 +2655,186 @@ func _test_trade(shot_path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	print("TEST traded: inventory=%s message='%s' trade_open=%s" % [player.inventory, player.message, hud.market.trade.visible])
 	await get_tree().create_timer(1.0 if is_host else 0.2).timeout
+	get_tree().quit()
+
+
+## Level ground for a town hall, about `far` metres from a place.
+func _test_site(from: Vector3, far: float) -> Vector3:
+	for ring in 10:
+		for step in 16:
+			var a: float = step * TAU / 16.0
+			var at: Vector3 = from + Vector3(cos(a), 0.0, sin(a)) * (far + ring * 10.0)
+			at.y = terrain.height_at(at.x, at.z)
+			if at.y > 1.5 and at.y < 12.0 and site_problem("townhall", at, 0) == "":
+				return at
+	return from
+
+
+func _test_go(at: Vector3) -> void:
+	player.global_position = Vector3(at.x, terrain.height_at(at.x, at.z) + 0.8, at.z)
+	player.velocity = Vector3.ZERO
+
+
+## `--test-civ` founds a civilization with one player, raises its level,
+## claims more land, misses its upkeep, and takes the hall down.
+func _test_civ(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 500, "Iron Bar": 10})
+	var site: Vector3 = _test_site(towns[0].position, 100.0)
+	print("TEST site: %.0f m from %s; beside the town: '%s'" % [site.distance_to(towns[0].position), towns[0].town_name, site_problem("townhall", towns[0].position + Vector3(45.0, 0.0, 0.0), 0)])
+	_test_go(site + Vector3(0.0, 0.0, 7.0))
+	await get_tree().create_timer(0.5).timeout
+	request_place("outpost", site, 0.0)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST outpost with no civilization: structures=%d message='%s'" % [structures.size(), player.message])
+	request_place("townhall", site, 0.0)
+	await get_tree().create_timer(0.5).timeout
+	var hall: int = structures.keys()[0]
+	print("TEST founded: %s message='%s' land='%s'" % [civ_public["civs"], player.message, claim_at(player.global_position).get("name", "")])
+	request("civ_open")
+	request("civ_name", "Northwatch")
+	request("civ_color", 1)
+	request("civ_give", ["Coins", 350])
+	request("civ_give", ["Iron Bar", 10])
+	await get_tree().create_timer(0.5).timeout
+	print("TEST given: %s  inventory=%s" % [hud.civ.state, player.inventory])
+	hud.toggle_menu()
+
+	_test_go(site + Vector3(160.0, 0.0, 6.0))
+	await get_tree().create_timer(0.4).timeout
+	request_place("outpost", site + Vector3(160.0, 0.0, 0.0), 0.0)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST far outpost: message='%s'" % player.message)
+	_test_go(site + Vector3(58.0, 0.0, 6.0))
+	await get_tree().create_timer(0.4).timeout
+	request_place("outpost", site + Vector3(58.0, 0.0, 0.0), 0.0)
+	await get_tree().create_timer(0.4).timeout
+	print("TEST outpost: claims=%s land_here='%s'" % [civ_public["civs"][0]["claims"], claim_at(player.global_position).get("name", "")])
+	_test_go(site + Vector3(5.0, 0.0, -11.0))
+	await get_tree().create_timer(0.4).timeout
+	player.look_at_point(site + Vector3(0.0, 3.2, 0.0))
+	if shot_path != "":
+		await get_tree().create_timer(0.5).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-hall.png"))
+	request("civ_open")
+	await get_tree().create_timer(0.6).timeout
+	if shot_path != "":
+		get_viewport().get_texture().get_image().save_png(shot_path)
+	hud.toggle_menu()
+	hud.civ.toggle_map()
+	await get_tree().create_timer(0.8).timeout
+	if shot_path != "":
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-map.png"))
+	hud.toggle_menu()
+
+	request("test_day", 6)
+	await get_tree().create_timer(0.5).timeout
+	print("TEST upkeep paid: coins=%d unpaid=%d message='%s'" % [hud.civ.state["coins"], hud.civ.state["unpaid"], player.message])
+	if is_host:
+		civ.civs.values()[0]["coins"] = 0
+		for i in 2:
+			request("test_day", 6)
+			await get_tree().create_timer(0.5).timeout
+		print("TEST lapsed: unpaid=%d lapsed=%s land='%s' message='%s'" % [hud.civ.state["unpaid"], civ_public["civs"][0]["lapsed"], claim_at(player.global_position).get("name", ""), player.message])
+		request("civ_give", ["Coins", 60])
+		await get_tree().create_timer(0.5).timeout
+		print("TEST paid late: coins=%d unpaid=%d land='%s'" % [hud.civ.state["coins"], hud.civ.state["unpaid"], claim_at(player.global_position).get("name", "")])
+	request_remove(hall)
+	await get_tree().create_timer(0.6).timeout
+	print("TEST hall down: civs=%d my_civ=%d bags=%d structures=%d message='%s'" % [civ_public["civs"].size(), my_civ(), bags.size(), structures.size(), player.message])
+	save_world()
+	get_tree().quit()
+
+
+## `--test-civs` is run by a host and a client together: one founds a town
+## and takes the other in; the other leaves, founds its own, is kept off
+## the first one's land, and the two ally.
+func _test_civs(shot_path: String) -> void:
+	while remote_players.is_empty():
+		await get_tree().create_timer(0.2).timeout
+	var began: int = Time.get_ticks_msec()
+	var until := func(t: float) -> void:
+		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
+	var other: int = remote_players.keys()[0]
+	await until.call(1.0)
+	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 300})
+	var site: Vector3 = _test_site(towns[0].position, 100.0)
+	_test_go(site + Vector3(0.0 if is_host else 3.0, 0.0, 7.0))
+	await until.call(2.5)
+	if is_host:
+		request_place("townhall", site, 0.0)
+	await until.call(4.0)
+	if is_host:
+		request("civ_open")
+		request("civ_name", "Northwatch")
+		request("civ_invite", other)
+	await until.call(5.5)
+	if not is_host:
+		request("civ_open")
+		await get_tree().create_timer(0.4).timeout
+		print("TEST invited: %s message='%s'" % [hud.civ.state["invites"], player.message])
+		request("civ_join", hud.civ.state["invites"][0][0])
+	await until.call(7.0)
+	if is_host:
+		for m in hud.civ.state["members"]:
+			if not m[4]:
+				request("civ_rank", [m[0], 1])
+		request_place("chest", site + Vector3(5.0, 0.0, 6.0), 0.0)
+	else:
+		request_place("floor", site + Vector3(9.0, 0.0, 9.0), 0.0)
+	await until.call(8.5)
+	print("TEST together: my_civ=%d rank=%s members=%s structures=%d land='%s' tag='%s'" % [my_civ(), hud.civ.state.get("rank"), hud.civ.state.get("members"), structures.size(), claim_at(player.global_position).get("name", ""), remote_players[other].label.text.replace("\n", " / ")])
+	if not is_host:
+		request("civ_leave")
+	await until.call(10.0)
+	var second: Vector3 = _test_site(site, 135.0)
+	if not is_host:
+		_test_go(second + Vector3(0.0, 0.0, 7.0))
+	await until.call(11.0)
+	if not is_host:
+		request_place("townhall", second, 0.0)
+	await until.call(12.5)
+	if not is_host:
+		print("TEST second town: %.0f m away, civs=%d my_civ=%d" % [second.distance_to(site), civ_public["civs"].size(), my_civ()])
+		_test_go(site + Vector3(3.0, 0.0, 7.0))
+	await until.call(13.5)
+	if not is_host:
+		var before: int = structures.size()
+		request_place("floor", site + Vector3(12.0, 0.0, 9.0), 0.0)
+		await get_tree().create_timer(0.4).timeout
+		var said: String = player.message
+		for id in structures:
+			if structures[id].kind == "chest":
+				request("chest_open", id)
+			if structures[id].kind == "townhall" and structures[id].position.distance_to(site) < 1.0:
+				request_remove(id)
+		await get_tree().create_timer(0.4).timeout
+		print("TEST kept out: built=%d message='%s' then '%s' chest_open=%s" % [structures.size() - before, said, player.message, hud.chest_panel.visible])
+	await until.call(15.0)
+	var theirs: int = 0
+	for entry in civ_public["civs"]:
+		if entry["id"] != my_civ():
+			theirs = entry["id"]
+	if is_host:
+		request("civ_rel", [theirs, "ally"])
+	await until.call(16.5)
+	if not is_host:
+		request("civ_open")
+		await get_tree().create_timer(0.3).timeout
+		print("TEST offer: asks=%s" % [hud.civ.state["asks"]])
+		request("civ_rel", [theirs, "ally"])
+	await until.call(18.0)
+	print("TEST allied: relations=%s civs=%s message='%s'" % [civ_public["rel"], civ_public["civs"].map(func(e): return e["name"]), player.message])
+	if is_host:
+		_test_go((site + second) * 0.5)
+		hud.civ.toggle_map()
+		await get_tree().create_timer(0.8).timeout
+		if shot_path != "":
+			get_viewport().get_texture().get_image().save_png(shot_path)
+		request("civ_rel", [theirs, "war"])
+	await until.call(19.5)
+	print("TEST war: relations=%s message='%s'" % [civ_public["rel"], player.message])
+	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
 	get_tree().quit()
 
 

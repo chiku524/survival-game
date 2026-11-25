@@ -10,7 +10,7 @@ const WALL_HEIGHT := 2.8
 ## How far walls and posts reach below floor level, to cover sloping ground.
 const SKIRT := 1.5
 
-const ORDER := ["floor", "wall", "doorway", "roof", "campfire", "bed", "workbench", "furnace", "chest"]
+const ORDER := ["floor", "wall", "doorway", "roof", "campfire", "bed", "workbench", "furnace", "chest", "townhall", "outpost"]
 const PIECES := {
 	"floor": {"name": "Floor", "cost": {"Wood": 4}, "grid": true, "info": "A level wooden floor on posts"},
 	"wall": {"name": "Wall", "cost": {"Wood": 4}, "grid": true, "info": "Snaps to the nearest edge of a floor square"},
@@ -21,6 +21,8 @@ const PIECES := {
 	"workbench": {"name": "Workbench", "cost": {"Wood": 8, "Stone": 2}, "grid": false, "info": "Stand close to craft metal tools"},
 	"chest": {"name": "Chest", "cost": {"Wood": 10}, "grid": false, "info": "Keeps things safe when you die"},
 	"furnace": {"name": "Furnace", "cost": {"Stone": 12, "Wood": 2}, "grid": false, "info": "Stand close to smelt ore into bars"},
+	"townhall": {"name": "Town Hall", "cost": {"Wood": 40, "Stone": 30}, "grid": false, "info": "Founds a civilization and claims the land around it"},
+	"outpost": {"name": "Outpost", "cost": {"Wood": 20, "Stone": 10}, "grid": false, "info": "Claims more land beside your civilization's own"},
 }
 
 var id := -1
@@ -31,6 +33,11 @@ var owner_key := ""
 ## Server: what is in this chest, and the uses left on any worn tools in it.
 var items := {}
 var wear := {}
+## Server: the civilization a town hall or outpost belongs to, or 0.
+var civ := 0
+## The flag of a town hall or outpost, in its civilization's colour.
+var banner: StandardMaterial3D
+var name_label: Label3D
 ## Set for the see-through placement preview, which is not solid.
 var ghost: Material = null
 var flame: Node3D
@@ -114,7 +121,51 @@ func setup(k: String, ghost_material: Material = null) -> void:
 				glow.light_energy = 1.2
 				glow.omni_range = 5.0
 				add_child(glow)
+		"townhall":
+			var stone: Material = _m(Mat.make(Color(0.5, 0.5, 0.52), 0.9))
+			_box(Vector3(6.4, 0.5, 5.4), Vector3(0.0, 0.25, 0.0), stone)
+			_box(Vector3(5.6, 3.2, 4.6), Vector3(0.0, 2.1, 0.0), wood)
+			var gable := PrismMesh.new()
+			gable.size = Vector3(6.4, 2.0, 5.2)
+			Mat.add_mesh(self, gable, _m(Mat.thatch()), Vector3(0.0, 4.7, 0.0))
+			_box(Vector3(1.3, 2.2, 0.1), Vector3(0.0, 1.6, -2.33), _m(Mat.make(Color(0.2, 0.14, 0.1), 0.8)), false)
+			_box(Vector3(5.8, 0.2, 4.8), Vector3(0.0, 3.7, 0.0), beam, false)
+			_flag(Vector3(3.7, 0.0, -2.3), 7.5)
+			if ghost == null:
+				name_label = Label3D.new()
+				name_label.position.y = 8.6
+				name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				name_label.pixel_size = 0.01
+				name_label.font_size = 56
+				name_label.outline_size = 14
+				add_child(name_label)
+		"outpost":
+			for x in [-1.0, 1.0]:
+				for z in [-1.0, 1.0]:
+					_box(Vector3(0.22, 3.2, 0.22), Vector3(x * 0.95, 1.6, z * 0.95), beam)
+			_box(Vector3(2.4, 0.2, 2.4), Vector3(0.0, 3.2, 0.0), wood)
+			for x in [-1.0, 1.0]:
+				_box(Vector3(0.12, 0.8, 2.4), Vector3(x * 1.14, 3.7, 0.0), wood, false)
+				_box(Vector3(2.4, 0.8, 0.12), Vector3(0.0, 3.7, x * 1.14), wood, false)
+			_flag(Vector3(0.0, 3.3, 0.0), 3.4)
 
+
+## A pole with a flag in the civilization's colour.
+func _flag(at: Vector3, height: float) -> void:
+	_box(Vector3(0.14, height, 0.14), at + Vector3(0.0, height * 0.5, 0.0), _m(Mat.make(Color(0.42, 0.29, 0.19), 0.95)), false)
+	if ghost == null:
+		banner = StandardMaterial3D.new()
+		banner.albedo_color = Color(0.6, 0.6, 0.6)
+		banner.roughness = 0.85
+		banner.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_box(Vector3(1.5, 0.95, 0.05), at + Vector3(0.8, height - 0.6, 0.0), banner if ghost == null else ghost, false)
+
+
+func set_banner(color: Color, title: String) -> void:
+	if banner != null:
+		banner.albedo_color = color
+	if name_label != null:
+		name_label.text = title
 
 
 func _ready() -> void:
@@ -138,6 +189,8 @@ func prompt_text() -> String:
 			return "Workbench: stand here and press Tab to craft metal tools"
 		"furnace":
 			return "Furnace: stand here and press Tab to smelt ore"
+		"townhall":
+			return "[E] Civilization"
 	return ""
 
 
