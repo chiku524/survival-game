@@ -13,7 +13,7 @@ var bank: StaticBody3D
 
 func setup(title: String, terrain) -> void:
 	town_name = title
-	var wood: Material = Mat.planks()
+	var wood: Material = Mat.timber()
 	var lamp: Material = Mat.glowing(Color(1.0, 0.8, 0.45), 2.5)
 	for i in 14:
 		var a: float = i * TAU / 14.0

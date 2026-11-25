@@ -59,7 +59,7 @@ func setup(k: String, ghost_material: Material = null) -> void:
 		collision_layer = 0
 		collision_mask = 0
 	var wood: Material = _m(Mat.planks())
-	var beam: Material = _m(Mat.make(Color(0.42, 0.29, 0.19), 0.95))
+	var beam: Material = _m(Mat.timber(Color(0.36, 0.25, 0.17)))
 	var wall_h: float = WALL_HEIGHT + SKIRT
 	var wall_y: float = (WALL_HEIGHT - SKIRT) * 0.5
 
@@ -116,7 +116,7 @@ func setup(k: String, ghost_material: Material = null) -> void:
 			_box(Vector3(0.5, 0.06, 0.06), Vector3(0.35, 0.99, 0.1), beam, false)
 			_box(Vector3(0.14, 0.12, 0.2), Vector3(0.58, 1.0, 0.1), _m(Mat.make(Color(0.5, 0.5, 0.52), 0.8)), false)
 		"furnace":
-			var stone: Material = _m(Mat.make(Color(0.44, 0.43, 0.42), 0.95))
+			var stone: Material = _m(Mat.masonry(Color(0.44, 0.43, 0.42)))
 			_box(Vector3(1.2, 1.3, 1.2), Vector3(0.0, 0.65, 0.0), stone)
 			_box(Vector3(0.9, 0.25, 0.9), Vector3(0.0, 1.42, 0.0), stone)
 			_box(Vector3(0.42, 0.7, 0.42), Vector3(0.0, 1.9, 0.0), stone)
@@ -129,7 +129,7 @@ func setup(k: String, ghost_material: Material = null) -> void:
 				glow.omni_range = 5.0
 				add_child(glow)
 		"townhall":
-			var stone: Material = _m(Mat.make(Color(0.5, 0.5, 0.52), 0.9))
+			var stone: Material = _m(Mat.masonry())
 			_box(Vector3(6.4, 0.5, 5.4), Vector3(0.0, 0.25, 0.0), stone)
 			_box(Vector3(5.6, 3.2, 4.6), Vector3(0.0, 2.1, 0.0), wood)
 			var gable := PrismMesh.new()
@@ -159,7 +159,7 @@ func setup(k: String, ghost_material: Material = null) -> void:
 
 ## A pole with a flag in the civilization's colour.
 func _flag(at: Vector3, height: float) -> void:
-	_box(Vector3(0.14, height, 0.14), at + Vector3(0.0, height * 0.5, 0.0), _m(Mat.make(Color(0.42, 0.29, 0.19), 0.95)), false)
+	_box(Vector3(0.14, height, 0.14), at + Vector3(0.0, height * 0.5, 0.0), _m(Mat.timber(Color(0.36, 0.25, 0.17))), false)
 	if ghost == null:
 		banner = StandardMaterial3D.new()
 		banner.albedo_color = Color(0.6, 0.6, 0.6)
@@ -224,7 +224,7 @@ func _box(size: Vector3, pos: Vector3, material: Material, solid: bool = true) -
 
 
 func _build_campfire() -> void:
-	var stone: Material = _m(Mat.make(Color(0.46, 0.45, 0.43), 0.95))
+	var stone: Material = _m(Mat.shader("res://shaders/rock.gdshader"))
 	var log_mat: Material = _m(Mat.bark())
 	for i in 7:
 		var a: float = i * TAU / 7.0

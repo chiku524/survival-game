@@ -1,12 +1,14 @@
 shader_type spatial;
-// Water: moving ripples, colour that deepens with depth, and foam at the shore.
+// Water: ripples that bend the view of the bed below, colour that deepens
+// with depth, a mirror-like sheen at shallow angles, and foam at the shore.
 
-uniform sampler2D normal_a : hint_normal, repeat_enable, filter_linear_mipmap;
-uniform sampler2D normal_b : hint_normal, repeat_enable, filter_linear_mipmap;
+uniform sampler2D normal_a : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D normal_b : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
-uniform vec3 shallow_color : source_color = vec3(0.16, 0.56, 0.58);
-uniform vec3 deep_color : source_color = vec3(0.03, 0.2, 0.36);
+uniform sampler2D screen_tex : hint_screen_texture, repeat_disable, filter_linear_mipmap;
+uniform vec3 shallow_color : source_color = vec3(0.2, 0.5, 0.47);
+uniform vec3 deep_color : source_color = vec3(0.03, 0.14, 0.22);
 
 varying vec3 wpos;
 
@@ -14,28 +16,48 @@ void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
+// How much water lies between the surface and whatever is seen at `uv`.
+float water_behind(vec2 uv, float surface_z, mat4 inv_projection) {
+	float depth = texture(depth_tex, uv).r;
+	vec4 behind = inv_projection * vec4(uv * 2.0 - 1.0, depth, 1.0);
+	return surface_z - behind.z / behind.w;
+}
+
 void fragment() {
 	vec2 uv = wpos.xz;
-	vec3 n1 = texture(normal_a, uv * 0.05 + TIME * vec2(0.012, 0.008)).rgb;
+	vec3 n1 = texture(normal_a, uv * 0.045 + TIME * vec2(0.012, 0.008)).rgb;
 	vec3 n2 = texture(normal_b, uv * 0.13 - TIME * vec2(0.01, 0.015)).rgb;
-	NORMAL_MAP = mix(n1, n2, 0.5);
-	NORMAL_MAP_DEPTH = 0.7;
+	vec3 n3 = texture(normal_a, uv * 0.41 + TIME * vec2(-0.02, 0.017)).rgb;
+	vec3 ripple = normalize(n1 + n2 + n3 * 0.6 - vec3(1.3, 1.3, 0.0));
+	// Calmer far away, where ripples would only shimmer.
+	float dist = length(VERTEX);
+	float calm = 1.0 - smoothstep(60.0, 400.0, dist) * 0.7;
+	NORMAL_MAP = vec3(ripple.xy * 0.5 * calm + 0.5, 1.0);
+	NORMAL_MAP_DEPTH = 0.9;
 
-	// Distance from the water surface to whatever is behind it.
-	float depth = texture(depth_tex, SCREEN_UV).r;
-	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
-	behind.xyz /= behind.w;
-	float thickness = max(VERTEX.z - behind.z, 0.0);
+	float thickness = max(water_behind(SCREEN_UV, VERTEX.z, INV_PROJECTION_MATRIX), 0.0);
+	// The bed seen through the ripples is shifted about, more in deep water.
+	vec2 bent = SCREEN_UV + ripple.xy * 0.02 * calm * clamp(thickness, 0.0, 1.0) / (1.0 + dist * 0.05);
+	float bent_thickness = water_behind(bent, VERTEX.z, INV_PROJECTION_MATRIX);
+	if (bent_thickness < 0.0) {
+		bent = SCREEN_UV;
+		bent_thickness = thickness;
+	}
+	vec3 bed = texture(screen_tex, bent).rgb;
 
-	float t = clamp(thickness / 5.0, 0.0, 1.0);
-	vec3 col = mix(shallow_color, deep_color, t);
+	// Water soaks up light with depth: red first, so the bed turns green-blue.
+	float t = 1.0 - exp(-bent_thickness * 0.55);
+	vec3 body = mix(shallow_color, deep_color, 1.0 - exp(-bent_thickness * 0.3));
 
-	float ripple = texture(noise_tex, uv * 0.25 + TIME * 0.03).r;
-	float foam = (1.0 - smoothstep(0.0, 0.45, thickness)) * smoothstep(0.3, 0.6, ripple + 0.25 * sin(TIME * 1.5 + uv.x * 0.5));
-	col = mix(col, vec3(1.0), foam * 0.7);
+	float churn = texture(noise_tex, uv * 0.25 + TIME * 0.03).r;
+	float lap = sin(TIME * 1.3 + uv.x * 0.4 + uv.y * 0.3 + churn * 6.0) * 0.5 + 0.5;
+	float foam = (1.0 - smoothstep(0.0, 0.35 + lap * 0.25, thickness)) * smoothstep(0.35, 0.6, churn + lap * 0.25) * 0.75;
 
-	ALBEDO = col;
-	ALPHA = clamp(mix(0.5, 0.96, t) + foam * 0.3, 0.0, 1.0) * smoothstep(0.0, 0.06, thickness);
-	ROUGHNESS = 0.07;
-	SPECULAR = 0.6;
+	// The water's own colour is lit like anything else; the bed seen through
+	// it was lit already, so it is passed on as it is.
+	float cover = clamp(t + foam, 0.0, 1.0) * smoothstep(0.0, 0.05, thickness);
+	ALBEDO = mix(body, vec3(0.9), foam) * cover;
+	EMISSION = bed * mix(vec3(1.0), shallow_color * 1.6, clamp(bent_thickness, 0.0, 1.0) * smoothstep(0.0, 0.05, thickness)) * (1.0 - cover);
+	ROUGHNESS = mix(0.04, 0.5, foam);
+	SPECULAR = 0.5 * smoothstep(0.0, 0.05, thickness);
 }

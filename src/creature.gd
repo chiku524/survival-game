@@ -70,6 +70,14 @@ var collapse: Tween
 var model: Node3D
 var shape: CollisionShape3D
 var legs: Array[Node3D] = []
+var knees: Array[Node3D] = []
+var ears: Array[Node3D] = []
+var ear_rest: Array[float] = []
+var head: Node3D
+var tail: Node3D
+var idle_time := 0.0
+## Standing still to be looked at, for screenshots.
+var posed := false
 var phase := 0.0
 var last_gait: int = Gait.IDLE
 ## Seconds until this animal next makes a noise of its own accord.
@@ -221,6 +229,9 @@ func set_target(pos: Vector3, yaw: float, new_gait: int, new_health: float) -> v
 
 
 func _physics_process(delta: float) -> void:
+	if posed:
+		_animate(delta)
+		return
 	if puppet:
 		global_position = global_position.lerp(target_pos, minf(10.0 * delta, 1.0))
 		rotation.y = lerp_angle(rotation.y, target_yaw, 10.0 * delta)
@@ -402,6 +413,26 @@ func _animate(delta: float) -> void:
 		# Diagonal pairs move together.
 		var offset: float = 0.0 if i == 0 or i == 3 else PI
 		legs[i].rotation.x = lerp_angle(legs[i].rotation.x, sin(phase + offset) * stride, 12.0 * delta)
+		# The lower leg folds back as the leg swings forward.
+		knees[i].rotation.x = lerp_angle(knees[i].rotation.x, -maxf(cos(phase + offset), 0.0) * stride * 1.5, 12.0 * delta)
+	if gait == Gait.DEAD:
+		return
+	idle_time += delta
+	var moving: float = stride / 0.75
+	# The body rises and dips with each stride, the head nods against it,
+	# and the tail swings. Standing still, the animal looks about or grazes.
+	model.position.y = absf(sin(phase)) * 0.035 * moving
+	var look: float = sin(idle_time * 0.31 + index) * sin(idle_time * 0.13 + index * 2.0)
+	var graze: float = 0.0
+	if kind != Kind.WOLF and gait == Gait.IDLE and sin(idle_time * 0.17 + index * 1.7) > 0.35:
+		graze = 0.95 if kind == Kind.DEER else 0.3
+	head.rotation.x = lerp_angle(head.rotation.x, sin(phase * 2.0) * 0.05 * moving - graze - (0.15 if gait == Gait.RUN else 0.0), 3.0 * delta)
+	head.rotation.y = lerp_angle(head.rotation.y, look * 0.5 * (1.0 - moving) * (1.0 - graze), 3.0 * delta)
+	tail.rotation.y = sin(idle_time * (2.0 + 6.0 * moving) + index) * (0.25 + 0.2 * moving)
+	tail.rotation.x = 0.5 * moving if kind == Kind.WOLF else 0.0
+	for i in ears.size():
+		var flick: float = maxf(sin(idle_time * 0.9 + index + i * 2.3) - 0.93, 0.0) * 6.0
+		ears[i].rotation.x = ear_rest[i] - flick
 
 
 func _show(alive: bool) -> void:
@@ -431,76 +462,232 @@ func _lunge() -> void:
 	t.tween_property(model, "position:z", 0.0, 0.22)
 
 
-func _add_legs(material: Material, hoof: Material, hip_y: float, length: float, thickness: float, half_width: float, front_z: float, back_z: float) -> void:
-	for offset in [Vector3(half_width, hip_y, front_z), Vector3(-half_width, hip_y, front_z), Vector3(half_width, hip_y, back_z), Vector3(-half_width, hip_y, back_z)]:
+## One ring of a body's skin: height, distance back, half-width, half-height.
+func _ring(y: float, z: float, rx: float, ry: float, top: Color, under: Color) -> Array:
+	return [Vector3(0.0, y, z), rx, ry, top, under]
+
+
+func _skin(key: String, rings: Array, parent: Node3D, pos: Vector3 = Vector3.ZERO, rot: Vector3 = Vector3.ZERO, sides: int = 14) -> MeshInstance3D:
+	return Mat.add_mesh(parent, Mat.loft(key, rings, sides), Mat.shader("res://shaders/fur.gdshader"), pos, Vector3.ONE, rot)
+
+
+## Four jointed legs. Hind legs have a heavier thigh and a hock set back.
+func _add_legs(key: String, coat: Color, sock: Color, foot: Color, hip_y: float, upper: float, lower: float, thick: float, half_width: float, front_z: float, back_z: float, foot_size: float) -> void:
+	for n in 4:
+		var front: bool = n < 2
+		var side: float = 1.0 if n % 2 == 0 else -1.0
 		var hip := Node3D.new()
-		hip.position = offset
+		hip.position = Vector3(half_width * side, hip_y, front_z if front else back_z)
 		model.add_child(hip)
-		Mat.add_mesh(hip, Mat.limb(), material, Vector3(0.0, -length * 0.5, 0.0), Vector3(thickness, length, thickness))
-		Mat.add_mesh(hip, Mat.sphere(), hoof, Vector3(0.0, -length - 0.02, -0.01), Vector3(thickness * 0.7, 0.09, thickness * 0.85))
+		var kz: float = -0.02 if front else 0.09
+		var bulk: float = 1.0 if front else 1.35
+		_skin("%s_upper_%s" % [key, front], [
+			# The top is tucked up inside the body so the leg grows out of it.
+			[Vector3(0.0, 0.22, 0.0), thick * 0.6 * bulk, thick * 1.1 * bulk, coat],
+			[Vector3(0.0, 0.04, 0.0), thick * 1.25 * bulk, thick * 1.9 * bulk, coat],
+			[Vector3(0.0, -upper * 0.45, kz * 0.3), thick * 1.0 * bulk, thick * 1.4 * bulk, coat],
+			[Vector3(0.0, -upper, kz), thick * 0.72, thick * 0.8, coat],
+		], hip, Vector3.ZERO, Vector3.ZERO, 10)
+		var knee := Node3D.new()
+		knee.position = Vector3(0.0, -upper, kz)
+		hip.add_child(knee)
+		_skin("%s_lower_%s" % [key, front], [
+			[Vector3(0.0, 0.02, 0.0), thick * 0.74, thick * 0.84, coat],
+			[Vector3(0.0, -lower * 0.4, -kz * 0.5), thick * 0.5, thick * 0.56, sock],
+			[Vector3(0.0, -lower + 0.09, -kz), thick * 0.48, thick * 0.54, sock],
+			[Vector3(0.0, -lower + 0.06, -kz - 0.01), thick * 0.62 * foot_size, thick * 0.74 * foot_size, foot],
+			[Vector3(0.0, -lower + 0.015, -kz - 0.03), thick * 0.7 * foot_size, thick * 0.95 * foot_size, foot],
+		], knee, Vector3.ZERO, Vector3.ZERO, 10)
 		legs.append(hip)
+		knees.append(knee)
+
+
+## A leaf-shaped ear standing along its own Y axis, pale inside.
+func _ear(key: String, coat: Color, inner: Color, pos: Vector3, rot: Vector3, length: float, width: float) -> void:
+	var ear := Node3D.new()
+	ear.position = pos
+	ear.rotation = rot
+	head.add_child(ear)
+	_skin(key, [
+		[Vector3(0.0, 0.0, 0.0), width * 0.8, width * 0.45, coat, inner],
+		[Vector3(0.0, length * 0.3, 0.0), width, width * 0.4, coat, inner],
+		[Vector3(0.0, length * 0.7, 0.01), width * 0.5, width * 0.22, coat, inner],
+		[Vector3(0.0, length, 0.02), width * 0.08, width * 0.06, coat, coat],
+	], ear, Vector3.ZERO, Vector3.ZERO, 8)
+	ears.append(ear)
+	ear_rest.append(rot.x)
+
+
+func _eyes(material: Material, x: float, y: float, z: float, size: float) -> void:
+	for side in [-1.0, 1.0]:
+		Mat.add_mesh(head, Mat.sphere(), material, Vector3(x * side, y, z), Vector3.ONE * size)
 
 
 func _build_deer() -> void:
-	var coat: StandardMaterial3D = Mat.make(Color(0.6, 0.41, 0.25), 0.9)
-	var pale: StandardMaterial3D = Mat.make(Color(0.84, 0.74, 0.6), 0.9)
-	var dark: StandardMaterial3D = Mat.make(Color(0.12, 0.09, 0.08), 0.5)
-	var white: StandardMaterial3D = Mat.make(Color(0.95, 0.93, 0.88), 0.9)
-	var ball: Mesh = Mat.sphere()
-
-	Mat.add_mesh(model, ball, coat, Vector3(0.0, 0.92, 0.05), Vector3(0.58, 0.6, 1.3))
-	Mat.add_mesh(model, ball, pale, Vector3(0.0, 0.8, 0.05), Vector3(0.48, 0.42, 1.05))
-	Mat.add_mesh(model, ball, coat, Vector3(0.0, 0.98, -0.42), Vector3(0.5, 0.58, 0.6))
-	Mat.add_mesh(model, Mat.limb(), coat, Vector3(0.0, 1.27, -0.62), Vector3(0.2, 0.6, 0.2), Vector3(-0.55, 0.0, 0.0))
-	Mat.add_mesh(model, ball, coat, Vector3(0.0, 1.55, -0.82), Vector3(0.26, 0.28, 0.4))
-	Mat.add_mesh(model, ball, pale, Vector3(0.0, 1.5, -1.02), Vector3(0.17, 0.17, 0.24))
-	Mat.add_mesh(model, ball, dark, Vector3(0.0, 1.51, -1.13), Vector3(0.08, 0.07, 0.06))
-	Mat.add_mesh(model, ball, white, Vector3(0.0, 1.02, 0.68), Vector3(0.14, 0.18, 0.12))
-	for side in [-1.0, 1.0]:
-		Mat.add_mesh(model, ball, coat, Vector3(0.13 * side, 1.72, -0.7), Vector3(0.07, 0.2, 0.11), Vector3(0.0, 0.0, -0.35 * side))
-		Mat.add_mesh(model, ball, dark, Vector3(0.115 * side, 1.59, -0.93), Vector3(0.05, 0.05, 0.05))
-	_add_legs(coat, dark, 0.78, 0.72, 0.15, 0.17, -0.42, 0.45)
+	var coat := Color(0.5, 0.33, 0.2)
+	var back := Color(0.4, 0.26, 0.16)
+	var pale := Color(0.82, 0.74, 0.62)
+	var sock := Color(0.36, 0.25, 0.17)
+	var dark := Color(0.07, 0.06, 0.05)
+	var white := Color(0.93, 0.91, 0.86)
+	_skin("deer_body", [
+		_ring(1.0, 0.7, 0.05, 0.07, white, white),
+		_ring(0.99, 0.6, 0.19, 0.22, back, white),
+		_ring(0.97, 0.4, 0.25, 0.29, back, coat),
+		_ring(0.95, 0.08, 0.24, 0.27, back, pale),
+		_ring(0.93, -0.22, 0.26, 0.31, back, pale),
+		_ring(0.97, -0.44, 0.22, 0.3, coat, pale),
+		_ring(1.1, -0.58, 0.15, 0.2, coat, pale),
+		_ring(1.28, -0.68, 0.105, 0.13, coat, pale),
+	], model)
+	# The neck's top and the head turn together.
+	head = Node3D.new()
+	head.position = Vector3(0.0, 1.28, -0.68)
+	model.add_child(head)
+	_skin("deer_head", [
+		_ring(-0.2, 0.11, 0.07, 0.08, coat, pale),
+		_ring(-0.04, 0.02, 0.1, 0.125, coat, pale),
+		_ring(0.16, -0.07, 0.095, 0.115, coat, pale),
+		_ring(0.27, -0.13, 0.105, 0.115, coat, coat),
+		_ring(0.29, -0.24, 0.1, 0.105, coat, coat),
+		_ring(0.25, -0.36, 0.065, 0.07, coat, pale),
+		_ring(0.23, -0.44, 0.05, 0.055, pale, pale),
+		_ring(0.225, -0.475, 0.038, 0.04, dark, dark),
+	], head)
+	_eyes(Mat.make(dark, 0.08), 0.092, 0.31, -0.25, 0.05)
+	_ear("deer_ear", coat, pale, Vector3(0.09, 0.36, -0.13), Vector3(-0.25, 0.0, -0.75), 0.21, 0.06)
+	_ear("deer_ear", coat, pale, Vector3(-0.09, 0.36, -0.13), Vector3(-0.25, 0.0, 0.75), 0.21, 0.06)
+	# Every other deer is a stag.
+	if index % 2 == 0:
+		var bone := Color(0.72, 0.64, 0.5)
+		for side in [-1.0, 1.0]:
+			var antler := Node3D.new()
+			antler.position = Vector3(0.055 * side, 0.37, -0.17)
+			antler.rotation = Vector3(0.25, 0.0, -0.5 * side)
+			head.add_child(antler)
+			_skin("antler_beam", [
+				[Vector3(0.0, 0.0, 0.0), 0.022, 0.022, bone],
+				[Vector3(0.0, 0.2, 0.05), 0.018, 0.018, bone],
+				[Vector3(0.0, 0.4, -0.02), 0.014, 0.014, bone],
+				[Vector3(0.0, 0.56, -0.14), 0.005, 0.005, bone],
+			], antler, Vector3.ZERO, Vector3.ZERO, 6)
+			for tine in [[0.08, -1.3, 0.2], [0.22, -0.9, 0.2], [0.38, -0.5, 0.16]]:
+				_skin("antler_tine_%.2f" % tine[2], [
+					[Vector3(0.0, 0.0, 0.0), 0.014, 0.014, bone],
+					[Vector3(0.0, tine[2] * 0.6, 0.0), 0.01, 0.01, bone],
+					[Vector3(0.0, tine[2], 0.02), 0.003, 0.003, bone],
+				], antler, Vector3(0.0, tine[0], 0.01), Vector3(tine[1], 0.0, 0.0), 6)
+	tail = Node3D.new()
+	tail.position = Vector3(0.0, 1.06, 0.66)
+	model.add_child(tail)
+	_skin("deer_tail", [
+		_ring(0.0, -0.02, 0.04, 0.035, coat, white),
+		_ring(-0.07, 0.05, 0.05, 0.035, coat, white),
+		_ring(-0.16, 0.08, 0.015, 0.012, coat, white),
+	], tail, Vector3.ZERO, Vector3.ZERO, 8)
+	_add_legs("deer", coat, sock, dark, 0.88, 0.42, 0.46, 0.085, 0.14, -0.36, 0.42, 1.0)
 
 
 func _build_boar() -> void:
-	var coat: StandardMaterial3D = Mat.make(Color(0.3, 0.21, 0.16), 0.95)
-	var mane: StandardMaterial3D = Mat.make(Color(0.16, 0.11, 0.09), 1.0)
-	var snout: StandardMaterial3D = Mat.make(Color(0.62, 0.45, 0.4), 0.8)
-	var dark: StandardMaterial3D = Mat.make(Color(0.08, 0.06, 0.05), 0.5)
-	var ivory: StandardMaterial3D = Mat.make(Color(0.95, 0.92, 0.82), 0.5)
-	var ball: Mesh = Mat.sphere()
-
-	Mat.add_mesh(model, ball, coat, Vector3(0.0, 0.64, 0.08), Vector3(0.66, 0.66, 1.2))
-	Mat.add_mesh(model, ball, coat, Vector3(0.0, 0.7, -0.3), Vector3(0.62, 0.68, 0.7))
-	Mat.add_mesh(model, ball, mane, Vector3(0.0, 0.96, -0.1), Vector3(0.16, 0.2, 0.95))
-	Mat.add_mesh(model, ball, coat, Vector3(0.0, 0.62, -0.68), Vector3(0.44, 0.46, 0.5))
-	Mat.add_mesh(model, ball, snout, Vector3(0.0, 0.54, -0.93), Vector3(0.2, 0.18, 0.2))
-	Mat.add_mesh(model, ball, dark, Vector3(0.0, 0.54, -1.02), Vector3(0.13, 0.1, 0.05))
-	Mat.add_mesh(model, Mat.limb(), mane, Vector3(0.0, 0.72, 0.68), Vector3(0.05, 0.22, 0.05), Vector3(2.2, 0.0, 0.0))
+	var coat := Color(0.4, 0.3, 0.22)
+	var back := Color(0.24, 0.18, 0.14)
+	var under := Color(0.47, 0.37, 0.28)
+	var snout := Color(0.45, 0.33, 0.3)
+	var dark := Color(0.06, 0.05, 0.04)
+	var ivory := Color(0.92, 0.88, 0.76)
+	_skin("boar_body", [
+		_ring(0.7, 0.68, 0.05, 0.06, back, coat),
+		_ring(0.7, 0.58, 0.2, 0.22, back, coat),
+		_ring(0.67, 0.36, 0.28, 0.3, back, under),
+		_ring(0.65, 0.05, 0.3, 0.31, back, under),
+		_ring(0.71, -0.26, 0.3, 0.37, back, under),
+		_ring(0.7, -0.48, 0.26, 0.33, back, coat),
+	], model)
+	# A ridge of bristles along the back.
+	_skin("boar_ridge", [
+		_ring(0.92, 0.5, 0.015, 0.03, back, back),
+		_ring(0.94, 0.1, 0.025, 0.05, back, back),
+		_ring(1.06, -0.28, 0.03, 0.06, back, back),
+		_ring(0.97, -0.58, 0.02, 0.04, back, back),
+	], model, Vector3.ZERO, Vector3.ZERO, 8)
+	head = Node3D.new()
+	head.position = Vector3(0.0, 0.68, -0.48)
+	model.add_child(head)
+	_skin("boar_head", [
+		_ring(0.02, 0.22, 0.2, 0.24, back, coat),
+		_ring(0.02, 0.04, 0.255, 0.32, back, coat),
+		_ring(-0.04, -0.16, 0.21, 0.25, coat, coat),
+		_ring(-0.11, -0.34, 0.14, 0.16, coat, coat),
+		_ring(-0.16, -0.48, 0.09, 0.095, coat, under),
+		_ring(-0.17, -0.54, 0.085, 0.085, snout, snout),
+		_ring(-0.17, -0.56, 0.07, 0.07, dark, dark),
+	], head)
+	_eyes(Mat.make(dark, 0.1), 0.165, 0.03, -0.26, 0.04)
+	_ear("boar_ear", coat, back, Vector3(0.15, 0.2, -0.1), Vector3(-0.3, 0.0, -0.7), 0.15, 0.065)
+	_ear("boar_ear", coat, back, Vector3(-0.15, 0.2, -0.1), Vector3(-0.3, 0.0, 0.7), 0.15, 0.065)
 	for side in [-1.0, 1.0]:
-		Mat.add_mesh(model, ball, ivory, Vector3(0.12 * side, 0.52, -0.9), Vector3(0.045, 0.14, 0.045), Vector3(0.3, 0.0, -0.35 * side))
-		Mat.add_mesh(model, ball, mane, Vector3(0.17 * side, 0.86, -0.6), Vector3(0.1, 0.16, 0.06), Vector3(0.0, 0.0, -0.5 * side))
-		Mat.add_mesh(model, ball, dark, Vector3(0.15 * side, 0.7, -0.86), Vector3(0.05, 0.05, 0.05))
-	_add_legs(coat, dark, 0.44, 0.4, 0.15, 0.2, -0.32, 0.42)
+		_skin("boar_tusk", [
+			[Vector3(0.0, 0.0, 0.0), 0.02, 0.02, ivory],
+			[Vector3(0.0, 0.06, -0.015), 0.016, 0.016, ivory],
+			[Vector3(0.0, 0.12, 0.01), 0.004, 0.004, ivory],
+		], head, Vector3(0.085 * side, -0.2, -0.45), Vector3(0.2, 0.0, -0.45 * side), 6)
+	tail = Node3D.new()
+	tail.position = Vector3(0.0, 0.74, 0.68)
+	model.add_child(tail)
+	_skin("boar_tail", [
+		_ring(0.0, -0.02, 0.02, 0.02, coat, coat),
+		_ring(-0.12, 0.05, 0.013, 0.013, coat, coat),
+		_ring(-0.22, 0.06, 0.03, 0.025, back, back),
+		_ring(-0.28, 0.06, 0.006, 0.006, back, back),
+	], tail, Vector3.ZERO, Vector3.ZERO, 6)
+	_add_legs("boar", coat, back, dark, 0.48, 0.24, 0.24, 0.085, 0.18, -0.3, 0.42, 1.0)
 
 
 func _build_wolf() -> void:
-	var coat: StandardMaterial3D = Mat.make(Color(0.4, 0.41, 0.44), 0.95)
-	var pale: StandardMaterial3D = Mat.make(Color(0.74, 0.73, 0.7), 0.95)
-	var dark: StandardMaterial3D = Mat.make(Color(0.08, 0.08, 0.09), 0.5)
-	var eye: StandardMaterial3D = Mat.glowing(Color(1.0, 0.8, 0.25), 1.5)
-	var ball: Mesh = Mat.sphere()
-
-	Mat.add_mesh(model, ball, coat, Vector3(0.0, 0.68, 0.1), Vector3(0.42, 0.46, 1.2))
-	Mat.add_mesh(model, ball, pale, Vector3(0.0, 0.6, 0.1), Vector3(0.34, 0.34, 1.0))
-	Mat.add_mesh(model, ball, coat, Vector3(0.0, 0.74, -0.34), Vector3(0.46, 0.54, 0.6))
-	Mat.add_mesh(model, Mat.limb(), coat, Vector3(0.0, 0.85, -0.55), Vector3(0.24, 0.36, 0.24), Vector3(-1.0, 0.0, 0.0))
-	Mat.add_mesh(model, ball, coat, Vector3(0.0, 0.95, -0.74), Vector3(0.32, 0.3, 0.36))
-	Mat.add_mesh(model, ball, pale, Vector3(0.0, 0.89, -0.96), Vector3(0.16, 0.14, 0.3))
-	Mat.add_mesh(model, ball, dark, Vector3(0.0, 0.91, -1.1), Vector3(0.07, 0.06, 0.06))
-	# Tail, hanging back and down.
-	Mat.add_mesh(model, Mat.limb(), coat, Vector3(0.0, 0.6, 0.86), Vector3(0.14, 0.55, 0.14), Vector3(2.2, 0.0, 0.0))
-	for side in [-1.0, 1.0]:
-		Mat.add_mesh(model, Mat.cone(), coat, Vector3(0.1 * side, 1.14, -0.7), Vector3(0.06, 0.13, 0.04))
-		Mat.add_mesh(model, ball, eye, Vector3(0.09 * side, 1.0, -0.88), Vector3(0.045, 0.04, 0.04))
-	_add_legs(coat, dark, 0.56, 0.52, 0.12, 0.14, -0.36, 0.5)
+	var coat := Color(0.46, 0.44, 0.41)
+	var back := Color(0.27, 0.26, 0.26)
+	var pale := Color(0.72, 0.69, 0.63)
+	var dark := Color(0.06, 0.06, 0.07)
+	_skin("wolf_body", [
+		_ring(0.76, 0.62, 0.04, 0.05, back, coat),
+		_ring(0.76, 0.54, 0.13, 0.15, back, coat),
+		_ring(0.75, 0.38, 0.19, 0.21, back, pale),
+		_ring(0.74, 0.1, 0.175, 0.19, back, pale),
+		_ring(0.71, -0.2, 0.21, 0.26, back, pale),
+		_ring(0.75, -0.42, 0.21, 0.28, coat, pale),
+		_ring(0.86, -0.56, 0.175, 0.2, coat, pale),
+	], model)
+	head = Node3D.new()
+	head.position = Vector3(0.0, 0.86, -0.56)
+	model.add_child(head)
+	_skin("wolf_head", [
+		_ring(-0.11, 0.14, 0.11, 0.13, coat, pale),
+		_ring(-0.02, 0.03, 0.17, 0.195, coat, pale),
+		_ring(0.08, -0.12, 0.15, 0.15, coat, pale),
+		_ring(0.11, -0.23, 0.145, 0.13, coat, pale),
+		_ring(0.09, -0.32, 0.11, 0.1, coat, pale),
+		_ring(0.055, -0.4, 0.075, 0.068, coat, pale),
+		_ring(0.045, -0.5, 0.06, 0.054, coat, pale),
+		_ring(0.05, -0.545, 0.04, 0.036, dark, dark),
+	], head)
+	# Amber eyes that catch a little light at night.
+	var eye := StandardMaterial3D.new()
+	eye.albedo_color = Color(0.85, 0.6, 0.15)
+	eye.roughness = 0.1
+	eye.emission_enabled = true
+	eye.emission = Color(0.9, 0.6, 0.15)
+	eye.emission_energy_multiplier = 0.35
+	_eyes(eye, 0.088, 0.15, -0.31, 0.04)
+	_eyes(Mat.make(dark, 0.1), 0.096, 0.15, -0.322, 0.022)
+	_ear("wolf_ear", coat, pale, Vector3(0.095, 0.21, -0.17), Vector3(-0.15, 0.5, -0.3), 0.12, 0.05)
+	_ear("wolf_ear", coat, pale, Vector3(-0.095, 0.21, -0.17), Vector3(-0.15, -0.5, 0.3), 0.12, 0.05)
+	tail = Node3D.new()
+	tail.position = Vector3(0.0, 0.78, 0.6)
+	model.add_child(tail)
+	_skin("wolf_tail", [
+		_ring(0.0, -0.04, 0.045, 0.05, back, coat),
+		_ring(-0.12, 0.12, 0.075, 0.08, back, coat),
+		_ring(-0.3, 0.26, 0.07, 0.075, coat, pale),
+		_ring(-0.44, 0.34, 0.012, 0.012, back, back),
+	], tail, Vector3.ZERO, Vector3.ZERO, 10)
+	_add_legs("wolf", coat, pale, coat, 0.66, 0.33, 0.33, 0.07, 0.115, -0.36, 0.46, 1.25)

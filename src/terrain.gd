@@ -16,8 +16,8 @@ const GRASS_CELL := 32.0
 const GRASS_PER_CELL := 3000
 const GRASS_VIEW_DISTANCE := 95.0
 ## Grass colours by region: lush, dark, rust, moor, and frost.
-const GRASS_FRESH := [Color.WHITE, Color(0.3, 0.54, 0.18), Color(0.17, 0.42, 0.15), Color(0.56, 0.44, 0.2), Color(0.3, 0.4, 0.33), Color(0.7, 0.76, 0.72)]
-const GRASS_DRY := [Color.WHITE, Color(0.5, 0.56, 0.24), Color(0.3, 0.46, 0.18), Color(0.62, 0.36, 0.16), Color(0.42, 0.44, 0.36), Color(0.85, 0.88, 0.9)]
+const GRASS_FRESH := [Color.WHITE, Color(0.3, 0.45, 0.16), Color(0.18, 0.34, 0.13), Color(0.5, 0.41, 0.2), Color(0.3, 0.37, 0.28), Color(0.66, 0.7, 0.62)]
+const GRASS_DRY := [Color.WHITE, Color(0.52, 0.5, 0.25), Color(0.32, 0.4, 0.17), Color(0.58, 0.36, 0.17), Color(0.44, 0.43, 0.32), Color(0.8, 0.8, 0.72)]
 
 var water_level := 0.0
 var noise := FastNoiseLite.new()
@@ -110,7 +110,10 @@ func _build_ground() -> void:
 
 	var ground := MeshInstance3D.new()
 	ground.mesh = mesh
-	ground.material_override = Mat.shader("res://shaders/terrain.gdshader")
+	var soil: ShaderMaterial = Mat.shader("res://shaders/terrain.gdshader")
+	soil.set_shader_parameter("normal_a", Mat.normal_texture(1))
+	soil.set_shader_parameter("normal_b", Mat.normal_texture(2))
+	ground.material_override = soil
 	add_child(ground)
 
 	var shape := CollisionShape3D.new()
@@ -221,15 +224,15 @@ func _tuft_mesh() -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	for b in 7:
+	for b in 15:
 		var a: float = rng.randf() * TAU
 		var out := Vector3(cos(a), 0.0, sin(a))
-		var base: Vector3 = out * rng.randf_range(0.0, 0.26)
+		var base: Vector3 = out * rng.randf_range(0.0, 0.34)
 		var yaw: float = rng.randf() * TAU
-		var side: Vector3 = Vector3(cos(yaw), 0.0, sin(yaw)) * 0.035
-		var lean: Vector3 = out * rng.randf_range(0.05, 0.22)
-		var height: float = rng.randf_range(0.3, 0.65)
-		var mid: Vector3 = base + lean * 0.4 + Vector3.UP * height * 0.55
+		var side: Vector3 = Vector3(cos(yaw), 0.0, sin(yaw)) * rng.randf_range(0.011, 0.02)
+		var lean: Vector3 = out * rng.randf_range(0.04, 0.3)
+		var height: float = rng.randf_range(0.18, 0.62)
+		var mid: Vector3 = base + lean * 0.3 + Vector3.UP * height * 0.6
 		var top: Vector3 = base + lean + Vector3.UP * height
 		var p0: Vector3 = base - side
 		var p1: Vector3 = base + side

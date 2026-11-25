@@ -85,6 +85,10 @@ var occupied := {}
 var next_structure_id := 1
 
 var sun: DirectionalLight3D
+var look_walk := false
+## How thick the air is on a clear day.
+const HAZE := 0.0012
+const MIST := 0.0015
 var moon: DirectionalLight3D
 var env: Environment
 var sky_mat: ProceduralSkyMaterial
@@ -225,6 +229,8 @@ func _ready() -> void:
 			test_survival = true
 		elif arg.begins_with("--look="):
 			look_at = ["deer", "boar", "wolf"].find(arg.trim_prefix("--look="))
+		elif arg == "--walking":
+			look_walk = true
 		elif arg == "--test-taming":
 			test_taming = true
 		elif arg == "--test-fishing":
@@ -2263,26 +2269,44 @@ func _build_sky() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	# Part of the fill light is steady, so dusk and night stay readable.
+	env.ambient_light_sky_contribution = 0.65
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_white = 6.0
+	env.tonemap_exposure = 1.15
 	env.ssao_enabled = true
+	env.ssao_radius = 1.6
+	env.ssao_intensity = 1.8
+	env.ssao_power = 1.6
 	env.ssil_enabled = true
 	env.glow_enabled = true
-	env.glow_intensity = 0.4
-	env.glow_bloom = 0.03
-	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.08
+	env.glow_intensity = 0.35
+	env.glow_bloom = 0.02
+	env.glow_hdr_threshold = 1.1
 	env.fog_enabled = true
-	env.fog_density = 0.0009
-	env.fog_aerial_perspective = 0.6
+	env.fog_density = HAZE
+	env.fog_aerial_perspective = 0.75
 	env.fog_sun_scatter = 0.12
+	# Thin mist that the sun's rays show up in, under trees and at dawn.
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = MIST
+	env.volumetric_fog_albedo = Color(0.9, 0.93, 1.0)
+	env.volumetric_fog_anisotropy = 0.5
+	env.volumetric_fog_length = 110.0
+	env.volumetric_fog_ambient_inject = 0.3
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
 	add_child(world_env)
 
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 170.0
-	sun.shadow_blur = 1.5
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_blend_splits = true
+	sun.directional_shadow_max_distance = 150.0
+	sun.shadow_blur = 1.2
+	# The sun is a disc, not a point: shadows soften with distance.
+	sun.light_angular_distance = 0.4
+	sun.light_volumetric_fog_energy = 1.0
 	add_child(sun)
 
 	moon = DirectionalLight3D.new()
@@ -2308,17 +2332,19 @@ func _update_sky() -> void:
 	var warmth: float = 1.0 - clampf(elevation * 3.0, 0.0, 1.0)
 
 	sun.rotation_degrees = Vector3(-(time_of_day - 6.0) / 24.0 * 360.0, 35.0, 0.0)
-	sun.light_energy = daylight * 1.15 * (1.0 - 0.6 * rain_amount)
-	sun.light_color = Color(1.0, 0.97, 0.9).lerp(Color(1.0, 0.6, 0.36), warmth)
+	sun.light_energy = daylight * 1.9 * (1.0 - 0.7 * rain_amount)
+	sun.light_color = Color(1.0, 0.95, 0.86).lerp(Color(1.0, 0.55, 0.3), warmth)
 	sun.visible = daylight > 0.01
-	moon.light_energy = (1.0 - daylight) * 0.2
+	moon.light_energy = (1.0 - daylight) * 0.45
 
-	sky_mat.sky_top_color = Color(0.02, 0.03, 0.09).lerp(Color(0.18, 0.42, 0.85), daylight)
-	sky_mat.sky_horizon_color = Color(0.05, 0.07, 0.14).lerp(Color(0.64, 0.78, 0.92), daylight)
+	sky_mat.sky_top_color = Color(0.015, 0.02, 0.06).lerp(Color(0.2, 0.4, 0.78), daylight)
+	var horizon: Color = Color(0.68, 0.79, 0.9).lerp(Color(0.98, 0.66, 0.45), warmth * 0.75)
+	sky_mat.sky_horizon_color = Color(0.04, 0.05, 0.1).lerp(horizon, daylight)
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
 	sky_mat.ground_bottom_color = Color(0.02, 0.03, 0.05).lerp(Color(0.2, 0.3, 0.36), daylight)
 	env.fog_light_color = sky_mat.sky_horizon_color
-	env.ambient_light_energy = lerpf(0.35, 0.65, daylight)
+	env.ambient_light_energy = lerpf(0.8, 1.15, daylight)
+	env.ambient_light_color = Color(0.3, 0.37, 0.55).lerp(Color(0.7, 0.76, 0.82), daylight)
 
 	var cloud: Color = Color(0.07, 0.08, 0.13).lerp(Color(1.0, 1.0, 1.0), daylight)
 	cloud = cloud.lerp(Color(1.0, 0.68, 0.5), warmth * daylight * 0.6)
@@ -2329,7 +2355,8 @@ func _update_sky() -> void:
 	sky_mat.sky_horizon_color = sky_mat.sky_horizon_color.lerp(grey.lightened(0.15), rain_amount * 0.85)
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
 	env.fog_light_color = sky_mat.sky_horizon_color
-	env.fog_density = lerpf(0.0009, 0.006, rain_amount)
+	env.fog_density = lerpf(HAZE, 0.006, rain_amount)
+	env.volumetric_fog_density = lerpf(MIST, 0.02, rain_amount) * lerpf(1.0, 2.5, warmth * daylight)
 	sky_mat.sky_cover_modulate = Color(1.0, 1.0, 1.0, (1.0 - daylight) * (1.0 - rain_amount))
 	cloud = cloud.lerp(grey.lightened(0.1), rain_amount * 0.8)
 	cloud_mat.set_shader_parameter("cloud_color", Vector3(cloud.r, cloud.g, cloud.b))
@@ -2491,9 +2518,12 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 		# `--look=deer|boar|wolf` stands beside the first animal of that kind.
 		for c in creatures:
 			if c.kind == look_at:
-				player.global_position = c.global_position + Vector3(2.6, 0.5, 1.6)
-				await get_tree().create_timer(0.25).timeout
-				player.look_at_point(c.global_position + Vector3(0.0, 0.7, 0.0))
+				c.posed = true
+				c.gait = c.Gait.WALK if look_walk else c.Gait.IDLE
+				var beside: Vector3 = c.global_position + c.global_transform.basis * Vector3(1.9, 0.0, -1.3)
+				player.global_position = Vector3(beside.x, maxf(terrain.height_at(beside.x, beside.z), c.global_position.y - 0.4) + 0.3, beside.z)
+				await get_tree().create_timer(0.6).timeout
+				player.look_at_point(c.global_position + Vector3(0.0, 0.75, 0.0))
 				await get_tree().create_timer(0.1).timeout
 				break
 	elif shot_path != "" and not structures.is_empty():

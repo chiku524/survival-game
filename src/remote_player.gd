@@ -11,28 +11,62 @@ var has_target := false
 var speed := 0.0
 var label: Label3D
 var legs: Array[Node3D] = []
+var arms: Array[Node3D] = []
 var phase := 0.0
 ## Something solid to aim at; its "peer" meta says whose body it is.
 var body: StaticBody3D
 
 
 func setup(id: int, player_name: String) -> void:
-	# Each player gets their own shirt colour.
+	# Each player gets their own shirt, hair, and skin.
 	var hue: float = fmod(float(id % 997) * 0.137, 1.0)
-	var shirt: StandardMaterial3D = Mat.make(Color.from_hsv(hue, 0.55, 0.75), 0.9)
-	var trousers: StandardMaterial3D = Mat.make(Color(0.2, 0.22, 0.3), 0.9)
-	var skin: StandardMaterial3D = Mat.make(Color(0.87, 0.68, 0.54), 0.7)
-	var dark: StandardMaterial3D = Mat.make(Color(0.12, 0.09, 0.08), 0.5)
+	var shirt: Color = Color.from_hsv(hue, 0.45, 0.6)
+	var trousers := Color(0.22, 0.21, 0.2).lerp(Color(0.36, 0.29, 0.2), fmod(id * 0.31, 1.0))
+	var skin: Color = Color(0.9, 0.72, 0.58).lerp(Color(0.42, 0.27, 0.18), fmod(id * 0.23, 1.0))
+	var hair: Color = Color(0.1, 0.08, 0.06).lerp(Color(0.62, 0.45, 0.22), fmod(id * 0.41, 1.0))
+	var boot := Color(0.13, 0.1, 0.08)
+	var cloth: Material = Mat.painted()
 
-	Mat.add_mesh(self, Mat.capsule(), shirt, Vector3(0.0, 1.17, 0.0), Vector3(0.5, 0.34, 0.32))
-	Mat.add_mesh(self, Mat.sphere(), skin, Vector3(0.0, 1.7, 0.0), Vector3.ONE * 0.34)
+	Mat.add_mesh(self, Mat.loft("person_%d_torso" % id, [
+		[Vector3(0.0, 0.86, 0.0), 0.17, 0.115, trousers],
+		[Vector3(0.0, 1.0, 0.0), 0.16, 0.105, shirt],
+		[Vector3(0.0, 1.28, 0.0), 0.19, 0.12, shirt],
+		[Vector3(0.0, 1.43, 0.0), 0.205, 0.11, shirt],
+		[Vector3(0.0, 1.5, 0.0), 0.085, 0.075, shirt],
+		[Vector3(0.0, 1.56, 0.0), 0.055, 0.055, skin],
+	]), cloth, Vector3.ZERO)
+	# The back of the head is hair and the front is face.
+	Mat.add_mesh(self, Mat.loft("person_%d_head" % id, [
+		[Vector3(0.0, 1.53, 0.0), 0.05, 0.055, skin, skin],
+		[Vector3(0.0, 1.61, -0.01), 0.095, 0.105, hair, skin],
+		[Vector3(0.0, 1.71, -0.01), 0.11, 0.12, hair, skin],
+		[Vector3(0.0, 1.8, 0.0), 0.1, 0.115, hair, hair],
+		[Vector3(0.0, 1.86, 0.0), 0.05, 0.06, hair, hair],
+	]), cloth, Vector3.ZERO)
+	var dark: StandardMaterial3D = Mat.make(Color(0.08, 0.06, 0.05), 0.2)
 	for side in [-1.0, 1.0]:
-		Mat.add_mesh(self, Mat.capsule(), shirt, Vector3(0.33 * side, 1.15, 0.0), Vector3(0.14, 0.32, 0.14))
-		Mat.add_mesh(self, Mat.sphere(), dark, Vector3(0.07 * side, 1.74, -0.15), Vector3.ONE * 0.05)
+		Mat.add_mesh(self, Mat.sphere(), dark, Vector3(0.04 * side, 1.71, -0.108), Vector3.ONE * 0.026)
+		var shoulder := Node3D.new()
+		shoulder.position = Vector3(0.225 * side, 1.37, 0.0)
+		add_child(shoulder)
+		Mat.add_mesh(shoulder, Mat.loft("person_%d_arm" % id, [
+			[Vector3(0.0, 0.0, 0.0), 0.055, 0.06, shirt],
+			[Vector3(0.0, -0.27, 0.0), 0.047, 0.047, shirt],
+			[Vector3(0.0, -0.3, 0.0), 0.04, 0.04, skin],
+			[Vector3(0.0, -0.54, -0.03), 0.034, 0.034, skin],
+			[Vector3(0.0, -0.63, -0.04), 0.04, 0.03, skin],
+		], 9), cloth, Vector3.ZERO)
+		arms.append(shoulder)
 		var hip := Node3D.new()
-		hip.position = Vector3(0.12 * side, 0.86, 0.0)
+		hip.position = Vector3(0.09 * side, 0.9, 0.0)
 		add_child(hip)
-		Mat.add_mesh(hip, Mat.capsule(), trousers, Vector3(0.0, -0.43, 0.0), Vector3(0.2, 0.43, 0.2))
+		Mat.add_mesh(hip, Mat.loft("person_%d_leg" % id, [
+			[Vector3(0.0, 0.03, 0.0), 0.085, 0.09, trousers],
+			[Vector3(0.0, -0.42, 0.0), 0.062, 0.065, trousers],
+			[Vector3(0.0, -0.74, 0.01), 0.05, 0.052, trousers],
+			[Vector3(0.0, -0.8, 0.0), 0.055, 0.07, boot],
+			[Vector3(0.0, -0.87, -0.05), 0.055, 0.1, boot],
+		], 9), cloth, Vector3.ZERO)
 		legs.append(hip)
 
 	body = StaticBody3D.new()
@@ -88,3 +122,5 @@ func _process(delta: float) -> void:
 		stride = 0.6
 	for i in legs.size():
 		legs[i].rotation.x = lerp_angle(legs[i].rotation.x, sin(phase + i * PI) * stride, 12.0 * delta)
+		# Each arm swings against the leg on its own side.
+		arms[i].rotation.x = lerp_angle(arms[i].rotation.x, -sin(phase + i * PI) * stride * 0.7, 12.0 * delta)

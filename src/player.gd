@@ -683,7 +683,7 @@ func _update_hand() -> void:
 	hand_item = want
 	for child in hand.get_children():
 		child.queue_free()
-	var wood: Material = Mat.planks()
+	var wood: Material = Mat.timber()
 	# The head is the colour of what it is made of.
 	var tier: int = Items.ITEMS[want]["tier"] if want != "" else 1
 	var stone: Material = Mat.make(HEAD_COLOR[tier], 0.8 if tier == 1 else 0.35)

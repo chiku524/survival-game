@@ -186,10 +186,11 @@ From a group of friends to a nation.
 - The server refuses movement faster than a sprint and puts the player back.
 - Up to 32 players with `--max-players`, and a stand-alone server that can be told to save and stop.
 - Self-tests no longer take the mouse or react to clicks on their windows.
+- A pass on how real it looks, all still made in code: animals with smooth one-piece bodies, fur, jointed legs, ears, tails, and antlers, that graze, look about, and flick their ears; trees with leaves and needles in place of blobs; weathered boulders; finer grass; rougher ground with bare earth; water that shows the bed through its ripples; boards, thatch, and dressed stone on buildings; other players with a human shape; and softer, more natural light with mist.
 
 **Still to do:**
 
-- **Needs an artist:** models, animation, and music. Everything is still built from boxes and synthesized sound, and nobody has listened to the sounds.
+- **Needs an artist:** proper models, animation, and music. The look is as real as code alone has got it: animals and people are smooth but simple, with seams where limbs join, they walk on a plain cycle with no running, turning, or dying animation, and the sound is synthesized and nobody has listened to it.
 - **Needs real players:** experience rates, prices, upkeep, damage, and war costs are all first guesses, and nothing has been played by hand. War hours need tying to real time on a real server.
 - **A browser for games over the internet.** That needs a list kept on a server somewhere; the list here only hears the local network.
 - **Movement is only loosely checked.** The server stops speeding and teleporting as it sees them, but other players' games are sent a cheat's claimed position directly, and walls are not checked. Proper prevention means the server moving every player itself.

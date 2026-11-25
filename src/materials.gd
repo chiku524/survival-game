@@ -54,35 +54,60 @@ static func make(color: Color, roughness: float = 0.85) -> StandardMaterial3D:
 static func bark() -> StandardMaterial3D:
 	if not _cache.has("bark"):
 		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.66, 0.47, 0.32)
+		m.albedo_color = Color(0.5, 0.39, 0.3)
 		m.albedo_texture = noise_texture()
 		m.uv1_triplanar = true
-		m.uv1_scale = Vector3(1.6, 0.35, 1.6)
+		m.uv1_scale = Vector3(2.2, 0.3, 2.2)
 		m.roughness = 1.0
+		# Furrows running up the trunk.
+		m.normal_enabled = true
+		m.normal_texture = normal_texture(3)
+		m.normal_scale = 1.6
 		_cache["bark"] = m
 	return _cache["bark"]
 
 
-## Sawn timber for buildings and tool handles.
-static func planks() -> StandardMaterial3D:
-	return _grained("planks", Color(0.72, 0.57, 0.42), Vector3(0.5, 3.0, 0.5))
+## Sawn boards for walls and floors.
+static func planks() -> ShaderMaterial:
+	return built(0, Color(0.5, 0.38, 0.27))
 
 
 ## Bundled straw for roofs.
-static func thatch() -> StandardMaterial3D:
-	return _grained("thatch", Color(0.86, 0.72, 0.4), Vector3(4.0, 0.6, 4.0))
+static func thatch() -> ShaderMaterial:
+	return built(2, Color(0.7, 0.58, 0.32))
 
 
-static func _grained(key: String, color: Color, uv_scale: Vector3) -> StandardMaterial3D:
+## Dressed stone laid in courses.
+static func masonry(color: Color = Color(0.5, 0.49, 0.47)) -> ShaderMaterial:
+	return built(1, color)
+
+
+## A single length of wood: posts, beams, and handles.
+static func timber(color: Color = Color(0.46, 0.35, 0.25)) -> ShaderMaterial:
+	return built(3, color)
+
+
+static func built(kind: int, color: Color) -> ShaderMaterial:
+	var key := "built_%d_%s" % [kind, color.to_html()]
 	if not _cache.has(key):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = color
-		m.albedo_texture = noise_texture()
-		m.uv1_triplanar = true
-		m.uv1_scale = uv_scale
-		m.roughness = 1.0
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/built.gdshader")
+		m.set_shader_parameter("noise_tex", noise_texture())
+		m.set_shader_parameter("kind", kind)
+		m.set_shader_parameter("tint", color)
 		_cache[key] = m
 	return _cache[key]
+
+
+## Takes its colour from what is painted on the mesh: skin and cloth.
+static func painted() -> StandardMaterial3D:
+	if not _cache.has("painted"):
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		m.roughness = 0.8
+		_cache["painted"] = m
+	return _cache["painted"]
 
 
 ## Bright, self-lit material for flames.
@@ -191,9 +216,43 @@ static func clump(variant: int) -> ArrayMesh:
 	return _lumpy_sphere(10 + variant % 3, 1.0, 0.3, 18, false)
 
 
-## Faceted boulder of roughly radius 0.8. Three variants.
+## A weathered boulder of roughly radius 0.8. Three variants.
 static func rock(variant: int) -> ArrayMesh:
-	return _lumpy_sphere(50 + variant % 3, 0.8, 0.38, 9, true)
+	var key := "boulder_%d" % (variant % 3)
+	if _cache.has(key):
+		return _cache[key]
+	var base := SphereMesh.new()
+	base.radius = 1.0
+	base.height = 2.0
+	base.radial_segments = 28
+	base.rings = 16
+	var arrays: Array = base.get_mesh_arrays()
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var noise := FastNoiseLite.new()
+	noise.seed = 50 + variant % 3
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	noise.frequency = 0.75
+	noise.fractal_octaves = 3
+	# Where the surface lies in a given direction: lumpy, with a flat base.
+	var surface := func(d: Vector3) -> Vector3:
+		var p: Vector3 = d * 0.8 * (1.0 + noise.get_noise_3dv(d) * 0.42)
+		p.y = maxf(p.y, -0.34)
+		return p
+	for i in verts.size():
+		var d: Vector3 = verts[i].normalized()
+		var side: Vector3 = d.cross(Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT).normalized()
+		var over: Vector3 = d.cross(side)
+		var here: Vector3 = surface.call(d)
+		var n: Vector3 = (surface.call((d + side * 0.04).normalized()) - here).cross(surface.call((d + over * 0.04).normalized()) - here).normalized()
+		verts[i] = here
+		normals[i] = n if n.dot(d) > 0.0 else -n
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_cache[key] = mesh
+	return mesh
 
 
 static func _lumpy_sphere(seed_value: int, radius: float, lumpiness: float, segments: int, faceted: bool) -> ArrayMesh:
@@ -227,3 +286,308 @@ static func _lumpy_sphere(seed_value: int, radius: float, lumpiness: float, segm
 		mesh = st.commit()
 	_cache[key] = mesh
 	return mesh
+
+
+## A smooth skin stretched over a row of oval rings, for bodies, limbs,
+## trunks, and branches. Each ring is [centre, half-width, half-height,
+## colour on top, colour underneath]; the last may be left out.
+static func loft(key: String, rings: Array, sides: int = 14) -> ArrayMesh:
+	if _cache.has(key):
+		return _cache[key]
+	rings = _smooth_rings(rings)
+	var count: int = rings.size()
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var up := Vector3.UP
+	var first := Vector3.ZERO
+	var last := Vector3.ZERO
+	for i in count:
+		var centre: Vector3 = rings[i][0]
+		var along: Vector3 = (rings[mini(i + 1, count - 1)][0] - rings[maxi(i - 1, 0)][0]).normalized()
+		if i == 0:
+			# A skin that starts out climbing has its top at the back.
+			up = Vector3.UP if absf(along.y) < 0.9 else Vector3.BACK * signf(along.y)
+			first = along
+		# Carry the ring's "up" along the path so the skin never twists.
+		up = (up - along * up.dot(along)).normalized()
+		var right: Vector3 = along.cross(up)
+		last = along
+		var top: Color = rings[i][3]
+		var under: Color = rings[i][4] if rings[i].size() > 4 else top
+		for j in sides:
+			var a: float = TAU * j / sides
+			colors.append(top.lerp(under, clampf((0.15 - cos(a)) / 0.8, 0.0, 1.0)))
+			verts.append(centre + right * sin(a) * rings[i][1] + up * cos(a) * rings[i][2])
+	# Each normal comes from the skin's own slope around and along.
+	for i in count:
+		for j in sides:
+			var around: Vector3 = verts[i * sides + (j + 1) % sides] - verts[i * sides + (j + sides - 1) % sides]
+			var along: Vector3 = verts[mini(i + 1, count - 1) * sides + j] - verts[maxi(i - 1, 0) * sides + j]
+			var n: Vector3 = around.cross(along).normalized()
+			if n.dot(verts[i * sides + j] - rings[i][0]) < 0.0:
+				n = -n
+			normals.append(n)
+	# Rounded ends.
+	var head: Array = rings[0]
+	var tail: Array = rings[count - 1]
+	verts.append(head[0] - first * minf(head[1], head[2]) * 0.45)
+	normals.append(-first)
+	colors.append(head[3])
+	verts.append(tail[0] + last * minf(tail[1], tail[2]) * 0.45)
+	normals.append(last)
+	colors.append(tail[3])
+	for i in count - 1:
+		for j in sides:
+			var a: int = i * sides + j
+			var b: int = i * sides + (j + 1) % sides
+			indices.append_array([a, a + sides, b, b, a + sides, b + sides])
+	for j in sides:
+		indices.append_array([count * sides, j, (j + 1) % sides])
+		indices.append_array([count * sides + 1, (count - 1) * sides + (j + 1) % sides, (count - 1) * sides + j])
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_cache[key] = mesh
+	return mesh
+
+
+## Put two more rings between each pair, on a curve through them all, so a
+## skin described by a few rings comes out rounded rather than angular.
+static func _smooth_rings(rings: Array) -> Array:
+	var out: Array = []
+	var n: int = rings.size()
+	for i in n - 1:
+		var a: Array = rings[maxi(i - 1, 0)]
+		var b: Array = rings[i]
+		var c: Array = rings[i + 1]
+		var d: Array = rings[mini(i + 2, n - 1)]
+		for step in 3:
+			var w: float = step / 3.0
+			var top: Color = (b[3] as Color).lerp(c[3], smoothstep(0.0, 1.0, w))
+			var b_under: Color = b[4] if b.size() > 4 else b[3]
+			var c_under: Color = c[4] if c.size() > 4 else c[3]
+			out.append([
+				(b[0] as Vector3).cubic_interpolate(c[0], a[0], d[0], w),
+				maxf(cubic_interpolate(b[1], c[1], a[1], d[1], w), 0.001),
+				maxf(cubic_interpolate(b[2], c[2], a[2], d[2], w), 0.001),
+				top, b_under.lerp(c_under, smoothstep(0.0, 1.0, w))])
+	out.append(rings[n - 1])
+	return out
+
+
+## A sprig of broad leaves, drawn in greys for the leaf shader to colour.
+static func leaf_texture() -> ImageTexture:
+	if _cache.has("leaf"):
+		return _cache["leaf"]
+	var size := 256
+	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0.6, 0.6, 0.6, 0.0))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for n in 22:
+		var a: float = rng.randf() * TAU
+		var centre: Vector2 = Vector2(size, size) * 0.5 + Vector2(cos(a), sin(a)) * rng.randf_range(0.0, 0.2) * size
+		var turn: float = a + rng.randf_range(-0.7, 0.7)
+		var dir := Vector2(cos(turn), sin(turn))
+		var length: float = rng.randf_range(0.13, 0.19) * size
+		var width: float = length * rng.randf_range(0.4, 0.52)
+		var shade: float = rng.randf_range(0.62, 1.0)
+		for y in range(int(centre.y - length), int(centre.y + length) + 1):
+			for x in range(int(centre.x - length), int(centre.x + length) + 1):
+				var p: Vector2 = Vector2(x, y) - centre
+				var u: float = p.dot(dir) / length
+				if absf(u) >= 1.0:
+					continue
+				# Broad near the stem, drawn out to a point at the tip.
+				var half: float = pow(1.0 - u * u, 0.8) * (1.0 - 0.35 * u)
+				var v: float = absf(p.dot(dir.orthogonal()) / width)
+				if v < half:
+					var grey: float = shade * (0.78 + 0.22 * (1.0 - v / half)) + (0.14 if v < 0.07 else 0.0)
+					image.set_pixel(x, y, Color(grey, grey, grey, 1.0))
+	image.generate_mipmaps()
+	_cache["leaf"] = ImageTexture.create_from_image(image)
+	return _cache["leaf"]
+
+
+## A bough of needles: a stem, side twigs, and needles along them all.
+static func needle_texture() -> ImageTexture:
+	if _cache.has("needle"):
+		return _cache["needle"]
+	var image := Image.create(256, 128, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0.5, 0.5, 0.5, 0.0))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	var twigs: Array = [[Vector2(2.0, 64.0), Vector2(250.0, 64.0)]]
+	for n in 9:
+		var from := Vector2(24.0 + n * 23.0, 64.0)
+		var side: float = 1.0 if n % 2 == 0 else -1.0
+		var reach: float = lerpf(58.0, 22.0, n / 9.0) * rng.randf_range(0.8, 1.0)
+		twigs.append([from, from + Vector2(0.75, 0.66 * side) * reach])
+	for twig in twigs:
+		var from: Vector2 = twig[0]
+		var to: Vector2 = twig[1]
+		var along: Vector2 = (to - from).normalized()
+		var span: float = from.distance_to(to)
+		for n in int(span * 0.75):
+			var at: Vector2 = from.lerp(to, rng.randf())
+			var side: float = 1.0 if rng.randf() < 0.5 else -1.0
+			var out: Vector2 = along.rotated(side * rng.randf_range(0.55, 1.0))
+			_stroke(image, at, at + out * rng.randf_range(8.0, 15.0), rng.randf_range(0.55, 1.0), 1)
+		_stroke(image, from, to, 0.5, 2)
+	image.generate_mipmaps()
+	_cache["needle"] = ImageTexture.create_from_image(image)
+	return _cache["needle"]
+
+
+static func _stroke(image: Image, from: Vector2, to: Vector2, grey: float, thick: int) -> void:
+	var steps: int = int(from.distance_to(to)) + 1
+	for s in steps + 1:
+		var p: Vector2 = from.lerp(to, float(s) / steps)
+		for dy in range(-thick + 1, thick + 1):
+			for dx in range(-thick + 1, thick + 1):
+				var x: int = int(p.x) + dx
+				var y: int = int(p.y) + dy
+				if x >= 0 and y >= 0 and x < image.get_width() and y < image.get_height():
+					image.set_pixel(x, y, Color(grey, grey, grey, 1.0))
+
+
+## The leaf shader, with broad leaves or needles.
+static func foliage(needles: bool = false) -> ShaderMaterial:
+	var key := "foliage_%s" % needles
+	if not _cache.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/foliage.gdshader")
+		m.set_shader_parameter("noise_tex", noise_texture())
+		m.set_shader_parameter("leaf_tex", needle_texture() if needles else leaf_texture())
+		_cache[key] = m
+	return _cache[key]
+
+
+## One flat card of leaves. Its normals lean away from `round`, so that a
+## crown of many cards is lit like one rounded mass.
+static func _card(st: SurfaceTool, centre: Vector3, x_axis: Vector3, y_axis: Vector3, round: Vector3, shade: float) -> void:
+	var corners: Array = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]]
+	for corner in corners:
+		var p: Vector3 = centre + x_axis * corner[0] + y_axis * corner[1]
+		st.set_color(Color(shade, 0.0, 0.0))
+		st.set_normal(((p - round).normalized() + Vector3.UP * 0.35).normalized())
+		st.set_uv(Vector2(corner[0] * 0.5 + 0.5, 0.5 - corner[1] * 0.5))
+		st.add_vertex(p)
+
+
+## Fill a rounded space with leaf cards facing mostly outwards.
+static func _leaf_mass(st: SurfaceTool, rng: RandomNumberGenerator, centre: Vector3, radii: Vector3, count: int, size: float, round: Vector3) -> void:
+	for n in count:
+		var d := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-0.8, 1.0), rng.randf_range(-1.0, 1.0)).normalized()
+		var depth: float = rng.randf_range(0.5, 1.0)
+		var at: Vector3 = centre + d * radii * depth
+		var face: Vector3 = (d + Vector3(rng.randf_range(-0.7, 0.7), rng.randf_range(-0.7, 0.7), rng.randf_range(-0.7, 0.7))).normalized()
+		var x_axis: Vector3 = face.cross(Vector3.UP if absf(face.y) < 0.9 else Vector3.RIGHT).normalized().rotated(face, rng.randf() * TAU)
+		var half: float = size * rng.randf_range(0.8, 1.2)
+		_card(st, at, x_axis * half, face.cross(x_axis) * half, round, lerpf(0.42, 1.0, (depth - 0.5) * 2.0) * lerpf(0.7, 1.0, d.y * 0.5 + 0.5))
+
+
+## A broadleaf tree: [trunk and branches, crown of leaves]. Four variants.
+static func tree(variant: int) -> Array:
+	var key := "tree_%d" % (variant % 4)
+	if _cache.has(key):
+		return _cache[key]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 100 + variant % 4
+	var height: float = rng.randf_range(3.5, 4.3)
+	var bend := Vector3(rng.randf_range(-0.3, 0.3), 0.0, rng.randf_range(-0.3, 0.3))
+	var white := Color.WHITE
+	var wood := SurfaceTool.new()
+	wood.begin(Mesh.PRIMITIVE_TRIANGLES)
+	wood.append_from(loft(key + "_trunk", [
+		[Vector3(0.0, -0.4, 0.0), 0.46, 0.46, white],
+		[Vector3(0.0, 0.08, 0.0), 0.3, 0.3, white],
+		[Vector3(0.0, 0.6, 0.0) + bend * 0.15, 0.22, 0.22, white],
+		[Vector3(0.0, 1.6, 0.0) + bend * 0.6, 0.19, 0.19, white],
+		[Vector3(0.0, 2.6, 0.0) + bend, 0.16, 0.16, white],
+		[Vector3(0.0, height - 0.3, 0.0) + bend * 0.8, 0.1, 0.1, white],
+		[Vector3(0.0, height + 0.5, 0.0) + bend * 0.7, 0.03, 0.03, white],
+	], 10), 0, Transform3D.IDENTITY)
+	var leaves := SurfaceTool.new()
+	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var round: Vector3 = Vector3(0.0, height - 0.6, 0.0) + bend * 0.8
+	_leaf_mass(leaves, rng, Vector3(0.0, height, 0.0) + bend * 0.8, Vector3(1.55, 1.2, 1.55), 130, 0.5, round)
+	var boughs: int = rng.randi_range(4, 5)
+	for i in boughs:
+		var a: float = TAU * i / boughs + rng.randf_range(-0.4, 0.4)
+		var size: float = rng.randf_range(0.8, 1.15)
+		var at: Vector3 = Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(1.0, 1.5) + Vector3(0.0, height - rng.randf_range(0.3, 1.0), 0.0) + bend * 0.8
+		var fork: Vector3 = Vector3(0.0, height - rng.randf_range(1.5, 2.1), 0.0) + bend * 0.9
+		wood.append_from(loft("%s_bough_%d" % [key, i], [
+			[fork, 0.1, 0.1, white],
+			[fork.lerp(at, 0.5) + Vector3(0.0, 0.12, 0.0), 0.07, 0.07, white],
+			[at, 0.03, 0.03, white],
+		], 7), 0, Transform3D.IDENTITY)
+		_leaf_mass(leaves, rng, at, Vector3(size, size * 0.8, size), int(60.0 * size * size), 0.45, round)
+	_cache[key] = [wood.commit(), leaves.commit()]
+	return _cache[key]
+
+
+## A pine: [trunk, boughs of needles]. Three variants.
+static func pine(variant: int) -> Array:
+	var key := "pine_%d" % (variant % 3)
+	if _cache.has(key):
+		return _cache[key]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 200 + variant % 3
+	var height: float = rng.randf_range(6.2, 7.4)
+	var white := Color.WHITE
+	var trunk: ArrayMesh = loft(key + "_trunk", [
+		[Vector3(0.0, -0.4, 0.0), 0.38, 0.38, white],
+		[Vector3(0.0, 0.1, 0.0), 0.24, 0.24, white],
+		[Vector3(0.0, 1.6, 0.0), 0.18, 0.18, white],
+		[Vector3(0.0, height * 0.6, 0.0), 0.1, 0.1, white],
+		[Vector3(0.0, height, 0.0), 0.015, 0.015, white],
+	], 9)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var y: float = 1.3
+	var spin: float = 0.0
+	while y < height - 0.2:
+		var t: float = (y - 1.3) / (height - 1.5)
+		var boughs: int = 8 if t < 0.55 else 6
+		spin += 0.5
+		for k in boughs:
+			var a: float = TAU * k / boughs + spin + rng.randf_range(-0.25, 0.25)
+			var reach: float = lerpf(2.0, 0.35, pow(t, 0.85)) * rng.randf_range(0.8, 1.1)
+			# Low boughs hang; the top ones reach up.
+			var droop: float = lerpf(0.5, -0.45, t) + rng.randf_range(-0.12, 0.12)
+			var dir: Vector3 = Vector3(cos(a) * cos(droop), -sin(droop), sin(a) * cos(droop))
+			var side: Vector3 = dir.cross(Vector3.UP).normalized().rotated(dir, rng.randf_range(-0.5, 0.5))
+			var at: Vector3 = Vector3(0.0, y + rng.randf_range(-0.1, 0.1), 0.0) + dir * reach * 0.5
+			_card(st, at, dir * reach * 0.5, side * reach * 0.3, Vector3(0.0, y - 1.2, 0.0), lerpf(0.6, 1.0, t) * rng.randf_range(0.8, 1.0))
+		y += lerpf(0.36, 0.26, t)
+	for k in 3:
+		var a: float = k * TAU / 6.0
+		_card(st, Vector3(0.0, height - 0.15, 0.0), Vector3.UP * 0.5, Vector3(cos(a), 0.0, sin(a)) * 0.24, Vector3(0.0, height - 1.5, 0.0), 1.0)
+	_cache[key] = [trunk, st.commit()]
+	return _cache[key]
+
+
+## The leaves of a low bush. Three variants.
+static func shrub(variant: int) -> ArrayMesh:
+	var key := "shrub_%d" % (variant % 3)
+	if _cache.has(key):
+		return _cache[key]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 300 + variant % 3
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var round := Vector3(0.0, 0.05, 0.0)
+	_leaf_mass(st, rng, Vector3(0.0, 0.45, 0.0), Vector3(0.75, 0.6, 0.75), 80, 0.24, round)
+	_leaf_mass(st, rng, Vector3(0.4, 0.35, 0.2), Vector3(0.5, 0.42, 0.5), 40, 0.22, round)
+	_leaf_mass(st, rng, Vector3(-0.35, 0.32, -0.25), Vector3(0.5, 0.4, 0.5), 40, 0.22, round)
+	_cache[key] = st.commit()
+	return _cache[key]

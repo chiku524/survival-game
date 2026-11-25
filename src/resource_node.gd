@@ -65,7 +65,9 @@ func setup(k: int, rng: RandomNumberGenerator, ground_height: float, t: int = 1)
 		Kind.ROCK:
 			var grey: float = snappedf(rng.randf_range(0.42, 0.58), 0.04)
 			var stretch := Vector3(rng.randf_range(0.9, 1.4), rng.randf_range(0.6, 0.9), rng.randf_range(0.9, 1.4))
-			Mat.add_mesh(visual, Mat.rock(rng.randi()), Mat.make(Color(grey, grey * 0.98, grey * 0.94), 0.95), Vector3(0.0, 0.25, 0.0), stretch)
+			var boulder: MeshInstance3D = Mat.add_mesh(visual, Mat.rock(rng.randi()), Mat.shader("res://shaders/rock.gdshader"), Vector3(0.0, 0.25, 0.0), stretch)
+			boulder.set_instance_shader_parameter("tint", Color(grey, grey * 0.97, grey * 0.92))
+			boulder.rotation.y = id * 1.7
 			if tier > 1:
 				_build_ore(stretch)
 			var col := SphereShape3D.new()
@@ -182,40 +184,59 @@ func _build_ore(stretch: Vector3) -> void:
 		Mat.add_mesh(visual, Mat.sphere(), ore, Vector3(cos(a) * out * stretch.x, 0.25 + up * 0.5 * stretch.y, sin(a) * out * stretch.z), Vector3.ONE * own.randf_range(0.12, 0.22))
 
 
-func _leaves(mesh: Mesh, tint: Color, pos: Vector3, scl: Vector3) -> void:
+func _leaves(mesh: Mesh, tint: Color, parent: Node3D, needles: bool = false) -> void:
+	# Real leaves are duller than paint.
+	tint = Color(tint.r * 0.8, tint.g * 0.74, tint.b * 0.72)
 	if kind == Kind.TREE and tier > 1:
-		tint = tint.lerp(LEAF_TINT[tier], 0.8)
-	var mi: MeshInstance3D = Mat.add_mesh(visual, mesh, Mat.shader("res://shaders/foliage.gdshader"), pos, scl)
+		tint = tint.lerp(LEAF_TINT[tier], 0.75)
+	var mi: MeshInstance3D = Mat.add_mesh(parent, mesh, Mat.foliage(needles), Vector3.ZERO)
 	mi.set_instance_shader_parameter("tint", tint)
 
 
+## The numbers drawn here once shaped the old crowns. They are still drawn,
+## in the same order, so that everything in the world stays where it was.
 func _build_broadleaf(rng: RandomNumberGenerator) -> void:
 	var lean := Vector3(rng.randf_range(-0.07, 0.07), 0.0, rng.randf_range(-0.07, 0.07))
-	Mat.add_mesh(visual, Mat.trunk(), Mat.bark(), Vector3(0.0, 1.6, 0.0), Vector3.ONE, lean)
 	var green := Color(rng.randf_range(0.14, 0.24), rng.randf_range(0.36, 0.5), rng.randf_range(0.1, 0.16))
-	_leaves(Mat.clump(rng.randi()), green, Vector3(0.0, 3.9, 0.0), Vector3(1.55, 1.25, 1.55))
+	var variant: int = rng.randi()
 	for i in rng.randi_range(3, 5):
-		var a: float = rng.randf() * TAU
-		var r: float = rng.randf_range(0.8, 1.3)
-		var size: float = rng.randf_range(0.75, 1.1)
-		var shade: Color = green.lightened(rng.randf_range(0.0, 0.12)) if rng.randf() < 0.5 else green.darkened(rng.randf_range(0.0, 0.15))
-		_leaves(Mat.clump(rng.randi()), shade, Vector3(cos(a) * r, rng.randf_range(3.0, 3.8), sin(a) * r), Vector3(size, size * 0.8, size))
+		rng.randf()
+		rng.randf_range(0.8, 1.3)
+		rng.randf_range(0.75, 1.1)
+		if rng.randf() < 0.5:
+			rng.randf_range(0.0, 0.12)
+		else:
+			rng.randf_range(0.0, 0.15)
+		rng.randi()
+		rng.randf_range(3.0, 3.8)
+	var whole := Node3D.new()
+	whole.rotation = Vector3(lean.x, (variant >> 4) % 628 * 0.01, lean.z)
+	visual.add_child(whole)
+	var meshes: Array = Mat.tree(variant)
+	Mat.add_mesh(whole, meshes[0], Mat.bark(), Vector3.ZERO)
+	_leaves(meshes[1], green, whole)
 
 
 func _build_pine(rng: RandomNumberGenerator) -> void:
-	Mat.add_mesh(visual, Mat.trunk(), Mat.bark(), Vector3(0.0, 2.2, 0.0), Vector3(0.85, 1.4, 0.85))
 	var green := Color(rng.randf_range(0.1, 0.16), rng.randf_range(0.32, 0.42), rng.randf_range(0.17, 0.23))
-	var tiers := [[1.9, 1.6], [2.8, 1.35], [3.7, 1.1], [4.5, 0.85], [5.2, 0.55]]
-	for tier in tiers:
-		var w: float = tier[1]
-		_leaves(Mat.cone(), green, Vector3(0.0, tier[0], 0.0), Vector3(w, 1.0, w))
+	var whole := Node3D.new()
+	whole.rotation.y = id * 2.4
+	whole.scale = Vector3.ONE * 0.9
+	visual.add_child(whole)
+	var meshes: Array = Mat.pine(id)
+	Mat.add_mesh(whole, meshes[0], Mat.bark(), Vector3.ZERO)
+	_leaves(meshes[1], Color(green.r * 1.25, green.g * 1.15, green.b * 0.8), whole, true)
 
 
 func _build_bush(rng: RandomNumberGenerator) -> void:
 	var green := Color(0.16, rng.randf_range(0.38, 0.48), 0.16)
-	_leaves(Mat.clump(rng.randi()), green, Vector3(0.0, 0.45, 0.0), Vector3(0.75, 0.6, 0.75))
-	_leaves(Mat.clump(rng.randi()), green.lightened(0.08), Vector3(0.4, 0.35, 0.2), Vector3(0.5, 0.42, 0.5))
-	_leaves(Mat.clump(rng.randi()), green.darkened(0.08), Vector3(-0.35, 0.32, -0.25), Vector3(0.5, 0.4, 0.5))
+	var variant: int = rng.randi()
+	rng.randi()
+	rng.randi()
+	var whole := Node3D.new()
+	whole.rotation.y = (variant >> 4) % 628 * 0.01
+	visual.add_child(whole)
+	_leaves(Mat.shrub(variant), green, whole)
 	berries = Node3D.new()
 	visual.add_child(berries)
 	var red: StandardMaterial3D = Mat.make(Color(0.78, 0.08, 0.16), 0.35)

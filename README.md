@@ -7,7 +7,7 @@ A desktop open-world survival game with a cartoon-realistic look: gather, craft,
 ## Vision
 
 - **Platform:** desktop (Windows first).
-- **Art style:** cartoon realistic. Believable proportions, lighting, and materials, with simplified shapes and a stylized, saturated palette.
+- **Art style:** leaning realistic. Natural colours and lighting, leafy trees, weathered rock, animals with one-piece furred bodies, and boarded, thatched, and stone buildings. Everything is still made in code, so shapes are simple close up.
 - **Feel:** survival first, with permanent skills to level, safe market towns to trade in, and player-run civilizations that can go to war. Today's game is the co-op survival core; players cannot yet hurt each other.
 - **Creatures:** wildlife is central. Some animals are prey, some hunt you, and any of them can be tamed.
 - **Activities:** things to do beyond staying alive, such as fishing, farming, cooking, exploring, and building.
@@ -324,6 +324,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--save=PATH` | Keep the world in a different file |
 | `--profile=NAME` | Use a separate player id, to be a second person on one PC |
 | `--region=N` | With `--screenshot`: stand in region 1 to 5 |
+| `--look=deer` | With `--screenshot`: stand beside the first deer, boar, or wolf, which holds still for it. Add `--walking` to see it stride |
 | `--test-market` | Self-test: the safe zone, selling to the town, offers, and the bank |
 | `--test-trade` | Self-test for a host and a client together: an exchange deal and a hand-to-hand trade |
 | `--test-civ` | Self-test: founding a civilization, giving, an outpost, upkeep, and taking the hall down |
