@@ -180,6 +180,8 @@ func feed() -> String:
 		return "It is still eating"
 	feeds += 1
 	chew_timer = CHEW_SECONDS
+	# A moment's grace after the meal before it thinks of biting again.
+	bite_timer = CHEW_SECONDS + 1.0
 	alert = 0.0
 	_pop()
 	return ""
@@ -261,7 +263,7 @@ func _simulate(delta: float) -> void:
 			sight *= 1.6
 		if alert > 0.0:
 			sight *= 2.0
-		hunting = dist > 0.01 and dist < sight and not world.near_fire(near["pos"], FIRE_FEAR)
+		hunting = dist > 0.01 and dist < sight and not world.near_fire(near["pos"], FIRE_FEAR) and world.town_at(near["pos"]) == ""
 
 	if tame:
 		_tame_brain(delta)
@@ -300,6 +302,8 @@ func _simulate(delta: float) -> void:
 		var ahead: Vector3 = global_position + dir * 2.5
 		var blocked: bool = terrain.height_at(ahead.x, ahead.z) < 0.4
 		if kind != Kind.DEER and world.near_fire(ahead, FIRE_FEAR - 1.5):
+			blocked = true
+		if owner_id == 0 and world.town_at(ahead, 4.0) != "":
 			blocked = true
 		if blocked and (hunting or tame):
 			gait = Gait.IDLE

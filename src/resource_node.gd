@@ -80,6 +80,13 @@ func setup(k: int, rng: RandomNumberGenerator, ground_height: float, t: int = 1)
 			shape.position.y = 0.45 * s
 
 
+## Take this out of the world for good: it stood where a town is.
+func clear() -> void:
+	stock = 0
+	visible = false
+	shape.disabled = true
+
+
 ## Stop drawing this once it is too far away to matter.
 func cull_beyond(distance: float) -> void:
 	for mesh in visual.find_children("*", "MeshInstance3D", true, false):
@@ -126,6 +133,8 @@ func regrow_seconds() -> float:
 
 ## Apply the amount left, as decided by the server.
 func set_stock(value: int, animate: bool) -> void:
+	if not visible:
+		return
 	if animate and value < stock:
 		var at: Vector3 = global_position + Vector3(0.0, 1.0, 0.0)
 		Sounds.play_at(self, at, ["chop", "mine", "rustle"][kind], -3.0)

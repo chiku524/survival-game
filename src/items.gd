@@ -22,6 +22,7 @@ const ITEMS := {
 	"Wood": {"tier": 1}, "Hardwood": {"tier": 2}, "Redwood": {"tier": 3}, "Ironwood": {"tier": 4}, "Elderwood": {"tier": 5},
 	"Stone": {"tier": 1, "weight": 1.5}, "Copper Ore": {"tier": 2}, "Iron Ore": {"tier": 3}, "Cobalt Ore": {"tier": 4}, "Star Ore": {"tier": 5},
 	"Copper Bar": {"tier": 2}, "Iron Bar": {"tier": 3}, "Cobalt Bar": {"tier": 4}, "Star Bar": {"tier": 5},
+	"Coins": {"tier": 1, "weight": 0.0},
 	"Fiber": {"tier": 1, "weight": 0.2},
 	"Hide": {"tier": 1, "weight": 1.0},
 	"Berries": {"tier": 1, "food": 12.0, "water": 3.0, "weight": 0.1},
@@ -60,6 +61,8 @@ const ITEMS := {
 const FISTS := {"damage": 10.0, "reach": 3.5}
 ## Carrying more than this slows you to a trudge.
 const CARRY_LIMIT := 80.0
+## What the town pays for one piece of wood, stone, or ore of each tier.
+const TIER_VALUE := [0, 1, 4, 12, 35, 100]
 ## How many swings, by tier, before a tool breaks.
 const TOOL_USES := [0, 120, 200, 320, 480, 700]
 
@@ -228,3 +231,25 @@ static func repair_cost(recipe: Dictionary) -> Dictionary:
 	for item in recipe["cost"]:
 		cost[item] = (int(recipe["cost"][item]) + 1) / 2
 	return cost
+
+
+## True for goods that can be sold at the exchange: anything but coins and
+## things that wear out.
+static func tradeable(item: String) -> bool:
+	return ITEMS.has(item) and item != "Coins" and max_uses(item) == 0
+
+
+## What the town pays for one of these, in coins. This is the least anything
+## is ever worth; players may pay each other more.
+static func value_of(item: String) -> int:
+	var info: Dictionary = ITEMS.get(item, {})
+	var base: int = TIER_VALUE[info.get("tier", 1)]
+	if item in BAR:
+		return base * 3
+	if info.has("food"):
+		return maxi(int(info["food"] / 8.0), 1)
+	if info.has("cooks_to"):
+		return base * 2
+	if item == "Hide":
+		return 3
+	return base

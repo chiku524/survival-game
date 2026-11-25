@@ -17,10 +17,11 @@ This replaces the earlier "no warfare" direction. Fighting between players is no
 - Gathering, six craftable items, house building, three animals, taming, fishing, weather, warmth, and sound.
 - Ten skills and five tiers of trees, ore, fish, and tools, with tougher animals and cold in the outer regions.
 - Dying drops what you carry in a bag; chests, carry weight, and tool wear are in.
-- No trading, no teams, and players cannot hurt each other.
+- Three safe market towns with a bank and an exchange, coins, and hand-to-hand trade.
+- No teams, and players cannot hurt each other.
 - The server holds every character's inventory and needs, and checks every request against them. Movement is still each player's own.
 
-Phases 1 to 3 are done apart from the loose ends listed under Phases 2 and 3. Phase 4 is next.
+Phases 1 to 4 are done apart from the loose ends listed under each. Phase 5 is next.
 
 ## Phases
 
@@ -94,7 +95,7 @@ The survival pressure that makes the skills worth having.
 - Weight is enforced by each player's own game, like the rest of movement.
 - Chests have no owners or locks; that comes with civilizations in Phase 5.
 
-### Phase 4: Market towns and trade (L)
+### Phase 4: Market towns and trade (L) — done
 
 Safe places to meet, and a reason for specialists to exist.
 
@@ -106,6 +107,15 @@ Safe places to meet, and a reason for specialists to exist.
 - Travel between towns is not safe, which makes carrying goods a risk worth paying for.
 
 **Done when:** a miner who has never fished can sell ore on the Exchange and buy cooked fish with the coins, without the two players ever meeting.
+
+**Built:** three safe towns, coins, a town buyer that sets a floor price, the bank, the exchange with waiting buy and sell offers and a collection box, and hand-to-hand trade with both confirming. New players now arrive in the first town.
+
+**Loose ends:**
+
+- Tools and armor cannot be sold at the exchange, because each has its own wear. They can be traded hand to hand.
+- The exchange shows only the last price and the best offer each way, not a history.
+- Prices the town pays are first guesses, and nothing yet takes coins out of the world except the 5% fee.
+- The towns are a stall, a strongroom, and a ring of lanterns on open ground. They need walls, paths, and people to feel like towns.
 
 ### Phase 5: Civilizations (L)
 

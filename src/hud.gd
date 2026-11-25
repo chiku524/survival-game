@@ -5,6 +5,7 @@ extends CanvasLayer
 const Items := preload("res://src/items.gd")
 const StructureScript := preload("res://src/structure.gd")
 const Skills := preload("res://src/skills.gd")
+const MarketScript := preload("res://src/market_ui.gd")
 
 var player
 var bars := {}
@@ -25,6 +26,9 @@ var chest_id := -1
 var chest_items := {}
 var chest_panel: Control
 var chest_columns: Array[VBoxContainer] = []
+var chest_title: Label
+## The exchange and player-trade panels.
+var market
 var fish_panel: Control
 var fish_row: HBoxContainer
 var fish_bar: ProgressBar
@@ -62,7 +66,7 @@ func _ready() -> void:
 
 	var help := _label(root, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_END, 15)
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	help.text = "WASD move   Shift sprint   Ctrl sneak   Space jump\nClick: attack / gather   E: use / feed / fish / drink\nTab: craft, build, skills   F: eat   H: bandage   M: sound on/off\nEsc: release mouse, then Q: quit to menu"
+	help.text = "WASD move   Shift sprint   Ctrl sneak   Space jump\nClick: attack / gather   E: use / feed / fish / drink\nTab: craft, build, skills   F: eat   H: bandage   T: trade   M: sound on/off\nEsc: release mouse, then Q: quit to menu"
 
 	var stats := VBoxContainer.new()
 	stats.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -78,6 +82,11 @@ func _ready() -> void:
 	_build_fishing()
 	_build_menu()
 	_build_chest()
+	market = MarketScript.new()
+	market.hud = self
+	market.player = player
+	add_child(market)
+	market.build()
 
 
 func _process(_delta: float) -> void:
@@ -220,12 +229,22 @@ func close_menu() -> void:
 	menu.visible = false
 	chest_panel.visible = false
 	chest_id = -1
+	market.close()
+
+
+## Show one of the other panels in place of whatever is open.
+func open_panel(panel: Control) -> void:
+	close_menu()
+	menu_open = true
+	panel.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 ## The server has sent what is in a chest: show it beside what you carry.
-func show_chest(id: int, items: Dictionary) -> void:
+func show_chest(id: int, items: Dictionary, title: String = "Chest") -> void:
 	if id != chest_id and menu_open:
 		close_menu()
+	chest_title.text = title
 	chest_id = id
 	chest_items = items
 	menu_open = true
@@ -294,10 +313,11 @@ func _build_chest() -> void:
 	title.text = "Chest"
 	title.add_theme_font_size_override("font_size", 28)
 	box.add_child(title)
+	chest_title = title
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 30)
 	box.add_child(columns)
-	for heading in ["You carry  (click to put in)", "In the chest  (click to take out)"]:
+	for heading in ["You carry  (click to put in)", "Stored  (click to take out)"]:
 		var side := _column(columns, heading)
 		var scroll := ScrollContainer.new()
 		scroll.custom_minimum_size = Vector2(370.0, 420.0)
@@ -308,15 +328,16 @@ func _build_chest() -> void:
 		scroll.add_child(list)
 		chest_columns.append(list)
 	var hint := Label.new()
-	hint.text = "Tab or Esc closes this. What is in a chest stays there when you die."
+	hint.text = "Tab or Esc closes this. What is stored stays there when you die."
 	hint.modulate = Color(1.0, 1.0, 1.0, 0.65)
 	box.add_child(hint)
 
 
 ## Grey out what the player cannot make right now, and say why.
 func refresh_menu() -> void:
-	if chest_id >= 0:
+	if chest_panel.visible:
 		_fill_chest()
+	market.refresh()
 	for i in craft_buttons.size():
 		var recipe: Dictionary = Items.RECIPES[i]
 		var problem: String = player.world.craft_problem(recipe, player.inventory, player.skills, player.global_position)
@@ -400,7 +421,7 @@ func _build_menu() -> void:
 		skill_bars[skill] = bar
 
 	var hint := Label.new()
-	hint.text = "Tab or Esc closes this. Better trees and ore lie further from the middle of the island. Point at a skill's bar for what it does."
+	hint.text = "Tab or Esc closes this. Press T beside another player to trade. Better trees and ore lie further from the middle of the island. Point at a skill's bar for what it does."
 	hint.modulate = Color(1.0, 1.0, 1.0, 0.65)
 	box.add_child(hint)
 

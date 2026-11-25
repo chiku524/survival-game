@@ -60,6 +60,8 @@ var xp_time := 0.0
 ## The region last announced on screen.
 var region := 0
 var region_timer := 0.0
+## The market town the player is standing in, or "".
+var town := ""
 ## Stamina only affects movement, so each game keeps its own.
 var stamina := 100.0
 
@@ -174,6 +176,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_X:
 				if captured:
 					_demolish()
+			KEY_T:
+				if captured:
+					world.request("trade_ask")
 			KEY_M:
 				var off: bool = not AudioServer.is_bus_mute(0)
 				AudioServer.set_bus_mute(0, off)
@@ -252,6 +257,10 @@ func _physics_process(delta: float) -> void:
 			if region != 0:
 				show_message("You enter the %s" % terrain.REGION_NAME[now])
 			region = now
+		var here: String = world.town_at(global_position)
+		if here != town and here != "":
+			show_message("You enter %s. Nothing can hurt you here" % here)
+		town = here
 	hurt_flash = maxf(hurt_flash - delta * 1.8, 0.0)
 	if message_time > 0.0:
 		message_time -= delta
@@ -449,6 +458,10 @@ func _interact() -> void:
 		var obj: Object = hit["collider"]
 		if obj.has_method("creature_name"):
 			_interact_creature(obj, hit["distance"])
+			return
+		if obj.has_method("town_service"):
+			if hit["distance"] <= REACH + 1.0:
+				world.request("exchange_open" if obj.town_service() == "exchange" else "chest_open", -1)
 			return
 		if obj.has_method("bag_id"):
 			if hit["distance"] <= REACH + 1.0:

@@ -24,6 +24,7 @@ Playable prototype, built with [Godot 4](https://godotengine.org/) (made on 4.7)
 - Crafting: axes, pickaxes, and spears in stone and four metals, plus a fishing rod, hide armor, and bandages
 - Fishing: cast into open water, then press a random run of keys before the time runs out
 - Building: floors, walls, doorways, and roofs that snap together into houses, plus campfires, beds, furnaces, workbenches, and chests
+- Three safe market towns with a bank, an exchange for buy and sell offers, coins, and hand-to-hand trade
 - Death that costs what you carry but never your skills, storage chests, carry weight, and tools that wear out
 - Deer to hunt, and boars and wolves that hunt you; wolves see further at night, and predators keep away from campfires
 - Taming: feed an animal until it is yours; it follows you, and tame boars and wolves fight wild ones
@@ -50,6 +51,21 @@ Press **Tab** for the craft and build menu.
 - **Building:** pick a piece from the menu and it follows your aim. Left click places it, R turns it, the mouse wheel changes piece, and right click stops. Start with a floor; walls snap to its edges and roofs sit on the walls. Aim at a piece and press X to take it apart for half the materials.
 - **Bed:** placing a bed makes it the place you wake up after dying.
 
+### Market towns and trade
+
+![Southport, the first market town](docs/town.png)
+
+There are three market towns, each a ring of lanterns around a tall banner: **Southport** in the Meadowlands, where new players arrive, **Redgate** in the Red Hills, and **Moorhold** in Ironmoor.
+
+- **Safe:** inside the ring nothing can hurt you, animals turn away, and nothing can be built. The road between towns is as dangerous as anywhere else.
+- **Coins:** the exchange stall buys any goods for a low fixed price, which is how coins come into the world. Coins weigh nothing but are dropped like anything else when you die.
+- **The bank:** your own box, the same one at every town, safe from everything. It holds 1,000 weight.
+
+![The exchange](docs/exchange.png)
+
+- **The exchange:** press **E** at the stall. Pick an item, set how many and a price, and offer to sell or to buy. If someone has a matching offer the deal is done at once, at the price of the offer that was waiting; otherwise yours waits, even while you are away, and is filled when someone matches it. Goods or coins you are owed wait at any exchange for you to collect. Sellers pay a 5% fee. You can have ten offers at a time, and tools and armor cannot be sold there.
+- **Hand to hand:** stand beside another player and both press **T**. Each puts goods or coins into the deal, and it happens only when both have confirmed; changing an offer clears both confirmations. This works anywhere and includes tools, with their wear.
+
 ### Dying, chests, and wear
 
 ![A chest beside what you carry](docs/chest.png)
@@ -58,7 +74,7 @@ Press **Tab** for the craft and build menu.
 - **Chests:** build a chest and press **E** on it to move things in and out. What is in a chest stays there when you die. A chest holds 300 weight and cannot be taken apart until it is empty. For now anyone can open any chest.
 - **Weight:** everything has a weight, shown under your inventory. Carry more than 80 and you slow to a trudge and cannot sprint.
 - **Wear:** tools, the fishing rod, and armor wear out with use and then break. A stone tool lasts 120 swings and a star one 700; the inventory shows what is left once something is worn. Open the menu to repair anything worn for half its materials, at a workbench for metal tools.
-- **Wolf packs:** wolves live in threes, and when one starts a hunt the others near it join in.
+- **Wolf packs:** wolves live in threes, and when one starts a hunt the others near it join in. While you feed one, the rest hold back and watch.
 
 ### Regions
 
@@ -165,7 +181,7 @@ Add `--editor` to open the project in the Godot editor instead. If `godot` is on
 
 The world is saved every minute, when a player leaves, and when the host quits. Starting **Play solo** or **Host a game** carries on from where the world was left; solo and hosted play share the one world. Tick **Start a new world** on the menu to erase it and begin again.
 
-- **What is kept:** buildings and what is in chests, bags left by the dead, used-up trees and rocks, the animals and who has tamed them, the day, time and weather, and for every player what they carry, their health and other needs, where they were standing, and their bed.
+- **What is kept:** offers at the exchange, bank boxes, buildings and what is in chests, bags left by the dead, used-up trees and rocks, the animals and who has tamed them, the day, time and weather, and for every player what they carry, their health and other needs, where they were standing, and their bed.
 - **Whose character is whose:** each PC keeps a private random id, so the host recognises you when you come back, even under a different name. If your animals' owner is away they wait where they are.
 - **Older saves:** a world saved on the earlier, smaller island cannot be kept, but its characters keep what they carry and their skills.
 - **Where:** the save is `world.sav` in Godot's user data folder for this game (on Windows, `%APPDATA%\Godot\app_userdata\Survival Game\`).
@@ -207,6 +223,7 @@ The server holds every character: what they carry, their health, hunger, thirst 
 | Tab | Craft, build, and skills menu |
 | F | Eat (cooked meat first, then berries) |
 | H | Use a bandage |
+| T | Trade with the player beside you |
 | M | Sound off / on |
 | R / mouse wheel / right click | While building: turn, change piece, stop |
 | X | Take apart the piece you are aiming at |
@@ -246,6 +263,8 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--save=PATH` | Keep the world in a different file |
 | `--profile=NAME` | Use a separate player id, to be a second person on one PC |
 | `--region=N` | With `--screenshot`: stand in region 1 to 5 |
+| `--test-market` | Self-test: the safe zone, selling to the town, offers, and the bank |
+| `--test-trade` | Self-test for a host and a client together: an exchange deal and a hand-to-hand trade |
 | `--test-death` | Self-test: use a chest, wear out and mend a tool, die, and fetch the bag |
 | `--test-skills` | Self-test: check that better trees and ore are locked, then smelt a bar and make a copper axe |
 | `--test-cheat` | Self-test: ask the server for things the character cannot pay for |

@@ -23,6 +23,7 @@ const StructureScript := preload("res://src/structure.gd")
 const Items := preload("res://src/items.gd")
 const Skills := preload("res://src/skills.gd")
 const BagScript := preload("res://src/bag.gd")
+const TownScript := preload("res://src/town.gd")
 const AmbienceScript := preload("res://src/ambience.gd")
 const Sounds := preload("res://src/sounds.gd")
 
@@ -43,8 +44,15 @@ const SAVE_VERSION := 2
 const DEFAULT_SAVE := "user://world.sav"
 ## How long a dead player's bag lies there before it rots away.
 const BAG_SECONDS := 300.0
-## How much weight a chest holds.
+## How much weight a chest holds, and a bank box.
 const CHEST_LIMIT := 300.0
+const BANK_LIMIT := 1000.0
+## Market towns: a name, roughly where as a step from the starting point,
+## and the region each must be in.
+const TOWNS := [["Southport", Vector2(28.0, -6.0), 1], ["Redgate", Vector2(-40.0, -185.0), 3], ["Moorhold", Vector2(110.0, -245.0), 4]]
+## The share of a sale the exchange keeps.
+const EXCHANGE_FEE := 0.05
+const MAX_OFFERS := 10
 ## Trees and rocks are not drawn beyond this distance.
 const RESOURCE_VIEW_DISTANCE := 330.0
 ## How much colder the last two regions are than anywhere else.
@@ -117,6 +125,17 @@ var fishers := {}
 ## Bags dropped by dead players, by bag id.
 var bags := {}
 var next_bag_id := 1
+## The market towns, as nodes.
+var towns: Array = []
+## Server: offers waiting at the exchange, by offer id. Each is
+## {id, key, kind ("sell" or "buy"), item, amount, price}.
+var offers := {}
+var next_offer_id := 1
+## Server: what each item last changed hands for.
+var last_price := {}
+## Server: who has asked whom to trade, and trades under way, by network id.
+var trade_asks := {}
+var trades := {}
 
 
 func _ready() -> void:
@@ -131,6 +150,8 @@ func _ready() -> void:
 	var test_cheat := false
 	var test_skills := false
 	var test_death := false
+	var test_market := false
+	var test_trade := false
 	var save_arg := ""
 	var profile := ""
 	var time_arg := -1.0
@@ -158,6 +179,10 @@ func _ready() -> void:
 			test_skills = true
 		elif arg == "--test-death":
 			test_death = true
+		elif arg == "--test-market":
+			test_market = true
+		elif arg == "--test-trade":
+			test_trade = true
 		elif arg.begins_with("--region="):
 			look_region = int(arg.trim_prefix("--region="))
 		elif arg == "--allow-test-requests":
@@ -187,7 +212,9 @@ func _ready() -> void:
 	terrain.build()
 
 	# Everything placed with `rng` must happen in the same order in every game.
-	spawn = _find_spawn()
+	_build_towns()
+	# New players arrive inside the first town, where nothing can hurt them.
+	spawn = towns[0].position + Vector3(0.0, 0.5, 9.0)
 	_scatter(ResourceScript.Kind.TREE, 900, 1.0, 11.0)
 	_scatter(ResourceScript.Kind.ROCK, 300, 0.6, 18.0)
 	_scatter(ResourceScript.Kind.BUSH, 260, 0.9, 7.0)
@@ -234,7 +261,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death
+	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade
 	allow_tests = allow_tests or testing
 	is_host = multiplayer.is_server()
 	my_key = _load_key(profile)
@@ -266,7 +293,11 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	if testing:
+	if test_market:
+		_test_market(shot_path)
+	elif test_trade:
+		_test_trade(shot_path)
+	elif testing:
 		_run_debug(shot_path, shot_delay, test_harvest, test_survival, look_at, show_menu, test_taming, test_fishing, test_cheat, test_skills, test_death)
 
 
@@ -280,7 +311,7 @@ func _process(delta: float) -> void:
 	rain.amount_ratio = rain_amount
 	rain.global_position = player.global_position + Vector3(0.0, 11.0, 0.0)
 	_update_sky()
-	var where: String = "%s   facing %s" % [terrain.REGION_NAME[maxi(player.region, 1)], player.heading()]
+	var where: String = "%s   facing %s" % [player.town + " (safe)" if player.town != "" else terrain.REGION_NAME[maxi(player.region, 1)], player.heading()]
 	hud.set_clock(day, time_of_day, (where + "\n" + status_line()).strip_edges())
 
 	if is_host:
@@ -379,6 +410,57 @@ func near_structure(kind: String, point: Vector3, radius: float) -> bool:
 		if node.kind == kind and node.position.distance_to(point) < radius:
 			return true
 	return false
+
+
+## The name of the market town a point is in, or "". `extra` widens the ring.
+func town_at(point: Vector3, extra: float = 0.0) -> String:
+	for town in towns:
+		if Vector2(point.x - town.position.x, point.z - town.position.z).length() < TownScript.RADIUS + extra:
+			return town.town_name
+	return ""
+
+
+## True if the point is beside the exchange stall or the bank of some town.
+func _at_service(point: Vector3, kind: String) -> bool:
+	for town in towns:
+		var service: Node3D = town.exchange if kind == "exchange" else town.bank
+		if service.global_position.distance_to(point) < 8.0:
+			return true
+	return false
+
+
+## Put each town on the nearest fairly level ground to where it is meant to
+## be. Nothing random is used, so every game agrees.
+func _build_towns() -> void:
+	var start: Vector2 = terrain.start_point()
+	for entry in TOWNS:
+		var want: Vector2 = start + entry[1]
+		var best: Vector2 = want
+		var best_rough: float = INF
+		for ring in 12:
+			for step in 12:
+				var a: float = step * TAU / 12.0
+				var at: Vector2 = want + Vector2(cos(a), sin(a)) * ring * 5.0
+				var low: float = INF
+				var high: float = -INF
+				for n in 9:
+					var b: float = n * TAU / 8.0
+					var reach: float = 0.0 if n == 8 else TownScript.RADIUS * 0.7
+					var h: float = terrain.height_at(at.x + cos(b) * reach, at.y + sin(b) * reach)
+					low = minf(low, h)
+					high = maxf(high, h)
+				# Dry, not too high, and as flat as can be found nearby.
+				var rough: float = high - low + ring * 0.5 + (100.0 if low < 1.2 or high > 12.0 else 0.0)
+				if terrain.region_at(at.x, at.y) != entry[2]:
+					rough += 100.0
+				if rough < best_rough:
+					best_rough = rough
+					best = at
+		var town = TownScript.new()
+		add_child(town)
+		town.position = Vector3(best.x, terrain.height_at(best.x, best.y), best.y)
+		town.setup(entry[0], terrain)
+		towns.append(town)
 
 
 ## Why something owned cannot be mended right now, or "" if it can.
@@ -480,6 +562,9 @@ func damage_player(id: int, amount: float, source: String) -> void:
 	var c = _char(id)
 	if c == null:
 		return
+	# Nothing can be hurt inside a market town.
+	if town_at(c["pos"]) != "":
+		return
 	c["health"] -= amount * Items.protection(c["inventory"], "armor")
 	if Items.has(c["inventory"], "Hide Armor"):
 		_wear(id, "Hide Armor")
@@ -549,7 +634,7 @@ func snap_piece(kind: String, point: Vector3, forward: Vector3, has_hit: bool, n
 			yaw = (turns % 2) * PI * 0.5
 		pos.y = build_level(pos)
 		ok = terrain.height_at(pos.x, pos.z) > terrain.water_level + 0.2 and not occupied.has(_slot_key(kind, pos))
-	if pos.distance_to(player.global_position) > MAX_BUILD_DISTANCE:
+	if pos.distance_to(player.global_position) > MAX_BUILD_DISTANCE or town_at(pos, 3.0) != "":
 		ok = false
 	return {"pos": pos, "yaw": yaw, "ok": ok}
 
@@ -757,8 +842,24 @@ func cl_bag_remove(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func cl_chest(id: int, items: Dictionary) -> void:
-	hud.show_chest(id, items)
+func cl_chest(id: int, items: Dictionary, title: String) -> void:
+	hud.show_chest(id, items, title)
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_exchange(state: Dictionary) -> void:
+	hud.market.show_exchange(state)
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_trade(state: Dictionary) -> void:
+	hud.market.show_trade(state)
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_trade_end(text: String) -> void:
+	hud.market.end_trade()
+	player.show_message(text)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -896,6 +997,13 @@ func _feed(peer: int, index: int) -> void:
 		return
 	c["inventory"][food] -= 1
 	_push_inventory(peer)
+	# The rest of a wolf pack holds back and watches while one of them eats.
+	if creature.kind == CreatureScript.Kind.WOLF:
+		for other in creatures:
+			if other != creature and other.kind == creature.kind and not other.is_tame() and other.global_position.distance_to(creature.global_position) < 30.0:
+				other.chew_timer = CreatureScript.CHEW_SECONDS
+				other.bite_timer = CreatureScript.CHEW_SECONDS + 1.0
+				other.alert = 0.0
 	var kind_name: String = creature.creature_name().to_lower()
 	var needed: int = CreatureScript.FEEDS_TO_TAME[creature.kind]
 	if Skills.level_of(c["skills"], "Taming") >= 20:
@@ -936,6 +1044,9 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 	var piece: Dictionary = StructureScript.PIECES[kind]
 	var taken: bool = piece["grid"] and occupied.has(_slot_key(kind, pos))
 	if taken or not _peer_within(peer, pos, MAX_BUILD_DISTANCE + 3.0):
+		return
+	if town_at(pos, 3.0) != "":
+		_notice(peer, "Nothing can be built in a town")
 		return
 	if not Items.can_afford(c["inventory"], piece["cost"]):
 		return
@@ -1057,8 +1168,9 @@ func _enter(peer: int, player_name: String, key: String) -> Dictionary:
 	c["name"] = player_name
 	if not c.has("skills"):
 		c["skills"] = {}
-	if not c.has("wear"):
-		c["wear"] = {}
+	for part in ["wear", "bank", "bank_wear", "collect"]:
+		if not c.has(part):
+			c[part] = {}
 	c["sheltered"] = false
 	c["shelter_timer"] = 0.0
 	player_names[peer] = player_name
@@ -1171,12 +1283,208 @@ func _drop_bag(at: Vector3, items: Dictionary, label: String, seconds: float) ->
 	next_bag_id += 1
 
 
-## Server: send a player what is in a chest they are looking into.
+## Server: the chest or bank box a player is using, as {items, wear, limit,
+## title}, or null if they are not beside it. Id -1 is the player's own bank
+## box, which is the same at every town.
+func _container(peer: int, id: int) -> Variant:
+	var c = _char(peer)
+	var at = player_position(peer)
+	if c == null or at == null:
+		return null
+	if id == -1:
+		if not _at_service(at, "bank"):
+			return null
+		return {"items": c["bank"], "wear": c["bank_wear"], "limit": BANK_LIMIT, "title": "Your bank box"}
+	if not structures.has(id) or structures[id].kind != "chest" or at.distance_to(structures[id].position) > 7.0:
+		return null
+	return {"items": structures[id].items, "wear": structures[id].wear, "limit": CHEST_LIMIT, "title": "Chest"}
+
+
+## Server: send a player what is in a chest or bank box they are using.
 func _show_chest(peer: int, id: int) -> void:
+	var box = _container(peer, id)
+	if box == null:
+		return
 	if _is_local(peer):
-		hud.show_chest(id, structures[id].items)
+		hud.show_chest(id, box["items"], box["title"])
 	else:
-		cl_chest.rpc_id(peer, id, structures[id].items)
+		cl_chest.rpc_id(peer, id, box["items"], box["title"])
+
+
+# --- The exchange (server) --------------------------------------------------
+
+## What a player sees at the exchange: for each item the last price and the
+## best offers either way, their own offers, and what is waiting for them.
+func _show_exchange(peer: int) -> void:
+	var c = _char(peer)
+	var book := {}
+	for item in last_price:
+		book[item] = {"last": last_price[item]}
+	var own: Array = []
+	for offer in offers.values():
+		if offer["key"] == peer_key[peer]:
+			own.append([offer["id"], offer["kind"], offer["item"], offer["amount"], offer["price"]])
+			continue
+		if not book.has(offer["item"]):
+			book[offer["item"]] = {}
+		var entry: Dictionary = book[offer["item"]]
+		var kind: String = offer["kind"]
+		# The cheapest seller and the highest buyer are the ones that matter.
+		var better: bool = not entry.has(kind) or (offer["price"] < entry[kind][0] if kind == "sell" else offer["price"] > entry[kind][0])
+		if better:
+			entry[kind] = [offer["price"], offer["amount"]]
+	var state := {"book": book, "mine": own, "collect": c["collect"]}
+	if _is_local(peer):
+		hud.market.show_exchange(state)
+	else:
+		cl_exchange.rpc_id(peer, state)
+
+
+## Post an offer. Whatever it promises is set aside at once. It is matched
+## against waiting offers, best price first, and whatever is left waits.
+func _post_offer(peer: int, kind: String, item: String, amount: int, price: int) -> void:
+	var c = _char(peer)
+	var inv: Dictionary = c["inventory"]
+	var key: String = peer_key[peer]
+	if kind not in ["sell", "buy"] or not Items.tradeable(item) or amount < 1 or amount > 9999 or price < 1 or price > 100000:
+		return
+	var mine: int = 0
+	for offer in offers.values():
+		if offer["key"] == key:
+			mine += 1
+	if mine >= MAX_OFFERS:
+		_notice(peer, "You already have %d offers" % MAX_OFFERS)
+		return
+	if kind == "sell" and int(inv.get(item, 0)) < amount:
+		_notice(peer, "You do not have that many")
+		return
+	if kind == "buy" and int(inv.get("Coins", 0)) < amount * price:
+		_notice(peer, "You do not have enough coins")
+		return
+	inv[item if kind == "sell" else "Coins"] -= amount if kind == "sell" else amount * price
+
+	var left: int = amount
+	var gained := {}
+	while left > 0:
+		var best = null
+		for offer in offers.values():
+			if offer["item"] != item or offer["kind"] == kind or offer["key"] == key:
+				continue
+			if (offer["price"] < price) if kind == "sell" else (offer["price"] > price):
+				continue
+			if best == null or ((offer["price"] > best["price"]) if kind == "sell" else (offer["price"] < best["price"])):
+				best = offer
+		if best == null:
+			break
+		# The deal is done at the price of the offer that was waiting.
+		var count: int = mini(left, best["amount"])
+		var coins: int = count * best["price"]
+		var paid: int = coins - int(ceil(coins * EXCHANGE_FEE))
+		var other: Dictionary = characters[best["key"]]
+		if kind == "sell":
+			gained["Coins"] = int(gained.get("Coins", 0)) + paid
+			other["collect"][item] = int(other["collect"].get(item, 0)) + count
+		else:
+			# The buyer set aside their own price; give back the difference.
+			gained[item] = int(gained.get(item, 0)) + count
+			gained["Coins"] = int(gained.get("Coins", 0)) + count * (price - best["price"])
+			other["collect"]["Coins"] = int(other["collect"].get("Coins", 0)) + paid
+		last_price[item] = best["price"]
+		best["amount"] -= count
+		if best["amount"] <= 0:
+			offers.erase(best["id"])
+		left -= count
+		for id in peer_key:
+			if peer_key[id] == best["key"]:
+				_notice(id, "Your offer for %s was taken up. Collect at an exchange" % item.to_lower())
+	if int(gained.get("Coins", 1)) == 0:
+		gained.erase("Coins")
+	if left > 0:
+		offers[next_offer_id] = {"id": next_offer_id, "key": key, "kind": kind, "item": item, "amount": left, "price": price}
+		next_offer_id += 1
+	_push_inventory(peer)
+	_grant_all(peer, gained)
+
+
+# --- Trading between two players (server) -----------------------------------
+
+## A player has pressed the trade key. If the player beside them has already
+## asked, the trade begins; otherwise that player is asked.
+func _trade_ask(peer: int, pos: Vector3) -> void:
+	if trades.has(peer):
+		return
+	var other: int = 0
+	var nearest: float = 6.0
+	for id in peer_key:
+		var at = player_position(id)
+		if id != peer and at != null and not trades.has(id) and pos.distance_to(at) < nearest:
+			nearest = pos.distance_to(at)
+			other = id
+	if other == 0:
+		_notice(peer, "Nobody is close enough to trade with")
+		return
+	var asked: Dictionary = trade_asks.get(other, {})
+	if asked.get("to", 0) == peer and Time.get_ticks_msec() - asked["at"] < 30000:
+		trade_asks.erase(other)
+		trade_asks.erase(peer)
+		trades[peer] = {"with": other, "offer": {}, "ok": false}
+		trades[other] = {"with": peer, "offer": {}, "ok": false}
+		_show_trade(peer)
+		return
+	trade_asks[peer] = {"to": other, "at": Time.get_ticks_msec()}
+	_notice(peer, "You ask %s to trade" % player_names.get(other, "them"))
+	_notice(other, "%s wants to trade. Press T beside them to agree" % player_names.get(peer, "Someone"))
+
+
+## Send both sides of a trade how it stands.
+func _show_trade(peer: int) -> void:
+	for id in [peer, trades[peer]["with"]]:
+		var deal: Dictionary = trades[id]
+		var theirs: Dictionary = trades[deal["with"]]
+		var state := {"with": player_names.get(deal["with"], "They"), "mine": deal["offer"], "theirs": theirs["offer"], "ok_mine": deal["ok"], "ok_theirs": theirs["ok"]}
+		if _is_local(id):
+			hud.market.show_trade(state)
+		else:
+			cl_trade.rpc_id(id, state)
+
+
+func _end_trade(peer: int, text: String) -> void:
+	var other: int = trades[peer]["with"]
+	trades.erase(peer)
+	trades.erase(other)
+	for id in [peer, other]:
+		if _is_local(id):
+			hud.market.end_trade()
+			player.show_message(text)
+		elif peer_key.has(id):
+			cl_trade_end.rpc_id(id, text)
+
+
+## Both have confirmed: check each still has what they offered, then swap.
+func _finish_trade(peer: int) -> void:
+	var other: int = trades[peer]["with"]
+	for id in [peer, other]:
+		var has: Dictionary = _char(id)["inventory"]
+		for item in trades[id]["offer"]:
+			if int(has.get(item, 0)) < int(trades[id]["offer"][item]):
+				_end_trade(peer, "The trade fell through: something offered was no longer there")
+				return
+	for id in [peer, other]:
+		var giver: Dictionary = _char(id)
+		var taker: Dictionary = _char(trades[id]["with"])
+		for item in trades[id]["offer"]:
+			var amount: int = trades[id]["offer"][item]
+			if amount <= 0:
+				continue
+			giver["inventory"][item] -= amount
+			taker["inventory"][item] = int(taker["inventory"].get(item, 0)) + amount
+			# A tool's wear goes with it.
+			if giver["wear"].has(item):
+				taker["wear"][item] = giver["wear"][item]
+				giver["wear"].erase(item)
+	_push_inventory(peer)
+	_push_inventory(other)
+	_end_trade(peer, "The trade is done")
 
 
 func _send_home(peer: int, reason: String) -> void:
@@ -1230,31 +1538,32 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			cl_bag_remove.rpc(arg)
 			_grant_all(peer, found)
 		"chest_open":
-			if typeof(arg) == TYPE_INT and structures.has(arg) and structures[arg].kind == "chest" and pos.distance_to(structures[arg].position) < 7.0:
+			if typeof(arg) == TYPE_INT:
 				_show_chest(peer, arg)
 		"chest_put", "chest_take":
 			# arg is [chest id, item, how many].
 			if typeof(arg) != TYPE_ARRAY or arg.size() != 3 or typeof(arg[0]) != TYPE_INT or typeof(arg[1]) != TYPE_STRING or typeof(arg[2]) != TYPE_INT:
 				return
-			if not structures.has(arg[0]) or structures[arg[0]].kind != "chest" or pos.distance_to(structures[arg[0]].position) > 7.0:
+			var box = _container(peer, arg[0])
+			if box == null:
 				return
-			var chest: Dictionary = structures[arg[0]].items
+			var chest: Dictionary = box["items"]
 			var from: Dictionary = inv if action == "chest_put" else chest
 			var to: Dictionary = chest if action == "chest_put" else inv
 			var item: String = arg[1]
 			var amount: int = mini(arg[2], int(from.get(item, 0)))
 			if action == "chest_put":
 				# Only as many as the chest has room for.
-				amount = mini(amount, int((CHEST_LIMIT - Items.weight(chest)) / Items.weight_of(item)))
+				amount = mini(amount, int((box["limit"] - Items.weight(chest)) / maxf(Items.weight_of(item), 0.001)))
 				if amount <= 0 and int(from.get(item, 0)) > 0:
-					_notice(peer, "The chest is full")
+					_notice(peer, "There is no room for that")
 			if amount <= 0:
 				return
 			from[item] -= amount
 			to[item] = int(to.get(item, 0)) + amount
 			# A tool's wear travels with it.
 			if Items.max_uses(item) > 0:
-				var marks: Dictionary = structures[arg[0]].wear
+				var marks: Dictionary = box["wear"]
 				if action == "chest_put" and c["wear"].has(item):
 					marks[item] = c["wear"][item]
 					c["wear"].erase(item)
@@ -1263,6 +1572,63 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 					marks.erase(item)
 			_push_inventory(peer)
 			_show_chest(peer, arg[0])
+		"exchange_open":
+			if _at_service(pos, "exchange"):
+				_show_exchange(peer)
+		"town_sell":
+			# arg is [item, how many]: the town buys anything, cheaply.
+			if not _at_service(pos, "exchange") or typeof(arg) != TYPE_ARRAY or arg.size() != 2 or typeof(arg[0]) != TYPE_STRING or typeof(arg[1]) != TYPE_INT:
+				return
+			if not Items.tradeable(arg[0]):
+				return
+			var sold: int = mini(arg[1], int(inv.get(arg[0], 0)))
+			if sold > 0:
+				inv[arg[0]] -= sold
+				_grant(peer, "Coins", sold * Items.value_of(arg[0]))
+				_show_exchange(peer)
+		"offer":
+			# arg is ["sell" or "buy", item, how many, coins each].
+			if not _at_service(pos, "exchange") or typeof(arg) != TYPE_ARRAY or arg.size() != 4 or typeof(arg[0]) != TYPE_STRING or typeof(arg[1]) != TYPE_STRING or typeof(arg[2]) != TYPE_INT or typeof(arg[3]) != TYPE_INT:
+				return
+			_post_offer(peer, arg[0], arg[1], arg[2], arg[3])
+			_show_exchange(peer)
+		"offer_cancel":
+			if not _at_service(pos, "exchange") or typeof(arg) != TYPE_INT or not offers.has(arg) or offers[arg]["key"] != peer_key[peer]:
+				return
+			# Hand back what was set aside for it.
+			var gone: Dictionary = offers[arg]
+			offers.erase(arg)
+			if gone["kind"] == "sell":
+				_grant(peer, gone["item"], gone["amount"])
+			else:
+				_grant(peer, "Coins", gone["amount"] * gone["price"])
+			_show_exchange(peer)
+		"collect":
+			if _at_service(pos, "exchange") and not c["collect"].is_empty():
+				var due: Dictionary = c["collect"]
+				c["collect"] = {}
+				_grant_all(peer, due)
+				_show_exchange(peer)
+		"trade_ask":
+			_trade_ask(peer, pos)
+		"trade_add":
+			# arg is [item, how many more (or fewer) to offer].
+			if trades.has(peer) and typeof(arg) == TYPE_ARRAY and arg.size() == 2 and typeof(arg[0]) == TYPE_STRING and typeof(arg[1]) == TYPE_INT:
+				var deal: Dictionary = trades[peer]
+				deal["offer"][arg[0]] = clampi(int(deal["offer"].get(arg[0], 0)) + arg[1], 0, int(inv.get(arg[0], 0)))
+				deal["ok"] = false
+				trades[deal["with"]]["ok"] = false
+				_show_trade(peer)
+		"trade_ok":
+			if trades.has(peer):
+				trades[peer]["ok"] = true
+				if trades[trades[peer]["with"]]["ok"]:
+					_finish_trade(peer)
+				else:
+					_show_trade(peer)
+		"trade_cancel":
+			if trades.has(peer):
+				_end_trade(peer, "The trade was called off")
 		"cook":
 			if not near_fire(pos, 6.0):
 				return
@@ -1444,6 +1810,7 @@ func save_world() -> void:
 		"next_structure_id": next_structure_id, "structures": built,
 		"stocks": stocks, "regrow": regrow, "creatures": animals,
 		"characters": characters, "bags": dropped,
+		"offers": offers, "next_offer_id": next_offer_id, "last_price": last_price,
 	}
 	# Write beside the old file first, so a crash cannot leave half a save.
 	var file := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
@@ -1490,6 +1857,9 @@ func _load_world() -> void:
 			structures[entry[0]].items = entry[5]
 			structures[entry[0]].wear = entry[6]
 	next_structure_id = data["next_structure_id"]
+	offers = data.get("offers", {})
+	next_offer_id = data.get("next_offer_id", 1)
+	last_price = data.get("last_price", {})
 	for entry in data.get("bags", []):
 		_drop_bag(entry[0], entry[1], entry[2], entry[3])
 	var stocks: Dictionary = data["stocks"]
@@ -1511,6 +1881,13 @@ func _server_tick(delta: float) -> void:
 			cl_resource_update.rpc(id, resources[id].max_stock())
 
 	# Showers come and go.
+	for id in trades.keys():
+		if trades.has(id):
+			var a = player_position(id)
+			var b = player_position(trades[id]["with"])
+			if a == null or b == null or a.distance_to(b) > 12.0:
+				_end_trade(id, "The trade was called off")
+
 	for id in bags.keys():
 		bags[id].time_left -= delta
 		if bags[id].time_left <= 0.0:
@@ -1575,6 +1952,9 @@ func _on_peer_disconnected(id: int) -> void:
 				cl_creature_owner.rpc(animal.index, -1, animal.staying, player_names.get(id, "Someone"))
 		if peer_key.has(id):
 			print("%s left" % player_names.get(id, "A player"))
+		if trades.has(id):
+			_end_trade(id, "The trade was called off")
+		trade_asks.erase(id)
 		peer_key.erase(id)
 		fishers.erase(id)
 		save_world()
@@ -1717,18 +2097,6 @@ func _build_rain() -> void:
 	add_child(rain)
 
 
-func _find_spawn() -> Vector3:
-	var start: Vector2 = terrain.start_point()
-	for r in range(0, 60, 3):
-		for a in 12:
-			var x: float = start.x + cos(a * TAU / 12.0) * r
-			var z: float = start.y + sin(a * TAU / 12.0) * r
-			var h: float = terrain.height_at(x, z)
-			if h > 1.8 and h < 5.0:
-				return Vector3(x, h + 0.5, z)
-	return Vector3(start.x, terrain.height_at(start.x, start.y) + 0.5, start.y)
-
-
 ## Players start in a ring around the spawn so they do not overlap.
 func _spawn_for(id: int) -> Vector3:
 	var a: float = float(id % 12) / 12.0 * TAU
@@ -1760,6 +2128,8 @@ func _scatter(kind: int, count: int, min_h: float, max_h: float) -> void:
 		node.id = resources.size()
 		node.setup(kind, rng, p.y, _tier_at(p, node.id, kind))
 		node.cull_beyond(RESOURCE_VIEW_DISTANCE)
+		if town_at(p, 2.0) != "":
+			node.clear()
 		add_child(node)
 		node.global_position = p
 		node.rotation.y = rng.randf() * TAU
@@ -1914,8 +2284,9 @@ func _test_survival() -> void:
 
 	# A two-square house with a doorway, a bed inside, and a fire outside.
 	var g: float = StructureScript.GRID
-	var x0: float = roundf((spawn.x + 9.0) / g) * g
-	var z0: float = roundf(spawn.z / g) * g
+	var camp: Vector3 = _test_camp()
+	var x0: float = roundf(camp.x / g) * g
+	var z0: float = roundf(camp.z / g) * g
 	player.global_position = Vector3(x0 + 1.5, terrain.height_at(x0 + 1.5, z0 + 5.0) + 0.6, z0 + 5.0)
 	await get_tree().create_timer(0.4).timeout
 	var half: float = g * 0.5
@@ -2034,10 +2405,103 @@ func _test_fishing() -> void:
 			await get_tree().create_timer(0.3).timeout
 
 
+## `--test-market` checks the towns, the safe zone, selling to the town,
+## offers, and the bank, with one player.
+func _test_market(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var names := PackedStringArray()
+	for town in towns:
+		names.append("%s at %s in %s" % [town.town_name, town.position.round(), terrain.REGION_NAME[terrain.region_at(town.position.x, town.position.z)]])
+	print("TEST towns: %s; spawn is %.0f m from the first" % ["; ".join(names), spawn.distance_to(towns[0].position)])
+
+	var town = towns[0]
+	request("test_set", {"Wood": 50, "Stone": 20, "Copper Ore": 4, "Stone Axe": 1})
+	player.global_position = town.exchange.global_position + Vector3(0.0, 0.6, -2.0)
+	await get_tree().create_timer(0.5).timeout
+	var before: float = player.health
+	damage_player(multiplayer.get_unique_id(), 20.0, "Wolf")
+	player.build_piece("campfire", player.global_position + Vector3(2.0, -0.6, 0.0), 0.0)
+	await get_tree().create_timer(0.4).timeout
+	print("TEST safe: in_town='%s' health_change=%.0f structures=%d message='%s'" % [player.town, player.health - before, structures.size(), player.message])
+
+	request("exchange_open")
+	request("town_sell", ["Wood", 10])
+	request("town_sell", ["Copper Ore", 4])
+	request("town_sell", ["Stone Axe", 1])
+	request("offer", ["sell", "Stone", 12, 5])
+	request("offer", ["buy", "Hardwood", 3, 6])
+	request("offer", ["buy", "Elderwood", 99, 999])
+	await get_tree().create_timer(0.5).timeout
+	print("TEST exchange: inventory=%s offers=%s message='%s'" % [player.inventory, hud.market.state["mine"], player.message])
+	if shot_path != "":
+		get_viewport().get_texture().get_image().save_png(shot_path)
+	request("offer_cancel", hud.market.state["mine"][0][0])
+	await get_tree().create_timer(0.4).timeout
+	print("TEST cancelled: inventory=%s offers=%d" % [player.inventory, hud.market.state["mine"].size()])
+	hud.toggle_menu()
+
+	player.global_position = town.bank.global_position + Vector3(0.0, 0.6, -3.0)
+	await get_tree().create_timer(0.5).timeout
+	request("chest_open", -1)
+	request("chest_put", [-1, "Coins", 20])
+	request("chest_put", [-1, "Stone Axe", 1])
+	await get_tree().create_timer(0.4).timeout
+	request("test_die")
+	await get_tree().create_timer(0.6).timeout
+	print("TEST bank: carried=%s banked=%s bags=%d" % [player.inventory, _char(multiplayer.get_unique_id())["bank"] if is_host else hud.chest_items, bags.size()])
+	player.global_position = spawn + Vector3(0.0, 0.5, 60.0 if false else -45.0)
+	await get_tree().create_timer(0.6).timeout
+	before = player.health
+	damage_player(multiplayer.get_unique_id(), 20.0, "Wolf")
+	await get_tree().create_timer(0.3).timeout
+	print("TEST outside: in_town='%s' health_change=%.0f" % [player.town, player.health - before])
+	save_world()
+	get_tree().quit()
+
+
+## `--test-trade` is run by a host and a client together: one sells at the
+## exchange, the other buys, and then they swap goods hand to hand.
+func _test_trade(shot_path: String) -> void:
+	while remote_players.is_empty():
+		await get_tree().create_timer(0.2).timeout
+	await get_tree().create_timer(1.0).timeout
+	var town = towns[0]
+	var side: float = -1.0 if is_host else 1.0
+	request("test_set", {"Stone": 30} if is_host else {"Coins": 100, "Wood": 5})
+	player.global_position = town.exchange.global_position + Vector3(side, 0.6, -2.0)
+	await get_tree().create_timer(1.5 if is_host else 3.0).timeout
+	request("exchange_open")
+	if is_host:
+		request("offer", ["sell", "Stone", 10, 4])
+	else:
+		request("offer", ["buy", "Stone", 6, 5])
+	await get_tree().create_timer(3.0 if is_host else 1.5).timeout
+	request("collect")
+	await get_tree().create_timer(0.5).timeout
+	print("TEST exchange: inventory=%s offers=%s last_stone=%s" % [player.inventory, hud.market.state["mine"], hud.market.state["book"].get("Stone", {})])
+	hud.toggle_menu()
+
+	await get_tree().create_timer(0.5 if is_host else 1.0).timeout
+	request("trade_ask")
+	await get_tree().create_timer(2.0 if is_host else 1.5).timeout
+	request("trade_add", ["Stone", 5] if is_host else ["Wood", 5])
+	request("trade_add", ["Stone", 999] if is_host else ["Coins", -3])
+	await get_tree().create_timer(1.5).timeout
+	print("TEST trade offers: %s" % hud.market.trade_state)
+	if shot_path != "":
+		get_viewport().get_texture().get_image().save_png(shot_path)
+	request("trade_ok")
+	await get_tree().create_timer(2.0).timeout
+	print("TEST traded: inventory=%s message='%s' trade_open=%s" % [player.inventory, player.message, hud.market.trade.visible])
+	await get_tree().create_timer(1.0 if is_host else 0.2).timeout
+	get_tree().quit()
+
+
 ## `--test-death` stores things in a chest, wears and mends a tool, dies,
 ## and goes back for the bag.
 func _test_death() -> void:
 	request("test_set", {"Wood": 30, "Stone": 6, "Fiber": 10, "Raw Meat": 2})
+	player.global_position = _test_camp() + Vector3(0.0, 0.6, 0.0)
 	await get_tree().create_timer(0.4).timeout
 	request("craft", 0)
 	var here: Vector3 = player.global_position
@@ -2153,6 +2617,19 @@ func _nearest_resource(kind: int, tier: int) -> Node3D:
 			if best == null or node.global_position.distance_to(player.global_position) < best.global_position.distance_to(player.global_position):
 				best = node
 	return best
+
+
+## Dry, fairly low ground just outside the first town, for tests that build.
+func _test_camp() -> Vector3:
+	var town: Vector3 = towns[0].position
+	for ring in range(2, 8):
+		for step in 12:
+			var a: float = step * TAU / 12.0
+			var at := Vector3(town.x + cos(a) * (TownScript.RADIUS + ring * 6.0), 0.0, town.z + sin(a) * (TownScript.RADIUS + ring * 6.0))
+			at.y = terrain.height_at(at.x, at.z)
+			if at.y > 1.8 and at.y < 6.0 and town_at(at, 10.0) == "":
+				return at
+	return town + Vector3(TownScript.RADIUS + 15.0, 0.0, 0.0)
 
 
 func _test_swing(node: Node3D, times: int) -> void:
