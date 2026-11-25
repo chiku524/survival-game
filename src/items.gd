@@ -64,10 +64,13 @@ const ITEMS := {
 	"Arrow": {"tier": 1, "weight": 0.1},
 	"Battering Ram": {"tier": 2, "weight": 45.0, "siege": 150.0},
 	"Bandage": {"tier": 1, "heals": 35.0, "weight": 0.2},
+	"Leather": {"tier": 2, "weight": 0.5},
+	"Leather Armor": {"tier": 1, "armor": 0.55, "insulation": 0.5, "weight": 3.0},
+	"Leather Pack": {"tier": 1, "carry": 40.0, "weight": 1.0},
 }
 ## Fighting with nothing in hand.
 const FISTS := {"damage": 10.0, "reach": 3.5}
-## Carrying more than this slows you to a trudge.
+## Carrying more than this, without a pack, slows you to a trudge.
 const CARRY_LIMIT := 80.0
 ## What the town pays for one piece of wood, stone, or ore of each tier.
 const TIER_VALUE := [0, 1, 4, 12, 35, 100]
@@ -102,6 +105,10 @@ static func _recipes() -> Array:
 		list.append({"item": metal + " Pickaxe", "cost": {bar: 3, wood: 2, "Fiber": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Twice the %s and below per swing" % ORE[tier].to_lower()})
 		list.append({"item": metal + " Armor", "cost": {bar: 6, "Hide": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Bites and blows hurt %d%% less" % roundi((1.0 - ITEMS[metal + " Armor"]["armor"]) * 100.0)})
 		list.append({"item": metal + " Spear", "cost": {bar: 2, wood: 3, "Fiber": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Hits for %d" % int(ITEMS[metal + " Spear"]["damage"])})
+	# Leather work: its experience goes to Skinning, not Crafting.
+	list.append({"item": "Leather", "cost": {"Hide": 2}, "once": false, "tier": 1, "station": "rack", "skill": "Skinning", "xp": 15.0, "info": "Tanned from hides at a tanning rack"})
+	list.append({"item": "Leather Armor", "cost": {"Leather": 5, "Fiber": 4}, "once": true, "tier": 1, "station": "", "skill": "Skinning", "info": "Bites hurt 45% less; as warm as hide, and lighter"})
+	list.append({"item": "Leather Pack", "cost": {"Leather": 4, "Fiber": 6}, "once": true, "tier": 1, "station": "", "skill": "Skinning", "info": "Carry 40 more before you are slowed"})
 	list.append({"item": "Battering Ram", "cost": {"Hardwood": 20, "Copper Bar": 4, "Fiber": 10}, "once": true, "tier": 2, "station": "workbench", "info": "Breaks buildings in a war; very heavy. Press X at an enemy building"})
 	return list
 
@@ -222,6 +229,15 @@ static func best_armor(inventory: Dictionary) -> String:
 		if has(inventory, item) and info.has("armor") and (best == "" or info["armor"] < ITEMS[best]["armor"]):
 			best = item
 	return best
+
+
+## How much can be carried before the load slows a player: more with a pack.
+static func carry_limit(inventory: Dictionary) -> float:
+	var extra := 0.0
+	for item in inventory:
+		if has(inventory, item):
+			extra = maxf(extra, ITEMS.get(item, {}).get("carry", 0.0))
+	return CARRY_LIMIT + extra
 
 
 ## How heavy one of an item is.

@@ -2,7 +2,7 @@ extends RefCounted
 ## Skills, levels, and experience. A character's skills are a dictionary of
 ## skill name to total experience; everything else is worked out from that.
 
-const NAMES := ["Woodcutting", "Mining", "Foraging", "Fishing", "Hunting", "Cooking", "Crafting", "Building", "Taming", "Combat"]
+const NAMES := ["Woodcutting", "Mining", "Foraging", "Fishing", "Hunting", "Cooking", "Crafting", "Building", "Taming", "Combat", "Skinning"]
 const MAX_LEVEL := 99
 const TIERS := 5
 ## The skill level that opens each tier of resource (index 0 is unused).
@@ -18,12 +18,13 @@ const INFO := {
 	"Mining": "Opens better ore at 15, 35, 55, and 75",
 	"Foraging": "One more berry per bush every 20 levels",
 	"Fishing": "Opens bigger fish at 15, 35, 55, and 75",
-	"Hunting": "More meat and hide at 20 and 50",
+	"Hunting": "More meat from a kill at 20 and 50",
 	"Cooking": "A growing chance of an extra portion",
 	"Crafting": "Opens better tools at 5, 12, 25, and 40",
 	"Building": "Experience for every piece placed",
 	"Taming": "Animals need one meal fewer from 20",
 	"Combat": "1% more damage per level",
+	"Skinning": "Skin dead animals and tan hides; one more hide at 20 and 50",
 }
 
 ## Total experience needed to reach each level; index 1 is level 1 (zero).

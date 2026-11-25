@@ -142,7 +142,7 @@ func _process(_delta: float) -> void:
 			lines.append("%s  x%d%s" % [item, player.inventory[item], worn])
 	if lines.size() == 1:
 		lines.append("(empty)")
-	lines.append("Weight  %d / %d%s" % [roundi(player.carried_weight), int(Items.CARRY_LIMIT), "  TOO HEAVY" if player.overloaded() else ""])
+	lines.append("Weight  %d / %d%s" % [roundi(player.carried_weight), int(Items.carry_limit(player.inventory)), "  TOO HEAVY" if player.overloaded() else ""])
 	inv_label.text = "\n".join(lines)
 
 
@@ -254,6 +254,22 @@ func toggle_menu() -> void:
 		menu.visible = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		refresh_menu()
+
+
+## The wheel scrolls the open menu's list wherever the pointer is: the list
+## under it if there is one, otherwise whichever list is showing.
+func _input(event: InputEvent) -> void:
+	if not menu_open or not menu.visible or not (event is InputEventMouseButton and event.pressed):
+		return
+	if event.button_index != MOUSE_BUTTON_WHEEL_UP and event.button_index != MOUSE_BUTTON_WHEEL_DOWN:
+		return
+	var pick: ScrollContainer = null
+	for list in menu.find_children("*", "ScrollContainer", true, false):
+		if list.is_visible_in_tree() and (pick == null or list.get_global_rect().has_point(event.position)):
+			pick = list
+	if pick != null:
+		pick.scroll_vertical += 70 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -70
+	get_viewport().set_input_as_handled()
 
 
 func close_menu() -> void:

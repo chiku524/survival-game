@@ -155,6 +155,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_block(false)
 	elif event is InputEventMouseButton and event.pressed:
 		if not captured:
+			# A click on the world closes whatever is open; the wheel does not.
+			if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
+				return
 			hud.close_menu()
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif event.button_index == MOUSE_BUTTON_LEFT:
@@ -320,7 +323,7 @@ func count(item: String) -> int:
 
 ## True when carrying too much to do more than trudge.
 func overloaded() -> bool:
-	return carried_weight > Items.CARRY_LIMIT
+	return carried_weight > Items.carry_limit(inventory)
 
 
 ## How worn something is, from 1 (new) down to 0. Things that do not wear
@@ -472,6 +475,10 @@ func _update_prompt() -> void:
 			prompt = "%s\n[Click] Attack   [T] Trade" % world.player_names.get(obj.get_meta("peer"), "Player")
 			return
 		if obj.has_method("creature_name"):
+			if not obj.is_alive():
+				if dist <= REACH + 1.5:
+					prompt = "Dead %s\n[E] Skin it for its hide" % obj.creature_name().to_lower()
+				return
 			if obj.owner_id == multiplayer.get_unique_id():
 				prompt = "Your %s\n[E] Tell it to %s" % [obj.creature_name().to_lower(), "follow" if obj.staying else "stay"]
 			elif obj.is_tame():
@@ -507,7 +514,7 @@ func _primary() -> void:
 	var hit: Dictionary = _aim(AIM_REACH)
 	# With the bow in hand a click looses an arrow, unless it is aimed at
 	# something to gather or use.
-	if held == "Bow" and (hit.is_empty() or hit["collider"].has_meta("peer") or (hit["collider"].has_method("creature_name") and not hit["collider"].is_tame())):
+	if held == "Bow" and (hit.is_empty() or hit["collider"].has_meta("peer") or (hit["collider"].has_method("creature_name") and hit["collider"].is_alive() and not hit["collider"].is_tame())):
 		_shoot()
 		return
 	if not hit.is_empty() and hit["collider"].has_meta("peer"):
@@ -515,7 +522,7 @@ func _primary() -> void:
 			_swing()
 			world.request("hit", hit["collider"].get_meta("peer"))
 		return
-	if not hit.is_empty() and hit["collider"].has_method("creature_name"):
+	if not hit.is_empty() and hit["collider"].has_method("creature_name") and hit["collider"].is_alive():
 		if swing_timer > 0.0 or blocking:
 			return
 		_swing()
@@ -579,7 +586,11 @@ func _food_for(creature: Object) -> String:
 
 ## E on an animal: feed a wild one to tame it, or tell your own to stay/follow.
 func _interact_creature(creature: Object, distance: float) -> void:
-	if creature.owner_id == multiplayer.get_unique_id():
+	if not creature.is_alive():
+		if distance <= REACH + 1.5:
+			Sounds.play(self, "rustle", -8.0)
+			world.request("skin", creature.index)
+	elif creature.owner_id == multiplayer.get_unique_id():
 		world.request_command(creature.index)
 	elif creature.is_tame() or distance > _weapon_reach() + 1.0:
 		pass

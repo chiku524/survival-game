@@ -8,7 +8,8 @@ const Mat := preload("res://src/materials.gd")
 const Sounds := preload("res://src/sounds.gd")
 
 enum Kind { DEER, BOAR, WOLF }
-enum Gait { IDLE, WALK, RUN, DEAD }
+## DEAD is a body lying where it fell; GONE is nothing there until it comes back.
+enum Gait { IDLE, WALK, RUN, DEAD, GONE }
 
 const NAME := ["Deer", "Boar", "Wolf"]
 ## Animals of the outer regions are bigger, tougher, and bite harder.
@@ -32,6 +33,8 @@ const QUIET_SPEED := 2.5
 const ATTACK_RANGE := 1.7
 const ATTACK_INTERVAL := 1.3
 const RESPAWN_SECONDS := 150.0
+## How long a body lies before it is gone, if nobody skins it.
+const BODY_SECONDS := 100.0
 ## Predators leave players alone this close to a campfire.
 const FIRE_FEAR := 6.5
 
@@ -54,6 +57,7 @@ var dir := Vector3.FORWARD
 var timer := 0.0
 var bite_timer := 0.0
 var respawn_timer := 0.0
+var body_timer := 0.0
 ## Seconds left of being on edge after getting hurt.
 var alert := 0.0
 ## Network id of the player who tamed this animal, or 0 if it is wild.
@@ -144,7 +148,13 @@ func _size() -> Vector3:
 
 
 func is_alive() -> bool:
-	return gait != Gait.DEAD
+	return gait < Gait.DEAD
+
+
+## Server: the body has been skinned, and is cleared away.
+func skin() -> void:
+	gait = Gait.GONE
+	_show_state()
 
 
 func is_tame() -> bool:
@@ -174,7 +184,8 @@ func restore(pos: Vector3, new_health: float, dead: bool, respawn: float, key: S
 	respawn_timer = respawn
 	feeds = fed
 	if dead:
-		gait = Gait.DEAD
+		# Bodies do not last through a save.
+		gait = Gait.GONE
 		visible = false
 		shape.disabled = true
 	if key != "":
@@ -197,7 +208,7 @@ func feed() -> String:
 
 ## Server: apply a hit. Returns true if this killed the animal.
 func take_damage(amount: float) -> bool:
-	if gait == Gait.DEAD:
+	if gait >= Gait.DEAD:
 		return false
 	health -= amount
 	alert = 8.0
@@ -207,25 +218,27 @@ func take_damage(amount: float) -> bool:
 		health = 0.0
 		gait = Gait.DEAD
 		respawn_timer = RESPAWN_SECONDS
+		body_timer = BODY_SECONDS
 		velocity = Vector3.ZERO
-		_show(false)
+		_show_state()
 		return true
 	return false
 
 
 ## Client: take the latest state from the server.
 func set_target(pos: Vector3, yaw: float, new_gait: int, new_health: float) -> void:
-	if new_health < health - 0.01 and gait != Gait.DEAD:
+	if new_health < health - 0.01 and gait < Gait.DEAD:
 		_cry()
-		if new_gait != Gait.DEAD:
+		if new_gait < Gait.DEAD:
 			_pop()
 	health = new_health
-	if (new_gait == Gait.DEAD) != (gait == Gait.DEAD):
-		_show(new_gait != Gait.DEAD)
+	var was: int = gait
+	gait = new_gait
+	if was != gait and (was >= Gait.DEAD or gait >= Gait.DEAD):
+		_show_state()
 		global_position = pos
 	target_pos = pos
 	target_yaw = yaw
-	gait = new_gait
 
 
 func _physics_process(delta: float) -> void:
@@ -241,15 +254,19 @@ func _physics_process(delta: float) -> void:
 
 
 func _simulate(delta: float) -> void:
-	if gait == Gait.DEAD:
+	if gait >= Gait.DEAD:
 		respawn_timer -= delta
+		body_timer -= delta
+		if gait == Gait.DEAD and body_timer <= 0.0:
+			gait = Gait.GONE
+			_show_state()
 		if respawn_timer <= 0.0:
 			global_position = world.creature_point(kind, true, tier)
 			health = max_health()
 			gait = Gait.IDLE
 			timer = 0.0
 			alert = 0.0
-			_show(true)
+			_show_state()
 		return
 	bite_timer -= delta
 	alert = maxf(alert - delta, 0.0)
@@ -387,7 +404,7 @@ func _voice(delta: float) -> void:
 			growl_wait = 4.0
 			Sounds.play_at(self, global_position, "growl" if kind == Kind.WOLF else "grunt", -2.0, 1.0, 55.0)
 		last_gait = gait
-	if gait == Gait.DEAD or not wild_hunter:
+	if gait >= Gait.DEAD or not wild_hunter:
 		return
 	voice_timer -= delta
 	if voice_timer <= 0.0:
@@ -415,7 +432,7 @@ func _animate(delta: float) -> void:
 		legs[i].rotation.x = lerp_angle(legs[i].rotation.x, sin(phase + offset) * stride, 12.0 * delta)
 		# The lower leg folds back as the leg swings forward.
 		knees[i].rotation.x = lerp_angle(knees[i].rotation.x, -maxf(cos(phase + offset), 0.0) * stride * 1.5, 12.0 * delta)
-	if gait == Gait.DEAD:
+	if gait >= Gait.DEAD:
 		return
 	idle_time += delta
 	var moving: float = stride / 0.75
@@ -435,19 +452,22 @@ func _animate(delta: float) -> void:
 		ears[i].rotation.x = ear_rest[i] - flick
 
 
-func _show(alive: bool) -> void:
-	shape.set_deferred("disabled", not alive)
+## Stand, lie where it fell, or be gone, as `gait` says.
+func _show_state() -> void:
+	# A body can still be aimed at; it is solid until it is cleared away.
+	shape.set_deferred("disabled", gait == Gait.GONE)
 	if collapse != null:
 		collapse.kill()
-	if alive:
+	if gait < Gait.DEAD:
 		model.rotation.z = 0.0
 		visible = true
-	else:
-		# Fall over, lie there a moment, then vanish.
+	elif gait == Gait.DEAD:
+		visible = true
+		label.visible = false
 		collapse = create_tween()
 		collapse.tween_property(model, "rotation:z", PI * 0.5, 0.35)
-		collapse.tween_interval(3.0)
-		collapse.tween_callback(hide)
+	else:
+		visible = false
 
 
 ## A quick swell when hit.

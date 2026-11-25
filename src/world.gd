@@ -175,6 +175,7 @@ func _ready() -> void:
 	var test_war := false
 	var test_bow := false
 	var test_hold := false
+	var test_skin := false
 	var test_speed := false
 	var test_settings := false
 	var save_arg := ""
@@ -218,6 +219,8 @@ func _ready() -> void:
 			test_bow = true
 		elif arg == "--test-hold":
 			test_hold = true
+		elif arg == "--test-skin":
+			test_skin = true
 		elif arg == "--test-speed":
 			test_speed = true
 		elif arg == "--test-settings":
@@ -307,7 +310,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_bow or test_hold or test_settings
+	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_bow or test_hold or test_skin or test_settings
 	allow_tests = allow_tests or testing
 	is_host = multiplayer.is_server()
 	my_key = _load_key(profile)
@@ -348,6 +351,8 @@ func _ready() -> void:
 		_test_bow()
 	elif test_hold:
 		_test_hold(shot_path)
+	elif test_skin:
+		_test_skin(shot_path)
 	elif test_war:
 		_test_war(shot_path)
 	elif test_civ:
@@ -464,7 +469,10 @@ func nearest_threat(from: Vector3, radius: float) -> Variant:
 func pet_kill(owner_id: int, victim) -> void:
 	if _char(owner_id) == null:
 		return
-	_grant_all(owner_id, victim.drops())
+	# The owner gets the meat; the hide is on the body for whoever skins it.
+	var drops: Dictionary = victim.drops()
+	drops.erase("Hide")
+	_grant_all(owner_id, drops)
 
 
 ## True if a campfire is burning within `radius` of the point.
@@ -646,7 +654,7 @@ func repair_problem(recipe: Dictionary, inventory: Dictionary, wear: Dictionary,
 	if most == 0 or not Items.has(inventory, item) or int(wear.get(item, most)) >= most:
 		return "Not worn"
 	if recipe["station"] != "" and not near_structure(recipe["station"], at, 6.0):
-		return "Needs a %s close by" % recipe["station"]
+		return "Needs a %s close by" % StructureScript.PIECES[recipe["station"]]["name"].to_lower()
 	if not Items.can_afford(inventory, Items.repair_cost(recipe)):
 		return "Not enough materials"
 	return ""
@@ -671,7 +679,7 @@ func craft_problem(recipe: Dictionary, inventory: Dictionary, skills: Dictionary
 	if Skills.level_of(skills, "Crafting") < need:
 		return "Needs Crafting level %d" % need
 	if recipe["station"] != "" and not near_structure(recipe["station"], at, 6.0):
-		return "Needs a %s close by" % recipe["station"]
+		return "Needs a %s close by" % StructureScript.PIECES[recipe["station"]]["name"].to_lower()
 	if not Items.can_afford(inventory, recipe["cost"]):
 		return "Not enough materials"
 	return ""
@@ -927,7 +935,7 @@ func _believable(id: int, pos: Vector3) -> bool:
 	var m: Dictionary = moves[id]
 	var dt: float = clampf((now - m["time"]) / 1000.0, 0.02, 30.0)
 	var top: float = PlayerScript.SPRINT_SPEED
-	if Items.weight(_char(id)["inventory"]) > Items.CARRY_LIMIT:
+	if Items.weight(_char(id)["inventory"]) > Items.carry_limit(_char(id)["inventory"]):
 		top = PlayerScript.WALK_SPEED * 0.45
 	var flat: float = Vector2(pos.x - m["pos"].x, pos.z - m["pos"].z).length()
 	if flat > top * 1.4 * dt + 1.5 or pos.y - m["pos"].y > 9.0 * dt + 1.5:
@@ -1198,7 +1206,9 @@ func _hit_creature(peer: int, c: Dictionary, creature, damage: float) -> void:
 		# A practised hunter wastes less of the animal.
 		var hunting: int = Skills.level_of(c["skills"], "Hunting")
 		var bonus: int = 2 if hunting >= 50 else (1 if hunting >= 20 else 0)
+		# The meat is taken at once; the hide stays on the body until skinned.
 		var drops: Dictionary = creature.drops()
+		drops.erase("Hide")
 		for item in drops:
 			drops[item] += bonus
 		_grant_all(peer, drops)
@@ -1783,7 +1793,19 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			c["wear"].erase(recipe["item"])
 			_grant(peer, recipe["item"], recipe.get("makes", 1))
 			var worth: float = 30.0 if recipe["once"] else (12.0 if recipe["station"] == "furnace" else 5.0)
-			_xp(peer, "Crafting", worth * Skills.TIER_XP[recipe["tier"]])
+			_xp(peer, recipe.get("skill", "Crafting"), recipe.get("xp", worth) * Skills.TIER_XP[recipe["tier"]])
+		"skin":
+			if typeof(arg) != TYPE_INT or arg < 0 or arg >= creatures.size():
+				return
+			var body = creatures[arg]
+			if body.gait != CreatureScript.Gait.DEAD or not _peer_within(peer, body.global_position, MAX_FEED_DISTANCE):
+				return
+			# A practised hand spoils less of the hide.
+			var skinning: int = Skills.level_of(c["skills"], "Skinning")
+			var hides: int = body.drops()["Hide"] + (2 if skinning >= 50 else (1 if skinning >= 20 else 0))
+			body.skin()
+			_grant(peer, "Hide", hides)
+			_xp(peer, "Skinning", [20.0, 30.0, 35.0][body.kind] * (1.0 + 1.5 * (body.tier - 1)))
 		"repair":
 			if typeof(arg) != TYPE_INT or arg < 0 or arg >= Items.RECIPES.size():
 				return
@@ -2565,7 +2587,7 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 		for node in structures.values():
 			if node.kind == "chest":
 				stored = node.items
-		print("TEST storage: bags=%d chest=%s weight=%.0f/%d overloaded=%s wear=%s" % [bags.size(), stored, player.carried_weight, int(Items.CARRY_LIMIT), player.overloaded(), player.wear])
+		print("TEST storage: bags=%d chest=%s weight=%.0f/%d overloaded=%s wear=%s" % [bags.size(), stored, player.carried_weight, int(Items.carry_limit(player.inventory)), player.overloaded(), player.wear])
 		print("TEST character: day=%d health=%.0f hunger=%.0f inventory=%s at=%s" % [day, player.health, player.hunger, player.inventory, player.global_position.round()])
 		var levels := PackedStringArray()
 		for skill in Skills.NAMES:
@@ -3164,6 +3186,86 @@ func _test_bow() -> void:
 		await get_tree().create_timer(1.0).timeout
 		print("TEST shot %d: deer_health=%.0f of %.0f arrows=%d stamina=%.0f" % [shots, deer.health, deer.max_health(), player.count("Arrow"), player.stamina])
 	print("TEST hunted: alive=%s inventory=%s bow_uses=%s skills=%s" % [deer.is_alive(), player.inventory, player.wear.get("Bow"), player.skills])
+	get_tree().quit()
+
+
+## `--test-skin`: kill a deer, skin the body, tan the hides, make a pack,
+## and scroll the open menu with the wheel.
+func _test_skin(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	request("test_set", {"Spear": 1})
+	var deer = null
+	for animal in creatures:
+		if animal.kind == CreatureScript.Kind.DEER and (deer == null or animal.global_position.distance_to(player.global_position) < deer.global_position.distance_to(player.global_position)):
+			deer = animal
+	deer.posed = true
+	var at: Vector3 = deer.global_position
+	player.global_position = Vector3(at.x + 1.8, at.y + 0.3, at.z)
+	player.velocity = Vector3.ZERO
+	await get_tree().create_timer(0.5).timeout
+	var blows := 0
+	while deer.is_alive() and blows < 12:
+		request_attack(deer.index)
+		blows += 1
+		await get_tree().create_timer(0.5).timeout
+	deer.posed = false
+	player.look_at_point(deer.global_position + Vector3(0.0, 0.4, 0.0))
+	await get_tree().create_timer(0.6).timeout
+	print("TEST killed: blows=%d body=%s solid=%s inventory=%s prompt='%s'" % [blows, deer.gait == CreatureScript.Gait.DEAD, not deer.shape.disabled, player.inventory, player.prompt.replace("\n", " / ")])
+	if shot_path != "":
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-body.png"))
+	request_attack(deer.index)
+	await get_tree().create_timer(0.3).timeout
+	request("skin", deer.index)
+	await get_tree().create_timer(0.4).timeout
+	print("TEST skinned: gone=%s shown=%s inventory=%s skinning_xp=%s message='%s'" % [deer.gait == CreatureScript.Gait.GONE, deer.visible, player.inventory, player.skills.get("Skinning", 0), player.message])
+	request("skin", deer.index)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST skinned twice: hides=%d" % player.count("Hide"))
+	request("test_set", {"Spear": 1, "Hide": 9, "Wood": 6, "Fiber": 10})
+	var leather := -1
+	var pack := -1
+	for i in Items.RECIPES.size():
+		if Items.RECIPES[i]["item"] == "Leather":
+			leather = i
+		elif Items.RECIPES[i]["item"] == "Leather Pack":
+			pack = i
+	request("craft", leather)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST no rack: leather=%d message='%s'" % [player.count("Leather"), player.message])
+	var here: Vector3 = player.global_position
+	player.build_piece("rack", Vector3(here.x + 2.0, terrain.height_at(here.x + 2.0, here.z), here.z), 0.0)
+	await get_tree().create_timer(0.4).timeout
+	for i in 4:
+		request("craft", leather)
+	await get_tree().create_timer(0.4).timeout
+	print("TEST tanned: structures=%d leather=%d hides=%d skinning_xp=%s limit=%.0f" % [structures.size(), player.count("Leather"), player.count("Hide"), player.skills.get("Skinning", 0), Items.carry_limit(player.inventory)])
+	request("craft", pack)
+	await get_tree().create_timer(0.4).timeout
+	print("TEST pack: owned=%d limit=%.0f crafting_xp=%s skinning_xp=%s" % [player.count("Leather Pack"), Items.carry_limit(player.inventory), player.skills.get("Crafting", 0), player.skills.get("Skinning", 0)])
+	if shot_path != "":
+		player.global_position = Vector3(here.x + 2.6, terrain.height_at(here.x + 2.6, here.z + 3.0) + 0.3, here.z + 3.0)
+		player.look_at_point(Vector3(here.x + 2.0, terrain.height_at(here.x + 2.0, here.z) + 1.0, here.z))
+		await get_tree().create_timer(0.5).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path)
+	# The wheel scrolls the open menu instead of closing it.
+	player.hud.toggle_menu()
+	await get_tree().create_timer(0.3).timeout
+	var lists: Array = player.hud.menu.find_children("*", "ScrollContainer", true, false)
+	var before: Array = []
+	for list in lists:
+		before.append(list.scroll_vertical if list.is_visible_in_tree() else -1)
+	for i in 3:
+		var turn := InputEventMouseButton.new()
+		turn.button_index = MOUSE_BUTTON_WHEEL_DOWN
+		turn.pressed = true
+		turn.position = Vector2(20.0, 20.0)
+		Input.parse_input_event(turn)
+	await get_tree().create_timer(0.3).timeout
+	var after: Array = []
+	for list in lists:
+		after.append(list.scroll_vertical if list.is_visible_in_tree() else -1)
+	print("TEST wheel in menu: open=%s scroll before=%s after=%s" % [player.hud.menu_open, before, after])
 	get_tree().quit()
 
 

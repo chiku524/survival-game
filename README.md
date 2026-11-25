@@ -21,7 +21,7 @@ Playable prototype, built with [Godot 4](https://godotengine.org/) (made on 4.7)
 - Health, hunger, thirst, stamina, and warmth; sprinting burns food and water faster, long falls hurt, and cold nights, rain, and water chill you
 - Gathering wood, stone, berries, and fiber; used-up trees, rocks, and bushes grow back over time
 - Ten skills that level up as you use them and are never lost, and five tiers of trees, ore, fish, and tools that they open up
-- Crafting: axes, pickaxes, and spears in stone and four metals, plus a fishing rod, hide armor, and bandages
+- Crafting: axes, pickaxes, and spears in stone and four metals, plus a fishing rod, hide and leather armor, a leather pack, and bandages
 - Fishing: cast into open water, then press a random run of keys before the time runs out
 - Building: floors, walls, doorways, and roofs that snap together into houses, plus campfires, beds, furnaces, workbenches, and chests
 - Fighting decided by the server: stamina, blocking, bows, armor tiers, and rules for who may fight where
@@ -46,7 +46,7 @@ Press **Tab** for the craft and build menu.
 
 ![Craft and build menu](docs/crafting.png)
 
-- **Materials:** trees give wood, rocks give stone, and bushes give berries and fiber. Animals give raw meat and hide.
+- **Materials:** trees give wood, rocks give stone, and bushes give berries and fiber. Animals give raw meat when they fall, and the body lies where it fell for a while: aim at it and press E to skin it for its hide. Two hides tan into one leather at a tanning rack (Tab, Build), and leather makes leather armor and a pack that lets you carry 40 more.
 - **Tools:** the axe and pickaxe double what you gather. The spear is the best weapon; without one you fight with the axe or your fists. The game shows and uses whatever suits the job unless you turn the mouse wheel, which goes round everything you can hold: spears, axes, pickaxes, and the bow. A blow is then struck with what you hold (a pickaxe or bow is worth no more than fists), a click with the bow in hand looses an arrow, and trees and rocks are still worked with the right tool whatever you hold. One stop on the wheel hands the choice back to the game.
 - **Animals:** deer run away. Boars charge when you get close and can be outrun. Wolves are faster than you can walk, so fight, sprint, or get to a fire. Killed animals return elsewhere after a few minutes.
 - **Food:** cook raw meat and fish at a campfire (E), then eat with F. Cooked meat fills the most, then cooked fish, then berries.
@@ -95,7 +95,7 @@ Every blow is decided by the server, which knows where everyone is, what they ca
 - **Swings and stamina:** a swing costs 10 stamina and a bow shot 14. Sprinting spends the same stamina, so arriving out of breath matters. With too little you cannot swing.
 - **Blocking:** hold the **right mouse button**. A blow or bite from the front does 30% of its harm and costs you stamina instead; with none left your guard breaks. You walk slowly and cannot swing while blocking, and stamina does not come back.
 - **Bows:** craft a Bow and Arrows (five at a time), and press **Q** to loose one where you are looking, up to 45 m. Arrows fly straight and work on animals too.
-- **Armor:** copper, iron, cobalt and star armor take 50%, 58%, 66% and 74% off blows and bites, against 40% for hide. Only the best piece you carry counts, and hide is still the warmest.
+- **Armor:** copper, iron, cobalt and star armor take 50%, 58%, 66% and 74% off blows and bites, against 40% for hide and 45% for leather. Only the best piece you carry counts, and hide and leather are still the warmest.
 - **Against players** weapons do 60% of what they do to animals. A player killed by another drops a bag like anyone else.
 
 Where you may fight another player:
@@ -138,14 +138,14 @@ The island is about 600 metres across and split into five regions. You start on 
 ![Starfall Peaks](docs/starfall-peaks.png)
 
 - **Resources:** four in ten trees and rocks everywhere are ordinary. Most of the rest are the region's own tier, and a few are from the regions before it.
-- **Animals:** each region's animals have more health, bite harder, and are a little bigger than the last. An elder wolf has nearly four times the health of an ordinary one and bites three times as hard. They give more meat, hide, and Hunting experience, and they come back in their own region.
+- **Animals:** each region's animals have more health, bite harder, and are a little bigger than the last. An elder wolf has nearly four times the health of an ordinary one and bites three times as hard. They give more meat, hide, and Hunting and Skinning experience, and they come back in their own region.
 - **Cold:** in Ironmoor and Starfall Peaks you lose warmth all the time, on top of night, rain, and water. A roof halves it, hide armor halves it again, and a campfire still warms you.
 
 ### Skills and tiers
 
 ![Skills beside the craft and build lists](docs/skills.png)
 
-Everything you do trains one of ten skills, each from level 1 to 99. Early levels come quickly and each later one costs about a tenth more than the last. Skills are saved with your character and are never lost. Press **Tab** to see them; the skill you are training shows at the top of the screen as you earn experience.
+Everything you do trains one of eleven skills, each from level 1 to 99. Early levels come quickly and each later one costs about a tenth more than the last. Skills are saved with your character and are never lost. Press **Tab** to see them; the skill you are training shows at the top of the screen as you earn experience.
 
 | Skill | Trained by | What it does |
 | --- | --- | --- |
@@ -153,12 +153,13 @@ Everything you do trains one of ten skills, each from level 1 to 99. Early level
 | Mining | Mining rock and ore | Opens better ore at 15, 35, 55, and 75 |
 | Foraging | Picking bushes | One more berry per bush every 20 levels |
 | Fishing | Landing fish | Opens bigger fish at 15, 35, 55, and 75 |
-| Hunting | Killing animals | More meat and hide at 20 and 50 |
+| Hunting | Killing animals | More meat from a kill at 20 and 50 |
 | Cooking | Cooking at a campfire | A growing chance of an extra portion |
 | Crafting | Crafting and smelting | Opens better tools at 5, 12, 25, and 40 |
 | Building | Placing pieces | Nothing yet |
 | Taming | Feeding animals | Animals need one meal fewer from 20 |
 | Combat | Hitting animals | 1% more damage per level |
+| Skinning | Skinning bodies, tanning hides, and leather work | One more hide from a body at 20 and 50 |
 
 ![A furnace, a workbench, and a copper axe](docs/tiers.png)
 
@@ -209,7 +210,7 @@ Aim at a wild animal and press **E** to feed it. Deer and boars eat berries; wol
 - An animal that is eating does not bite or run, so keep the food coming. It takes about three seconds to finish each meal.
 - Deer bolt from anyone moving at walking speed. Hold **Ctrl** to sneak up on them.
 - A tame animal follows its owner and shows their name. Press **E** on your own animal to make it stay or follow again.
-- Tame boars and wolves attack wild boars and wolves that come close, and their owner gets the meat and hide.
+- Tame boars and wolves attack wild boars and wolves that come close, and their owner gets the meat. The body is left for anyone to skin.
 - Tame animals cannot be hurt by players. If their owner leaves the game they turn wild again.
 
 ## Running it
@@ -287,7 +288,7 @@ The server holds every character: what they carry, their health, hunger, thirst 
 
 Every key except Esc and the mouse buttons can be changed in Settings.
 | R / mouse wheel / right click | While building: turn, change piece, stop |
-| Mouse wheel | Otherwise: change what you hold |
+| Mouse wheel | Otherwise: change what you hold. With the menu open it scrolls the list |
 | X | Take apart the piece you are aiming at |
 | Esc | Release the mouse |
 | Q (after Esc) | Quit to the menu |
@@ -333,6 +334,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-settings` | Self-test: the first steps guide, changing keys, and the settings screen |
 | `--test-lan` | Self-test: sit at the menu for five seconds and report the games heard on the network |
 | `--test-speed` | Self-test for a client of a server that is not taking test requests: claim to jump 70 m and see whether the server puts you back |
+| `--test-skin` | Self-test: killing a deer, skinning the body, tanning, making a pack, and the wheel in the open menu |
 | `--test-hold` | Self-test: turning the mouse wheel through what is carried, and striking with what is held |
 | `--test-bow` | Self-test: making arrows and shooting a deer |
 | `--test-war` | Self-test for a host and a client together: blows, blocking, arrows, where fighting is refused, a declared war, and a town hall broken down |

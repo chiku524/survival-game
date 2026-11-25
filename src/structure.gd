@@ -10,7 +10,7 @@ const WALL_HEIGHT := 2.8
 ## How far walls and posts reach below floor level, to cover sloping ground.
 const SKIRT := 1.5
 
-const ORDER := ["floor", "wall", "doorway", "roof", "campfire", "bed", "workbench", "furnace", "chest", "townhall", "outpost"]
+const ORDER := ["floor", "wall", "doorway", "roof", "campfire", "bed", "workbench", "furnace", "rack", "chest", "townhall", "outpost"]
 const PIECES := {
 	"floor": {"health": 300, "name": "Floor", "cost": {"Wood": 4}, "grid": true, "info": "A level wooden floor on posts"},
 	"wall": {"health": 400, "name": "Wall", "cost": {"Wood": 4}, "grid": true, "info": "Snaps to the nearest edge of a floor square"},
@@ -20,6 +20,7 @@ const PIECES := {
 	"bed": {"name": "Bed", "cost": {"Wood": 6, "Fiber": 4, "Hide": 2}, "grid": false, "info": "You wake up here instead of where you started"},
 	"workbench": {"name": "Workbench", "cost": {"Wood": 8, "Stone": 2}, "grid": false, "info": "Stand close to craft metal tools"},
 	"chest": {"health": 200, "name": "Chest", "cost": {"Wood": 10}, "grid": false, "info": "Keeps things safe when you die"},
+	"rack": {"name": "Tanning Rack", "cost": {"Wood": 6, "Fiber": 4}, "grid": false, "info": "Stand close to tan hides into leather"},
 	"furnace": {"name": "Furnace", "cost": {"Stone": 12, "Wood": 2}, "grid": false, "info": "Stand close to smelt ore into bars"},
 	"townhall": {"health": 2500, "name": "Town Hall", "cost": {"Wood": 40, "Stone": 30}, "grid": false, "info": "Founds a civilization and claims the land around it"},
 	"outpost": {"health": 800, "name": "Outpost", "cost": {"Wood": 20, "Stone": 10}, "grid": false, "info": "Claims more land beside your civilization's own"},
@@ -115,6 +116,16 @@ func setup(k: String, ghost_material: Material = null) -> void:
 			_box(Vector3(0.4, 0.2, 0.3), Vector3(-0.45, 1.06, 0.0), _m(Mat.make(Color(0.36, 0.36, 0.39), 0.5)), false)
 			_box(Vector3(0.5, 0.06, 0.06), Vector3(0.35, 0.99, 0.1), beam, false)
 			_box(Vector3(0.14, 0.12, 0.2), Vector3(0.58, 1.0, 0.1), _m(Mat.make(Color(0.5, 0.5, 0.52), 0.8)), false)
+		"rack":
+			# A frame of poles with a hide laced into it, leaning back a little.
+			for x in [-0.8, 0.8]:
+				_box(Vector3(0.1, 1.9, 0.1), Vector3(x, 0.95, 0.0), beam)
+			_box(Vector3(1.8, 0.09, 0.09), Vector3(0.0, 1.85, 0.0), beam, false)
+			_box(Vector3(1.8, 0.09, 0.09), Vector3(0.0, 0.3, 0.0), beam, false)
+			_box(Vector3(1.25, 1.2, 0.03), Vector3(0.0, 1.08, 0.0), _m(Mat.make(Color(0.62, 0.45, 0.3), 0.95)), false)
+			for x in [-0.62, 0.62]:
+				for y in [0.5, 1.66]:
+					_box(Vector3(0.2, 0.025, 0.025), Vector3(x * 1.15, y, 0.0), _m(Mat.make(Color(0.75, 0.68, 0.52), 0.9)), false)
 		"furnace":
 			var stone: Material = _m(Mat.masonry(Color(0.44, 0.43, 0.42)))
 			_box(Vector3(1.2, 1.3, 1.2), Vector3(0.0, 0.65, 0.0), stone)
@@ -196,6 +207,8 @@ func prompt_text() -> String:
 			return "Workbench: stand here and press Tab to craft metal tools"
 		"furnace":
 			return "Furnace: stand here and press Tab to smelt ore"
+		"rack":
+			return "Tanning rack: stand here and press Tab to tan hides"
 		"townhall":
 			return "[E] Civilization"
 	return ""
