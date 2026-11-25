@@ -53,7 +53,10 @@ var respawn_timer := 0.0
 ## Seconds left of being on edge after getting hurt.
 var alert := 0.0
 ## Network id of the player who tamed this animal, or 0 if it is wild.
+## -1 means the owner is not in the game right now.
 var owner_id := 0
+## Server: the owner's lasting key, so the animal is still theirs next time.
+var owner_key := ""
 ## A tame animal told to wait where it is.
 var staying := false
 var feeds := 0
@@ -131,6 +134,23 @@ func set_owner_state(new_owner: int, new_staying: bool, owner_name: String) -> v
 	label.text = "%s's %s%s" % [owner_name, NAME[kind].to_lower(), "  (staying)" if new_staying else ""]
 	if new_owner == 0:
 		feeds = 0
+		owner_key = ""
+
+
+## Server: put this animal back as it was when the world was saved.
+func restore(pos: Vector3, new_health: float, dead: bool, respawn: float, key: String, stay: bool, fed: int, owner_name: String) -> void:
+	global_position = pos
+	target_pos = pos
+	health = new_health
+	respawn_timer = respawn
+	feeds = fed
+	if dead:
+		gait = Gait.DEAD
+		visible = false
+		shape.disabled = true
+	if key != "":
+		set_owner_state(-1, stay, owner_name)
+		owner_key = key
 
 
 ## Server: a player has offered food. Returns "" if eaten, or why not.

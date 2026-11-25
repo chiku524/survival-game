@@ -8,7 +8,7 @@ A desktop open-world survival game with a cartoon-realistic look: gather, craft,
 
 - **Platform:** desktop (Windows first).
 - **Art style:** cartoon realistic. Believable proportions, lighting, and materials, with simplified shapes and a stylized, saturated palette.
-- **Feel:** pure survival against the environment, in the spirit of co-op survival games where the wilderness is the enemy. No guns, raiding, or player-versus-player combat.
+- **Feel:** survival first, with permanent skills to level, safe market towns to trade in, and player-run civilizations that can go to war. Today's game is the co-op survival core; players cannot yet hurt each other.
 - **Creatures:** wildlife is central. Some animals are prey, some hunt you, and any of them can be tamed.
 - **Activities:** things to do beyond staying alive, such as fishing, farming, cooking, exploring, and building.
 
@@ -27,8 +27,12 @@ Playable prototype, built with [Godot 4](https://godotengine.org/) (made on 4.7)
 - Taming: feed an animal until it is yours; it follows you, and tame boars and wolves fight wild ones
 - Sound: footsteps, tools, animal calls, fire, rain, wind, waves, birds, and crickets, all generated in code
 - Solo play and co-op multiplayer for up to 8 players
+- Saving: the world and every player's character are kept between sessions
+- A server that can run on its own with nobody playing on it
 
-Not done yet: music, saving the world and artist-made models (everything is generated in code).
+Not done yet: music and artist-made models (everything is generated in code).
+
+What comes next is in the [roadmap](docs/ROADMAP.md): saving, skills and tiered resources, trade, civilizations, and war.
 
 ## Surviving
 
@@ -89,6 +93,14 @@ On Windows, double-click `play.cmd`, or run it from a terminal in this folder:
 
 Add `--editor` to open the project in the Godot editor instead. If `godot` is on your PATH, `godot --path .` also works.
 
+## Saving
+
+The world is saved every minute, when a player leaves, and when the host quits. Starting **Play solo** or **Host a game** carries on from where the world was left; solo and hosted play share the one world. Tick **Start a new world** on the menu to erase it and begin again.
+
+- **What is kept:** buildings, used-up trees and rocks, the animals and who has tamed them, the day, time and weather, and for every player what they carry, their health and other needs, where they were standing, and their bed.
+- **Whose character is whose:** each PC keeps a private random id, so the host recognises you when you come back, even under a different name. If your animals' owner is away they wait where they are.
+- **Where:** the save is `world.sav` in Godot's user data folder for this game (on Windows, `%APPDATA%\Godot\app_userdata\Survival Game\`).
+
 ## Multiplayer
 
 One player hosts and the others join.
@@ -100,9 +112,17 @@ This works as-is for players on the same home network. To play over the internet
 
 The first time you host, Windows may ask whether to allow Godot through the firewall; it needs to be allowed for others to connect.
 
-What is shared: the island, the time of day, the weather, the animals, their health and who has tamed them, everything anyone has built, and which trees, rocks, and bushes have been used up. Each player keeps their own inventory and needs, and fishing is each player's own (others do not see your line). Players cannot hurt each other. The world is not saved when the host quits.
+What is shared: the island, the time of day, the weather, the animals, their health and who has tamed them, everything anyone has built, and which trees, rocks, and bushes have been used up. Other players do not see your fishing line. Players cannot hurt each other.
 
-To try multiplayer on one PC, start the game twice, host in one window, and join `127.0.0.1` in the other.
+To try multiplayer on one PC, start the game twice, host in one window, and join `127.0.0.1` in the other. Both windows share this PC's player id, so the second one is given a separate character.
+
+### A server on its own
+
+`server.cmd` runs the world with no window and nobody playing on it, so it can stay up while players come and go. It uses the same saved world and the same port. Close its console window to stop it; anything from the last minute that was not yet saved is lost.
+
+### Who decides what
+
+The server holds every character: what they carry, their health, hunger, thirst and warmth, and where they wake up. Crafting, building, eating, cooking, feeding animals, and fishing are all requests that the server checks against what it knows, so a tampered game cannot give itself items. Movement is still each player's own, as is stamina.
 
 ## Controls
 
@@ -134,7 +154,7 @@ shaders/   ground, water, grass, leaves, clouds, and smoke
 src/       game scripts
 ```
 
-The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Recipes are in `src/items.gd`, building pieces in `src/structure.gd`, and animals in `src/creature.gd`.
+The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Items and recipes are in `src/items.gd`, building pieces in `src/structure.gd`, and animals in `src/creature.gd`.
 
 ## Command-line options
 
@@ -152,5 +172,11 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-taming` | Self-test: tame a wolf and check that it follows and stays |
 | `--test-fishing` | Self-test: craft a rod, land a fish, and lose one to a wrong key |
 | `--rain` | Start with rain that does not stop |
+| `--server` | Host with nobody playing (use with Godot's `--headless`; `server.cmd` does both) |
+| `--new-world` | Erase the saved world and start again |
+| `--save=PATH` | Keep the world in a different file |
+| `--profile=NAME` | Use a separate player id, to be a second person on one PC |
+| `--test-cheat` | Self-test: ask the server for things the character cannot pay for |
+| `--allow-test-requests` | On a server: let joining games run the self-tests against it |
 | `--mute` | Start with sound off |
 | `--dump-sounds=FOLDER` | Save every sound as a WAV file and quit |

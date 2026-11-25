@@ -10,6 +10,7 @@ const MAX_PLAYERS := 8
 var menu: Control
 var name_edit: LineEdit
 var ip_edit: LineEdit
+var new_box: CheckBox
 var status: Label
 var buttons: Array[Button] = []
 var world: Node3D
@@ -27,7 +28,8 @@ func _ready() -> void:
 	print("Made %d sounds in %d ms" % [Sounds.cache.size(), Time.get_ticks_msec() - began])
 
 	# Command-line shortcuts: --solo, --host, --join=ADDRESS, --name=NAME,
-	# --mute, and --dump-sounds=FOLDER to save every sound as a WAV file.
+	# --server (host with nobody playing), --mute, and --dump-sounds=FOLDER
+	# to save every sound as a WAV file.
 	var mode := ""
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--mute":
@@ -37,7 +39,7 @@ func _ready() -> void:
 				Sounds.cache[sound].save_to_wav(arg.trim_prefix("--dump-sounds=").path_join(sound + ".wav"))
 			get_tree().quit()
 			return
-		if arg == "--solo" or arg == "--host":
+		if arg == "--solo" or arg == "--host" or arg == "--server":
 			mode = arg
 		elif arg.begins_with("--join="):
 			mode = "--join"
@@ -51,6 +53,8 @@ func _ready() -> void:
 			_start_solo()
 		"--host":
 			_start_host()
+		"--server":
+			_start_host(true)
 		"--join":
 			_start_join()
 
@@ -64,16 +68,20 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _start_solo() -> void:
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
-	_enter_world("")
+	_enter_world("", true)
 
 
-func _start_host() -> void:
+## Host a game. A `dedicated` host is a server with nobody playing on it.
+func _start_host(dedicated: bool = false) -> void:
 	var peer := ENetMultiplayerPeer.new()
 	if peer.create_server(PORT, MAX_PLAYERS - 1) != OK:
 		status.text = "Could not host. Is another game already hosting on this PC?"
+		if dedicated:
+			print(status.text)
+			get_tree().quit(1)
 		return
 	multiplayer.multiplayer_peer = peer
-	_enter_world("%s:%d" % [_lan_address(), PORT])
+	_enter_world("%s:%d" % [_lan_address(), PORT], true, dedicated)
 
 
 func _start_join() -> void:
@@ -91,7 +99,7 @@ func _start_join() -> void:
 
 func _on_connected() -> void:
 	# The world must exist before the server's first messages are read.
-	_enter_world("")
+	_enter_world("", false)
 
 
 func _on_connection_failed() -> void:
@@ -104,13 +112,16 @@ func _on_server_lost() -> void:
 	_leave_world("The host ended the game.")
 
 
-func _enter_world(host_address: String) -> void:
+func _enter_world(host_address: String, hosting: bool, dedicated: bool = false) -> void:
 	menu.visible = false
 	world = WorldScript.new()
 	world.name = "World"
 	var typed_name: String = name_edit.text.strip_edges()
 	world.local_name = typed_name if typed_name != "" else "Player"
 	world.host_address = host_address
+	world.dedicated = dedicated
+	world.new_world = hosting and new_box.button_pressed
+	new_box.button_pressed = false
 	add_child(world)
 
 
@@ -190,6 +201,9 @@ func _build_menu() -> void:
 
 	box.add_child(_button("Play solo", _start_solo))
 	box.add_child(_button("Host a game", _start_host))
+	new_box = CheckBox.new()
+	new_box.text = "Start a new world (erases the saved one)"
+	box.add_child(new_box)
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)

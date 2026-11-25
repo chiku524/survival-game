@@ -1,7 +1,7 @@
 extends CharacterBody3D
-## The local first-person player: movement, survival needs, inventory,
-## crafting, fighting, and building. Needs and inventory belong to each
-## player's own game.
+## The local first-person player: movement, looking, building previews, and
+## the fishing display. What the player carries and how healthy they are is
+## decided by the server; this script shows it and asks the world for changes.
 
 const Mat := preload("res://src/materials.gd")
 const Items := preload("res://src/items.gd")
@@ -38,15 +38,15 @@ var hud
 var spawn_point := Vector3.ZERO
 var capture_mouse := true
 
+## Copies of what the server holds for this player.
 var health := 100.0
 var hunger := 100.0
 var thirst := 100.0
-var stamina := 100.0
-## Drops at night, in rain, and in water; a fire or a roof brings it back.
 var warmth := 100.0
 var sheltered := false
-var shelter_timer := 0.0
 var inventory := {}
+## Stamina only affects movement, so each game keeps its own.
+var stamina := 100.0
 
 ## Shown under the crosshair by the HUD.
 var prompt := ""
@@ -214,13 +214,13 @@ func _physics_process(delta: float) -> void:
 		_footstep(-8.0)
 	if is_on_floor() and not was_on_floor and fall_speed > SAFE_FALL_SPEED and not wading:
 		Sounds.play(self, "hit", -4.0)
-		health -= (fall_speed - SAFE_FALL_SPEED) * 6.0
+		world.request("fall", fall_speed)
 		hurt_flash = 1.0
 		show_message("That fall hurt")
 
 	_keep_in_bounds()
 	_update_camera(delta, flat.length(), sprinting)
-	_update_needs(delta, sprinting, wading)
+	_update_needs(delta, sprinting)
 	_update_ghost()
 	_update_fishing(delta)
 	_update_prompt()
@@ -244,14 +244,27 @@ func count(item: String) -> int:
 	return int(inventory.get(item, 0))
 
 
-func add_item(item: String, amount: int) -> void:
-	inventory[item] = count(item) + amount
-	var text: String = "+%d %s" % [amount, item]
-	# Several things picked up at once share one line.
-	if message_time > 1.9 and message.begins_with("+"):
-		text = message + ",  " + text
-	show_message(text)
+## The server's word on what this player carries. `gained` lists anything
+## just picked up, to show on screen.
+func set_inventory(items: Dictionary, gained: Dictionary) -> void:
+	inventory = items
+	for item in gained:
+		var text: String = "+%d %s" % [gained[item], item]
+		# Several things picked up at once share one line.
+		if message_time > 1.9 and message.begins_with("+"):
+			text = message + ",  " + text
+		show_message(text)
 	_update_hand()
+	if hud != null and hud.menu_open:
+		hud.refresh_menu()
+
+
+func set_needs(new_health: float, new_hunger: float, new_thirst: float, new_warmth: float, under_roof: bool) -> void:
+	health = new_health
+	hunger = new_hunger
+	thirst = new_thirst
+	warmth = new_warmth
+	sheltered = under_roof
 
 
 func show_message(text: String) -> void:
@@ -259,32 +272,24 @@ func show_message(text: String) -> void:
 	message_time = 2.0
 
 
+## Ask the server to craft something. Returns false if it clearly cannot be.
 func craft(recipe_index: int) -> bool:
 	var recipe: Dictionary = Items.RECIPES[recipe_index]
-	var item: String = recipe["item"]
-	if recipe["once"] and count(item) > 0:
+	if recipe["once"] and count(recipe["item"]) > 0:
 		return false
 	if not Items.can_afford(inventory, recipe["cost"]):
 		return false
-	Items.pay(inventory, recipe["cost"])
 	Sounds.play(self, "craft", -8.0)
-	add_item(item, 1)
+	world.request("craft", recipe_index)
 	return true
 
 
 func attack_damage() -> float:
-	if count("Spear") > 0:
-		return 34.0
-	if count("Stone Axe") > 0:
-		return 18.0
-	return 10.0
+	return Items.weapon(inventory)["damage"]
 
 
 ## Called by the world when an animal gets its teeth in.
-func take_damage(amount: float, source: String) -> void:
-	if count("Hide Armor") > 0:
-		amount *= 0.6
-	health -= amount
+func hurt(source: String) -> void:
 	hurt_flash = 1.0
 	Sounds.play(self, "bite", -3.0)
 	show_message("A %s attacks you" % source.to_lower())
@@ -311,7 +316,7 @@ func _aim(reach: float) -> Dictionary:
 
 
 func _weapon_reach() -> float:
-	return SPEAR_REACH if count("Spear") > 0 else REACH
+	return Items.weapon(inventory)["reach"]
 
 
 func _update_prompt() -> void:
@@ -365,7 +370,7 @@ func _primary() -> void:
 			return
 		_swing()
 		if hit["distance"] <= _weapon_reach() and not hit["collider"].is_tame():
-			world.request_attack(hit["collider"].index, attack_damage())
+			world.request_attack(hit["collider"].index)
 		return
 	_interact()
 
@@ -384,23 +389,20 @@ func _interact() -> void:
 					_cook()
 					return
 				"bed":
-					spawn_point = obj.global_position + Vector3(0.0, 0.8, 0.0)
-					show_message("You will wake up here from now on")
+					world.request("bed", obj.id)
 					return
 		elif obj.has_method("prompt_text") and not obj.has_method("creature_name"):
 			if hit["distance"] <= REACH and obj.prompt_text() != "" and swing_timer <= 0.0:
 				_swing()
-				# The right tool doubles what comes off a tree or a rock.
-				var boosted: bool = (obj.kind == 0 and count("Stone Axe") > 0) or (obj.kind == 1 and count("Stone Pickaxe") > 0)
-				world.request_harvest(obj.id, boosted)
+				world.request_harvest(obj.id)
 			return
 	var cast = _cast_point()
 	if cast != null:
 		start_fishing(cast)
+		world.request("cast", cast)
 	elif _near_water():
-		thirst = minf(thirst + 25.0, 100.0)
 		Sounds.play(self, "drink", -8.0)
-		show_message("You drink some water")
+		world.request("drink")
 
 
 ## The first thing carried that this animal will eat, or "".
@@ -422,8 +424,7 @@ func _interact_creature(creature: Object, distance: float) -> void:
 		if food == "":
 			show_message("%s eat %s" % [creature.creature_name() + ("" if creature.kind == 0 else "s"), " or ".join(creature.FOOD[creature.kind]).to_lower()])
 		else:
-			inventory[food] = count(food) - 1
-			world.request_feed(creature.index, food)
+			world.request_feed(creature.index)
 			Sounds.play(self, "eat", -12.0)
 
 
@@ -432,53 +433,21 @@ func _near_water() -> bool:
 
 
 func _cook() -> void:
-	var meat: int = count("Raw Meat")
-	var fish: int = count("Raw Fish")
-	if meat + fish <= 0:
-		show_message("You have nothing raw to cook")
-		return
-	Sounds.play(self, "sizzle", -8.0)
-	if meat > 0:
-		inventory["Raw Meat"] = 0
-		add_item("Cooked Meat", meat)
-	if fish > 0:
-		inventory["Raw Fish"] = 0
-		add_item("Cooked Fish", fish)
+	if count("Raw Meat") + count("Raw Fish") > 0:
+		Sounds.play(self, "sizzle", -8.0)
+	world.request("cook")
 
 
 func _eat() -> void:
-	if count("Cooked Meat") > 0:
-		inventory["Cooked Meat"] = count("Cooked Meat") - 1
-		hunger = minf(hunger + 40.0, 100.0)
-		show_message("You eat cooked meat")
+	if Items.best_food(inventory) != "":
 		Sounds.play(self, "eat", -8.0)
-	elif count("Cooked Fish") > 0:
-		inventory["Cooked Fish"] = count("Cooked Fish") - 1
-		hunger = minf(hunger + 30.0, 100.0)
-		show_message("You eat cooked fish")
-		Sounds.play(self, "eat", -8.0)
-	elif count("Berries") > 0:
-		inventory["Berries"] = count("Berries") - 1
-		hunger = minf(hunger + 12.0, 100.0)
-		thirst = minf(thirst + 3.0, 100.0)
-		show_message("You eat a berry")
-		Sounds.play(self, "eat", -12.0, 1.3)
-	elif count("Raw Meat") + count("Raw Fish") > 0:
-		show_message("Raw food needs cooking at a campfire")
-	else:
-		show_message("Nothing to eat")
+	world.request("eat")
 
 
 func _bandage() -> void:
-	if count("Bandage") <= 0:
-		show_message("No bandages. Craft one from fiber (Tab)")
-	elif health >= 100.0:
-		show_message("You are not hurt")
-	else:
-		inventory["Bandage"] = count("Bandage") - 1
-		health = minf(health + 35.0, 100.0)
-		show_message("You bandage your wounds")
+	if count("Bandage") > 0 and health < 100.0:
 		Sounds.play(self, "rustle", -10.0)
+	world.request("bandage")
 
 
 # --- Building ---------------------------------------------------------------
@@ -533,9 +502,8 @@ func _place() -> void:
 		build_piece(build_kind, ghost_pos, ghost_yaw)
 
 
-## Pay for a piece and ask the server to put it in the world.
+## Ask the server to put a piece in the world; it takes the materials.
 func build_piece(kind: String, pos: Vector3, yaw: float) -> void:
-	Items.pay(inventory, StructureScript.PIECES[kind]["cost"])
 	world.request_place(kind, pos, yaw)
 
 
@@ -634,26 +602,11 @@ func _footstep(volume: float) -> void:
 	Sounds.play(self, sound, volume, 1.0, 0.12)
 
 
-func _update_needs(delta: float, sprinting: bool, wading: bool) -> void:
-	# Running burns food and water faster.
-	var effort: float = 2.2 if sprinting else 1.0
-	hunger = maxf(hunger - 0.2 * effort * delta, 0.0)
-	thirst = maxf(thirst - 0.28 * effort * delta, 0.0)
+func _update_needs(delta: float, sprinting: bool) -> void:
 	if sprinting:
 		stamina = maxf(stamina - 18.0 * delta, 0.0)
 	else:
 		stamina = minf(stamina + 12.0 * delta, 100.0)
-
-	_update_warmth(delta, wading)
-	if hunger <= 0.0 or thirst <= 0.0:
-		health -= 2.0 * delta
-	elif hunger > 40.0 and thirst > 40.0 and warmth > 20.0:
-		health = minf(health + 1.0 * delta, 100.0)
-	if warmth <= 0.0:
-		health -= 1.5 * delta
-
-	if health <= 0.0:
-		_respawn("You died.")
 
 
 func _keep_in_bounds() -> void:
@@ -663,54 +616,17 @@ func _keep_in_bounds() -> void:
 		flat = flat.limit_length(limit)
 		global_position = Vector3(flat.x, global_position.y, flat.y)
 	if global_position.y < -40.0:
-		_respawn("")
+		global_position.y = 60.0
+		world.request("unstuck")
 
 
-func _respawn(reason: String) -> void:
-	global_position = spawn_point
+## The server has put this player back at their bed or starting point.
+func respawned(at: Vector3, reason: String) -> void:
+	global_position = at
 	velocity = Vector3.ZERO
-	health = 100.0
-	hunger = 100.0
-	thirst = 100.0
 	stamina = 100.0
-	warmth = 100.0
-	stop_fishing("")
-	show_message((reason + " You wake up, rested").strip_edges())
-
-
-## Cold comes from the night, the rain, and the water. A campfire warms you
-## quickly, a roof keeps the rain off, and hide armor halves the chill.
-func _update_warmth(delta: float, wading: bool) -> void:
-	shelter_timer -= delta
-	if shelter_timer <= 0.0:
-		shelter_timer = 0.5
-		var from: Vector3 = global_position + Vector3(0.0, 1.7, 0.0)
-		var query := PhysicsRayQueryParameters3D.create(from, from + Vector3(0.0, 7.0, 0.0))
-		query.exclude = [get_rid()]
-		var above: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
-		sheltered = not above.is_empty() and above["collider"].has_method("structure_kind")
-
-	var cold: float = 0.0
-	if world.is_night():
-		cold += 0.2 if sheltered else 0.4
-	if world.rain_amount > 0.3 and not sheltered:
-		cold += 0.45
-	if wading:
-		cold += 0.7
-	if count("Hide Armor") > 0:
-		cold *= 0.5
-
-	var before: float = warmth
-	if world.near_fire(global_position, 7.0):
-		warmth = minf(warmth + 7.0 * delta, 100.0)
-	elif cold > 0.0:
-		warmth = maxf(warmth - cold * delta, 0.0)
-	else:
-		warmth = minf(warmth + 1.2 * delta, 100.0)
-	if before >= 30.0 and warmth < 30.0:
-		show_message("You are getting cold. Find a fire or a roof")
-	elif before > 0.0 and warmth <= 0.0:
-		show_message("You are freezing")
+	stop_fishing("", false)
+	show_message((reason + " You wake up, rested").strip_edges() if reason != "" else "")
 
 
 # --- Fishing ----------------------------------------------------------------
@@ -736,8 +652,8 @@ func _cast_point() -> Variant:
 
 
 func start_fishing(point: Vector3) -> void:
+	# The server decides when a fish bites and which keys it asks for.
 	fishing = Fishing.WAITING
-	fish_timer = randf_range(2.5, 7.0)
 	fish_keys = []
 	fish_index = 0
 	fish_clock = 0.0
@@ -764,8 +680,9 @@ func start_fishing(point: Vector3) -> void:
 	show_message("You cast your line")
 
 
-## Reel in. `text` says why, or is "" to say nothing.
-func stop_fishing(text: String) -> void:
+## Reel in. `text` says why, or is "" to say nothing. `tell` is false when
+## the server already knows.
+func stop_fishing(text: String, tell: bool = true) -> void:
 	if fishing == Fishing.NONE:
 		return
 	fishing = Fishing.NONE
@@ -775,27 +692,33 @@ func stop_fishing(text: String) -> void:
 	bobber = null
 	line = null
 	_update_hand()
+	if tell:
+		world.request("fish_stop")
 	if text != "":
 		show_message(text)
+
+
+## The server says a fish is on: these letters, in this order.
+func fish_bite(keys: String) -> void:
+	if fishing != Fishing.WAITING:
+		return
+	fishing = Fishing.BITE
+	fish_index = 0
+	fish_keys = []
+	for letter in keys:
+		fish_keys.append(letter)
+	fish_limit = FISH_BASE_SECONDS + FISH_SECONDS_PER_KEY * fish_keys.size()
+	fish_timer = fish_limit
+	Sounds.play(self, "plop", -2.0)
 
 
 func _update_fishing(delta: float) -> void:
 	if fishing == Fishing.NONE:
 		return
 	fish_clock += delta
-	fish_timer -= delta
 	var dip: float = 0.0
-	if fishing == Fishing.WAITING and fish_timer <= 0.0:
-		# A bite: more keys means a bigger fish.
-		fishing = Fishing.BITE
-		fish_index = 0
-		fish_keys = []
-		for i in randi_range(4, 7):
-			fish_keys.append(FISH_KEYS[randi() % FISH_KEYS.length()])
-		fish_limit = FISH_BASE_SECONDS + FISH_SECONDS_PER_KEY * fish_keys.size()
-		fish_timer = fish_limit
-		Sounds.play(self, "plop", -2.0)
-	elif fishing == Fishing.BITE:
+	if fishing == Fishing.BITE:
+		fish_timer -= delta
 		dip = -0.1 + sin(fish_clock * 30.0) * 0.03
 		if fish_timer <= 0.0:
 			Sounds.play(self, "fail", -8.0)
@@ -844,9 +767,7 @@ func fish_press(letter: String) -> void:
 	Sounds.play(self, "tick", -10.0, 1.0 + fish_index * 0.07, 0.0)
 	fish_index += 1
 	if fish_index >= fish_keys.size():
-		var big: bool = fish_keys.size() >= 6
-		stop_fishing("")
+		# The server checks the keys and hands over the fish.
+		world.request("fish_done", "".join(fish_keys))
+		stop_fishing("", false)
 		Sounds.play(self, "catch", -6.0)
-		add_item("Raw Fish", 2 if big else 1)
-		if big:
-			show_message("A big one!  +2 Raw Fish")

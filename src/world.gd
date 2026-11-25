@@ -1,12 +1,15 @@
 extends Node3D
 ## The game world: sky, island, resources, creatures, players, buildings, HUD.
 ##
-## Multiplayer model: one player hosts and is the server. Every game builds
-## the same island from the same seeds, so only changes are sent:
+## Multiplayer model: one game is the server (a player hosting, or a server
+## running on its own). Every game builds the same island from the same seeds,
+## so only changes are sent:
 ##   - each player sends their own position to everyone else
-##   - gathering, building, and attacks are requested from the server, which
-##     decides and tells everyone
-##   - the server moves the creatures, decides who they bite, and runs the clock
+##   - everything else a player does is a request to the server, which decides
+##     and tells whoever needs to know
+##   - the server holds every character (what they carry, their health and
+##     other needs, where they wake up), moves the creatures, and runs the clock
+##   - the server saves the world and every character to a file
 ## Solo play uses the same code with nobody else connected.
 
 const Mat := preload("res://src/materials.gd")
@@ -31,6 +34,10 @@ const MAX_BUILD_DISTANCE := 11.0
 const MAX_FEED_DISTANCE := 7.5
 const CREATURE_SYNC_INTERVAL := 0.1
 const TIME_SYNC_INTERVAL := 5.0
+const NEEDS_SYNC_INTERVAL := 0.2
+const AUTOSAVE_SECONDS := 60.0
+const SAVE_VERSION := 1
+const DEFAULT_SAVE := "user://world.sav"
 
 ## Set by the menu before the world enters the scene.
 var local_name := "Player"
@@ -72,6 +79,29 @@ var weather_timer := 0.0
 var rain: GPUParticles3D
 var ambience
 
+## Set by the menu: throw away the saved world and start again.
+var new_world := false
+## Set by the menu: a server with nobody playing on it.
+var dedicated := false
+var is_host := false
+## True for command-line test runs, which do not save unless told where.
+var testing := false
+## Server: let clients run the command-line self-tests against this world.
+var allow_tests := false
+## Where the world is saved; "" means it is not.
+var save_path := ""
+var save_timer := AUTOSAVE_SECONDS
+var needs_timer := 0.0
+## A private random id kept on this PC, so the server knows whose character
+## is whose from one session to the next.
+var my_key := ""
+## Server: every character this world has known, by the player's key.
+var characters := {}
+## Server: the key each connected player joined with, by network id.
+var peer_key := {}
+## Server: lines in the water, by network id.
+var fishers := {}
+
 
 func _ready() -> void:
 	rng.seed = 42
@@ -82,6 +112,11 @@ func _ready() -> void:
 	var test_survival := false
 	var test_taming := false
 	var test_fishing := false
+	var test_cheat := false
+	var save_arg := ""
+	var profile := ""
+	var time_arg := -1.0
+	var rain_arg := false
 	weather_timer = live_rng.randf_range(150.0, 360.0)
 	var look_at := -1
 	var show_menu := false
@@ -91,7 +126,18 @@ func _ready() -> void:
 		elif arg.begins_with("--delay="):
 			shot_delay = float(arg.trim_prefix("--delay="))
 		elif arg.begins_with("--time="):
-			time_of_day = float(arg.trim_prefix("--time="))
+			time_arg = float(arg.trim_prefix("--time="))
+			time_of_day = time_arg
+		elif arg.begins_with("--save="):
+			save_arg = arg.trim_prefix("--save=")
+		elif arg.begins_with("--profile="):
+			profile = arg.trim_prefix("--profile=")
+		elif arg == "--new-world":
+			new_world = true
+		elif arg == "--test-cheat":
+			test_cheat = true
+		elif arg == "--allow-test-requests":
+			allow_tests = true
 		elif arg == "--test-harvest":
 			test_harvest = true
 		elif arg == "--test-survival":
@@ -103,6 +149,7 @@ func _ready() -> void:
 		elif arg == "--test-fishing":
 			test_fishing = true
 		elif arg == "--rain":
+			rain_arg = true
 			raining = true
 			rain_amount = 1.0
 			weather_timer = 100000.0
@@ -153,13 +200,39 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	if multiplayer.is_server():
-		player_names[1] = local_name
+	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat
+	allow_tests = allow_tests or testing
+	is_host = multiplayer.is_server()
+	my_key = _load_key(profile)
+	if is_host:
+		if save_arg != "":
+			save_path = save_arg
+		elif not testing:
+			save_path = DEFAULT_SAVE
+		if new_world and save_path != "" and FileAccess.file_exists(save_path):
+			DirAccess.remove_absolute(save_path)
+		_load_world()
+		if time_arg >= 0.0:
+			time_of_day = time_arg
+		if rain_arg:
+			raining = true
+			rain_amount = 1.0
+			weather_timer = 100000.0
+		if dedicated:
+			# Nobody plays on this game; keep its player out of the world.
+			player.set_physics_process(false)
+			player.global_position = Vector3(0.0, 500.0, 0.0)
+			print("Server ready on %s. The world is saved every minute and when a player leaves." % host_address)
+		else:
+			var mine: Dictionary = _enter(1, local_name, my_key)
+			if mine["has_pos"]:
+				player.global_position = mine["pos"]
+			player.set_inventory(mine["inventory"], {})
 	else:
-		srv_join.rpc_id(1, local_name)
+		srv_join.rpc_id(1, local_name, my_key)
 
-	if shot_path != "" or test_harvest or test_survival or test_taming or test_fishing:
-		_run_debug(shot_path, shot_delay, test_harvest, test_survival, look_at, show_menu, test_taming, test_fishing)
+	if testing:
+		_run_debug(shot_path, shot_delay, test_harvest, test_survival, look_at, show_menu, test_taming, test_fishing, test_cheat)
 
 
 func _process(delta: float) -> void:
@@ -174,8 +247,24 @@ func _process(delta: float) -> void:
 	_update_sky()
 	hud.set_clock(day, time_of_day, status_line())
 
-	if multiplayer.is_server():
+	if is_host:
 		_server_tick(delta)
+
+
+func _physics_process(delta: float) -> void:
+	if is_host:
+		_tick_characters(delta)
+		_tick_fishing(delta)
+
+
+func _notification(what: int) -> void:
+	# Closing the window, or Ctrl+C on a server.
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		save_world()
+
+
+func _exit_tree() -> void:
+	save_world()
 
 
 # --- Shared state and requests ----------------------------------------------
@@ -193,10 +282,14 @@ func is_night() -> bool:
 	return time_of_day < 5.5 or time_of_day > 19.5
 
 
-## The closest player to a point, as {id, pos, speed}.
+## The closest player to a point, as {id, pos, speed}. The id is 0 if there
+## is nobody in the world.
 func nearest_player(from: Vector3) -> Dictionary:
-	var best := {"id": multiplayer.get_unique_id(), "pos": player.global_position, "speed": Vector2(player.velocity.x, player.velocity.z).length()}
-	var best_dist: float = from.distance_to(player.global_position)
+	var best := {"id": 0, "pos": from, "speed": 0.0}
+	var best_dist: float = INF
+	if not dedicated:
+		best = {"id": multiplayer.get_unique_id(), "pos": player.global_position, "speed": Vector2(player.velocity.x, player.velocity.z).length()}
+		best_dist = from.distance_to(player.global_position)
 	for id in remote_players:
 		var avatar = remote_players[id]
 		if avatar.has_target and from.distance_to(avatar.global_position) < best_dist:
@@ -207,11 +300,16 @@ func nearest_player(from: Vector3) -> Dictionary:
 
 ## Where a player is, or null if they are not in the game.
 func player_position(id: int) -> Variant:
-	if id == multiplayer.get_unique_id():
+	if _is_local(id):
 		return player.global_position
 	if remote_players.has(id) and remote_players[id].has_target:
 		return remote_players[id].global_position
 	return null
+
+
+## True if this network id is the player sitting at this game.
+func _is_local(id: int) -> bool:
+	return id == multiplayer.get_unique_id() and not dedicated
 
 
 ## The closest wild boar or wolf within `radius`, for tame animals to fight.
@@ -230,7 +328,7 @@ func nearest_threat(from: Vector3, radius: float) -> Variant:
 
 ## Server: a tame animal has killed something; its owner gets the spoils.
 func pet_kill(owner_id: int, victim) -> void:
-	if owner_id != 1 and not remote_players.has(owner_id):
+	if _char(owner_id) == null:
 		return
 	var drops: Dictionary = CreatureScript.DROPS[victim.kind]
 	for item in drops:
@@ -250,18 +348,18 @@ func send_player_state(pos: Vector3, yaw: float) -> void:
 		sync_player.rpc(pos, yaw)
 
 
-func request_harvest(id: int, boosted: bool) -> void:
-	if multiplayer.is_server():
-		_harvest(1, id, boosted)
+func request_harvest(id: int) -> void:
+	if is_host:
+		_harvest(1, id)
 	else:
-		srv_harvest.rpc_id(1, id, boosted)
+		srv_harvest.rpc_id(1, id)
 
 
-func request_attack(index: int, damage: float) -> void:
-	if multiplayer.is_server():
-		_attack(1, index, damage)
+func request_attack(index: int) -> void:
+	if is_host:
+		_attack(1, index)
 	else:
-		srv_attack.rpc_id(1, index, damage)
+		srv_attack.rpc_id(1, index)
 
 
 func request_place(kind: String, pos: Vector3, yaw: float) -> void:
@@ -271,11 +369,20 @@ func request_place(kind: String, pos: Vector3, yaw: float) -> void:
 		srv_place.rpc_id(1, kind, pos, yaw)
 
 
-func request_feed(index: int, food: String) -> void:
-	if multiplayer.is_server():
-		_feed(1, index, food)
+func request_feed(index: int) -> void:
+	if is_host:
+		_feed(1, index)
 	else:
-		srv_feed.rpc_id(1, index, food)
+		srv_feed.rpc_id(1, index)
+
+
+## Ask the server to do something for this player: "craft", "cook", "eat",
+## "drink", "bandage", "bed", "cast", and so on. See `_do`.
+func request(action: String, arg: Variant = null) -> void:
+	if is_host:
+		_do(1, action, arg)
+	else:
+		srv_do.rpc_id(1, action, arg)
 
 
 func request_command(index: int) -> void:
@@ -294,10 +401,14 @@ func request_remove(id: int) -> void:
 
 ## Server: an animal has bitten someone.
 func damage_player(id: int, amount: float, source: String) -> void:
-	if id == multiplayer.get_unique_id():
-		player.take_damage(amount, source)
+	var c = _char(id)
+	if c == null:
+		return
+	c["health"] -= amount * Items.protection(c["inventory"], "armor")
+	if _is_local(id):
+		player.hurt(source)
 	else:
-		cl_hurt.rpc_id(id, amount, source)
+		cl_hurt.rpc_id(id, source)
 
 
 ## Where a new animal of this kind should appear. Predators start well away
@@ -399,14 +510,14 @@ func _add_structure(id: int, kind: String, pos: Vector3, yaw: float, owner_id: i
 # --- Messages between games -------------------------------------------------
 
 @rpc("any_peer", "call_remote", "reliable")
-func srv_join(player_name: String) -> void:
+func srv_join(player_name: String, key: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
 	var clean: String = player_name.strip_edges().substr(0, 20)
 	if clean == "":
 		clean = "Player"
-	player_names[id] = clean
+	var c: Dictionary = _enter(id, clean, key)
 
 	var stocks := {}
 	for node in resources:
@@ -416,10 +527,11 @@ func srv_join(player_name: String) -> void:
 	for node in structures.values():
 		built.append([node.id, node.kind, node.position, node.rotation.y, node.owner_id])
 	var tamed: Array = []
-	for c in creatures:
-		if c.is_tame():
-			tamed.append([c.index, c.owner_id, c.staying])
-	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "stocks": stocks, "built": built, "tamed": tamed, "rain": raining})
+	for animal in creatures:
+		if animal.is_tame():
+			tamed.append([animal.index, animal.owner_id, animal.staying, _owner_name(animal.owner_key)])
+	var you := {"inventory": c["inventory"], "has_pos": c["has_pos"], "pos": c["pos"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
+	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "stocks": stocks, "built": built, "tamed": tamed, "rain": raining, "you": you})
 	cl_player_joined.rpc(id, clean)
 	print("%s joined" % clean)
 
@@ -441,7 +553,13 @@ func cl_world_state(state: Dictionary) -> void:
 	for entry in state["built"]:
 		_add_structure(entry[0], entry[1], entry[2], entry[3], entry[4])
 	for entry in state["tamed"]:
-		cl_creature_owner(entry[0], entry[1], entry[2])
+		cl_creature_owner(entry[0], entry[1], entry[2], entry[3])
+	var you: Dictionary = state["you"]
+	if you["has_pos"]:
+		player.global_position = you["pos"]
+	player.set_inventory(you["inventory"], {})
+	var needs: Array = you["needs"]
+	player.set_needs(needs[0], needs[1], needs[2], needs[3], false)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -459,15 +577,15 @@ func sync_player(pos: Vector3, yaw: float) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func srv_harvest(id: int, boosted: bool) -> void:
+func srv_harvest(id: int) -> void:
 	if multiplayer.is_server():
-		_harvest(multiplayer.get_remote_sender_id(), id, boosted)
+		_harvest(multiplayer.get_remote_sender_id(), id)
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func srv_attack(index: int, damage: float) -> void:
+func srv_attack(index: int) -> void:
 	if multiplayer.is_server():
-		_attack(multiplayer.get_remote_sender_id(), index, damage)
+		_attack(multiplayer.get_remote_sender_id(), index)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -483,9 +601,15 @@ func srv_remove(id: int) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func srv_feed(index: int, food: String) -> void:
+func srv_feed(index: int) -> void:
 	if multiplayer.is_server():
-		_feed(multiplayer.get_remote_sender_id(), index, food)
+		_feed(multiplayer.get_remote_sender_id(), index)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func srv_do(action: String, arg: Variant) -> void:
+	if multiplayer.is_server():
+		_do(multiplayer.get_remote_sender_id(), action, arg)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -495,8 +619,8 @@ func srv_command(index: int) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func cl_creature_owner(index: int, owner_id: int, staying: bool) -> void:
-	creatures[index].set_owner_state(owner_id, staying, player_names.get(owner_id, "Someone"))
+func cl_creature_owner(index: int, owner_id: int, staying: bool, owner_name: String) -> void:
+	creatures[index].set_owner_state(owner_id, staying, owner_name)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -513,9 +637,6 @@ func cl_resource_update(id: int, stock: int) -> void:
 func cl_structure_add(id: int, kind: String, pos: Vector3, yaw: float, owner_id: int) -> void:
 	_add_structure(id, kind, pos, yaw, owner_id)
 	Sounds.play_at(self, pos + Vector3(0.0, 1.0, 0.0), "place", -4.0)
-	if kind == "bed" and owner_id == multiplayer.get_unique_id():
-		player.spawn_point = pos + Vector3(0.0, 0.8, 0.0)
-		player.show_message("You will wake up here from now on")
 
 
 @rpc("authority", "call_local", "reliable")
@@ -529,13 +650,33 @@ func cl_structure_remove(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func cl_grant(item: String, amount: int) -> void:
-	player.add_item(item, amount)
+func cl_inventory(items: Dictionary, gained: Dictionary) -> void:
+	player.set_inventory(items, gained)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func cl_needs(health: float, hunger: float, thirst: float, warmth: float, sheltered: bool) -> void:
+	player.set_needs(health, hunger, thirst, warmth, sheltered)
 
 
 @rpc("authority", "call_remote", "reliable")
-func cl_hurt(amount: float, source: String) -> void:
-	player.take_damage(amount, source)
+func cl_respawn(at: Vector3, reason: String) -> void:
+	player.respawned(at, reason)
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_fish_bite(keys: String) -> void:
+	player.fish_bite(keys)
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_fish_end(text: String) -> void:
+	player.stop_fishing(text, false)
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_hurt(source: String) -> void:
+	player.hurt(source)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -555,8 +696,9 @@ func cl_time(new_day: int, new_time: float, new_raining: bool) -> void:
 # --- Server decisions -------------------------------------------------------
 
 ## Check a gather request and, if it is fair, apply it for everyone.
-func _harvest(peer: int, id: int, boosted: bool) -> void:
-	if id < 0 or id >= resources.size():
+func _harvest(peer: int, id: int) -> void:
+	var c = _char(peer)
+	if c == null or id < 0 or id >= resources.size():
 		return
 	var node = resources[id]
 	if node.stock <= 0:
@@ -568,48 +710,58 @@ func _harvest(peer: int, id: int, boosted: bool) -> void:
 	if left <= 0:
 		regrow[id] = node.regrow_seconds()
 	cl_resource_update.rpc(id, left)
+	var item: String = ResourceScript.ITEM[node.kind]
 	var amount: int = ResourceScript.AMOUNT[node.kind]
-	if boosted and node.kind != ResourceScript.Kind.BUSH:
+	# The right tool doubles what comes off a tree or a rock.
+	if Items.doubles(c["inventory"], item):
 		amount *= 2
-	_grant(peer, ResourceScript.ITEM[node.kind], amount)
+	var gained := {item: amount}
 	if node.kind == ResourceScript.Kind.BUSH:
-		_grant(peer, "Fiber", 2)
+		gained["Fiber"] = 2
+	_grant_all(peer, gained)
 
 
 ## Check a hit on an animal and hand over meat and hide if it dies.
-func _attack(peer: int, index: int, damage: float) -> void:
-	if index < 0 or index >= creatures.size():
+func _attack(peer: int, index: int) -> void:
+	var c = _char(peer)
+	if c == null or index < 0 or index >= creatures.size():
 		return
 	var creature = creatures[index]
 	if not creature.is_alive() or creature.is_tame() or not _peer_within(peer, creature.global_position, MAX_ATTACK_DISTANCE):
 		return
-	if creature.take_damage(clampf(damage, 1.0, 40.0)):
-		var drops: Dictionary = CreatureScript.DROPS[creature.kind]
-		for item in drops:
-			_grant(peer, item, drops[item])
+	if creature.take_damage(Items.weapon(c["inventory"])["damage"]):
+		_grant_all(peer, CreatureScript.DROPS[creature.kind])
 
 
 ## Check an offer of food. Enough meals and the animal belongs to the player.
-func _feed(peer: int, index: int, food: String) -> void:
-	if index < 0 or index >= creatures.size():
+func _feed(peer: int, index: int) -> void:
+	var c = _char(peer)
+	if c == null or index < 0 or index >= creatures.size():
 		return
 	var creature = creatures[index]
+	var food := ""
+	for item in CreatureScript.FOOD[creature.kind]:
+		if Items.has(c["inventory"], item):
+			food = item
+			break
 	var problem := ""
-	if not creature.is_alive() or creature.is_tame() or not creature.eats(food):
+	if food == "" or not creature.is_alive() or creature.is_tame():
 		problem = "It is not interested"
 	elif not _peer_within(peer, creature.global_position, MAX_FEED_DISTANCE):
 		problem = "Too far away"
 	else:
 		problem = creature.feed()
 	if problem != "":
-		# Hand the food back.
-		_grant(peer, food, 1)
 		_notice(peer, problem)
 		return
+	c["inventory"][food] -= 1
+	_push_inventory(peer)
 	var kind_name: String = creature.creature_name().to_lower()
 	var needed: int = CreatureScript.FEEDS_TO_TAME[creature.kind]
 	if creature.feeds >= needed:
-		cl_creature_owner.rpc(index, peer, false)
+		creature.owner_key = peer_key[peer]
+		cl_creature_owner.rpc(index, peer, false, c["name"])
+		creature.owner_key = peer_key[peer]
 		_notice(peer, "The %s is yours now" % kind_name)
 	else:
 		_notice(peer, "The %s eats from your hand  (%d of %d)" % [kind_name, creature.feeds, needed])
@@ -622,61 +774,414 @@ func _command(peer: int, index: int) -> void:
 	var creature = creatures[index]
 	if creature.owner_id != peer:
 		return
-	cl_creature_owner.rpc(index, peer, not creature.staying)
+	cl_creature_owner.rpc(index, peer, not creature.staying, player_names.get(peer, "Someone"))
 	_notice(peer, "It will %s" % ("follow you" if creature.staying else "stay here"))
 
 
 func _notice(peer: int, text: String) -> void:
-	if peer == 1:
+	if _is_local(peer):
 		player.show_message(text)
-	else:
+	elif peer_key.has(peer):
 		cl_notice.rpc_id(peer, text)
 
 
-## Check a build request and, if it fits, build it for everyone.
+## Check a build request and, if it fits and is paid for, build it for everyone.
 func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
-	if not StructureScript.PIECES.has(kind):
+	var c = _char(peer)
+	if c == null or not StructureScript.PIECES.has(kind):
 		return
 	var piece: Dictionary = StructureScript.PIECES[kind]
 	var taken: bool = piece["grid"] and occupied.has(_slot_key(kind, pos))
 	if taken or not _peer_within(peer, pos, MAX_BUILD_DISTANCE + 3.0):
-		# Give back what the player paid.
-		for item in piece["cost"]:
-			_grant(peer, item, piece["cost"][item])
 		return
+	if not Items.can_afford(c["inventory"], piece["cost"]):
+		return
+	Items.pay(c["inventory"], piece["cost"])
+	_push_inventory(peer)
 	cl_structure_add.rpc(next_structure_id, kind, pos, yaw, peer)
+	structures[next_structure_id].owner_key = peer_key[peer]
 	next_structure_id += 1
+	if kind == "bed":
+		c["spawn"] = pos + Vector3(0.0, 0.8, 0.0)
+		_notice(peer, "You will wake up here from now on")
 
 
 ## Take a piece apart and return half of what it cost.
 func _remove(peer: int, id: int) -> void:
-	if not structures.has(id):
+	if _char(peer) == null or not structures.has(id):
 		return
 	var node = structures[id]
 	if not _peer_within(peer, node.position, MAX_BUILD_DISTANCE + 3.0):
 		return
 	var cost: Dictionary = StructureScript.PIECES[node.kind]["cost"]
 	cl_structure_remove.rpc(id)
+	var back := {}
 	for item in cost:
-		var back: int = int(cost[item]) / 2
-		if back > 0:
-			_grant(peer, item, back)
+		if int(cost[item]) / 2 > 0:
+			back[item] = int(cost[item]) / 2
+	_grant_all(peer, back)
 
 
 func _grant(peer: int, item: String, amount: int) -> void:
-	if peer == 1:
-		player.add_item(item, amount)
+	_grant_all(peer, {item: amount})
+
+
+## Server: add things to what a player carries and tell them.
+func _grant_all(peer: int, gained: Dictionary) -> void:
+	var c = _char(peer)
+	if c == null or gained.is_empty():
+		return
+	for item in gained:
+		c["inventory"][item] = int(c["inventory"].get(item, 0)) + int(gained[item])
+	_push_inventory(peer, gained)
+
+
+## Server: send a player the current list of what they carry.
+func _push_inventory(peer: int, gained: Dictionary = {}) -> void:
+	var c = _char(peer)
+	if c == null:
+		return
+	if _is_local(peer):
+		player.set_inventory(c["inventory"], gained)
 	else:
-		cl_grant.rpc_id(peer, item, amount)
+		cl_inventory.rpc_id(peer, c["inventory"], gained)
 
 
 func _peer_within(peer: int, point: Vector3, distance: float) -> bool:
-	var from: Vector3 = player.global_position
-	if peer != 1:
-		if not remote_players.has(peer):
-			return false
-		from = remote_players[peer].global_position
-	return from.distance_to(point) <= distance
+	var from = player_position(peer)
+	return from != null and from.distance_to(point) <= distance
+
+
+# --- Characters (server) ----------------------------------------------------
+
+## The character a connected player is playing, or null.
+func _char(peer: int) -> Variant:
+	return characters.get(peer_key.get(peer, ""), null)
+
+
+func _owner_name(key: String) -> String:
+	return characters.get(key, {}).get("name", "Someone")
+
+
+## A player has arrived: find their character from last time, or start one.
+func _enter(peer: int, player_name: String, key: String) -> Dictionary:
+	key = key.substr(0, 64)
+	if key.length() < 8:
+		key = "guest-%d" % peer
+	# The same key twice at once (two games on one PC) is a second character.
+	while key in peer_key.values():
+		key += "+"
+	peer_key[peer] = key
+	if not characters.has(key):
+		characters[key] = {"inventory": {}, "health": 100.0, "hunger": 100.0, "thirst": 100.0, "warmth": 100.0, "spawn": _spawn_for(peer), "pos": Vector3.ZERO, "has_pos": false}
+	var c: Dictionary = characters[key]
+	c["name"] = player_name
+	c["sheltered"] = false
+	c["shelter_timer"] = 0.0
+	player_names[peer] = player_name
+	# Their animals have been waiting for them.
+	for animal in creatures:
+		if animal.owner_key == key:
+			cl_creature_owner.rpc(animal.index, peer, animal.staying, player_name)
+	return c
+
+
+## Hunger, thirst, warmth, and health for everyone in the world.
+func _tick_characters(delta: float) -> void:
+	needs_timer -= delta
+	var send: bool = needs_timer <= 0.0
+	if send:
+		needs_timer = NEEDS_SYNC_INTERVAL
+	for peer in peer_key.keys():
+		var c: Dictionary = _char(peer)
+		var at = player_position(peer)
+		if at == null:
+			continue
+		var pos: Vector3 = at
+		c["pos"] = pos
+		c["has_pos"] = true
+
+		# Running burns food and water faster.
+		var speed: float = Vector2(player.velocity.x, player.velocity.z).length() if _is_local(peer) else remote_players[peer].speed
+		var effort: float = 2.2 if speed > 6.0 else 1.0
+		c["hunger"] = maxf(c["hunger"] - 0.2 * effort * delta, 0.0)
+		c["thirst"] = maxf(c["thirst"] - 0.28 * effort * delta, 0.0)
+		_tick_warmth(peer, c, pos, delta)
+		if c["hunger"] <= 0.0 or c["thirst"] <= 0.0:
+			c["health"] -= 2.0 * delta
+		elif c["hunger"] > 40.0 and c["thirst"] > 40.0 and c["warmth"] > 20.0:
+			c["health"] = minf(c["health"] + 1.0 * delta, 100.0)
+		if c["warmth"] <= 0.0:
+			c["health"] -= 1.5 * delta
+		if c["health"] <= 0.0:
+			_kill(peer, "You died.")
+
+		if _is_local(peer):
+			player.set_needs(c["health"], c["hunger"], c["thirst"], c["warmth"], c["sheltered"])
+		elif send:
+			cl_needs.rpc_id(peer, c["health"], c["hunger"], c["thirst"], c["warmth"], c["sheltered"])
+
+
+## Cold comes from the night, the rain, and the water. A campfire warms you
+## quickly, a roof keeps the rain off, and hide armor halves the chill.
+func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float) -> void:
+	c["shelter_timer"] -= delta
+	if c["shelter_timer"] <= 0.0:
+		c["shelter_timer"] = 0.5
+		var from: Vector3 = pos + Vector3(0.0, 1.7, 0.0)
+		var query := PhysicsRayQueryParameters3D.create(from, from + Vector3(0.0, 7.0, 0.0))
+		query.exclude = [player.get_rid()]
+		var above: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+		c["sheltered"] = not above.is_empty() and above["collider"].has_method("structure_kind")
+
+	var cold: float = 0.0
+	if is_night():
+		cold += 0.2 if c["sheltered"] else 0.4
+	if rain_amount > 0.3 and not c["sheltered"]:
+		cold += 0.45
+	if terrain.water_level - pos.y > 0.5:
+		cold += 0.7
+	cold *= Items.protection(c["inventory"], "insulation")
+
+	var before: float = c["warmth"]
+	if near_fire(pos, 7.0):
+		c["warmth"] = minf(before + 7.0 * delta, 100.0)
+	elif cold > 0.0:
+		c["warmth"] = maxf(before - cold * delta, 0.0)
+	else:
+		c["warmth"] = minf(before + 1.2 * delta, 100.0)
+	if before >= 30.0 and c["warmth"] < 30.0:
+		_notice(peer, "You are getting cold. Find a fire or a roof")
+	elif before > 0.0 and c["warmth"] <= 0.0:
+		_notice(peer, "You are freezing")
+
+
+## A character has died: they wake at their bed or starting point. What they
+## carry stays with them for now.
+func _kill(peer: int, reason: String) -> void:
+	var c: Dictionary = _char(peer)
+	for need in ["health", "hunger", "thirst", "warmth"]:
+		c[need] = 100.0
+	fishers.erase(peer)
+	_send_home(peer, reason)
+
+
+func _send_home(peer: int, reason: String) -> void:
+	var c: Dictionary = _char(peer)
+	if _is_local(peer):
+		player.respawned(c["spawn"], reason)
+	else:
+		cl_respawn.rpc_id(peer, c["spawn"], reason)
+
+
+## Everything a player can ask for that only concerns themselves. Each is
+## checked here against what the server knows; nothing is taken on trust.
+func _do(peer: int, action: String, arg: Variant) -> void:
+	var c = _char(peer)
+	var at = player_position(peer)
+	if c == null or at == null:
+		return
+	var pos: Vector3 = at
+	var inv: Dictionary = c["inventory"]
+	match action:
+		"craft":
+			if typeof(arg) != TYPE_INT or arg < 0 or arg >= Items.RECIPES.size():
+				return
+			var recipe: Dictionary = Items.RECIPES[arg]
+			if recipe["once"] and Items.has(inv, recipe["item"]):
+				return
+			if not Items.can_afford(inv, recipe["cost"]):
+				return
+			Items.pay(inv, recipe["cost"])
+			_grant(peer, recipe["item"], 1)
+		"cook":
+			if not near_fire(pos, 6.0):
+				return
+			var cooked := {}
+			for item in inv.keys():
+				var becomes: String = Items.ITEMS.get(item, {}).get("cooks_to", "")
+				if becomes != "" and Items.has(inv, item):
+					cooked[becomes] = inv[item]
+					inv[item] = 0
+			if cooked.is_empty():
+				_notice(peer, "You have nothing raw to cook")
+			else:
+				_grant_all(peer, cooked)
+		"eat":
+			var food: String = Items.best_food(inv)
+			if food == "":
+				var raw: bool = Items.has(inv, "Raw Meat") or Items.has(inv, "Raw Fish")
+				_notice(peer, "Raw food needs cooking at a campfire" if raw else "Nothing to eat")
+				return
+			var info: Dictionary = Items.ITEMS[food]
+			inv[food] -= 1
+			c["hunger"] = minf(c["hunger"] + info["food"], 100.0)
+			c["thirst"] = minf(c["thirst"] + info.get("water", 0.0), 100.0)
+			_push_inventory(peer)
+			_notice(peer, "You eat %s" % ("a berry" if food == "Berries" else food.to_lower()))
+		"drink":
+			if pos.y < terrain.water_level + 1.0:
+				c["thirst"] = minf(c["thirst"] + 25.0, 100.0)
+				_notice(peer, "You drink some water")
+		"bandage":
+			if not Items.has(inv, "Bandage"):
+				_notice(peer, "No bandages. Craft one from fiber (Tab)")
+			elif c["health"] >= 100.0:
+				_notice(peer, "You are not hurt")
+			else:
+				inv["Bandage"] -= 1
+				c["health"] = minf(c["health"] + Items.ITEMS["Bandage"]["heals"], 100.0)
+				_push_inventory(peer)
+				_notice(peer, "You bandage your wounds")
+		"bed":
+			if typeof(arg) == TYPE_INT and structures.has(arg) and structures[arg].kind == "bed" and pos.distance_to(structures[arg].position) < 8.0:
+				c["spawn"] = structures[arg].position + Vector3(0.0, 0.8, 0.0)
+				_notice(peer, "You will wake up here from now on")
+		"fall":
+			# Players report their own hard landings; movement is theirs.
+			if typeof(arg) == TYPE_FLOAT and arg > PlayerScript.SAFE_FALL_SPEED:
+				c["health"] -= (minf(arg, 40.0) - PlayerScript.SAFE_FALL_SPEED) * 6.0
+		"unstuck":
+			_send_home(peer, "")
+		"cast":
+			var ok: bool = typeof(arg) == TYPE_VECTOR3 and Items.has(inv, "Fishing Rod")
+			ok = ok and pos.distance_to(arg) < PlayerScript.CAST_REACH + 4.0 and terrain.height_at(arg.x, arg.z) < terrain.water_level - 0.3
+			if ok:
+				fishers[peer] = {"bite_in": live_rng.randf_range(2.5, 7.0), "keys": "", "time_left": 0.0}
+			else:
+				_end_fishing(peer, "You can't fish there")
+		"fish_stop":
+			fishers.erase(peer)
+		"fish_done":
+			# The keys must be the ones asked for, and in time.
+			var f = fishers.get(peer)
+			fishers.erase(peer)
+			if f == null or f["keys"] == "" or typeof(arg) != TYPE_STRING or arg != f["keys"] or f["time_left"] < -0.5:
+				return
+			var big: bool = f["keys"].length() >= 6
+			_grant(peer, "Raw Fish", 2 if big else 1)
+			if big:
+				_notice(peer, "A big one!  +2 Raw Fish")
+		"test_set":
+			# Command-line tests only: start with a given backpack.
+			if allow_tests and typeof(arg) == TYPE_DICTIONARY:
+				c["inventory"] = arg.duplicate()
+				_push_inventory(peer)
+		"test_bite":
+			if allow_tests and fishers.has(peer):
+				fishers[peer]["bite_in"] = 0.3
+
+
+## Fish bite when the server says so, and it picks the keys.
+func _tick_fishing(delta: float) -> void:
+	for peer in fishers.keys():
+		var f: Dictionary = fishers[peer]
+		if f["keys"] != "":
+			f["time_left"] -= delta
+			if f["time_left"] < -2.0:
+				fishers.erase(peer)
+			continue
+		f["bite_in"] -= delta
+		if f["bite_in"] > 0.0:
+			continue
+		# A bite: more keys means a bigger fish.
+		var letters: String = PlayerScript.FISH_KEYS
+		for i in live_rng.randi_range(4, 7):
+			f["keys"] += letters[live_rng.randi() % letters.length()]
+		f["time_left"] = PlayerScript.FISH_BASE_SECONDS + PlayerScript.FISH_SECONDS_PER_KEY * f["keys"].length()
+		if _is_local(peer):
+			player.fish_bite(f["keys"])
+		else:
+			cl_fish_bite.rpc_id(peer, f["keys"])
+
+
+func _end_fishing(peer: int, text: String) -> void:
+	fishers.erase(peer)
+	if _is_local(peer):
+		player.stop_fishing(text, false)
+	else:
+		cl_fish_end.rpc_id(peer, text)
+
+
+# --- Saving (server) --------------------------------------------------------
+
+## This PC's private player id, made the first time the game runs.
+## `--profile=NAME` keeps a separate one, for running two games on one PC.
+func _load_key(profile: String) -> String:
+	var path: String = "user://player%s.cfg" % ("" if profile == "" else "-" + profile.validate_filename())
+	var config := ConfigFile.new()
+	config.load(path)
+	var key: String = config.get_value("player", "key", "")
+	if key.length() < 16:
+		var bytes: PackedByteArray = Crypto.new().generate_random_bytes(16)
+		key = bytes.hex_encode()
+		config.set_value("player", "key", key)
+		config.save(path)
+	return key
+
+
+## Write the world and every character to the save file.
+func save_world() -> void:
+	if not is_host or save_path == "":
+		return
+	var built: Array = []
+	for node in structures.values():
+		built.append([node.id, node.kind, node.position, node.rotation.y, node.owner_key])
+	var stocks := {}
+	for node in resources:
+		if node.stock != node.max_stock():
+			stocks[node.id] = node.stock
+	var animals: Array = []
+	for animal in creatures:
+		animals.append([animal.position, animal.health, not animal.is_alive(), animal.respawn_timer, animal.owner_key, animal.staying, animal.feeds])
+	var data := {
+		"version": SAVE_VERSION, "day": day, "time": time_of_day,
+		"raining": raining, "weather_timer": weather_timer,
+		"next_structure_id": next_structure_id, "structures": built,
+		"stocks": stocks, "regrow": regrow, "creatures": animals,
+		"characters": characters,
+	}
+	# Write beside the old file first, so a crash cannot leave half a save.
+	var file := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
+	if file == null:
+		push_warning("Could not save the world to %s" % save_path)
+		return
+	file.store_var(data)
+	file.close()
+	if FileAccess.file_exists(save_path):
+		DirAccess.remove_absolute(save_path)
+	DirAccess.rename_absolute(save_path + ".tmp", save_path)
+
+
+## Bring back a saved world. The island itself is rebuilt from its seed, so
+## only what has changed on it is stored.
+func _load_world() -> void:
+	if save_path == "" or not FileAccess.file_exists(save_path):
+		return
+	var file := FileAccess.open(save_path, FileAccess.READ)
+	var data = file.get_var() if file != null else null
+	if typeof(data) != TYPE_DICTIONARY or data.get("version", 0) != SAVE_VERSION:
+		push_warning("The saved world at %s could not be read; starting a new one" % save_path)
+		return
+	day = data["day"]
+	time_of_day = data["time"]
+	raining = data["raining"]
+	rain_amount = 1.0 if raining else 0.0
+	weather_timer = data["weather_timer"]
+	characters = data["characters"]
+	for entry in data["structures"]:
+		_add_structure(entry[0], entry[1], entry[2], entry[3], 0)
+		structures[entry[0]].owner_key = entry[4]
+	next_structure_id = data["next_structure_id"]
+	var stocks: Dictionary = data["stocks"]
+	for id in stocks:
+		resources[id].set_stock(stocks[id], false)
+	regrow = data["regrow"]
+	var animals: Array = data["creatures"]
+	for i in mini(animals.size(), creatures.size()):
+		var a: Array = animals[i]
+		creatures[i].restore(a[0], a[1], a[2], a[3], a[4], a[5], a[6], _owner_name(a[4]))
+	print("Loaded the saved world: day %d, %d buildings, %d characters" % [day, structures.size(), characters.size()])
 
 
 func _server_tick(delta: float) -> void:
@@ -687,6 +1192,11 @@ func _server_tick(delta: float) -> void:
 			cl_resource_update.rpc(id, resources[id].max_stock())
 
 	# Showers come and go.
+	save_timer -= delta
+	if save_timer <= 0.0:
+		save_timer = AUTOSAVE_SECONDS
+		save_world()
+
 	weather_timer -= delta
 	if weather_timer <= 0.0:
 		raining = not raining
@@ -730,12 +1240,17 @@ func _on_peer_disconnected(id: int) -> void:
 		player.show_message("%s left" % player_names.get(id, "A player"))
 		remote_players[id].queue_free()
 		remote_players.erase(id)
+	# Animals whose owner has gone wait where they are until the owner is back.
+	if is_host:
+		for animal in creatures:
+			if animal.owner_id == id:
+				cl_creature_owner.rpc(animal.index, -1, animal.staying, player_names.get(id, "Someone"))
+		if peer_key.has(id):
+			print("%s left" % player_names.get(id, "A player"))
+		peer_key.erase(id)
+		fishers.erase(id)
+		save_world()
 	player_names.erase(id)
-	# Animals whose owner has gone turn wild again.
-	if multiplayer.is_server():
-		for c in creatures:
-			if c.owner_id == id:
-				cl_creature_owner.rpc(c.index, 0, false)
 
 
 # --- World building ---------------------------------------------------------
@@ -927,7 +1442,7 @@ func _scatter(kind: int, count: int, min_h: float, max_h: float) -> void:
 ## `--test-survival` crafts everything, fights a wolf, and builds a small house.
 ## `--screenshot=PATH` saves an image and quits, looking at a house or another
 ## player if there is one. `--delay=SECONDS` sets how long to wait first.
-func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_survival: bool, look_at: int, show_menu: bool, test_taming: bool, test_fishing: bool) -> void:
+func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_survival: bool, look_at: int, show_menu: bool, test_taming: bool, test_fishing: bool, test_cheat: bool) -> void:
 	await get_tree().create_timer(delay).timeout
 	if test_harvest:
 		var best = null
@@ -936,9 +1451,17 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 				best = node
 		player.global_position = best.global_position + Vector3(1.5, 0.5, 0.0)
 		await get_tree().create_timer(0.5).timeout
-		request_harvest(best.id, false)
+		request_harvest(best.id)
 		await get_tree().create_timer(1.0).timeout
 		print("TEST harvest: inventory=%s stock_left=%d players=%d" % [player.inventory, best.stock, remote_players.size() + 1])
+	if test_cheat:
+		# Ask for things this character cannot pay for; nothing should come.
+		request("craft", 2)
+		request_place("floor", player.global_position + Vector3(3.0, 0.0, 0.0), 0.0)
+		request("fish_done", "WASD")
+		request("eat")
+		await get_tree().create_timer(1.0).timeout
+		print("TEST cheat: inventory=%s structures=%d" % [player.inventory, structures.size()])
 	if test_survival:
 		await _test_survival()
 	elif test_taming:
@@ -966,7 +1489,8 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 		player.look_at_point(other.global_position + Vector3(0.0, 1.2, 0.0))
 		await get_tree().create_timer(0.3).timeout
 	if show_menu:
-		player.inventory = {"Wood": 9, "Stone": 3, "Fiber": 4}
+		request("test_set", {"Wood": 9, "Stone": 3, "Fiber": 4})
+		await get_tree().create_timer(0.3).timeout
 		hud.toggle_menu()
 		await get_tree().create_timer(0.3).timeout
 	if shot_path != "":
@@ -974,7 +1498,12 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 		for c in creatures:
 			if c.is_alive():
 				alive += 1
-		print("TEST state: players=%d names=%s structures=%d creatures_alive=%d/%d raining=%s warmth=%.1f sheltered=%s" % [remote_players.size() + 1, player_names, structures.size(), alive, creatures.size(), raining, player.warmth, player.sheltered])
+		var tame: int = 0
+		for c in creatures:
+			if c.is_tame():
+				tame += 1
+		print("TEST state: players=%d names=%s structures=%d creatures_alive=%d/%d tame=%d raining=%s warmth=%.1f sheltered=%s" % [remote_players.size() + 1, player_names.values(), structures.size(), alive, creatures.size(), tame, raining, player.warmth, player.sheltered])
+		print("TEST character: day=%d health=%.0f hunger=%.0f inventory=%s at=%s" % [day, player.health, player.hunger, player.inventory, player.global_position.round()])
 		var playing: Array = []
 		for node in find_children("*", "", true, false):
 			if (node is AudioStreamPlayer or node is AudioStreamPlayer3D) and node.playing and not node.stream_paused:
@@ -983,15 +1512,16 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 						playing.append("%s %.0fdB" % [sound, node.volume_db])
 		print("TEST sound: muted=%s playing=%s" % [AudioServer.is_bus_mute(0), playing])
 		get_viewport().get_texture().get_image().save_png(shot_path)
+		save_world()
 		get_tree().quit()
 
 
 func _test_survival() -> void:
-	for item in ["Wood", "Stone", "Fiber"]:
-		player.inventory[item] = 90
-	player.inventory["Hide"] = 8
+	request("test_set", {"Wood": 90, "Stone": 90, "Fiber": 90, "Hide": 8})
+	await get_tree().create_timer(0.4).timeout
 	for i in Items.RECIPES.size():
 		player.craft(i)
+		await get_tree().create_timer(0.15).timeout
 	print("TEST craft: inventory=%s damage=%.0f" % [player.inventory, player.attack_damage()])
 
 	# Stand next to the nearest wolf, let it bite, then fight back.
@@ -1005,10 +1535,9 @@ func _test_survival() -> void:
 	var health_after_bites: float = player.health
 	for i in 6:
 		player.global_position = wolf.global_position + Vector3(1.3, 0.4, 0.0)
-		request_attack(wolf.index, player.attack_damage())
+		request_attack(wolf.index)
 		await get_tree().create_timer(0.3).timeout
 	print("TEST combat: wolf_alive=%s wolf_health=%.0f player_health_after_bites=%.0f inventory=%s" % [wolf.is_alive(), wolf.health, health_after_bites, player.inventory])
-	player.health = 100.0
 
 	# A two-square house with a doorway, a bed inside, and a fire outside.
 	var g: float = StructureScript.GRID
@@ -1043,7 +1572,8 @@ func _test_survival() -> void:
 ## `--test-taming` feeds the nearest wolf until it is tame, checks that it
 ## follows, tells it to stay, and checks that a deer lets a slow player near.
 func _test_taming() -> void:
-	player.inventory = {"Raw Meat": 6, "Berries": 6}
+	request("test_set", {"Raw Meat": 6, "Berries": 6})
+	await get_tree().create_timer(0.4).timeout
 	var wolf = null
 	for c in creatures:
 		if c.kind == CreatureScript.Kind.WOLF and c.is_alive():
@@ -1055,8 +1585,7 @@ func _test_taming() -> void:
 		if wolf.is_tame():
 			break
 		player.global_position = wolf.global_position + Vector3(1.6, 0.4, 0.0)
-		player.inventory["Raw Meat"] -= 1
-		request_feed(wolf.index, "Raw Meat")
+		request_feed(wolf.index)
 		await get_tree().create_timer(CreatureScript.CHEW_SECONDS + 0.3).timeout
 	print("TEST tame: owner=%d me=%d label='%s' health=%.0f meat_left=%d" % [wolf.owner_id, multiplayer.get_unique_id(), wolf.label.text, player.health, player.inventory["Raw Meat"]])
 
@@ -1081,10 +1610,12 @@ func _test_taming() -> void:
 ## `--test-fishing` crafts a rod, stands on the shore, lands one fish, loses
 ## one to a wrong key, and leaves a third on the line for the screenshot.
 func _test_fishing() -> void:
-	player.inventory = {"Wood": 5, "Fiber": 5}
+	request("test_set", {"Wood": 5, "Fiber": 5})
+	await get_tree().create_timer(0.4).timeout
 	for i in Items.RECIPES.size():
 		if Items.RECIPES[i]["item"] == "Fishing Rod":
 			player.craft(i)
+	await get_tree().create_timer(0.3).timeout
 
 	# Walk outwards from the start until there is water, then step back.
 	var water := Vector3.ZERO
@@ -1111,12 +1642,14 @@ func _test_fishing() -> void:
 
 	for attempt in 3:
 		player.start_fishing(cast)
-		player.fish_timer = 0.4
-		await get_tree().create_timer(0.7).timeout
+		request("cast", cast)
+		request("test_bite")
+		await get_tree().create_timer(0.9).timeout
 		var keys: Array = player.fish_keys.duplicate()
 		if attempt == 0:
 			for key in keys:
 				player.fish_press(key)
+			await get_tree().create_timer(0.4).timeout
 			print("TEST catch: keys=%s limit=%.1fs inventory=%s" % ["".join(keys), player.fish_limit, player.inventory])
 		elif attempt == 1:
 			var wrong: String = "W" if keys[0] != "W" else "A"

@@ -23,6 +23,8 @@ const PIECES := {
 var id := -1
 var kind := ""
 var owner_id := 0
+## Server: the lasting key of the player who built this.
+var owner_key := ""
 ## Set for the see-through placement preview, which is not solid.
 var ghost: Material = null
 var flame: Node3D
