@@ -1,0 +1,46 @@
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*.suo
+*.user
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Build output
+build/
+dist/
+out/
+bin/
+obj/
+*.log
+
+# Dependencies
+node_modules/
+
+# Unity
+[Ll]ibrary/
+[Tt]emp/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+*.csproj
+*.sln
+
+# Godot
+.godot/
+.import/
+export_presets.cfg
+
+# Unreal
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
