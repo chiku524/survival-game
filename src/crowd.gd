@@ -19,6 +19,8 @@ var count := 0
 var together := false
 ## Leave after this long, or stay for good at 0.
 var seconds := 0.0
+## What every stand-in answers a world that keeps accounts with.
+var password := ""
 
 var land
 var bots: Array = []
@@ -73,6 +75,7 @@ func _make() -> void:
 	bot.number = bots.size() + 1
 	bot.land = land
 	bot.together = together
+	bot.password = password
 	main.add_child(bot)
 	api.connected_to_server.connect(bot.begin)
 	api.server_disconnected.connect(func(): bot.joined = false)

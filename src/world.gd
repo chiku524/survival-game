@@ -19,6 +19,8 @@ const PlayerScript := preload("res://src/player.gd")
 const RemotePlayerScript := preload("res://src/remote_player.gd")
 const ResourceScript := preload("res://src/resource_node.gd")
 const FieldScript := preload("res://src/field.gd")
+const AccountsScript := preload("res://src/accounts.gd")
+const SavingScript := preload("res://src/saving.gd")
 const CreatureScript := preload("res://src/creature.gd")
 const HudScript := preload("res://src/hud.gd")
 const StructureScript := preload("res://src/structure.gd")
@@ -69,8 +71,6 @@ const WINDED_SPEED := 6.2
 ## walked, and how quickly that comes back. A jump is 0.84 m.
 const CLIMB_MOST := 1.8
 const CLIMB_RATE := 1.5
-const AUTOSAVE_SECONDS := 60.0
-const SAVE_VERSION := 3
 const DEFAULT_SAVE := "user://world.sav"
 ## How long a dead player's bag lies there before it rots away.
 const BAG_SECONDS := Balance.BAG_SECONDS
@@ -191,7 +191,20 @@ var allow_tests := false
 var look_region := 0
 ## Where the world is saved; "" means it is not.
 var save_path := ""
-var save_timer := AUTOSAVE_SECONDS
+## Server: writes the world to disk a part at a time (see saving.gd).
+var saving
+## Server: seconds this world has been running, over all its sessions.
+var age := 0.0
+var regrow_wait := 1.0
+## Server: names and passwords, when the world keeps them (see accounts.gd).
+var accounts
+var accounts_on := false
+## Server: games that have asked to join and not yet shown who they are.
+var pending := {}
+## What this game answers with when a world asks whose name this is.
+var password := ""
+## The server would not let this game in.
+signal turned_away(reason: String)
 var needs_timer := 0.0
 ## A private random id kept on this PC, so the server knows whose character
 ## is whose from one session to the next.
@@ -268,6 +281,9 @@ func _ready() -> void:
 	var test_far := false
 	var test_pieces := false
 	var test_moves := false
+	var test_saving := 0
+	# A server with nobody at it keeps accounts unless told not to.
+	var accounts_arg := 0
 	var third_view := false
 	var test_speed := false
 	var test_settings := false
@@ -322,6 +338,18 @@ func _ready() -> void:
 			test_moves = true
 		elif arg == "--crowd-start":
 			loose_start = true
+		elif arg == "--accounts":
+			accounts_arg = 1
+		elif arg == "--no-accounts":
+			accounts_arg = -1
+		elif arg.begins_with("--password="):
+			password = arg.trim_prefix("--password=")
+		elif arg == "--test-saving":
+			test_saving = 1
+		elif arg == "--test-saving-again":
+			test_saving = 2
+		elif arg == "--test-oldsave":
+			test_saving = 3
 		elif arg == "--test-skin":
 			test_skin = true
 		elif arg == "--test-items":
@@ -372,6 +400,10 @@ func _ready() -> void:
 	civ.world = self
 	combat = CombatScript.new()
 	combat.world = self
+	accounts = AccountsScript.new()
+	accounts_on = accounts_arg > 0 or (dedicated and accounts_arg == 0)
+	saving = SavingScript.new()
+	saving.world = self
 	# New players arrive inside the first town, where nothing can hurt them.
 	spawn = towns[0].position + Vector3(0.0, 0.5, 9.0)
 	field = FieldScript.new()
@@ -425,7 +457,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_settings
+	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -435,9 +467,13 @@ func _ready() -> void:
 			save_path = save_arg
 		elif not testing:
 			save_path = DEFAULT_SAVE
-		if new_world and save_path != "" and FileAccess.file_exists(save_path):
-			DirAccess.remove_absolute(save_path)
-		_load_world()
+		if save_path != "":
+			saving.open(save_path, new_world)
+			var found: String = saving.load_world()
+			if found != "":
+				print(found)
+			if saving.newer and dedicated:
+				get_tree().quit(1)
 		if time_arg >= 0.0:
 			time_of_day = time_arg
 		if rain_arg:
@@ -451,7 +487,7 @@ func _ready() -> void:
 			ambience.set_process(false)
 			player.set_physics_process(false)
 			player.global_position = Vector3(0.0, 500.0, 0.0)
-			print("Server ready on %s. The world is saved every minute and when a player leaves." % host_address)
+			print("Server ready on %s. The world is saved as it runs, a part at a time. %s" % [host_address, "It keeps accounts: every name needs a password." if accounts_on else "It keeps no accounts."])
 		else:
 			var mine: Dictionary = _enter(1, local_name, my_key)
 			player.global_position = mine["pos"] if mine["has_pos"] else mine["spawn"]
@@ -461,7 +497,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 func _process(delta: float) -> void:
@@ -517,7 +553,7 @@ func _count_stats(delta: float) -> void:
 	for animal in creatures:
 		if animal.awake:
 			up += 1
-	print("STATS players=%d frames=%d a second, worst %d ms; animals awake %d of %d; sent %d KB a second, received %d; players put back %d" % [peer_key.size(), stats_frames / 5, int(stats_worst * 1000.0), up, creatures.size(), int(sent), int(received), refused["speed"] + refused["ground"] + refused["air"] + refused["wall"]])
+	print("STATS players=%d frames=%d a second, worst %d ms; animals awake %d of %d; sent %d KB a second, received %d; players put back %d; saved %d KB in %d parts" % [peer_key.size(), stats_frames / 5, int(stats_worst * 1000.0), up, creatures.size(), int(sent), int(received), refused["speed"] + refused["ground"] + refused["air"] + refused["wall"], saving.bytes_written / 1024, saving.parts_written])
 	stats_wait = 5.0
 	stats_frames = 0
 	stats_worst = 0.0
@@ -1033,9 +1069,106 @@ func srv_join(player_name: String, key: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
+	if peer_key.has(id):
+		return
 	var clean: String = player_name.strip_edges().substr(0, 20)
 	if clean == "":
 		clean = "Player"
+	if not accounts_on:
+		_admit(id, clean, key)
+		return
+	# A world that keeps accounts: the name must be shown to be theirs.
+	var problem: String = AccountsScript.name_problem(clean)
+	if problem == "" and accounts.shut(clean):
+		problem = "Too many wrong passwords for the name %s. Try again in a few minutes." % clean
+	var account: Dictionary = accounts.find(clean)
+	if problem == "" and not account.is_empty() and account["key"] in peer_key.values():
+		problem = "%s is already playing here. If that was you, wait half a minute and join again." % account["name"]
+	if problem != "":
+		_turn_away(id, problem)
+		return
+	var once: PackedByteArray = Crypto.new().generate_random_bytes(16)
+	pending[id] = {"name": clean, "once": once, "pc_key": key.substr(0, 64)}
+	# No salt means the name is free, and theirs if they send a password for it.
+	cl_challenge.rpc_id(id, account.get("salt", PackedByteArray()), account.get("stirs", 0), once)
+
+
+## The server wants to know this name is ours. The password is never sent:
+## see accounts.gd for what is.
+@rpc("authority", "call_remote", "reliable")
+func cl_challenge(salt: PackedByteArray, stirs: int, once: PackedByteArray) -> void:
+	if password == "":
+		_turned_away("This world keeps accounts. Type a password on the start screen: the one you chose here before, or a new one to make the name %s yours." % local_name)
+	elif salt.is_empty():
+		var fresh: PackedByteArray = Crypto.new().generate_random_bytes(16)
+		srv_register.rpc_id(1, fresh, AccountsScript.STIRS, AccountsScript.scramble(AccountsScript.key_from(password, fresh, AccountsScript.STIRS)))
+	else:
+		srv_login.rpc_id(1, AccountsScript.answer(AccountsScript.key_from(password, salt, clampi(stirs, 1, 200000)), once, local_name.strip_edges().substr(0, 20)))
+
+
+## A free name and what to keep of a password for it.
+@rpc("any_peer", "call_remote", "reliable")
+func srv_register(salt: PackedByteArray, stirs: int, stored: PackedByteArray) -> void:
+	var id: int = multiplayer.get_remote_sender_id()
+	if not multiplayer.is_server() or not pending.has(id):
+		return
+	var asked: Dictionary = pending[id]
+	pending.erase(id)
+	# A character played from this PC before the world kept accounts goes
+	# with the first name made from that PC.
+	var key: String = "account:" + asked["name"].to_lower()
+	var old: String = asked["pc_key"]
+	if old.length() >= 16 and characters.has(old) and not accounts.owns(old) and old not in peer_key.values():
+		key = old
+	if not accounts.make(asked["name"], salt, stirs, stored, key, day):
+		_turn_away(id, "The name %s has just been taken. Choose another." % asked["name"])
+		return
+	saving.soon(saving.name_part(asked["name"].to_lower()))
+	print("%s is a new account" % asked["name"])
+	_admit(id, asked["name"], key)
+	_notice(id, "The name %s is now yours in this world. Keep the password safe: it cannot be got back." % asked["name"])
+
+
+## The answer to cl_challenge from someone who says the name is theirs.
+@rpc("any_peer", "call_remote", "reliable")
+func srv_login(reply: PackedByteArray) -> void:
+	var id: int = multiplayer.get_remote_sender_id()
+	if not multiplayer.is_server() or not pending.has(id):
+		return
+	var asked: Dictionary = pending[id]
+	pending.erase(id)
+	var account: Dictionary = accounts.find(asked["name"])
+	if account.is_empty() or accounts.shut(asked["name"]) or not accounts.right(asked["name"], asked["once"], reply):
+		accounts.miss(asked["name"])
+		_turn_away(id, "Wrong password for the name %s. If the name is not yours, choose another." % asked["name"])
+	elif account["key"] in peer_key.values():
+		_turn_away(id, "%s is already playing here. If that was you, wait half a minute and join again." % account["name"])
+	else:
+		accounts.wrong.erase(asked["name"].to_lower())
+		_admit(id, account["name"], account["key"])
+
+
+## Server: tell a game why it cannot come in, and close the door behind it.
+func _turn_away(id: int, reason: String) -> void:
+	pending.erase(id)
+	cl_turned_away.rpc_id(id, reason)
+	await get_tree().create_timer(1.5).timeout
+	if id in multiplayer.get_peers() and not peer_key.has(id):
+		multiplayer.multiplayer_peer.disconnect_peer(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_turned_away(reason: String) -> void:
+	_turned_away(reason)
+
+
+func _turned_away(reason: String) -> void:
+	print("TURNED AWAY: %s" % reason)
+	turned_away.emit(reason)
+
+
+## Server: a player is who they say. Give them their character and the world.
+func _admit(id: int, clean: String, key: String) -> void:
 	var c: Dictionary = _enter(id, clean, key)
 	# From here on the server has its own word on where this player is.
 	if c["has_pos"] or not loose_start:
@@ -1673,7 +1806,7 @@ func _harvest(peer: int, id: int) -> void:
 
 	var left: int = stock_of(node) - 1
 	if left <= 0:
-		regrow[id] = ResourceScript.regrow_for(kind, tier)
+		regrow[id] = age + ResourceScript.regrow_for(kind, tier)
 	_set_stock(id, left)
 	var amount: int = ResourceScript.AMOUNT[kind]
 	# A tool as good as the tree or rock doubles what comes off it.
@@ -1926,6 +2059,7 @@ func _enter(peer: int, player_name: String, key: String) -> Dictionary:
 		key += "+"
 	peer_key[peer] = key
 	if not characters.has(key):
+		saving.note_character(key)
 		characters[key] = {"inventory": {}, "skills": {}, "health": 100.0, "hunger": 100.0, "thirst": 100.0, "warmth": 100.0, "pos": Vector3.ZERO, "has_pos": false, "born": day}
 	var c: Dictionary = characters[key]
 	if not c.has("spawn"):
@@ -2643,98 +2777,22 @@ func _load_key(profile: String) -> String:
 	return key
 
 
-## Write the world and every character to the save file.
+## Write everything that has changed, now. The server does this a part at a
+## time as it runs (see saving.gd); this is for stopping and for `save`.
 func save_world() -> void:
-	if not is_host or save_path == "":
-		return
-	var built: Array = []
-	for node in structures.values():
-		built.append([node.id, node.kind, node.position, node.rotation.y, node.owner_key, node.items, node.wear, node.civ, node.health])
-	var dropped: Array = []
-	for bag in bags.values():
-		dropped.append([bag.position, bag.items, bag.label, bag.time_left])
-	var animals: Array = []
-	for animal in creatures:
-		animals.append([animal.position, animal.health, not animal.is_alive(), animal.respawn_timer, animal.owner_key, animal.staying, animal.feeds])
-	var data := {
-		"version": SAVE_VERSION, "day": day, "time": time_of_day,
-		"raining": raining, "weather_timer": weather_timer,
-		"next_structure_id": next_structure_id, "structures": built,
-		"stocks": stocks, "regrow": regrow, "creatures": animals,
-		"characters": characters, "bags": dropped,
-		"offers": offers, "next_offer_id": next_offer_id, "last_price": last_price,
-		"civs": civ.save(),
-	}
-	# Write beside the old file first, so a crash cannot leave half a save.
-	var file := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
-	if file == null:
-		push_warning("Could not save the world to %s" % save_path)
-		return
-	file.store_var(data)
-	file.close()
-	if FileAccess.file_exists(save_path):
-		DirAccess.remove_absolute(save_path)
-	DirAccess.rename_absolute(save_path + ".tmp", save_path)
-
-
-## Bring back a saved world. The island itself is rebuilt from its seed, so
-## only what has changed on it is stored.
-func _load_world() -> void:
-	if save_path == "" or not FileAccess.file_exists(save_path):
-		return
-	var file := FileAccess.open(save_path, FileAccess.READ)
-	var data = file.get_var() if file != null else null
-	if typeof(data) == TYPE_DICTIONARY and data.get("version", 0) in [1, 2]:
-		# A world from a smaller island: the land has changed, so buildings
-		# and animals cannot be kept, but every character keeps what they
-		# carry and all their skills.
-		characters = data["characters"]
-		for key in characters:
-			characters[key]["has_pos"] = false
-			characters[key].erase("spawn")
-		print("The saved world is from a smaller island. Starting a new world; %d characters keep their skills and belongings." % characters.size())
-		return
-	if typeof(data) != TYPE_DICTIONARY or data.get("version", 0) != SAVE_VERSION:
-		push_warning("The saved world at %s could not be read; starting a new one" % save_path)
-		return
-	day = data["day"]
-	time_of_day = data["time"]
-	raining = data["raining"]
-	rain_amount = 1.0 if raining else 0.0
-	weather_timer = data["weather_timer"]
-	characters = data["characters"]
-	for entry in data["structures"]:
-		_add_structure(entry[0], entry[1], entry[2], entry[3], 0)
-		structures[entry[0]].owner_key = entry[4]
-		if entry.size() > 6:
-			structures[entry[0]].items = entry[5]
-			structures[entry[0]].wear = entry[6]
-		if entry.size() > 7:
-			structures[entry[0]].civ = entry[7]
-		if entry.size() > 8:
-			structures[entry[0]].health = entry[8]
-	next_structure_id = data["next_structure_id"]
-	offers = data.get("offers", {})
-	next_offer_id = data.get("next_offer_id", 1)
-	last_price = data.get("last_price", {})
-	civ.restore(data.get("civs", {}))
-	for entry in data.get("bags", []):
-		_drop_bag(entry[0], entry[1], entry[2], entry[3])
-	stocks = data["stocks"]
-	regrow = data["regrow"]
-	var animals: Array = data["creatures"]
-	for i in mini(animals.size(), creatures.size()):
-		var a: Array = animals[i]
-		creatures[i].restore(a[0], a[1], a[2], a[3], a[4], a[5], a[6], _owner_name(a[4]))
-	print("Loaded the saved world: day %d, %d buildings, %d characters, %d civilizations" % [day, structures.size(), characters.size(), civ.civs.size()])
+	if is_host and saving != null:
+		saving.flush()
 
 
 func _server_tick(delta: float) -> void:
-	for id in regrow.keys():
-		regrow[id] -= delta
-		if regrow[id] <= 0.0:
-			regrow.erase(id)
-			_set_stock(id, -1)
+	age += delta
+	regrow_wait -= delta
+	if regrow_wait <= 0.0:
+		regrow_wait = 1.0
+		for id in regrow.keys():
+			if age >= regrow[id]:
+				regrow.erase(id)
+				_set_stock(id, -1)
 
 	# Showers come and go.
 	for id in trades.keys():
@@ -2753,10 +2811,7 @@ func _server_tick(delta: float) -> void:
 	civ.tick()
 	combat.tick()
 
-	save_timer -= delta
-	if save_timer <= 0.0:
-		save_timer = AUTOSAVE_SECONDS
-		save_world()
+	saving.step(delta)
 
 	weather_timer -= delta
 	if weather_timer <= 0.0:
@@ -2958,6 +3013,10 @@ func _on_peer_disconnected(id: int) -> void:
 		if trades.has(id):
 			_end_trade(id, "The trade was called off")
 		trade_asks.erase(id)
+		pending.erase(id)
+		# Their character is written soon, not when its turn next comes.
+		if peer_key.has(id):
+			saving.soon(saving.char_part(peer_key[id]))
 		peer_key.erase(id)
 		fishers.erase(id)
 		moves.erase(id)
@@ -2966,7 +3025,6 @@ func _on_peer_disconnected(id: int) -> void:
 		watching.erase(id)
 		watch_at.erase(id)
 		civ.push()
-		save_world()
 	player_names.erase(id)
 
 

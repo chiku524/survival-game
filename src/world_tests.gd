@@ -29,6 +29,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_pieces()
 	elif on["moves"]:
 		_test_moves()
+	elif on["saving"] > 0:
+		_test_saving(on["saving"])
 	elif on["civ"]:
 		_test_civ(shot_path)
 	elif on["civs"]:
@@ -680,6 +682,66 @@ func _test_pieces() -> void:
 		player.global_position = start
 		await get_tree().create_timer(4.0).timeout
 		print("TEST back: far_made=%s near_made=%s pieces=%d" % [nodes.has(far_tree["id"]), nodes.has(near_tree["id"]), grown.size()])
+	get_tree().quit()
+
+
+## `--test-saving` changes a little of the world, sees that only the parts
+## that changed are written, and leaves a note of what it left. Then the game
+## is started again with `--test-saving-again`, which sees whether the world
+## came back as the note says. `--test-oldsave` is started on a world kept
+## the old way, in one file.
+func _test_saving(stage: int) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var note_path: String = save_path + ".note"
+	var tree: Dictionary = field.nearest(towns[0].position, ResourceScript.Kind.TREE, 1)
+	var camp: Vector3 = _test_camp()
+	if stage == 3:
+		print("TEST old save: structures=%d wood=%d parts=%d old_file=%s kept_as_old=%s" % [structures.size(), player.count("Wood"), DirAccess.get_files_at(saving.folder).size(), FileAccess.file_exists(save_path), FileAccess.file_exists(save_path + ".old")])
+		get_tree().quit()
+		return
+	if stage == 2:
+		var note: Dictionary = FileAccess.open(note_path, FileAccess.READ).get_var()
+		var chest = structures.values().filter(func(piece): return piece.kind == "chest")
+		print("TEST loaded: structures=%s inventory=%s stock=%s day_time=%s chest=%s place=%s backups=%d" % [
+			structures.size() == note["structures"], player.inventory == note["inventory"], stock_of(tree) == note["stock"],
+			absf(time_of_day - note["time"]) < 0.5, not chest.is_empty() and chest[0].items == note["chest"],
+			player.global_position.distance_to(note["at"]) < 2.0, DirAccess.get_directories_at(saving._backup_folder()).size()])
+		get_tree().quit()
+		return
+
+	request("test_set", {"Wood": 40, "Stone": 9})
+	await _test_swing(tree, 1)
+	player.global_position = camp + Vector3(0.0, 0.6, 4.0)
+	await get_tree().create_timer(0.5).timeout
+	request_place("chest", camp, 0.0)
+	request_place("floor", camp + Vector3(6.0, 0.3, 0.0), 0.0)
+	await get_tree().create_timer(0.5).timeout
+	var chest = structures.values().filter(func(piece): return piece.kind == "chest")[0]
+	chest.items = {"Stone": 5}
+	saving.flush()
+	var first: int = saving.parts_written
+	# Nothing has happened since: nothing is written.
+	saving.flush()
+	var idle: int = saving.parts_written - first
+	# One more cut of the tree, a moment later: the world's clock, the
+	# animals, this character, and the area the tree is in.
+	await _test_swing(tree, 1)
+	saving.wrote.clear()
+	saving.flush()
+	var after_cut: Array = saving.wrote.duplicate()
+	after_cut.sort()
+	# A backup in the ordinary way: at the end of a round, a few files a step.
+	saving.round_wait = 0.0
+	saving.backup_wait = 0.0
+	await get_tree().create_timer(2.5).timeout
+	var in_turn: String = "%d of %d files" % [DirAccess.get_files_at(saving._backup_folder().path_join(DirAccess.get_directories_at(saving._backup_folder())[0])).size(), DirAccess.get_files_at(saving.folder).size()] if saving.backups_made == 1 and saving.copying.is_empty() else "not made"
+	# And one made on the spot.
+	saving.backup_now()
+	print("TEST saved: parts=%d files=%d written_again_at_once=%d after_one_cut=%s backup_in_turn=%s backups=%d" % [first, DirAccess.get_files_at(saving.folder).size(), idle, after_cut, in_turn, DirAccess.get_directories_at(saving._backup_folder()).size()])
+	await get_tree().create_timer(0.3).timeout
+	var note := FileAccess.open(note_path, FileAccess.WRITE)
+	note.store_var({"structures": structures.size(), "inventory": player.inventory, "stock": stock_of(tree), "time": time_of_day, "chest": chest.items, "at": player.global_position})
+	note.close()
 	get_tree().quit()
 
 

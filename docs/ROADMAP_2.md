@@ -62,7 +62,7 @@ Small, unglamorous, and it makes every later phase quicker and safer.
 
 **Loose ends:**
 
-- Crafting, needs, and saving are still inside `world.gd`. They are better split when 2.2 rebuilds how the server works than moved twice.
+- Crafting and needs are still inside `world.gd`. Saving has moved out, to `saving.gd`.
 - What each item does and what things cost stay in their own tables in `items.gd` and `structure.gd`, not in the balance sheet.
 - The first played hour is still to come.
 
@@ -125,7 +125,21 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Cost:** none that could be measured. 200 stand-ins use 51% of a core, as before, and none was put back.
 - **Not tried:** a real player on a poor connection. The checks allow for messages held up for about half a second; longer than that and an honest player is pulled back a few metres. Swimming was not tried by a test either.
 
-**Still to do in 2.2:** accounts; saving that scales (the whole world is still written every minute and each time a player leaves); the list of worlds; tools for whoever runs a world; and war hours on real time.
+**Built after that, accounts and saving:**
+
+- **Accounts.** A world run by `server.cmd` gives each name to whoever first joins under it with a password, and asks for that password from then on. The password is never sent and never held by the server: the game answers a question made up afresh each time. Eight wrong guesses shut a name for five minutes. A test joins as several players in turn, and again after the server is stopped and started.
+- **Saving a part at a time.** The save is a folder of small files. Once a minute the server goes round them, one a step, and writes only those that have changed. With 200 stand-ins a round wrote about 170 files and 130 KB, and no frame ran long. Over four runs the server used between 53% and 63% of a core, against 51% before, so accounts and saving together cost a little.
+- **Backups and versions.** A copy of the folder is kept each time the world is loaded or erased and every two hours, the newest six. An older game leaves a newer save alone. A world kept the old way, in one file, is read once and moved over; a test starts from one.
+
+**Known gaps in these:**
+
+- A forgotten password cannot be got back or changed until the tools for whoever runs a world exist.
+- The connection is not secret, so a listener could try guesses against a join they overheard, and someone able to change what is sent could take over a player who is already in.
+- A server cut off in the middle of a round can leave two files a minute apart, so one side of a trade made in that minute can be lost.
+- A game that connects and never says who it is stays connected, hearing what everyone is told.
+- The timed backup was tried by a test, but two hours of running was not.
+
+**Still to do in 2.2:** the list of worlds; tools for whoever runs a world; and war hours on real time.
 
 ### 2.3 Fighting and danger (M)
 

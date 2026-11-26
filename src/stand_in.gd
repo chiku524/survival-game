@@ -27,6 +27,13 @@ var act_wait := 4.0
 var dice := RandomNumberGenerator.new()
 ## Messages about other players and animals that reached this stand-in.
 var heard := 0
+## The name to join under, or "" for "Stand-in" and its number.
+var called := ""
+## Set once the server has let this stand-in in, and what it was carrying.
+var inside := false
+var carried := {}
+## Why the server would not let it in, if it would not.
+var away := ""
 
 
 func _ready() -> void:
@@ -58,7 +65,8 @@ func begin() -> void:
 				here = _on_land(x, z)
 				break
 	goal = here
-	srv_join.rpc_id(1, "Stand-in %d" % number, "stand-in-%04d" % number)
+	local_name = called if called != "" else "Stand-in %d" % number
+	srv_join.rpc_id(1, local_name, "stand-in-%04d" % number)
 	joined = true
 
 
@@ -117,9 +125,16 @@ func _new_goal() -> void:
 
 func cl_world_state(state: Dictionary) -> void:
 	var you: Dictionary = state["you"]
+	inside = true
+	carried = you["inventory"]
 	if you["has_pos"]:
 		here = you["pos"]
 		goal = here
+
+
+func _turned_away(reason: String) -> void:
+	away = reason
+	joined = false
 
 
 func cl_correct(to: Vector3) -> void:

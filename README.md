@@ -250,12 +250,40 @@ A new player gets a short guide at the left of the screen: gather wood, fiber an
 
 ## Saving
 
-The world is saved every minute, when a player leaves, and when the host quits. Starting **Play alone** or **Host for friends** carries on from where the world was left; solo and hosted play share the one world. Tick **Start a new world** on the menu to erase it and begin again.
+The world is saved as the game runs, and when the host quits. Starting **Play alone** or **Host for friends** carries on from where the world was left; solo and hosted play share the one world. Tick **Start a new world** on the menu to erase it and begin again.
 
 - **What is kept:** civilizations with their members, land, treasuries and dealings, offers at the exchange, bank boxes, buildings and what is in chests, bags left by the dead, used-up trees and rocks, the animals and who has tamed them, the day, time and weather, and for every player what they carry, their health and other needs, where they were standing, and their bed.
-- **Whose character is whose:** each PC keeps a private random id, so the host recognises you when you come back, even under a different name. If your animals' owner is away they wait where they are.
-- **Older saves:** a world saved on an earlier, smaller island cannot be kept, but its characters keep what they carry and their skills. They begin again in a town.
-- **Where:** the save is `world.sav` in Godot's user data folder for this game (on Windows, `%APPDATA%\Godot\app_userdata\Survival Game\`).
+- **Whose character is whose:** in a game hosted for friends each PC keeps a private random id, so the host recognises you when you come back, even under a different name. A world run by `server.cmd` keeps accounts instead: see "Accounts" below. If your animals' owner is away they wait where they are.
+- **Older saves:** a world saved on an earlier, smaller island cannot be kept, but its characters keep what they carry and their skills. They begin again in a town. A world kept the old way, in the single file `world.sav`, is read once and kept the new way from then on; the old file is left beside it as `world.sav.old`.
+- **Where:** the save is the folder `world.sav.d` in Godot's user data folder for this game (on Windows, `%APPDATA%\Godot\app_userdata\Survival Game\`).
+
+### How it is written
+
+The save is a folder of small files, each a part of the world: one for the day, weather, market, and civilizations, one for the animals, and the rest shared out, so that characters are spread over 512 files, accounts over 256, and buildings and cut trees are kept by the 256 m square of the map they stand in.
+
+Once a minute the server goes round every part, one each step, and writes a part only if it differs from what is already on disk. Nobody waits while the whole world is written, a quiet corner of the map costs nothing, and a server with thousands of characters writes only those who are playing. A character who leaves is written at once. With 200 stand-in players a round wrote about 170 files and 130 KB.
+
+- **Backups:** a copy of the whole folder is made each time the world is loaded, before it is erased for a new one, and every two hours while it runs. The newest six are kept, in `world.sav.backups` beside the save. To go back to one, stop the game and copy its files over those in `world.sav.d`.
+- **Updates:** the save carries a version number. A newer game reads an older save; an older game that meets a newer save leaves it alone and saves nothing.
+- **What can go wrong:** each file is written whole or not at all, but a server that is cut off (not stopped) in the middle of a round can leave two files a minute apart. If two players traded in that minute, one side of the trade may be kept and not the other.
+
+## Accounts
+
+A world run by `server.cmd` keeps accounts: every name belongs to whoever chose its password. Type a password under your name on the start menu before joining.
+
+- **The first time** you join such a world, the name you typed becomes yours there with the password you typed. There is nothing else to sign up for.
+- **After that** the name needs that password. Capital and small letters in a name count as the same name. Nobody else can join under your name, and you cannot be in the same world twice.
+- **The password is never sent** and the server never holds it. Your game proves it knows the password by answering a question the server makes up afresh each time, and the server keeps only something the password cannot be got back from.
+- **Guessing:** after eight wrong passwords a name is shut for five minutes.
+- **Each world keeps its own accounts.** A name in one world is nothing in another.
+
+What accounts do not do, yet:
+
+- **A forgotten password cannot be got back or changed.** That waits on the tools for whoever runs a world.
+- **The connection is not secret.** Someone able to listen in on you joining could try guesses against what they heard, so a short or common password is a weak one. Do not use a password you use anywhere else.
+- **A character from before a world kept accounts** goes with the first name made from the PC that played it.
+
+Games hosted for friends from the menu keep no accounts, and need no password. Start one with `--accounts` to make it keep them, or a server with `--no-accounts` to stop it.
 
 ## Multiplayer
 
@@ -274,7 +302,7 @@ To try multiplayer on one PC, start the game twice, host in one window, and join
 
 ### A server on its own
 
-`server.cmd` runs the world with no window and nobody playing on it, so it can stay up while players come and go. It uses the same saved world and the same port. Type `players`, `save`, or `stop` into its window and press Enter; `stop` saves the world and ends the server. Closing the window instead loses anything from the last minute that was not yet saved. A game holds eight players unless started with `--max-players=N` (up to 500). Add `--stats` and the server says every five seconds how many are playing, how many frames a second it manages (fewer than sixty means it cannot keep up), and how much it sends.
+`server.cmd` runs the world with no window and nobody playing on it, so it can stay up while players come and go. It uses the same saved world and the same port. It keeps accounts, so every player needs a password (see "Accounts"). Type `players`, `save`, or `stop` into its window and press Enter; `stop` saves the world and ends the server. Closing the window instead loses anything from the last minute that was not yet saved. A game holds eight players unless started with `--max-players=N` (up to 500). Add `--stats` and the server says every five seconds how many are playing, how many frames a second it manages (fewer than sixty means it cannot keep up), and how much it sends.
 
 ### Who is told what
 
@@ -360,7 +388,7 @@ src/       game scripts
 
 The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Items and recipes are in `src/items.gd`, skills and the level curve in `src/skills.gd`, building pieces in `src/structure.gd`, settings in `src/settings.gd`, civilizations in `src/civs.gd`, fighting in `src/combat.gd`, and animals in `src/creature.gd`. The look shared by every menu is in `src/ui.gd`.
 
-The numbers that set how the game plays (how fast hunger falls, how hard a wolf bites, what war costs) are gathered in `src/balance.gd`. The self-tests are in `src/world_tests.gd`, which is only loaded when a test is asked for. The stand-in players are `src/stand_in.gd`, and `src/crowd.gd` makes a crowd of them. `src/terrain.gd` is the shape of the land and makes its ground a piece at a time; `src/field.gd` says what grows on each piece.
+The numbers that set how the game plays (how fast hunger falls, how hard a wolf bites, what war costs) are gathered in `src/balance.gd`. The self-tests are in `src/world_tests.gd`, which is only loaded when a test is asked for. The stand-in players are `src/stand_in.gd`, and `src/crowd.gd` makes a crowd of them. `src/terrain.gd` is the shape of the land and makes its ground a piece at a time; `src/field.gd` says what grows on each piece. `src/saving.gd` keeps the world on disk and `src/accounts.gd` is names and passwords.
 
 ## Command-line options
 
@@ -380,8 +408,11 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--rain` | Start with rain that does not stop |
 | `--server` | Host with nobody playing (use with Godot's `--headless`; `server.cmd` does both) |
 | `--new-world` | Erase the saved world and start again |
-| `--save=PATH` | Keep the world in a different file |
+| `--save=PATH` | Keep the world somewhere else: the folder `PATH.d`, with backups in `PATH.backups` |
 | `--profile=NAME` | Use a separate player id, to be a second person on one PC |
+| `--password=WORD` | With `--join`: the password to give a world that keeps accounts |
+| `--accounts` | With `--host`: keep accounts, as a server does |
+| `--no-accounts` | With `--server`: keep no accounts, and know players by their PC's id |
 | `--region=N` | With `--screenshot`: stand in region 1 to 5 |
 | `--look=deer` | With `--screenshot`: stand beside the first deer, boar, or wolf, which holds still for it. Add `--walking` to see it stride |
 | `--test-market` | Self-test: the safe zone, selling to the town, offers, and the bank |
@@ -396,6 +427,9 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-lan` | Self-test: sit at the menu for five seconds and report the games heard on the network |
 | `--test-speed` | Self-test for a client of a server that is not taking test requests: claim to jump 70 m and see whether the server puts you back |
 | `--test-moves` | Self-test for a host and a client together: the client walks, runs, jumps, and stands on a floor honestly and is left alone; it tries to walk through a wall, go three times too fast, and rise into the air, and is put back; and it falls nine metres and is hurt |
+| `--test-saving` | Self-test: only the parts of the world that changed are written, and backups are made. Run again with `--test-saving-again` on the same `--save` to see that the world comes back as it was left |
+| `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
+| `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
 | `--crowd-start` | With `--server`: let a new character begin wherever its game says. For trying a crowd, whose stand-ins start spread out; `crowd.cmd` uses it |
 | `--test-items` | Self-test: the knife, waterskin, salve, stew, dried meat, fur coat, shield, sword, torch, and the third-person view |
 | `--third` | Start in third person |

@@ -35,7 +35,10 @@ if (-not $godot) {
 # What each test must print. Each entry is a pattern that some line must match.
 # "Pair" tests run a host and a client together; "Client" is what the client
 # must print. "Menu" tests never enter a world. A "Crowd" test runs a server
-# with nobody at it and that many stand-in players.
+# with nobody at it and that many stand-in players. An "Again" test is run a
+# second time on the world the first run left, and must then print those
+# lines. A "Fixture" is a saved world to start from. The "Accounts" test runs
+# a server that keeps accounts, and stops and starts it between its two runs.
 $tests = @(
     @{ Name = "harvest"; Expect = @('TEST harvest: inventory=\{ "Wood": [1-9]') }
     @{ Name = "cheat"; Expect = @('TEST cheat: inventory=\{\s*\} structures=0') }
@@ -59,6 +62,9 @@ $tests = @(
     @{ Name = "far"; Pair = $true; Expect = @('TEST near: other_seen=true', 'TEST far: apart=[2-9]\d\d other_seen=true', 'TEST back: apart=\d other_seen=true'); Client = @('TEST near: other_seen=true', 'TEST far: apart=[2-9]\d\d other_seen=false animals_seen=\d+ of 620 furthest=1?\d?\d m', 'TEST back: apart=\d other_seen=true') }
     @{ Name = "pieces"; Pair = $true; Expect = @('TEST cut: near=3 far=2 of 4, [5-9]\d\d m apart'); Client = @('TEST told: near=3 near_shown=3 far_known=false far_made=false', 'TEST arrived: far=2 far_shown=2 near_made=false', 'TEST back: far_made=false near_made=true') }
     @{ Name = "moves"; Pair = $true; Expect = @('TEST built: pieces=2', 'TEST put back: speed=[1-9]\d* air=[1-9]\d* wall=[1-9]\d* ground=0'); Client = @('TEST honest: put_back=0, 0\.\d m', 'TEST wall: side=south put_back=[1-9]', 'TEST fast: went (\d|1[0-4]) m of 75, put_back=[1-9]', 'TEST flew: height=0 put_back=[1-9]', 'TEST fell: health_change=-[34]\d height=0', 'TEST ran: [3-9]\d m out, put_back=0', 'TEST deck: above_it=0\.0 over_ground=1\.\d, then off it: over_ground=0\.\d put_back=0', 'TEST hill: slope=\d\.\d\d went down \d+ m, put_back=0') }
+    @{ Name = "saving"; Expect = @('TEST saved: parts=[56] files=[56] written_again_at_once=0 after_one_cut=\["animals", "chars-\d+", "grown-\d+", "world"\] backup_in_turn=([56]) of \1 files backups=2'); Again = @('TEST loaded: structures=true inventory=true stock=true day_time=true chest=true place=true backups=3') }
+    @{ Name = "oldsave"; Fixture = "tools\fixtures\old-world.sav"; Expect = @('Loaded the saved world from its old single file: day 1, 12 buildings', 'TEST old save: structures=12 wood=21 parts=5 old_file=false kept_as_old=true') }
+    @{ Name = "accounts"; Pair = $true; Accounts = $true; Expect = @('Robin is a new account'); Client = @("TEST accounts: new=true twin='Robin is already playing' wrong='Wrong password' back=true wood=7 short='A name here ' no_password='This world keeps accounts'", "TEST guessing: after_eight='Too many wrong passwords'"); Again = @("TEST accounts again: back=true wood=7 thief='Wrong password'") }
     @{ Name = "crowd"; Pair = $true; Crowd = 25; Expect = @('STATS players=25 frames=(5[5-9]|60) a second'); Client = @('CROWD: joined=25 of 25  each hears of [1-9]') }
     @{ Name = "seen"; Pair = $true; Expect = @("TEST seen: .*now='Torch' lit=true swings=3", "after losing it: now='' lit=false"); Client = @("TEST seen: .*now='Iron Sword' lit=false swings=3", "after losing it: now='' lit=false") }
 )
@@ -83,7 +89,11 @@ function Start-Test($test) {
         # The server never ends by itself; it is stopped when the crowd has gone.
         $run.Helpers += Start-Game "$name-host" @("--server", "--new-world", "--mute", "--stats", "--crowd-start", "--max-players=200", "--save=`"$work\$name.sav`"") -Headless
         Start-Sleep -Seconds 6
-        $run.Games += Start-Game "$name-client" @("--join=127.0.0.1", "--mute", "--crowd=$($test.Crowd)", "--crowd-seconds=22") -Headless
+        $run.Games += Start-Game "$name-client" @("--join=127.0.0.1", "--mute", "--crowd=$($test.Crowd)", "--crowd-seconds=22", "--password=stand-in-pass") -Headless
+    } elseif ($test.Accounts) {
+        $run.Helpers += Start-Game "$name-host" @("--server", "--new-world", "--mute", "--allow-test-requests", "--save=`"$work\$name.sav`"") -Headless
+        Start-Sleep -Seconds 6
+        $run.Games += Start-Game "$name-client" @("--mute", "--test-accounts") -Headless
     } elseif ($test.Menu) {
         $run.Games += Start-Game $name @("--mute", "--test-$name")
         $run.Limit = 40
@@ -91,10 +101,28 @@ function Start-Test($test) {
         $run.Games += Start-Game "$name-host" @("--host", "--new-world", "--mute", "--save=`"$work\$name.sav`"", "--test-$name", "--screenshot=`"$work\$name-host.png`"")
         Start-Sleep -Seconds 4
         $run.Games += Start-Game "$name-client" @("--join=127.0.0.1", "--profile=test-b", "--mute", "--test-$name", "--screenshot=`"$work\$name-client.png`"")
+    } elseif ($test.Fixture) {
+        Copy-Item (Join-Path $root $test.Fixture) "$work\$name.sav"
+        $run.Games += Start-Game $name @("--solo", "--mute", "--save=`"$work\$name.sav`"", "--test-$name")
     } else {
         $run.Games += Start-Game $name @("--solo", "--new-world", "--mute", "--save=`"$work\$name.sav`"", "--test-$name", "--screenshot=`"$work\$name.png`"")
     }
     return $run
+}
+
+# The second run of an "Again" test, on the world its first run left.
+function Start-Again($run) {
+    $name = $run.Test.Name
+    $run.Second = $true
+    if ($run.Test.Accounts) {
+        foreach ($helper in $run.Helpers) { try { $helper.Kill() } catch {} }
+        Start-Sleep -Seconds 2
+        $run.Helpers = @(Start-Game "$name-host2" @("--server", "--mute", "--allow-test-requests", "--save=`"$work\$name.sav`"") -Headless)
+        Start-Sleep -Seconds 6
+        $run.Games = @(Start-Game "$name-again" @("--mute", "--test-accounts-again") -Headless)
+    } else {
+        $run.Games = @(Start-Game "$name-again" @("--solo", "--mute", "--save=`"$work\$name.sav`"", "--test-$name-again"))
+    }
 }
 
 # Why a finished test failed, or nothing if it passed.
@@ -108,9 +136,14 @@ function Get-Problems($run, [bool]$timedOut) {
         $tags = @("$($test.Name)-host", "$($test.Name)-client")
         $wants = @($test.Expect, $test.Client)
     }
+    if ($test.Again) {
+        $tags += "$($test.Name)-again"
+        $wants += , $test.Again
+    }
     for ($i = 0; $i -lt $tags.Count; $i++) {
         $side = ""
-        if ($test.Pair) { $side = @("host: ", "client: ")[$i] }
+        if ($test.Pair) { $side = @("host: ", "client: ", "")[$i] }
+        if ($tags[$i] -like "*-again") { $side = "second run: " }
         $lines = @(Get-Content "$work\$($tags[$i]).out" -ErrorAction SilentlyContinue)
         foreach ($pattern in $wants[$i]) {
             if (-not ($lines -match $pattern)) { $problems += "${side}no line matching  $pattern" }
@@ -143,6 +176,11 @@ while ($queue.Count -gt 0 -or $running.Count -gt 0) {
         $alive = @($run.Games | Where-Object { -not $_.HasExited })
         $late = ((Get-Date) - $run.Began).TotalSeconds -gt $run.Limit
         if ($alive.Count -gt 0 -and -not $late) { $still += $run; continue }
+        if (-not $late -and $run.Test.Again -and -not $run.Second) {
+            Start-Again $run
+            $still += $run
+            continue
+        }
         foreach ($game in @($alive) + @($run.Helpers)) { try { $game.Kill() } catch {} }
         Start-Sleep -Milliseconds 300
         $problems = @(Get-Problems $run $late)

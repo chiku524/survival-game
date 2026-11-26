@@ -7,6 +7,7 @@ const Settings := preload("res://src/settings.gd")
 const SettingsUi := preload("res://src/settings_ui.gd")
 const Ui := preload("res://src/ui.gd")
 const CrowdScript := preload("res://src/crowd.gd")
+const AccountsTest := preload("res://src/accounts_test.gd")
 
 const PORT := 24565
 ## Hosts call out on this port every couple of seconds so that games on the
@@ -16,6 +17,7 @@ const BEACON_SECONDS := 2.0
 
 var menu: Control
 var name_edit: LineEdit
+var password_edit: LineEdit
 var ip_edit: LineEdit
 var new_box: CheckBox
 var status: Label
@@ -67,6 +69,8 @@ func _ready() -> void:
 	var crowd := 0
 	var crowd_seconds := 0.0
 	var crowd_together := false
+	var crowd_password := ""
+	var accounts_test := 0
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--mute":
 			AudioServer.set_bus_mute(0, true)
@@ -90,12 +94,27 @@ func _ready() -> void:
 			crowd_seconds = float(arg.trim_prefix("--crowd-seconds="))
 		elif arg == "--crowd-together":
 			crowd_together = true
+		elif arg.begins_with("--password="):
+			crowd_password = arg.trim_prefix("--password=")
+			password_edit.text = crowd_password
+		elif arg == "--test-accounts":
+			accounts_test = 1
+		elif arg == "--test-accounts-again":
+			accounts_test = 2
 		elif arg == "--test-lan":
 			lan_test = 5.0
 		elif arg.begins_with("--screenshot=") and mode == "":
 			mode = "--solo"
 		elif arg.begins_with("--shot-menu="):
 			_shoot_menu(arg.trim_prefix("--shot-menu="))
+	if accounts_test > 0:
+		menu.visible = false
+		var tester = AccountsTest.new()
+		tester.name = "Crowd"
+		tester.port = PORT
+		tester.again = accounts_test == 2
+		add_child(tester)
+		return
 	if crowd > 0:
 		menu.visible = false
 		Engine.max_fps = 60
@@ -106,6 +125,7 @@ func _ready() -> void:
 		stand_ins.count = crowd
 		stand_ins.seconds = crowd_seconds
 		stand_ins.together = crowd_together
+		stand_ins.password = crowd_password
 		add_child(stand_ins)
 		return
 	match mode:
@@ -274,6 +294,9 @@ func _start_host(dedicated: bool = false) -> void:
 
 func _start_join() -> void:
 	var address: String = ip_edit.text.strip_edges()
+	if password_edit.text != "" and password_edit.text.length() < 6:
+		status.text = "A password needs at least six letters."
+		return
 	if address == "":
 		address = "127.0.0.1"
 	var peer := ENetMultiplayerPeer.new()
@@ -314,6 +337,8 @@ func _enter_world(host_address: String, hosting: bool, dedicated: bool = false) 
 	world.local_name = typed_name if typed_name != "" else "Player"
 	world.host_address = host_address
 	world.dedicated = dedicated
+	world.password = password_edit.text
+	world.turned_away.connect(_on_turned_away)
 	world.new_world = hosting and new_box.button_pressed
 	new_box.button_pressed = false
 	add_child(world)
@@ -321,6 +346,15 @@ func _enter_world(host_address: String, hosting: bool, dedicated: bool = false) 
 		_leave_world("")
 		if quit_game:
 			get_tree().quit())
+
+
+## The server would not let this game in, and has said why.
+func _on_turned_away(reason: String) -> void:
+	_leave_world(reason)
+	# A test has nobody to read the reason on the menu.
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--test-"):
+			get_tree().quit()
 
 
 func _leave_world(reason: String) -> void:
@@ -416,6 +450,12 @@ func _build_menu() -> void:
 	name_edit.placeholder_text = "What others will see you as"
 	name_edit.max_length = 20
 	box.add_child(name_edit)
+	password_edit = LineEdit.new()
+	password_edit.placeholder_text = "Password, for worlds that keep accounts"
+	password_edit.secret = true
+	password_edit.max_length = 64
+	password_edit.tooltip_text = "Only a world that keeps accounts asks for this. The first time you join one, the password you type here makes your name yours there."
+	box.add_child(password_edit)
 	box.add_child(_spacer(4.0))
 
 	Ui.heading(box, "Start a game")

@@ -60,7 +60,7 @@ if ($server.HasExited) {
     Write-Host "The server did not start. Is another game already hosting on this PC?"
     exit 1
 }
-$crowdArgs = @("--join=127.0.0.1", "--mute", "--crowd=$Count", "--crowd-seconds=$Seconds")
+$crowdArgs = @("--join=127.0.0.1", "--mute", "--crowd=$Count", "--crowd-seconds=$Seconds", "--password=stand-in-pass")
 if ($Together) { $crowdArgs += "--crowd-together" }
 $crowd = Start-Game "crowd" $crowdArgs
 
