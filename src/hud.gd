@@ -15,12 +15,22 @@ const Ui := preload("res://src/ui.gd")
 ## The kinds of thing to make, for the row of choices over the list.
 const KINDS := ["All", "Tools", "Weapons", "Wear", "Supplies", "Materials"]
 
+## The player wants to leave this world; true if the game should end too.
+signal leave(quit_game: bool)
+
 var player
 var bars := {}
 var clock_label: Label
+var place_label: Label
 var inv_label: Label
+var weight_label: Label
+var weight_bar: ProgressBar
+var weight_fill: Array[StyleBoxFlat] = []
 var prompt_label: Label
 var message_label: Label
+var tip: Label
+var pause_panel: Control
+var help_panel: Control
 var flash: ColorRect
 var menu: Control
 var menu_open := false
@@ -64,32 +74,51 @@ func _ready() -> void:
 	var root := MarginContainer.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = Ui.theme()
 	for side in ["left", "top", "right", "bottom"]:
-		root.add_theme_constant_override("margin_" + side, 24)
+		root.add_theme_constant_override("margin_" + side, 20)
 	add_child(root)
 
-	clock_label = _label(root, Control.SIZE_SHRINK_BEGIN, Control.SIZE_SHRINK_BEGIN, 22)
-	inv_label = _label(root, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_BEGIN, 18)
-	inv_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	# Top left: the day, the hour, and where you are.
+	var where := _card(root, Control.SIZE_SHRINK_BEGIN, Control.SIZE_SHRINK_BEGIN)
+	clock_label = Label.new()
+	clock_label.add_theme_font_size_override("font_size", 20)
+	clock_label.add_theme_color_override("font_color", Color.WHITE)
+	where.add_child(clock_label)
+	place_label = Ui.hint(where, "")
+	place_label.add_theme_color_override("font_color", Ui.TEXT.darkened(0.1))
+
+	# Top right: what is carried, and how heavy it is.
+	var pack := _card(root, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_BEGIN)
+	pack.custom_minimum_size = Vector2(200.0, 0.0)
+	Ui.heading(pack, "Carrying")
+	inv_label = Label.new()
+	inv_label.add_theme_font_size_override("font_size", 15)
+	pack.add_child(inv_label)
+	weight_bar = ProgressBar.new()
+	weight_bar.custom_minimum_size = Vector2(200.0, 5.0)
+	weight_bar.show_percentage = false
+	weight_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pack.add_child(weight_bar)
+	weight_fill = [Ui.box(Ui.ACCENT, 3, 0.0, 0.0), Ui.box(Ui.BAD, 3, 0.0, 0.0)]
+	weight_label = Ui.hint(pack, "")
 
 	var crosshair := _label(root, Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_CENTER, 22)
 	crosshair.text = "+"
-	prompt_label = _label(root, Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_CENTER, 20)
+	# A gap over each of these puts it a little below the crosshair, or a
+	# little above the foot of the screen.
+	prompt_label = _pill(root, Control.SIZE_SHRINK_CENTER, 170.0, true, 17)
 	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message_label = _pill(root, Control.SIZE_SHRINK_END, 120.0, false, 18)
+	xp_label = _pill(root, Control.SIZE_SHRINK_BEGIN, 0.0, false, 16)
+	xp_label.add_theme_color_override("font_color", Ui.ACCENT)
 
-	message_label = _label(root, Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_END, 20)
-	xp_label = _label(root, Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_BEGIN, 18)
-	xp_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.5))
+	tip = _label(root, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_END, 14)
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tip.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.85))
 
-	help = _label(root, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_END, 15)
-	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	write_help()
-
-	var stats := VBoxContainer.new()
-	stats.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	stats.size_flags_vertical = Control.SIZE_SHRINK_END
-	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(stats)
+	var stats := _card(root, Control.SIZE_SHRINK_BEGIN, Control.SIZE_SHRINK_END)
+	stats.add_theme_constant_override("separation", 7)
 	_bar(stats, "Health", Color(0.86, 0.25, 0.27))
 	_bar(stats, "Hunger", Color(0.92, 0.62, 0.2))
 	_bar(stats, "Thirst", Color(0.25, 0.6, 0.92))
@@ -97,6 +126,7 @@ func _ready() -> void:
 	_bar(stats, "Warmth", Color(0.96, 0.47, 0.2))
 
 	_build_fishing()
+	_build_pause()
 	_build_menu()
 	_build_chest()
 	market = MarketScript.new()
@@ -129,52 +159,99 @@ func _process(_delta: float) -> void:
 	_update_fishing()
 	flash.color.a = player.hurt_flash * 0.35
 
-	# Blank lines push the prompt just below the crosshair.
-	prompt_label.text = "" if menu_open else "\n\n\n\n" + Settings.show(player.prompt)
-	message_label.text = player.message + "\n\n\n"
+	prompt_label.text = Settings.show(player.prompt)
+	prompt_label.get_meta("pill").visible = not menu_open and player.prompt != ""
+	message_label.text = player.message
+	message_label.get_meta("pill").visible = player.message != ""
 
 	# The skill being trained, for a few seconds after each gain.
-	xp_label.visible = player.xp_time > 0.0 and not menu_open
-	if xp_label.visible:
+	var xp_pill: Control = xp_label.get_meta("pill")
+	xp_pill.visible = player.xp_time > 0.0 and not menu_open
+	if xp_pill.visible:
 		var xp: int = player.skills.get(player.xp_skill, 0)
 		var lvl: int = Skills.level(xp)
-		xp_label.modulate.a = minf(player.xp_time, 1.0)
+		xp_pill.modulate.a = minf(player.xp_time, 1.0)
 		if lvl >= Skills.MAX_LEVEL:
 			xp_label.text = "%s %d   +%d xp" % [player.xp_skill, lvl, player.xp_gain]
 		else:
 			xp_label.text = "%s %d   +%d xp   %d to level %d" % [player.xp_skill, lvl, player.xp_gain, Skills.xp_for(lvl + 1) - xp, lvl + 1]
 
-	var lines := PackedStringArray(["Inventory"])
+	var lines := PackedStringArray()
 	for item in player.inventory:
 		if int(player.inventory[item]) > 0:
 			# Worn tools show how much life they have left.
 			var worn: String = "  (%d%%)" % ceili(player.condition(item) * 100.0) if player.condition(item) < 1.0 else ""
 			lines.append("%s  x%d%s" % [item, player.inventory[item], worn])
-	if lines.size() == 1:
-		lines.append("(empty)")
-	lines.append("Weight  %d / %d%s" % [roundi(player.carried_weight), int(Items.carry_limit(player.inventory)), "  TOO HEAVY" if player.overloaded() else ""])
+	if lines.is_empty():
+		lines.append("Nothing yet")
 	inv_label.text = "\n".join(lines)
+	var limit: float = Items.carry_limit(player.inventory)
+	var heavy: bool = player.overloaded()
+	weight_bar.value = clampf(player.carried_weight / limit, 0.0, 1.0) * 100.0
+	weight_bar.add_theme_stylebox_override("fill", weight_fill[1 if heavy else 0])
+	weight_label.text = "Weight  %d / %d%s" % [roundi(player.carried_weight), int(limit), "   too heavy" if heavy else ""]
+	weight_label.add_theme_color_override("font_color", Ui.BAD if heavy else Ui.DIM)
 
 
 func set_clock(day: int, time_of_day: float, status: String) -> void:
 	var hours: int = int(time_of_day)
 	var minutes: int = int(fmod(time_of_day, 1.0) * 60.0)
 	clock_label.text = "Day %d   %02d:%02d" % [day, hours, minutes]
-	if status != "":
-		clock_label.text += "\n" + status
+	place_label.text = status
+	place_label.visible = status != ""
 
 
-## The line of keys in the corner, with whatever the player has chosen.
+## The keys, with whatever the player has chosen: a short line in the corner
+## and the whole list on the Controls screen.
 func write_help() -> void:
 	var k := func(action: String) -> String: return Settings.key_name(action)
+	tip.text = "%s  make and build      Esc  menu and controls" % k.call("menu")
 	help.text = "%s %s %s %s move   %s sprint   %s sneak   %s jump\n" % [k.call("forward"), k.call("left"), k.call("back"), k.call("right"), k.call("sprint"), k.call("sneak"), k.call("jump")]
 	help.text += "Click: attack / gather   Right click: block   %s: shoot\n" % k.call("shoot")
 	help.text += "%s: use / feed / fish / drink   %s: take apart\n" % [k.call("use"), k.call("take_apart")]
 	help.text += "%s: craft, build, skills, settings   %s: eat   %s: bandage   %s: trade\n" % [k.call("menu"), k.call("eat"), k.call("bandage"), k.call("trade")]
 	help.text += "%s: civilization   %s: map   %s: view   %s: sound on/off\n" % [k.call("civ"), k.call("map"), k.call("view"), k.call("mute")]
-	help.text += "Esc: release mouse, then Q: quit to menu"
+	help.text += "Mouse wheel: change what you hold, or the piece being built\n"
+	help.text += "Esc: this menu, or close whatever is open"
 	if menu_hint != null:
 		menu_hint.text = "%s beside another player: trade      %s: your civilization      %s: map      Better trees and ore lie further from the middle of the island." % [k.call("trade"), k.call("civ"), k.call("map")]
+
+
+## The menu Esc opens, and the list of keys behind its Controls button.
+func _build_pause() -> void:
+	var box := Ui.window(self, "Menu", toggle_menu, "Resume")
+	pause_panel = box.get_meta("root")
+	box.custom_minimum_size = Vector2(300.0, 0.0)
+	box.add_theme_constant_override("separation", 10)
+	var resume := Ui.primary(_wide(box, "Back to the game", toggle_menu))
+	resume.custom_minimum_size = Vector2(0.0, 44.0)
+	_wide(box, "Controls", func(): open_panel(help_panel))
+	_wide(box, "Settings", func():
+		open_panel(settings)
+		settings.open())
+	box.add_child(Ui.rule())
+	_wide(box, "Leave for the start menu", func(): leave.emit(false))
+	_wide(box, "Quit the game", func(): leave.emit(true))
+	Ui.hint(box, "The world goes on while this is open, and is saved when you leave.", 300.0)
+
+	box = Ui.window(self, "Controls", func(): open_panel(pause_panel), "Back")
+	help_panel = box.get_meta("root")
+	help = Label.new()
+	help.add_theme_constant_override("line_spacing", 9)
+	box.add_child(help)
+	box.add_child(Ui.rule())
+	Ui.hint(box, "Every key can be changed in Settings.")
+	write_help()
+
+
+func _wide(parent: Control, text: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0.0, 40.0)
+	b.pressed.connect(action)
+	parent.add_child(b)
+	return b
 
 
 # --- Fishing ----------------------------------------------------------------
@@ -293,6 +370,8 @@ func _input(event: InputEvent) -> void:
 func close_menu() -> void:
 	menu_open = false
 	menu.visible = false
+	pause_panel.visible = false
+	help_panel.visible = false
 	chest_panel.visible = false
 	chest_id = -1
 	market.close()
@@ -525,28 +604,73 @@ func _label(parent: Control, h_flag: int, v_flag: int, font_size: int) -> Label:
 	return label
 
 
+## A quiet backing for a corner of the display. Returns the box to fill.
+func _card(parent: Control, h_flag: int, v_flag: int) -> VBoxContainer:
+	var back := PanelContainer.new()
+	back.add_theme_stylebox_override("panel", Ui.box(Color(Ui.INK, 0.6), 10, 14.0, 11.0))
+	back.size_flags_horizontal = h_flag
+	back.size_flags_vertical = v_flag
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(back)
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 4)
+	back.add_child(box)
+	return box
+
+
+## Words on a dark rounded backing in the middle of the screen, which shows
+## only while there is something to say. `gap` is the space kept clear over
+## it (or under it, for one at the foot of the screen). Returns the label;
+## its "pill" meta is the backing to show and hide.
+func _pill(parent: Control, v_flag: int, gap: float, below: bool, font_size: int) -> Label:
+	var stack := VBoxContainer.new()
+	stack.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	stack.size_flags_vertical = v_flag
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(stack)
+	var space := Control.new()
+	space.custom_minimum_size = Vector2(0.0, gap)
+	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var back := PanelContainer.new()
+	back.add_theme_stylebox_override("panel", Ui.box(Color(Ui.INK, 0.7), 9, 16.0, 8.0))
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	back.visible = false
+	if below:
+		stack.add_child(space)
+		stack.add_child(back)
+	else:
+		stack.add_child(back)
+		stack.add_child(space)
+	var label := Label.new()
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_constant_override("line_spacing", 4)
+	label.set_meta("pill", back)
+	back.add_child(label)
+	return label
+
+
 func _bar(parent: Control, title: String, color: Color) -> void:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 10)
 	parent.add_child(row)
-	var label := _label(row, Control.SIZE_FILL, Control.SIZE_SHRINK_CENTER, 16)
+	var label := Label.new()
 	label.text = title
-	label.custom_minimum_size = Vector2(76.0, 0.0)
-
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = color
-	fill.set_corner_radius_all(5)
-	var back := StyleBoxFlat.new()
-	back.bg_color = Color(0.0, 0.0, 0.0, 0.5)
-	back.set_corner_radius_all(5)
+	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_color_override("font_color", Ui.TEXT.darkened(0.1))
+	label.custom_minimum_size = Vector2(60.0, 0.0)
+	row.add_child(label)
 
 	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(230.0, 18.0)
+	bar.custom_minimum_size = Vector2(190.0, 9.0)
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.show_percentage = false
 	bar.max_value = 100.0
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_theme_stylebox_override("fill", fill)
-	bar.add_theme_stylebox_override("background", back)
+	bar.add_theme_stylebox_override("fill", Ui.box(color, 4, 0.0, 0.0))
+	bar.add_theme_stylebox_override("background", Ui.box(Color(0.0, 0.0, 0.0, 0.55), 4, 0.0, 0.0))
 	row.add_child(bar)
 	bars[title] = bar

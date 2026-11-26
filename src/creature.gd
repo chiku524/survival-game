@@ -4,6 +4,7 @@ extends CharacterBody3D
 ## (for boars and wolves) fights wild predators that come close.
 ## The server runs the behaviour; other players' games only display it.
 
+const Balance := preload("res://src/balance.gd")
 const Mat := preload("res://src/materials.gd")
 const Sounds := preload("res://src/sounds.gd")
 
@@ -14,29 +15,29 @@ enum Gait { IDLE, WALK, RUN, DEAD, GONE }
 const NAME := ["Deer", "Boar", "Wolf"]
 ## Animals of the outer regions are bigger, tougher, and bite harder.
 const TIER_PREFIX := ["", "", "Hardy", "Fierce", "Dire", "Elder"]
-const MAX_HEALTH := [30.0, 50.0, 60.0]
-const WALK_SPEED := [1.6, 1.3, 2.0]
-const RUN_SPEED := [6.5, 5.4, 7.2]
+const MAX_HEALTH := Balance.CREATURE_HEALTH
+const WALK_SPEED := Balance.CREATURE_WALK_SPEED
+const RUN_SPEED := Balance.CREATURE_RUN_SPEED
 ## How close a player must be for a deer to bolt, or a predator to attack.
-const SIGHT := [7.0, 9.0, 15.0]
-const BITE := [0.0, 9.0, 13.0]
-const DROPS := [{"Raw Meat": 2, "Hide": 1}, {"Raw Meat": 3, "Hide": 1}, {"Raw Meat": 1, "Hide": 2}]
+const SIGHT := Balance.CREATURE_SIGHT
+const BITE := Balance.CREATURE_BITE
+const DROPS := Balance.CREATURE_DROPS
 const BODY_HEIGHT := [1.2, 0.9, 0.9]
 ## What each animal will eat from a player's hand, and how many times it must
 ## be fed before it is tame.
 const FOOD := [["Berries"], ["Berries"], ["Raw Meat", "Raw Fish", "Cooked Meat"]]
-const FEEDS_TO_TAME := [3, 4, 3]
+const FEEDS_TO_TAME := Balance.FEEDS_TO_TAME
 ## Seconds an animal spends eating; it neither bites nor bolts meanwhile.
-const CHEW_SECONDS := 3.0
+const CHEW_SECONDS := Balance.CHEW_SECONDS
 ## Deer only bolt from players moving faster than this, so sneaking works.
-const QUIET_SPEED := 2.5
-const ATTACK_RANGE := 1.7
-const ATTACK_INTERVAL := 1.3
-const RESPAWN_SECONDS := 150.0
+const QUIET_SPEED := Balance.QUIET_SPEED
+const ATTACK_RANGE := Balance.CREATURE_ATTACK_RANGE
+const ATTACK_INTERVAL := Balance.CREATURE_ATTACK_INTERVAL
+const RESPAWN_SECONDS := Balance.CREATURE_RESPAWN_SECONDS
 ## How long a body lies before it is gone, if nobody skins it.
-const BODY_SECONDS := 100.0
+const BODY_SECONDS := Balance.BODY_SECONDS
 ## Predators leave players alone this close to a campfire.
-const FIRE_FEAR := 6.5
+const FIRE_FEAR := Balance.FIRE_FEAR
 
 var world
 var terrain
@@ -333,6 +334,15 @@ func _simulate(delta: float) -> void:
 			blocked = true
 		if owner_id == 0 and world.town_at(ahead, 4.0) != "":
 			blocked = true
+		if blocked and tame:
+			# A tame animal goes round what is in its way to reach its owner.
+			for turn in [0.8, -0.8, 1.5, -1.5]:
+				var aside: Vector3 = dir.rotated(Vector3.UP, turn)
+				var there: Vector3 = global_position + aside * 2.5
+				if terrain.height_at(there.x, there.z) >= 0.4 and not (kind != Kind.DEER and world.near_fire(there, FIRE_FEAR - 1.5)):
+					dir = aside
+					blocked = false
+					break
 		if blocked and (hunting or tame):
 			gait = Gait.IDLE
 			speed = 0.0

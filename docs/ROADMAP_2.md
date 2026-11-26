@@ -1,0 +1,183 @@
+# Roadmap 2.0
+
+The first roadmap ([ROADMAP.md](ROADMAP.md)) took the game from a small island to a persistent world with skills, trade, civilizations, and war. All seven of its phases are built as far as code alone can take them.
+
+That roadmap was about **breadth**: getting every system to exist. This one has two aims:
+
+- **Large shared worlds.** The goal is a world many players live in at once, always on, in the manner of an online role-playing game. The first roadmap built for a few dozen players; this one builds for hundreds.
+- **Depth and quality.** Making what exists feel good, giving each system more to do, and adding the things a player would expect to find and does not.
+
+## Where the game stands
+
+**What is there:** one island in five regions; eleven skills and five tiers of resources and tools; hunger, thirst, warmth, and death that costs what you carry; three market towns with a bank and an exchange; civilizations with land, levels, upkeep, alliances, and war; first and third person; and one look across every menu.
+
+**What holds it back:**
+
+- **It has never held a crowd.** Nothing above two players has been tried. Every animal is sent to every player ten times a second, each player's own game decides where they are, and the island is 600 metres across, which a hundred players would strip in an evening.
+- **Nothing has been played by hand.** Every rate, price, and damage number is a first guess, and no sound has been listened to.
+- **Systems are wide but shallow.** There are three kinds of animal, one kind of wall, one way to fight with each weapon, and little to find by exploring.
+- **Checking is slow.** The self-tests print lines that have to be read by eye, and nearly all the game's rules live in one file of 3,800 lines.
+- **Parts of the screen lag behind.** The menus were restyled; the bars, inventory list, and key help in the corners were not, and nothing scales with the size of the screen.
+
+## What 2.0 is for
+
+1. **A world that holds a crowd.** Room for everyone, a server that decides everything, and nothing sent that a player cannot see.
+2. **Feel before features.** Fix what a first hour of play shows before adding more.
+3. **Depth over new systems.** Give each thing that exists a reason to choose it over the others.
+4. **A world worth walking.** Something to find in every region besides a better tree.
+5. **A home worth keeping.** More to build, grow, cook, and store.
+6. **Cheaper to change.** Tests that say pass or fail, and numbers kept in one place.
+
+## How large is large
+
+One server program runs one world. With the work in 2.2, the aim is **a hundred or more players in one world**, and the honest position is that the real ceiling is unknown until it is measured with stand-in players. Thousands in one world, as the largest online games have, needs a world split across many servers, which is a different and far larger project. If a world fills up, the first answer is more worlds, each its own server.
+
+## Phases
+
+Each phase leaves the game playable. Sizes are relative, as before: S is about one session of work, M is several, L is many. Each item is marked **Improve** (makes something that exists better) or **New**.
+
+### 2.1 Foundations for quality (M)
+
+Small, unglamorous, and it makes every later phase quicker and safer.
+
+- **Improve: a test runner.** One command runs every self-test and prints pass or fail for each, with the reason. Today each test prints numbers that someone has to read.
+- **Improve: one balance sheet.** Move damage, experience, prices, upkeep, hunger, and cold rates into one file, so tuning is editing a table.
+- **Improve: split the big file.** Move the self-tests out of `world.gd` into their own files, then crafting, needs, and saving.
+- **Improve: the screen scales.** Menus and the display keep their size relative to the window, so they are not tiny on a large screen.
+- **Improve: restyle the display.** Bars, inventory, prompts, and messages in the same look as the menus; the wall of key help replaced by a short line and a help screen.
+- **New: a pause menu.** Esc opens Resume, Settings, and Quit to menu, in place of "Esc, then Q".
+- **A first played hour, by you.** A short list of what felt wrong, which sets the order of what follows.
+
+**Done when:** one command says whether the game still works, and a number can be tuned without hunting for it.
+
+**Built:**
+
+- `test.cmd` runs all twenty self-tests, three at a time, and prints pass or fail with the reason. About three minutes.
+- `src/balance.gd` holds about ninety numbers: needs, cold, fighting, animals, gathering, skills, prices, and civilizations. The scripts read them from there.
+- The self-tests moved out of `world.gd` into `src/world_tests.gd`, which took a third off the big file.
+- The screen scales with the window.
+- The display is restyled to match the menus, and the wall of key help is now one line, with the full list on a Controls screen.
+- Esc opens a menu: back to the game, controls, settings, leave for the start menu, quit.
+- A tame animal goes round water and fires to reach its owner, where before it stood still.
+
+**Loose ends:**
+
+- Crafting, needs, and saving are still inside `world.gd`. They are better split when 2.2 rebuilds how the server works than moved twice.
+- What each item does and what things cost stay in their own tables in `items.gd` and `structure.gd`, not in the balance sheet.
+- The first played hour is still to come.
+
+### 2.2 A world for many (L)
+
+Everything else in a shared world rests on this, so it comes straight after the foundations.
+
+- **Improve: the server moves every player.** Each game sends what keys are held and the server decides where the player is, which closes the last large way to cheat.
+- **Improve: each player is sent only what is near them.** Animals, players, buildings, and resources beyond sight are not sent at all.
+- **Improve: a much larger map.** Several times the width, built and loaded in pieces as players move, with more market towns so newcomers do not all arrive in one place.
+- **Improve: animals and resources by the piece.** Each piece of the map keeps its own, wakes when a player is near, and sleeps when nobody is.
+- **New: stand-in players.** A program that joins as fifty or a hundred players who walk, gather, and fight, so the ceiling is measured and not guessed.
+- **New: accounts.** A name and a password kept by the server, in place of an id kept on each PC that anyone could copy.
+- **Improve: saving that scales.** Only what changed is written, a little at a time, with backups and a version number so an update never costs a world.
+- **New: a list of worlds over the internet**, with how many are playing in each.
+- **New: tools for whoever runs a world.** Kick, ban, announce, and a log.
+- **Improve: war hours and upkeep on real time**, since an always-on world goes through a game day every eight minutes.
+
+**Done when:** a hundred stand-in players share a world for an hour, the server keeps up, and none of them can be anywhere the server did not put them.
+
+### 2.3 Fighting and danger (M)
+
+- **Improve: each weapon has a job.** Spears reach further and can be thrown; swords swing faster; axes are slow but break shields and buildings. Today a sword is simply a better spear.
+- **Improve: blows you can read.** Animals and players wind up before they strike, hits stagger, and other players see a raised guard.
+- **Improve: arrows fly.** Travel time and drop, so range is a skill.
+- **Improve: the torch burns down**, and keeps wolves back while it is lit.
+- **Improve: a wolf told to stay, stays.** Today it wanders off to fight.
+- **New: many more animals.** Several kinds for each region, harmless and dangerous, so the outer regions hold something other than tougher wolves.
+- **New: creatures that need a group.** A few so strong that several players must fight together, each with a lair and a reward worth the trip.
+- **New: night worth fearing.** Darker nights, and something that only comes out after dark.
+- **New: tamed animals fight beside you** against other players in a war.
+
+**Done when:** choosing what to carry into a fight is a real decision, and a night away from a fire is a risk you plan for.
+
+### 2.4 Home and craft (L)
+
+- **New: an inventory screen** with slots for what you wear, and a row of quick slots on the number keys. Today the inventory is a list of words.
+- **New: farming.** Seeds from foraging, plots, growth over days, and water.
+- **Improve: cooking with a purpose.** More dishes, and meals that help for a while: warmth, stamina, carrying.
+- **New: stone and metal building.** Stone walls, doors that open and lock, windows, stairs, and a second storey.
+- **Improve: the Building skill unlocks something.** It trains today and gives nothing.
+- **New: buildings wear and are mended**, and can be upgraded in place from wood to stone.
+- **New: furniture with a use.** A table to eat better at, a rack to dry on, signs to label chests.
+- **Improve: chests have owners** outside claimed land, and a limit on how much one player can build in the wilds, so a crowd does not cover the map in huts.
+- **Improve: metal armor and rods** in every tier, and tools and armor sold at the exchange.
+
+**Done when:** a player's house says something about how long they have played.
+
+### 2.5 A world worth walking (L)
+
+- **New: places to find.** Ruins, caves, wrecks, and old camps set by the world's seed, each with something worth the walk.
+- **New: more to gather.** New kinds of plant, stone, and ore, some found in one region only, which gives trade between regions a point.
+- **New: map markers.** Place your own, see your bed and your bags, and uncover the map as you travel.
+- **New: boats.** A raft opens fishing spots and a faster way round, and a larger map may have more than one island.
+- **New: seasons and weather.** Snow in the north, storms that put fires out, fog.
+- **Improve: animals behave like their kind.** Herds, dens, and tracks to follow, which gives Hunting more than a damage bonus.
+- **New: rare finds.** A few things that cannot be crafted, only found.
+
+**Done when:** a player sets out with no errand and comes back with a story.
+
+### 2.6 Towns that live (M)
+
+- **New: talking.** Chat nearby, to your civilization, and to the world, with a way to mute someone.
+- **Improve: towns look like towns.** Walls, paths, stalls, and people, in place of a stall and a ring of lanterns.
+- **New: a notice board.** Jobs from the town (bring ten iron bars, clear a wolf den) paid in coins.
+- **New: things to spend on.** Coins leave the world only through a 5% fee today; add town services such as repairs, a ferry, and rented storage. With many players, an economy with no way out for coins inflates quickly.
+- **Improve: the exchange shows history**, not only the last price.
+- **New: friends and parties.** See where your friends are, and share experience with a party.
+
+**Done when:** a newcomer arriving in a busy town can find work, company, and something to save up for.
+
+### 2.7 Civilizations and war, second pass (L)
+
+- **New: works that need many hands.** Stone walls, gates, a great forge, each filled by members over time.
+- **New: siege gear.** Catapults, and a ram that is wheeled, not carried.
+- **Improve: winning takes something.** The victor takes over buildings and outposts, where today the land is simply freed.
+- **Improve: ranks that matter.** Officers' chests, taking coins from the treasury, and invitations that run out.
+- **Improve: banners with a design**, not only a color.
+- **New: a history and a standing.** Who founded what, which wars were fought, who won, and a table of the largest civilizations.
+
+**Done when:** a war has a beginning, a siege, and an end that both sides remember.
+
+### Throughout: art and sound
+
+Still the largest gap, and still not something code can close.
+
+- Models, animation, and music need an artist or a pack of free assets.
+- Until then: running, turning, and dying animations made in code; a pass on the sounds once someone has listened to them; and music made the way the sounds are.
+
+## Suggested order
+
+1. **2.1 first.** It is small and makes everything after it cheaper.
+2. **2.2 next.** A shared world needs a server that decides everything and a map with room; every later feature is built differently once those exist, so building them first avoids doing the rest twice.
+3. **2.3 and 2.4.** They improve the first hours every player has.
+4. **2.5 and 2.6.** They give a reason to stay, and a busy world its meeting places.
+5. **2.7 last.** It should follow real play between real groups.
+
+## Decisions
+
+1. **Who the game is for first.** *Decided:* large shared worlds. Playing alone stays as an offline world on the same rules, because it is how the game is tested.
+2. **Whether to use made assets.** Keep everything made in code, or bring in free models and sounds?
+   *Recommended:* keep the world in code through 2.2, and decide again before 2.3 adds many new animals. A crowd of players makes plain shapes more noticeable, not less.
+3. **How much the game explains.** Leave things to be found out, or guide the player?
+   *Recommended:* guide the first hour (the guide exists; extend it as features land) and leave the rest to be found.
+4. **What it is called.** "Survival Game" is a placeholder, and the start menu shows it.
+   *Recommended:* pick a name before the list of worlds in 2.2 shows it to strangers.
+5. **Where worlds run.** A world that is always on needs a machine that is always on.
+   *Recommended:* run the first shared world on a rented server once 2.2 passes its test, and keep hosting from a home PC for small groups.
+
+## Risks
+
+- **Scope.** This is more work than the first roadmap, and 2.2 alone is a rebuild of how the game talks over the network. Each phase is useful alone; stop after any of them.
+- **The ceiling is unknown.** The engine's networking has not been pushed here. The stand-in players in 2.2 exist to find the limit early, before features are built on a guess.
+- **A crowd is hard on a world.** More players means stripped forests, crowded towns, griefing, and inflation. Regrowth, building limits, muting, and coin sinks are in the phases above for that reason.
+- **Running a world costs money and time.** Hosting, backups, and someone to deal with cheats and quarrels.
+- **Tuning without players.** The balance sheet in 2.1 makes tuning cheap, but only play shows what to tune.
+- **Depth costs upkeep.** Every new animal, building piece, and dish is one more thing to save, test, and balance, which is why the test runner comes first.
+- **Art.** Places to find, towns that live, and a crowd of players will show the limits of shapes made in code sooner than anything so far.

@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## the fishing display. What the player carries and how healthy they are is
 ## decided by the server; this script shows it and asks the world for changes.
 
+const Balance := preload("res://src/balance.gd")
 const Mat := preload("res://src/materials.gd")
 const Items := preload("res://src/items.gd")
 const Skills := preload("res://src/skills.gd")
@@ -12,28 +13,28 @@ const Settings := preload("res://src/settings.gd")
 const Held := preload("res://src/held.gd")
 const RemotePlayerScript := preload("res://src/remote_player.gd")
 
-const WALK_SPEED := 4.6
-const SPRINT_SPEED := 7.8
-const SNEAK_SPEED := 1.9
+const WALK_SPEED := Balance.PLAYER_WALK_SPEED
+const SPRINT_SPEED := Balance.PLAYER_SPRINT_SPEED
+const SNEAK_SPEED := Balance.PLAYER_SNEAK_SPEED
 const CAST_REACH := 14.0
 ## Letters a fish can make you press, and the time allowed.
 const FISH_KEYS := "WASDQERF"
-const FISH_BASE_SECONDS := 1.5
-const FISH_SECONDS_PER_KEY := 0.8
+const FISH_BASE_SECONDS := Balance.FISH_BASE_SECONDS
+const FISH_SECONDS_PER_KEY := Balance.FISH_SECONDS_PER_KEY
 
 enum Fishing { NONE, WAITING, BITE }
-const JUMP_VELOCITY := 5.5
+const JUMP_VELOCITY := Balance.JUMP_VELOCITY
 const GRAVITY := 18.0
 const MOUSE_SENS := 0.0025
-const REACH := 3.5
-const SPEAR_REACH := 4.3
+const REACH := Balance.REACH
+const SPEAR_REACH := Balance.SPEAR_REACH
 const AIM_REACH := 5.0
 const BUILD_REACH := 7.0
 const EYE_HEIGHT := 1.65
 ## Landing faster than this (about a 3.4 m drop) hurts.
-const SAFE_FALL_SPEED := 11.0
+const SAFE_FALL_SPEED := Balance.SAFE_FALL_SPEED
 const NET_INTERVAL := 0.05
-const SWING_INTERVAL := 0.45
+const SWING_INTERVAL := Balance.SWING_INTERVAL
 const HAND_REST := Vector3(0.36, -0.33, -0.5)
 ## Tool head colours: stone, copper, iron, cobalt, star metal.
 ## Third person: how far behind, to the side of, and above the head the
@@ -209,11 +210,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_ESCAPE:
 			if hud.menu_open:
-				hud.close_menu()
+				hud.toggle_menu()
 			elif build_kind != "":
 				stop_building()
 			else:
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				hud.open_panel(hud.pause_panel)
 			return
 		match Settings.action_for(event.physical_keycode):
 			"menu":

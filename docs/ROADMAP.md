@@ -1,5 +1,7 @@
 # Roadmap
 
+This roadmap is built as far as code alone can take it. What comes next is in [roadmap 2.0](ROADMAP_2.md).
+
 ## Where the game is going
 
 A persistent survival world with three layers that feed each other:

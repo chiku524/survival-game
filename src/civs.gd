@@ -3,31 +3,32 @@ extends RefCounted
 ## treasury, and dealings with each other. All of this runs on the server;
 ## the other games are sent what they need to show.
 
+const Balance := preload("res://src/balance.gd")
 const Items := preload("res://src/items.gd")
 
 const COLORS := [Color(0.82, 0.2, 0.18), Color(0.2, 0.42, 0.85), Color(0.2, 0.66, 0.3), Color(0.9, 0.75, 0.15), Color(0.6, 0.3, 0.75), Color(0.92, 0.5, 0.15), Color(0.15, 0.7, 0.72), Color(0.88, 0.88, 0.9)]
 const RANKS := ["Member", "Officer", "Leader"]
 ## Points needed for each level; points come from what members give.
-const LEVEL_POINTS := [0, 0, 300, 1200, 4000, 12000]
-const MAX_LEVEL := 5
-const OUTPOST_RADIUS := 22.0
-const MAX_HALL_RADIUS := 60.0
+const LEVEL_POINTS := Balance.CIV_LEVEL_POINTS
+const MAX_LEVEL := Balance.CIV_MAX_LEVEL
+const OUTPOST_RADIUS := Balance.OUTPOST_RADIUS
+const MAX_HALL_RADIUS := Balance.MAX_HALL_RADIUS
 ## Upkeep is taken from the treasury every this many days.
-const UPKEEP_DAYS := 6
+const UPKEEP_DAYS := Balance.UPKEEP_DAYS
 ## Missed payments before the land is no longer protected, and before the
 ## civilization is gone.
-const LAPSE_AFTER := 2
-const FADE_AFTER := 6
+const LAPSE_AFTER := Balance.LAPSE_AFTER
+const FADE_AFTER := Balance.FADE_AFTER
 ## Declaring war costs this from the treasury, and fighting begins this many
 ## hours later.
-const WAR_COST := 100
-const WAR_NOTICE_HOURS := 24.0
+const WAR_COST := Balance.WAR_COST
+const WAR_NOTICE_HOURS := Balance.WAR_NOTICE_HOURS
 ## A town this young cannot have war declared on it.
-const NEW_TOWN_DAYS := 3
+const NEW_TOWN_DAYS := Balance.NEW_TOWN_DAYS
 ## After a surrender the two cannot go to war again for this long.
-const TRUCE_DAYS := 3
-const SURRENDER_SHARE := 0.3
-const CONQUER_SHARE := 0.5
+const TRUCE_DAYS := Balance.TRUCE_DAYS
+const SURRENDER_SHARE := Balance.SURRENDER_SHARE
+const CONQUER_SHARE := Balance.CONQUER_SHARE
 
 var world
 var civs := {}

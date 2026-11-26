@@ -2,15 +2,16 @@ extends RefCounted
 ## Skills, levels, and experience. A character's skills are a dictionary of
 ## skill name to total experience; everything else is worked out from that.
 
+const Balance := preload("res://src/balance.gd")
 const NAMES := ["Woodcutting", "Mining", "Foraging", "Fishing", "Hunting", "Cooking", "Crafting", "Building", "Taming", "Combat", "Skinning"]
-const MAX_LEVEL := 99
+const MAX_LEVEL := Balance.SKILL_MAX_LEVEL
 const TIERS := 5
 ## The skill level that opens each tier of resource (index 0 is unused).
-const TIER_LEVEL := [1, 1, 15, 35, 55, 75]
+const TIER_LEVEL := Balance.TIER_LEVEL
 ## How much more experience a higher tier is worth.
-const TIER_XP := [0.0, 1.0, 2.5, 6.0, 14.0, 32.0]
+const TIER_XP := Balance.TIER_XP
 ## The Crafting level needed to make things of each tier.
-const CRAFT_LEVEL := [1, 1, 5, 12, 25, 40]
+const CRAFT_LEVEL := Balance.CRAFT_LEVEL
 const TIER_NAME := ["", "stone", "copper", "iron", "cobalt", "star metal"]
 ## What each skill does, shown on the skills list.
 const INFO := {

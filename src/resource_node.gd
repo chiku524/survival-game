@@ -2,6 +2,7 @@ extends StaticBody3D
 ## A gatherable world object: tree, rock, or berry bush.
 ## The server decides what is left in it; this node only shows the result.
 
+const Balance := preload("res://src/balance.gd")
 const Mat := preload("res://src/materials.gd")
 const Sounds := preload("res://src/sounds.gd")
 const Items := preload("res://src/items.gd")
@@ -9,15 +10,15 @@ const Skills := preload("res://src/skills.gd")
 
 enum Kind { TREE, ROCK, BUSH }
 
-const MAX_STOCK := [4, 4, 1]
-const REGROW_SECONDS := [300.0, 420.0, 45.0]
+const MAX_STOCK := Balance.RESOURCE_STOCK
+const REGROW_SECONDS := Balance.REGROW_SECONDS
 const ITEM := ["Wood", "Stone", "Berries"]
-const AMOUNT := [2, 2, 3]
+const AMOUNT := Balance.GATHER_AMOUNT
 const SKILL := ["Woodcutting", "Mining", "Foraging"]
 ## The kind of tool each needs: an axe, a pickaxe, or bare hands.
 const TOOL := ["axe", "pick", ""]
 ## Experience for one swing at tier 1.
-const BASE_XP := [12.0, 12.0, 10.0]
+const BASE_XP := Balance.GATHER_XP
 ## Leaf colour of the better trees, and the colour of ore in the rock.
 const LEAF_TINT := [Color.WHITE, Color.WHITE, Color(0.07, 0.27, 0.13), Color(0.72, 0.25, 0.12), Color(0.25, 0.42, 0.52), Color(0.58, 0.3, 0.8)]
 const ORE_TINT := [Color.WHITE, Color.WHITE, Color(0.85, 0.45, 0.2), Color(0.3, 0.32, 0.38), Color(0.15, 0.3, 0.85), Color(0.9, 0.85, 1.0)]

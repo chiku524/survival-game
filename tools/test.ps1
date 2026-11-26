@@ -1,0 +1,158 @@
+# Runs every self-test and says pass or fail for each.
+#
+#   tools\test.ps1                 every test
+#   tools\test.ps1 items,war       only these
+#   tools\test.ps1 -Jobs 1         one at a time (the default is three at once)
+#   tools\test.ps1 -Keep           leave each game's output in the temp folder
+#
+# Each test starts the game with one of its --test- options and reads the
+# lines the game prints. A test passes when every line it expects is there,
+# the game ended by itself in time, and no script error was reported.
+# The exit code is the number of tests that failed.
+param(
+    [string[]]$Only = @(),
+    [int]$Jobs = 3,
+    [switch]$Keep
+)
+
+$root = Split-Path -Parent $PSScriptRoot
+$work = Join-Path ([System.IO.Path]::GetTempPath()) ("survival-tests-" + [System.Diagnostics.Process]::GetCurrentProcess().Id)
+New-Item -ItemType Directory -Force $work | Out-Null
+
+# The console build of Godot prints to this window; the plain one does not.
+$godot = $null
+$onPath = Get-Command godot -ErrorAction SilentlyContinue
+if ($onPath) { $godot = $onPath.Source }
+foreach ($folder in Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Directory -Filter "GodotEngine.GodotEngine*" -ErrorAction SilentlyContinue) {
+    $found = Get-ChildItem $folder.FullName -Filter "Godot_v*_win64_console.exe" | Select-Object -Last 1
+    if ($found) { $godot = $found.FullName }
+}
+if (-not $godot) {
+    Write-Host "Godot was not found. Install it with: winget install GodotEngine.GodotEngine"
+    exit 1
+}
+
+# What each test must print. Each entry is a pattern that some line must match.
+# "Pair" tests run a host and a client together; "Client" is what the client
+# must print. "Menu" tests never enter a world.
+$tests = @(
+    @{ Name = "harvest"; Expect = @('TEST harvest: inventory=\{ "Wood": [1-9]') }
+    @{ Name = "cheat"; Expect = @('TEST cheat: inventory=\{\s*\} structures=0') }
+    @{ Name = "skills"; Expect = @('locked by skill: hardwood=0', 'locked by tool: hardwood=0', 'unlocked: hardwood=[1-9]', 'no furnace: bars=0', 'copper axe: owned=1') }
+    @{ Name = "death"; Expect = @('TEST repair: axe_condition=1\.00', 'TEST broke: axe=0', 'TEST died: .*bags=1 back_at_start=true', 'TEST looted: .*bags=0', 'TEST heavy: .*overloaded=true') }
+    @{ Name = "survival"; Expect = @('TEST combat: wolf_alive=false', 'TEST build: structures=12 .*near_fire=true', 'TEST character: day=1 health=[1-9]') }
+    @{ Name = "taming"; Expect = @('TEST tame: owner=1 me=1', 'gap_after_follow=\d\.\d ', 'staying=true') }
+    @{ Name = "fishing"; Expect = @('TEST fishing: rod=1 can_cast=true', 'TEST catch: .*"Raw Fish": [1-9]', 'TEST wrong key: fishing=0') }
+    @{ Name = "bow"; Expect = @('deer_health=0 of', 'TEST hunted: alive=false') }
+    @{ Name = "skin"; Expect = @('TEST skinned: gone=true', 'TEST skinned twice: hides=1', 'TEST tanned: .*leather=4', 'TEST pack: owned=1', 'wheel in menu: open=true scroll before=\[0, 0\] after=\[[1-9]') }
+    @{ Name = "hold"; Expect = @("TEST empty hands: held=''", "TEST wheel up: held='Bow'", "TEST bow gone: held='' shows 'Spear'") }
+    @{ Name = "items"; Expect = @('made by hand: \[1, 1, 1, 1, 1, 1\]', 'at fire and rack: stew=1 dried=1', 'cold x0\.30, guard x0\.15', 'TEST on land: .*thirst=90', 'TEST wounds: 80 -> 100 .*20 -> 90', "TEST torch: shows 'Torch' lit=true", 'TEST knife: blows=1 hides=3', 'third person: body=true hand=false', 'first person again: body=false hand=true') }
+    @{ Name = "market"; Expect = @("TEST safe: in_town='Southport' health_change=0 structures=0", 'TEST cancelled: .*offers=1', 'TEST bank: .*banked=\{ "Coins": 8, "Stone Axe": 1 \}', "TEST outside: in_town='' health_change=-") }
+    @{ Name = "civ"; Expect = @("TEST founded: .*land='Player's Hold'", "TEST outpost: .*land_here='Northwatch'", 'TEST lapsed: unpaid=2 lapsed=true', 'TEST paid late: .*unpaid=0', 'TEST hall down: civs=0 my_civ=0') }
+    @{ Name = "settings"; Expect = @("TEST keys: G is 'use', E is 'take_apart', X is ''", 'TEST help: G: use', 'TEST closed: menu_open=false settings_visible=false', 'TEST esc menu: menu=true controls=true then open=false') }
+    @{ Name = "speed"; Expect = @('TEST walked: ', 'TEST jumped 70 m: ') }
+    @{ Name = "lan"; Menu = $true; Expect = @('TEST lan: listening=(true|false)') }
+    @{ Name = "trade"; Pair = $true; Expect = @('TEST traded: .*"Wood": 5.*trade_open=false'); Client = @('TEST traded: .*"Stone": 26.*trade_open=false') }
+    @{ Name = "civs"; Pair = $true; Expect = @('TEST together: my_civ=1 rank=2', "TEST allied: relations=\{ `"1:2`": `"ally`" \}", 'TEST war: .*founded too recently'); Client = @('TEST together: my_civ=1 rank=1', 'TEST second town: .*civs=2 my_civ=2', "TEST kept out: built=0 .*chest_open=false") }
+    @{ Name = "war"; Pair = $true; Expect = @('TEST newcomer: message=.*cannot be attacked yet', 'TEST siege: hall=\d+ of 2500', 'TEST fallen: .*my_civ=0'); Client = @('TEST blocked: health_change=-?\d .*\(blocked\)', 'TEST arrow: health_change=-', 'TEST fallen: .*my_civ=2') }
+    @{ Name = "seen"; Pair = $true; Expect = @("TEST seen: .*now='Torch' lit=true swings=3", "after losing it: now='' lit=false"); Client = @("TEST seen: .*now='Iron Sword' lit=false swings=3", "after losing it: now='' lit=false") }
+)
+if ($Only.Count -gt 0) {
+    $wanted = @($Only | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() })
+    $unknown = @($wanted | Where-Object { $_ -notin ($tests | ForEach-Object { $_.Name }) })
+    if ($unknown.Count -gt 0) { Write-Host ("No such test: " + ($unknown -join ", ")); exit 1 }
+    $tests = @($tests | Where-Object { $_.Name -in $wanted })
+}
+
+function Start-Game([string]$tag, [string[]]$gameArgs) {
+    $all = @("--path", "`"$root`"", "--audio-driver", "Dummy", "--") + $gameArgs
+    return Start-Process $godot -ArgumentList $all -RedirectStandardOutput "$work\$tag.out" -RedirectStandardError "$work\$tag.err" -PassThru -WindowStyle Hidden
+}
+
+function Start-Test($test) {
+    $name = $test.Name
+    $run = @{ Test = $test; Began = Get-Date; Games = @(); Limit = 150 }
+    if ($test.Menu) {
+        $run.Games += Start-Game $name @("--mute", "--test-$name")
+        $run.Limit = 40
+    } elseif ($test.Pair) {
+        $run.Games += Start-Game "$name-host" @("--host", "--new-world", "--mute", "--save=`"$work\$name.sav`"", "--test-$name", "--screenshot=`"$work\$name-host.png`"")
+        Start-Sleep -Seconds 4
+        $run.Games += Start-Game "$name-client" @("--join=127.0.0.1", "--profile=test-b", "--mute", "--test-$name", "--screenshot=`"$work\$name-client.png`"")
+    } else {
+        $run.Games += Start-Game $name @("--solo", "--new-world", "--mute", "--save=`"$work\$name.sav`"", "--test-$name", "--screenshot=`"$work\$name.png`"")
+    }
+    return $run
+}
+
+# Why a finished test failed, or nothing if it passed.
+function Get-Problems($run, [bool]$timedOut) {
+    $test = $run.Test
+    $problems = @()
+    if ($timedOut) { $problems += "did not finish in $($run.Limit) seconds" }
+    $tags = @($test.Name)
+    $wants = @(, $test.Expect)
+    if ($test.Pair) {
+        $tags = @("$($test.Name)-host", "$($test.Name)-client")
+        $wants = @($test.Expect, $test.Client)
+    }
+    for ($i = 0; $i -lt $tags.Count; $i++) {
+        $side = ""
+        if ($test.Pair) { $side = @("host: ", "client: ")[$i] }
+        $lines = @(Get-Content "$work\$($tags[$i]).out" -ErrorAction SilentlyContinue)
+        foreach ($pattern in $wants[$i]) {
+            if (-not ($lines -match $pattern)) { $problems += "${side}no line matching  $pattern" }
+        }
+        $errors = @(Get-Content "$work\$($tags[$i]).err" -ErrorAction SilentlyContinue | Where-Object { $_ -match "SCRIPT ERROR|Parse Error|Parser Error" })
+        if ($errors.Count -gt 0) { $problems += "${side}$($errors[0].Trim())" }
+    }
+    return $problems
+}
+
+$failed = 0
+$passed = 0
+$began = Get-Date
+$queue = New-Object System.Collections.Queue
+foreach ($t in $tests) { $queue.Enqueue($t) }
+$running = @()
+Write-Host "Running $($tests.Count) tests, up to $Jobs at once. This takes a few minutes."
+while ($queue.Count -gt 0 -or $running.Count -gt 0) {
+    # Tests with two players share one network port, so they run alone.
+    $pairRunning = @($running | Where-Object { $_.Test.Pair }).Count -gt 0
+    while ($queue.Count -gt 0 -and $running.Count -lt $Jobs -and -not $pairRunning) {
+        if ($queue.Peek().Pair -and $running.Count -gt 0) { break }
+        $next = Start-Test $queue.Dequeue()
+        $running += $next
+        if ($next.Test.Pair) { $pairRunning = $true }
+    }
+    Start-Sleep -Milliseconds 500
+    $still = @()
+    foreach ($run in $running) {
+        $alive = @($run.Games | Where-Object { -not $_.HasExited })
+        $late = ((Get-Date) - $run.Began).TotalSeconds -gt $run.Limit
+        if ($alive.Count -gt 0 -and -not $late) { $still += $run; continue }
+        foreach ($game in $alive) { try { $game.Kill() } catch {} }
+        Start-Sleep -Milliseconds 300
+        $problems = @(Get-Problems $run $late)
+        $took = [int]((Get-Date) - $run.Began).TotalSeconds
+        if ($problems.Count -eq 0) {
+            $passed++
+            Write-Host ("PASS  {0,-9} {1,3} s" -f $run.Test.Name, $took) -ForegroundColor Green
+        } else {
+            $failed++
+            Write-Host ("FAIL  {0,-9} {1,3} s" -f $run.Test.Name, $took) -ForegroundColor Red
+            foreach ($p in $problems) { Write-Host "        $p" }
+        }
+    }
+    $running = $still
+}
+
+$total = [int]((Get-Date) - $began).TotalSeconds
+Write-Host ""
+if ($failed -eq 0) {
+    Write-Host "All $passed tests passed in $total seconds." -ForegroundColor Green
+} else {
+    Write-Host "$failed of $($passed + $failed) tests failed in $total seconds. Each game's output is in $work" -ForegroundColor Red
+}
+if (-not $Keep -and $failed -eq 0) { Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue }
+exit $failed

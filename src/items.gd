@@ -3,6 +3,7 @@ extends RefCounted
 
 ## Materials by tier (index 0 is unused). Trees give wood, rocks give stone
 ## or ore, ore is smelted into bars, and the fish get bigger.
+const Balance := preload("res://src/balance.gd")
 const WOOD := ["", "Wood", "Hardwood", "Redwood", "Ironwood", "Elderwood"]
 const ORE := ["", "Stone", "Copper Ore", "Iron Ore", "Cobalt Ore", "Star Ore"]
 const BAR := ["", "", "Copper Bar", "Iron Bar", "Cobalt Bar", "Star Bar"]
@@ -84,13 +85,13 @@ const ITEMS := {
 	"Salve": {"tier": 1, "heals": 70.0, "weight": 0.3},
 }
 ## Fighting with nothing in hand.
-const FISTS := {"damage": 10.0, "reach": 3.5}
+const FISTS := Balance.FISTS
 ## Carrying more than this, without a pack, slows you to a trudge.
-const CARRY_LIMIT := 80.0
+const CARRY_LIMIT := Balance.CARRY_LIMIT
 ## What the town pays for one piece of wood, stone, or ore of each tier.
-const TIER_VALUE := [0, 1, 4, 12, 35, 100]
+const TIER_VALUE := Balance.TIER_VALUE
 ## How many swings, by tier, before a tool breaks.
-const TOOL_USES := [0, 120, 200, 320, 480, 700]
+const TOOL_USES := Balance.TOOL_USES
 
 ## What can be crafted. `station` is a building that must be close by, and
 ## `tier` sets the Crafting level needed and the experience earned.

@@ -2,25 +2,26 @@ extends RefCounted
 ## Fighting, decided by the server: who may hurt whom and where, swings that
 ## cost stamina, blocking, arrows, and breaking buildings in a war.
 
+const Balance := preload("res://src/balance.gd")
 const Items := preload("res://src/items.gd")
 const Skills := preload("res://src/skills.gd")
 
-const SWING_STAMINA := 10.0
-const SWING_SECONDS := 0.25
-const BOW_STAMINA := 14.0
-const BOW_SECONDS := 0.9
-const BOW_DAMAGE := 32.0
-const BOW_RANGE := 45.0
-const RAM_STAMINA := 20.0
-const RAM_SECONDS := 1.0
+const SWING_STAMINA := Balance.SWING_STAMINA
+const SWING_SECONDS := Balance.SWING_SECONDS
+const BOW_STAMINA := Balance.BOW_STAMINA
+const BOW_SECONDS := Balance.BOW_SECONDS
+const BOW_DAMAGE := Balance.BOW_DAMAGE
+const BOW_RANGE := Balance.BOW_RANGE
+const RAM_STAMINA := Balance.RAM_STAMINA
+const RAM_SECONDS := Balance.RAM_SECONDS
 ## A blocked blow does this much of its harm, and costs stamina instead.
-const BLOCK_FACTOR := 0.3
+const BLOCK_FACTOR := Balance.BLOCK_FACTOR
 ## Players are tougher than their weapons were made for.
-const PLAYER_FACTOR := 0.6
+const PLAYER_FACTOR := Balance.PLAYER_FACTOR
 ## Days a new character cannot be attacked, unless they attack someone first.
-const NEW_DAYS := 3
+const NEW_DAYS := Balance.NEW_DAYS
 ## Buildings can only be broken between these hours of the day.
-const WAR_HOURS := [12.0, 24.0]
+const WAR_HOURS := Balance.WAR_HOURS
 
 var world
 var mend_day := 0

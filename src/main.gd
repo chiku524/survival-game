@@ -106,13 +106,6 @@ func _shoot_menu(path: String) -> void:
 	get_tree().quit()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	# With the mouse released (Esc), Q leaves the game.
-	if world != null and event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_Q and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and not world.hud.menu_open:
-			_leave_world("")
-
-
 func _process(delta: float) -> void:
 	# A host calls out; a game at the menu listens.
 	if hosting and world != null:
@@ -286,7 +279,11 @@ func _on_server_lost() -> void:
 
 func _enter_world(host_address: String, hosting: bool, dedicated: bool = false) -> void:
 	menu.visible = false
-	world = WorldScript.new()
+	# The self-tests are kept apart, in a script that adds them to the world.
+	var wanted: bool = false
+	for arg in OS.get_cmdline_user_args():
+		wanted = wanted or arg.begins_with("--test-") or arg.begins_with("--screenshot=")
+	world = load("res://src/world_tests.gd").new() if wanted else WorldScript.new()
 	world.name = "World"
 	var typed_name: String = name_edit.text.strip_edges()
 	world.local_name = typed_name if typed_name != "" else "Player"
@@ -295,6 +292,10 @@ func _enter_world(host_address: String, hosting: bool, dedicated: bool = false) 
 	world.new_world = hosting and new_box.button_pressed
 	new_box.button_pressed = false
 	add_child(world)
+	world.hud.leave.connect(func(quit_game: bool):
+		_leave_world("")
+		if quit_game:
+			get_tree().quit())
 
 
 func _leave_world(reason: String) -> void:

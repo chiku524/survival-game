@@ -1,0 +1,170 @@
+extends RefCounted
+## The balance sheet: every rate, price, and limit that sets how the game
+## plays, in one place. Change a number here and the whole game follows.
+##
+## What each thing costs to make and what each item does is a table already:
+## items and recipes in items.gd, building pieces in structure.gd.
+##
+## Every number here is a first guess that has not been tuned by play.
+
+
+# --- Time and the world ------------------------------------------------------
+
+## Real seconds for one full in-game day.
+const DAY_LENGTH := 480.0
+## How many deer, boars, and wolves live on the island.
+const CREATURE_COUNTS := [24, 18, 20]
+## How long a dead player's bag lies there before it rots away.
+const BAG_SECONDS := 300.0
+## How much weight a chest holds, and a bank box.
+const CHEST_LIMIT := 300.0
+const BANK_LIMIT := 1000.0
+## The share of a sale the exchange keeps.
+const EXCHANGE_FEE := 0.05
+const MAX_OFFERS := 10
+## How much colder the last two regions are than anywhere else.
+const REGION_COLD := [0.0, 0.0, 0.0, 0.0, 0.15, 0.4]
+
+# --- The player --------------------------------------------------------------
+
+const PLAYER_WALK_SPEED := 4.6
+const PLAYER_SPRINT_SPEED := 7.8
+const PLAYER_SNEAK_SPEED := 1.9
+const JUMP_VELOCITY := 5.5
+const REACH := 3.5
+const SPEAR_REACH := 4.3
+## Landing faster than this (about a 3.4 m drop) hurts.
+const SAFE_FALL_SPEED := 11.0
+const SWING_INTERVAL := 0.45
+const FISH_BASE_SECONDS := 1.5
+const FISH_SECONDS_PER_KEY := 0.8
+
+# --- Carrying, tools, and prices ---------------------------------------------
+
+## Fighting with nothing in hand.
+const FISTS := {"damage": 10.0, "reach": 3.5}
+## Carrying more than this, without a pack, slows you to a trudge.
+const CARRY_LIMIT := 80.0
+## What the town pays for one piece of wood, stone, or ore of each tier.
+const TIER_VALUE := [0, 1, 4, 12, 35, 100]
+## How many swings, by tier, before a tool breaks.
+const TOOL_USES := [0, 120, 200, 320, 480, 700]
+
+# --- Fighting ----------------------------------------------------------------
+
+const SWING_STAMINA := 10.0
+const SWING_SECONDS := 0.25
+const BOW_STAMINA := 14.0
+const BOW_SECONDS := 0.9
+const BOW_DAMAGE := 32.0
+const BOW_RANGE := 45.0
+const RAM_STAMINA := 20.0
+const RAM_SECONDS := 1.0
+## A blocked blow does this much of its harm, and costs stamina instead.
+const BLOCK_FACTOR := 0.3
+## Players are tougher than their weapons were made for.
+const PLAYER_FACTOR := 0.6
+## Days a new character cannot be attacked, unless they attack someone first.
+const NEW_DAYS := 3
+## Buildings can only be broken between these hours of the day.
+const WAR_HOURS := [12.0, 24.0]
+
+# --- Animals: deer, boar, wolf -----------------------------------------------
+
+const CREATURE_HEALTH := [30.0, 50.0, 60.0]
+const CREATURE_WALK_SPEED := [1.6, 1.3, 2.0]
+const CREATURE_RUN_SPEED := [6.5, 5.4, 7.2]
+## How close a player must be for a deer to bolt, or a predator to attack.
+const CREATURE_SIGHT := [7.0, 9.0, 15.0]
+const CREATURE_BITE := [0.0, 9.0, 13.0]
+const CREATURE_DROPS := [{"Raw Meat": 2, "Hide": 1}, {"Raw Meat": 3, "Hide": 1}, {"Raw Meat": 1, "Hide": 2}]
+const FEEDS_TO_TAME := [3, 4, 3]
+## Seconds an animal spends eating; it neither bites nor bolts meanwhile.
+const CHEW_SECONDS := 3.0
+## Deer only bolt from players moving faster than this, so sneaking works.
+const QUIET_SPEED := 2.5
+const CREATURE_ATTACK_RANGE := 1.7
+const CREATURE_ATTACK_INTERVAL := 1.3
+const CREATURE_RESPAWN_SECONDS := 150.0
+## How long a body lies before it is gone, if nobody skins it.
+const BODY_SECONDS := 100.0
+## Predators leave players alone this close to a campfire.
+const FIRE_FEAR := 6.5
+
+# --- Gathering: tree, rock, bush ---------------------------------------------
+
+const RESOURCE_STOCK := [4, 4, 1]
+const REGROW_SECONDS := [300.0, 420.0, 45.0]
+const GATHER_AMOUNT := [2, 2, 3]
+## Experience for one swing at tier 1.
+const GATHER_XP := [12.0, 12.0, 10.0]
+
+# --- Skills ------------------------------------------------------------------
+
+const SKILL_MAX_LEVEL := 99
+## The skill level that opens each tier of resource (index 0 is unused).
+const TIER_LEVEL := [1, 1, 15, 35, 55, 75]
+## How much more experience a higher tier is worth.
+const TIER_XP := [0.0, 1.0, 2.5, 6.0, 14.0, 32.0]
+## The Crafting level needed to make things of each tier.
+const CRAFT_LEVEL := [1, 1, 5, 12, 25, 40]
+
+# --- Civilizations and war ---------------------------------------------------
+
+## Points needed for each level; points come from what members give.
+const CIV_LEVEL_POINTS := [0, 0, 300, 1200, 4000, 12000]
+const CIV_MAX_LEVEL := 5
+const OUTPOST_RADIUS := 22.0
+const MAX_HALL_RADIUS := 60.0
+## Upkeep is taken from the treasury every this many days.
+const UPKEEP_DAYS := 6
+## Missed payments before the land is no longer protected, and before the
+## civilization is gone.
+const LAPSE_AFTER := 2
+const FADE_AFTER := 6
+## Declaring war costs this from the treasury, and fighting begins this many
+## hours later.
+const WAR_COST := 100
+const WAR_NOTICE_HOURS := 24.0
+## A town this young cannot have war declared on it.
+const NEW_TOWN_DAYS := 3
+## After a surrender the two cannot go to war again for this long.
+const TRUCE_DAYS := 3
+const SURRENDER_SHARE := 0.3
+const CONQUER_SHARE := 0.5
+
+# --- Hunger, thirst, stamina, and health -------------------------------------
+
+## Lost each second, out of 100.
+const HUNGER_PER_SECOND := 0.2
+const THIRST_PER_SECOND := 0.28
+## How many times faster both go while running.
+const RUNNING_EFFORT := 2.2
+## Stamina spent each second of sprinting, and won back each second of rest.
+const SPRINT_STAMINA := 18.0
+const STAMINA_BACK := 12.0
+## Health lost each second with nothing to eat or drink, or frozen through.
+const STARVING_DAMAGE := 2.0
+const FREEZING_DAMAGE := 1.5
+## Health mends this fast while hunger and thirst are over the first number
+## and warmth is over the second.
+const HEALING := 1.0
+const HEALING_NEEDS_FOOD := 40.0
+const HEALING_NEEDS_WARMTH := 20.0
+## Health lost for each metre a second of a landing harder than is safe.
+const FALL_DAMAGE := 6.0
+
+# --- Cold and warmth ----------------------------------------------------------
+
+## Warmth lost each second, out of 100, from each of these; they add up.
+const COLD_NIGHT := 0.4
+const COLD_NIGHT_SHELTERED := 0.2
+const COLD_RAIN := 0.45
+const COLD_WATER := 0.7
+## How much of a region's own cold a roof keeps off.
+const SHELTER_FROM_REGION := 0.5
+## Warmth won back each second by a fire, how near the fire must be, and how
+## fast warmth comes back by itself when nothing is cold.
+const FIRE_WARMTH := 7.0
+const FIRE_REACH := 7.0
+const WARMING_UP := 1.2

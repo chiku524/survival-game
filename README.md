@@ -39,7 +39,7 @@ Playable prototype, built with [Godot 4](https://godotengine.org/) (made on 4.7)
 
 Not done yet: music and artist-made models (everything is generated in code).
 
-What comes next is in the [roadmap](docs/ROADMAP.md): saving, skills and tiered resources, trade, civilizations, and war.
+How the game got here is in the first [roadmap](docs/ROADMAP.md): saving, skills and tiered resources, trade, civilizations, and war. What comes next is in [roadmap 2.0](docs/ROADMAP_2.md): making what exists feel good, and giving each part more depth.
 
 ## Surviving
 
@@ -227,6 +227,17 @@ On Windows, double-click `play.cmd`, or run it from a terminal in this folder:
 
 Add `--editor` to open the project in the Godot editor instead. If `godot` is on your PATH, `godot --path .` also works.
 
+### Checking that it still works
+
+`test.cmd` runs every self-test and prints PASS or FAIL for each, with the reason for a failure. It takes about three minutes and opens no windows you need to touch.
+
+```
+.\test.cmd
+.\test.cmd items,war
+```
+
+The second form runs only the tests named. What each test must print is listed at the top of `tools/test.ps1`.
+
 ## Settings and first steps
 
 ![The settings screen](docs/settings.png)
@@ -239,7 +250,7 @@ A new player gets a short guide at the left of the screen: gather wood, fiber an
 
 ## Saving
 
-The world is saved every minute, when a player leaves, and when the host quits. Starting **Play solo** or **Host a game** carries on from where the world was left; solo and hosted play share the one world. Tick **Start a new world** on the menu to erase it and begin again.
+The world is saved every minute, when a player leaves, and when the host quits. Starting **Play alone** or **Host for friends** carries on from where the world was left; solo and hosted play share the one world. Tick **Start a new world** on the menu to erase it and begin again.
 
 - **What is kept:** civilizations with their members, land, treasuries and dealings, offers at the exchange, bank boxes, buildings and what is in chests, bags left by the dead, used-up trees and rocks, the animals and who has tamed them, the day, time and weather, and for every player what they carry, their health and other needs, where they were standing, and their bed.
 - **Whose character is whose:** each PC keeps a private random id, so the host recognises you when you come back, even under a different name. If your animals' owner is away they wait where they are.
@@ -250,7 +261,7 @@ The world is saved every minute, when a player leaves, and when the host quits. 
 
 One player hosts and the others join.
 
-1. The host picks **Host a game**. The top-left corner of the screen then shows the address to share, for example `192.168.1.20:24565`.
+1. The host picks **Host for friends**. The top-left corner of the screen then shows the address to share, for example `192.168.1.20:24565`.
 2. Everyone else on the same network sees the game listed on the start menu under **Games on your network**, with its host's name and how many are playing, and clicks it. Typing the host's address (without the `:24565`) into the box next to **Join** also works, and addresses you have joined before are listed too.
 
 The list only hears games on the same network, and only one game on a PC can listen at a time. Everything here works as-is for players on the same home network. To play over the internet, the host needs to forward UDP port 24565 on their router to their PC and share their public IP address instead, or everyone can join a virtual network such as Tailscale or ZeroTier.
@@ -295,8 +306,7 @@ Every key except Esc and the mouse buttons can be changed in Settings.
 | R / mouse wheel / right click | While building: turn, change piece, stop |
 | Mouse wheel | Otherwise: change what you hold. With the menu open it scrolls the list |
 | X | Take apart the piece you are aiming at |
-| Esc | Release the mouse |
-| Q (after Esc) | Quit to the menu |
+| Esc | Open the menu (controls, settings, leave, quit), or close whatever is open |
 
 ## Layout
 
@@ -308,7 +318,9 @@ shaders/   ground, water, grass, leaves, clouds, and smoke
 src/       game scripts
 ```
 
-The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Items and recipes are in `src/items.gd`, skills and the level curve in `src/skills.gd`, building pieces in `src/structure.gd`, settings in `src/settings.gd`, civilizations in `src/civs.gd`, fighting in `src/combat.gd`, and animals in `src/creature.gd`.
+The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Items and recipes are in `src/items.gd`, skills and the level curve in `src/skills.gd`, building pieces in `src/structure.gd`, settings in `src/settings.gd`, civilizations in `src/civs.gd`, fighting in `src/combat.gd`, and animals in `src/creature.gd`. The look shared by every menu is in `src/ui.gd`.
+
+The numbers that set how the game plays (how fast hunger falls, how hard a wolf bites, what war costs) are gathered in `src/balance.gd`. The self-tests are in `src/world_tests.gd`, which is only loaded when a test is asked for.
 
 ## Command-line options
 
