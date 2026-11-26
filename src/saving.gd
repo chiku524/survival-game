@@ -184,7 +184,7 @@ func _make(part: String) -> Variant:
 			"raining": world.raining, "weather_timer": world.weather_timer,
 			"next_structure_id": world.next_structure_id, "bags": dropped,
 			"offers": world.offers, "next_offer_id": world.next_offer_id, "last_price": world.last_price,
-			"civs": world.civ.save(),
+			"civs": world.civ.save(), "bans": world.admin.bans,
 		}
 	if part == "animals":
 		var animals: Array = []
@@ -442,6 +442,7 @@ func _apply(head: Dictionary, characters: Dictionary, built: Array, stocks: Dict
 	world.next_offer_id = head.get("next_offer_id", 1)
 	world.last_price = head.get("last_price", {})
 	world.civ.restore(head.get("civs", {}))
+	world.admin.bans = head.get("bans", {})
 	for entry in head.get("bags", []):
 		world._drop_bag(entry[0], entry[1], entry[2], entry[3])
 	for i in mini(animals.size(), world.creatures.size()):

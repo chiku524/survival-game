@@ -279,7 +279,7 @@ A world run by `server.cmd` keeps accounts: every name belongs to whoever chose 
 
 What accounts do not do, yet:
 
-- **A forgotten password cannot be got back or changed.** That waits on the tools for whoever runs a world.
+- **A forgotten password cannot be got back, and a player cannot change their own.** Whoever runs the world can give the name a new one (see "Running a world").
 - **The connection is not secret.** Someone able to listen in on you joining could try guesses against what they heard, so a short or common password is a weak one. Do not use a password you use anywhere else.
 - **A character from before a world kept accounts** goes with the first name made from the PC that played it.
 
@@ -302,7 +302,7 @@ To try multiplayer on one PC, start the game twice, host in one window, and join
 
 ### A server on its own
 
-`server.cmd` runs the world with no window and nobody playing on it, so it can stay up while players come and go. It uses the same saved world and the same port. It keeps accounts, so every player needs a password (see "Accounts"). Type `players`, `save`, or `stop` into its window and press Enter; `stop` saves the world and ends the server. Closing the window instead loses anything from the last minute that was not yet saved. A game holds eight players unless started with `--max-players=N` (up to 500). Add `--stats` and the server says every five seconds how many are playing, how many frames a second it manages (fewer than sixty means it cannot keep up), and how much it sends.
+`server.cmd` runs the world with no window and nobody playing on it, so it can stay up while players come and go. It uses the same saved world and the same port. It keeps accounts, so every player needs a password (see "Accounts"). Type `stop` into its window and press Enter to save the world and end the server. Closing the window instead loses anything from the last minute that was not yet saved. What else can be typed there is under "Running a world". A game holds eight players unless started with `--max-players=N` (up to 500). Add `--stats` and the server says every five seconds how many are playing, how many frames a second it manages (fewer than sixty means it cannot keep up), and how much it sends.
 
 ### Who is told what
 
@@ -348,6 +348,29 @@ A player whose step is refused is put back where they last stood, and other play
 
 What this does not check: trees, rocks, animals, and other players are solid only in each player's own game, so a tampered game could walk through those. It could also dart about five metres at once, since that much is allowed for messages that arrive in a bunch, and it need never sneak slowly.
 
+## Running a world
+
+Whoever runs a world with `server.cmd` types into its window and presses Enter:
+
+| Typed | What it does |
+|---|---|
+| `players` | Who is playing, and the address each joined from |
+| `say WORDS` | Shows the words to everyone playing, for eight seconds |
+| `kick NAME [WHY]` | Puts a player out, telling them why. They can join again |
+| `ban NAME [WHY]` | Keeps a player out: the name, the character, and the address they last joined from. Puts them out if they are playing |
+| `unban NAME` | Lets them back |
+| `bans` | Who is banned, and why |
+| `password NAME NEW-PASSWORD` | Gives an account a new password, for a player who has forgotten theirs. Tell them it some other way |
+| `save` | Writes everything now |
+| `stop` | Saves and ends the server |
+| `help` | Lists these |
+
+Names are matched without regard to capitals, and may have spaces in them.
+
+- **The log:** the server keeps `world.sav.log` beside the save, a line each with the time: who joined and from what address, who left, new accounts, wrong passwords, who was turned away, players killed by players, and every kick, ban, announcement, and new password. A player put back by the movement checks fifteen times in a minute gets a line too. At 4 MB the log is set aside as `world.sav.log.old` and a new one begun.
+- **A ban by address is blunt.** Everyone behind the same router has the same address, and a player whose address changes is no longer caught by it; the name and the character stay banned either way.
+- **Only the server's window can do these.** There are no players with these powers inside the game, and someone hosting for friends from the menu cannot kick or ban.
+
 ## Controls
 
 | Key | Action |
@@ -388,7 +411,7 @@ src/       game scripts
 
 The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Items and recipes are in `src/items.gd`, skills and the level curve in `src/skills.gd`, building pieces in `src/structure.gd`, settings in `src/settings.gd`, civilizations in `src/civs.gd`, fighting in `src/combat.gd`, and animals in `src/creature.gd`. The look shared by every menu is in `src/ui.gd`.
 
-The numbers that set how the game plays (how fast hunger falls, how hard a wolf bites, what war costs) are gathered in `src/balance.gd`. The self-tests are in `src/world_tests.gd`, which is only loaded when a test is asked for. The stand-in players are `src/stand_in.gd`, and `src/crowd.gd` makes a crowd of them. `src/terrain.gd` is the shape of the land and makes its ground a piece at a time; `src/field.gd` says what grows on each piece. `src/saving.gd` keeps the world on disk and `src/accounts.gd` is names and passwords.
+The numbers that set how the game plays (how fast hunger falls, how hard a wolf bites, what war costs) are gathered in `src/balance.gd`. The self-tests are in `src/world_tests.gd`, which is only loaded when a test is asked for. The stand-in players are `src/stand_in.gd`, and `src/crowd.gd` makes a crowd of them. `src/terrain.gd` is the shape of the land and makes its ground a piece at a time; `src/field.gd` says what grows on each piece. `src/saving.gd` keeps the world on disk and `src/accounts.gd` is names and passwords, and `src/admin.gd` is what whoever runs a world can type, and the log.
 
 ## Command-line options
 
@@ -430,6 +453,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-saving` | Self-test: only the parts of the world that changed are written, and backups are made. Run again with `--test-saving-again` on the same `--save` to see that the world comes back as it was left |
 | `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
+| `--test-admin` | Self-test for a server's window: an announcement, a kick, a ban and its lifting, a new password, and the log. Needs `--save=PATH`, the server's |
 | `--crowd-start` | With `--server`: let a new character begin wherever its game says. For trying a crowd, whose stand-ins start spread out; `crowd.cmd` uses it |
 | `--test-items` | Self-test: the knife, waterskin, salve, stew, dried meat, fur coat, shield, sword, torch, and the third-person view |
 | `--third` | Start in third person |

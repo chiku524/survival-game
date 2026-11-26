@@ -9,6 +9,10 @@ const TerrainScript := preload("res://src/terrain.gd")
 
 var port := 0
 var again := false
+## `--test-admin`: try what whoever runs a world can type.
+var admin := false
+## Where the server keeps its world, to read its log.
+var save := ""
 var land
 var made := 0
 
@@ -18,7 +22,49 @@ func _ready() -> void:
 	_run()
 
 
+## Have the server do what would be typed into its window, and wait a moment.
+func _order(by: Node, line: String) -> String:
+	by.noted = ""
+	by.srv_do.rpc_id(1, "test_command", line)
+	await get_tree().create_timer(0.6).timeout
+	return by.noted
+
+
+func _run_admin() -> void:
+	var ann = await _join("Ann", "ann-pass-1")
+	var bea = await _join("Bea of the Hill", "bea-pass-1")
+	await _order(ann, "say The server stops soon")
+	var kicked: String = await _order(ann, "kick bea of the hill for a test")
+	await get_tree().create_timer(1.0).timeout
+	var back = await _join("Bea of the Hill", "bea-pass-1")
+	print("TEST kick: told='%s' answer='%s' reason='%s' back=%s" % [bea.told, kicked.left(27), bea.away, back.inside])
+
+	await _order(ann, "ban Bea of the Hill breaking in")
+	await get_tree().create_timer(1.5).timeout
+	var barred = await _join("Bea of the Hill", "bea-pass-1")
+	# A new name from the same address is kept out as well.
+	var other = await _join("Cay", "cay-pass-1")
+	var list: String = await _order(ann, "bans")
+	await _order(ann, "unban Bea of the Hill")
+	var forgiven = await _join("Bea of the Hill", "bea-pass-1")
+	print("TEST ban: put_out='%s' barred='%s' other_name='%s' list='%s' forgiven=%s" % [back.away, barred.away, other.away.left(14), list, forgiven.inside])
+
+	_leave(forgiven)
+	await get_tree().create_timer(1.0).timeout
+	var short: String = await _order(ann, "password Bea of the Hill abc")
+	var given: String = await _order(ann, "password Bea of the Hill a-new-pass")
+	var old = await _join("Bea of the Hill", "bea-pass-1")
+	var new = await _join("Bea of the Hill", "a-new-pass")
+	var log: String = FileAccess.get_file_as_string(save + ".log")
+	print("TEST password: short='%s' given='%s' old='%s' new=%s" % [short.left(16), given.left(34), old.away.left(14), new.inside])
+	print("TEST log: lines=%d joined=%s kicked=%s banned=%s unbanned=%s said=%s wrong_password=%s new_password=%s" % [log.split("\n", false).size(), log.contains("Ann joined from 127.0.0.1"), log.contains("Kicked Bea of the Hill: for a test"), log.contains("Banned Bea of the Hill: breaking in"), log.contains("Unbanned Bea of the Hill"), log.contains("Said to everyone: The server stops soon"), log.contains("Wrong password for Bea of the Hill from 127.0.0.1"), log.contains("Gave Bea of the Hill a new password")])
+	get_tree().quit()
+
+
 func _run() -> void:
+	if admin:
+		_run_admin()
+		return
 	if again:
 		var back = await _join("ROBIN", "first-pass")
 		_leave(back)

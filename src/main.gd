@@ -71,6 +71,7 @@ func _ready() -> void:
 	var crowd_together := false
 	var crowd_password := ""
 	var accounts_test := 0
+	var test_save := ""
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--mute":
 			AudioServer.set_bus_mute(0, true)
@@ -101,6 +102,10 @@ func _ready() -> void:
 			accounts_test = 1
 		elif arg == "--test-accounts-again":
 			accounts_test = 2
+		elif arg == "--test-admin":
+			accounts_test = 3
+		elif arg.begins_with("--save="):
+			test_save = arg.trim_prefix("--save=")
 		elif arg == "--test-lan":
 			lan_test = 5.0
 		elif arg.begins_with("--screenshot=") and mode == "":
@@ -113,6 +118,8 @@ func _ready() -> void:
 		tester.name = "Crowd"
 		tester.port = PORT
 		tester.again = accounts_test == 2
+		tester.admin = accounts_test == 3
+		tester.save = test_save
 		add_child(tester)
 		return
 	if crowd > 0:
@@ -230,21 +237,15 @@ func _join_button(title: String, under: String, tag: String, tag_color: Color, a
 func _command(line: String) -> void:
 	if world == null:
 		return
-	match line.to_lower():
-		"stop", "quit", "exit":
-			world.save_world()
-			print("Saved. Stopping.")
-			if console != null:
-				console.wait_to_finish()
-			get_tree().quit()
-		"save":
-			world.save_world()
-			print("Saved.")
-		"players":
-			var names: Array = world.player_names.values()
-			print("%d playing: %s" % [names.size(), ", ".join(PackedStringArray(names))])
-		_:
-			print("Commands: players, save, stop")
+	if line.to_lower() in ["stop", "quit", "exit"]:
+		world.admin.note("The server was stopped")
+		world.save_world()
+		print("Saved. Stopping.")
+		if console != null:
+			console.wait_to_finish()
+		get_tree().quit()
+		return
+	print(world.admin.command(line))
 
 
 func _read_console() -> void:

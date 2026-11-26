@@ -65,6 +65,7 @@ $tests = @(
     @{ Name = "saving"; Expect = @('TEST saved: parts=[56] files=[56] written_again_at_once=0 after_one_cut=\["animals", "chars-\d+", "grown-\d+", "world"\] backup_in_turn=([56]) of \1 files backups=2'); Again = @('TEST loaded: structures=true inventory=true stock=true day_time=true chest=true place=true backups=3') }
     @{ Name = "oldsave"; Fixture = "tools\fixtures\old-world.sav"; Expect = @('Loaded the saved world from its old single file: day 1, 12 buildings', 'TEST old save: structures=12 wood=21 parts=5 old_file=false kept_as_old=true') }
     @{ Name = "accounts"; Pair = $true; Accounts = $true; Expect = @('Robin is a new account'); Client = @("TEST accounts: new=true twin='Robin is already playing' wrong='Wrong password' back=true wood=7 short='A name here ' no_password='This world keeps accounts'", "TEST guessing: after_eight='Too many wrong passwords'"); Again = @("TEST accounts again: back=true wood=7 thief='Wrong password'") }
+    @{ Name = "admin"; Pair = $true; Accounts = $true; Expect = @('Banned Bea of the Hill: breaking in'); Client = @("TEST kick: told='The server stops soon' answer='Bea of the Hill was put out' reason='You were put out of this world: for a test' back=true", "TEST ban: put_out='You are banned from this world: breaking in' barred='You are banned from this world: breaking in' other_name='You are banned' list='1 banned: Bea of the Hill \(breaking in\)' forgiven=true", "TEST password: short='A password needs' given='Bea of the Hill has a new password' old='Wrong password' new=true", 'TEST log: lines=\d\d joined=true kicked=true banned=true unbanned=true said=true wrong_password=true new_password=true') }
     @{ Name = "crowd"; Pair = $true; Crowd = 25; Expect = @('STATS players=25 frames=(5[5-9]|60) a second'); Client = @('CROWD: joined=25 of 25  each hears of [1-9]') }
     @{ Name = "seen"; Pair = $true; Expect = @("TEST seen: .*now='Torch' lit=true swings=3", "after losing it: now='' lit=false"); Client = @("TEST seen: .*now='Iron Sword' lit=false swings=3", "after losing it: now='' lit=false") }
 )
@@ -93,7 +94,7 @@ function Start-Test($test) {
     } elseif ($test.Accounts) {
         $run.Helpers += Start-Game "$name-host" @("--server", "--new-world", "--mute", "--allow-test-requests", "--save=`"$work\$name.sav`"") -Headless
         Start-Sleep -Seconds 6
-        $run.Games += Start-Game "$name-client" @("--mute", "--test-accounts") -Headless
+        $run.Games += Start-Game "$name-client" @("--mute", "--test-$name", "--save=`"$work\$name.sav`"") -Headless
     } elseif ($test.Menu) {
         $run.Games += Start-Game $name @("--mute", "--test-$name")
         $run.Limit = 40

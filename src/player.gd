@@ -422,9 +422,9 @@ func xp_gained(skill: String, total: int, gained: int) -> void:
 		hud.refresh_menu()
 
 
-func show_message(text: String) -> void:
+func show_message(text: String, seconds: float = 2.0) -> void:
 	message = text
-	message_time = 2.0
+	message_time = seconds
 
 
 ## Ask the server to craft something, or to mend it if it is owned and worn.

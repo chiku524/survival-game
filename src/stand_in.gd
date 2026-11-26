@@ -34,6 +34,9 @@ var inside := false
 var carried := {}
 ## Why the server would not let it in, if it would not.
 var away := ""
+## The last thing the server said to this stand-in alone, and to everyone.
+var noted := ""
+var told := ""
 
 
 func _ready() -> void:
@@ -175,8 +178,12 @@ func cl_creature_owner(_index: int, _owner_id: int, _staying: bool, _owner_name:
 	pass
 
 
-func cl_notice(_text: String) -> void:
-	pass
+func cl_notice(text: String) -> void:
+	noted = text
+
+
+func cl_announce(text: String) -> void:
+	told = text
 
 
 func cl_shown(_id: int, _item: String) -> void:

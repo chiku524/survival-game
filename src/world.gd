@@ -21,6 +21,7 @@ const ResourceScript := preload("res://src/resource_node.gd")
 const FieldScript := preload("res://src/field.gd")
 const AccountsScript := preload("res://src/accounts.gd")
 const SavingScript := preload("res://src/saving.gd")
+const AdminScript := preload("res://src/admin.gd")
 const CreatureScript := preload("res://src/creature.gd")
 const HudScript := preload("res://src/hud.gd")
 const StructureScript := preload("res://src/structure.gd")
@@ -193,6 +194,8 @@ var look_region := 0
 var save_path := ""
 ## Server: writes the world to disk a part at a time (see saving.gd).
 var saving
+## Server: kicks, bans, announcements, and the log (see admin.gd).
+var admin
 ## Server: seconds this world has been running, over all its sessions.
 var age := 0.0
 var regrow_wait := 1.0
@@ -404,6 +407,8 @@ func _ready() -> void:
 	accounts_on = accounts_arg > 0 or (dedicated and accounts_arg == 0)
 	saving = SavingScript.new()
 	saving.world = self
+	admin = AdminScript.new()
+	admin.world = self
 	# New players arrive inside the first town, where nothing can hurt them.
 	spawn = towns[0].position + Vector3(0.0, 0.5, 9.0)
 	field = FieldScript.new()
@@ -468,6 +473,7 @@ func _ready() -> void:
 		elif not testing:
 			save_path = DEFAULT_SAVE
 		if save_path != "":
+			admin.open_log(save_path + ".log")
 			saving.open(save_path, new_world)
 			var found: String = saving.load_world()
 			if found != "":
@@ -1074,6 +1080,11 @@ func srv_join(player_name: String, key: String) -> void:
 	var clean: String = player_name.strip_edges().substr(0, 20)
 	if clean == "":
 		clean = "Player"
+	var barred: String = admin.banned(clean, accounts.find(clean).get("key", "") if accounts_on else key, admin.address_of(id))
+	if barred != "":
+		admin.note("%s was turned away from %s: banned" % [clean, admin.address_of(id)])
+		_turn_away(id, barred)
+		return
 	if not accounts_on:
 		_admit(id, clean, key)
 		return
@@ -1124,7 +1135,7 @@ func srv_register(salt: PackedByteArray, stirs: int, stored: PackedByteArray) ->
 		_turn_away(id, "The name %s has just been taken. Choose another." % asked["name"])
 		return
 	saving.soon(saving.name_part(asked["name"].to_lower()))
-	print("%s is a new account" % asked["name"])
+	admin.note("%s is a new account" % asked["name"])
 	_admit(id, asked["name"], key)
 	_notice(id, "The name %s is now yours in this world. Keep the password safe: it cannot be got back." % asked["name"])
 
@@ -1140,6 +1151,7 @@ func srv_login(reply: PackedByteArray) -> void:
 	var account: Dictionary = accounts.find(asked["name"])
 	if account.is_empty() or accounts.shut(asked["name"]) or not accounts.right(asked["name"], asked["once"], reply):
 		accounts.miss(asked["name"])
+		admin.note("Wrong password for %s from %s" % [asked["name"], admin.address_of(id)])
 		_turn_away(id, "Wrong password for the name %s. If the name is not yours, choose another." % asked["name"])
 	elif account["key"] in peer_key.values():
 		_turn_away(id, "%s is already playing here. If that was you, wait half a minute and join again." % account["name"])
@@ -1155,6 +1167,29 @@ func _turn_away(id: int, reason: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	if id in multiplayer.get_peers() and not peer_key.has(id):
 		multiplayer.multiplayer_peer.disconnect_peer(id)
+
+
+## Server: put a player out. They may join again unless they are banned.
+func kick(id: int, reason: String) -> void:
+	cl_turned_away.rpc_id(id, reason)
+	await get_tree().create_timer(1.0).timeout
+	if id in multiplayer.get_peers():
+		multiplayer.multiplayer_peer.disconnect_peer(id)
+
+
+## Server: say something to everyone playing.
+func announce(text: String) -> void:
+	for id in peer_key:
+		if _is_local(id):
+			player.show_message(text, 8.0)
+		else:
+			cl_announce.rpc_id(id, text)
+
+
+## Word from whoever runs the world; it stays on screen a while.
+@rpc("authority", "call_remote", "reliable")
+func cl_announce(text: String) -> void:
+	player.show_message(text, 8.0)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1188,7 +1223,10 @@ func _admit(id: int, clean: String, key: String) -> void:
 	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "shown": shown, "built": built, "tamed": tamed, "rain": raining, "you": you, "civs": civ.public()})
 	cl_player_joined.rpc(id, clean)
 	civ.push()
-	print("%s joined" % clean)
+	c["address"] = admin.address_of(id)
+	admin.note("%s joined from %s" % [clean, c["address"]])
+	if not dedicated:
+		print("%s joined" % clean)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1330,6 +1368,7 @@ func _judge_move(id: int, pos: Vector3) -> bool:
 		# was already on its way when it was told does not count again.
 		if now - m["told"] >= 400:
 			refused[why] += 1
+			admin.put_back(id, why)
 			var back: Vector3 = m["safe"]
 			var fresh: Dictionary = _fresh_move(back)
 			fresh["told"] = now
@@ -2638,6 +2677,10 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			# The server works out everyone else's falls (see _judge_move).
 			if _is_local(peer) and typeof(arg) == TYPE_FLOAT:
 				_fall(c, arg)
+		"test_command":
+			# Command-line tests only: what would be typed in the server's window.
+			if allow_tests and typeof(arg) == TYPE_STRING:
+				_notice(peer, admin.command(arg))
 		"test_strict":
 			# Command-line tests only: check every step, or stop checking.
 			if allow_tests and typeof(arg) == TYPE_BOOL:
@@ -3009,7 +3052,10 @@ func _on_peer_disconnected(id: int) -> void:
 			if animal.owner_id == id:
 				cl_creature_owner.rpc(animal.index, -1, animal.staying, player_names.get(id, "Someone"))
 		if peer_key.has(id):
-			print("%s left" % player_names.get(id, "A player"))
+			admin.note("%s left" % player_names.get(id, "A player"))
+			if not dedicated:
+				print("%s left" % player_names.get(id, "A player"))
+		admin.put_backs.erase(id)
 		if trades.has(id):
 			_end_trade(id, "The trade was called off")
 		trade_asks.erase(id)

@@ -133,13 +133,25 @@ The plan above was for each game to send its keys and the server to do the walki
 
 **Known gaps in these:**
 
-- A forgotten password cannot be got back or changed until the tools for whoever runs a world exist.
+- A player cannot change their own password; whoever runs the world has to do it for them.
 - The connection is not secret, so a listener could try guesses against a join they overheard, and someone able to change what is sent could take over a player who is already in.
 - A server cut off in the middle of a round can leave two files a minute apart, so one side of a trade made in that minute can be lost.
 - A game that connects and never says who it is stays connected, hearing what everyone is told.
 - The timed backup was tried by a test, but two hours of running was not.
 
-**Still to do in 2.2:** the list of worlds; tools for whoever runs a world; and war hours on real time.
+**Built after that, tools for whoever runs a world:**
+
+- **Typed into the server's window:** `say`, `kick`, `ban`, `unban`, `bans`, and `password` to give an account a new one. A ban covers the name, the character, and the address last joined from, and is kept with the world.
+- **A log** beside the save: joins and leaves with addresses, new accounts, wrong passwords, players killed by players, everything typed above, and players the movement checks keep putting back.
+- A test has a player kicked, banned, tried again under a new name, let back, and given a new password, and reads the log.
+
+**Known gaps in these:**
+
+- Only the server's window has these powers. Nobody inside the game does, and a game hosted for friends has none.
+- A ban by address catches everyone behind one router and is lost when the address changes.
+- The test sends each line over the network to be run as if typed; typing into a real server's window was not tried, nor was the log growing past its limit.
+
+**Still to do in 2.2:** the list of worlds; and war hours on real time.
 
 ### 2.3 Fighting and danger (M)
 

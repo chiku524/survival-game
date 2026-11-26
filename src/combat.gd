@@ -112,6 +112,7 @@ func _strike(peer: int, target: int, damage: float, text: String) -> void:
 	hurt(target, damage, text, world.player_position(peer))
 	if t["health"] <= 0.0:
 		world._notice(peer, "You killed %s" % t["name"])
+		world.admin.note("%s was killed by %s" % [world.player_names.get(target, "A player"), c["name"]])
 		world._kill(target, "You were killed by %s." % c["name"])
 
 
