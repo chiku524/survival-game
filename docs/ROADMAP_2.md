@@ -179,7 +179,15 @@ The plan above was for each game to send its keys and the server to do the walki
 - A world behind the same router as the list is listed under an address others cannot use.
 - Tried on one PC only, never over the internet.
 
-**Everything listed for 2.2 is now built.** Not yet met is its "done when": a hundred stand-in players sharing a world for an hour. The longest crowd so far ran for minutes, on the same PC as the server.
+**Everything listed for 2.2 is now built, and its "done when" has been run:** a hundred stand-in players shared a new world for an hour (26 November 2026).
+
+- All hundred stayed joined for the whole hour and none was put back.
+- The server held 60 frames a second in every five-second count but the first, before anyone had joined. The slowest single frame with players in was 26 ms, while they were joining; after that the worst was 24 ms.
+- The server used between 18% and 36% of one core, and its memory did not grow: 212 MB, then 184 MB for the second half hour.
+- It sent about 500 KB a second in all, about 5 KB a second to each player, and wrote 6.4 MB to disk over the hour for a world that takes 0.7 MB.
+- One fault showed, at the very end: when all hundred left in the same moment the server wrote about three thousand error lines, sending to players who had already gone. Two things did it: the news of the civilizations went out again after each leaver, and every game was told of every other game's coming and going. The news now goes out once, and games are no longer told of each other's connections, which nothing used. A hundred leaving at once now writes no errors.
+
+**What that hour does not show:** the server and the crowd ran on one PC with 16 processor threads, over no real network. Stand-ins walk and swing; they do not gather, build, trade, fight, or found civilizations, so real players would ask more.
 
 ### 2.3 Fighting and danger (M)
 

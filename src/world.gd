@@ -3138,7 +3138,7 @@ func _on_peer_disconnected(id: int) -> void:
 			watchers[piece].erase(id)
 		watching.erase(id)
 		watch_at.erase(id)
-		civ.push()
+		civ.push_soon()
 	player_names.erase(id)
 
 

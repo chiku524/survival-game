@@ -28,6 +28,9 @@ const NEW_TOWN_DAYS := Balance.NEW_TOWN_DAYS
 ## After a surrender the two cannot go to war again for this long.
 const TRUCE_DAYS := Balance.TRUCE_DAYS
 const SURRENDER_SHARE := Balance.SURRENDER_SHARE
+
+## Whether everyone is to be told the news at the end of this step.
+var push_due := false
 const CONQUER_SHARE := Balance.CONQUER_SHARE
 
 var world
@@ -170,6 +173,21 @@ func push() -> void:
 	world.cl_civs.rpc(public())
 	for peer in world.peer_key:
 		world.send_civ(peer, private(peer), false)
+
+
+## The same, once this step's other news is in. When many leave in one moment
+## the server hears of them one at a time, and telling everyone after each
+## would be sending to players already gone.
+func push_soon() -> void:
+	if push_due:
+		return
+	push_due = true
+	_push_due.call_deferred()
+
+
+func _push_due() -> void:
+	push_due = false
+	push()
 
 
 func tell(id: int, text: String) -> void:

@@ -411,6 +411,9 @@ func _start_host(dedicated: bool = false) -> void:
 			print(status.text)
 			get_tree().quit(1)
 		return
+	# Every game talks to the server alone, so none is told of the others'
+	# comings and goings: with a crowd that is a message to each about each.
+	multiplayer.server_relay = false
 	multiplayer.multiplayer_peer = peer
 	# Let games on the network hear this one. The listening socket is given
 	# up so that a second game on this PC can use it.
