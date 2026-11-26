@@ -31,6 +31,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_torch()
 	elif on["night"]:
 		_test_night()
+	elif on["animals"]:
+		_test_animals()
 	elif on["seen"]:
 		_test_seen(shot_path)
 	elif on["far"]:
@@ -1117,6 +1119,89 @@ func _test_blows() -> void:
 	get_tree().quit()
 
 
+## The weakest living animal of a kind, and of those the one with the fewest
+## hunters about it.
+func _test_lone(kind: int):
+	var found = null
+	var fewest := 999
+	for c in creatures:
+		if c.kind == kind and c.is_alive():
+			var others: int = c.tier * 100
+			for other in creatures:
+				if other != c and not other.kind in CreatureScript.PREY and other.is_alive() and other.global_position.distance_to(c.global_position) < 40.0:
+					others += 1
+			if others < fewest:
+				fewest = others
+				found = c
+	return found
+
+
+## `--test-animals`: the animals that keep to their own regions are all in
+## them, a ram leaves alone a player who keeps their distance and strikes one
+## who does not, a bear's blow is slow to come, and a snowcat hunts by day.
+func _test_animals() -> void:
+	await get_tree().create_timer(2.0).timeout
+	request("test_time", 12.0)
+	var parts := PackedStringArray()
+	var astray := 0
+	for kind in CreatureScript.NAME.size():
+		var homes: Array = Balance.CREATURE_REGIONS[kind]
+		if homes.is_empty():
+			continue
+		var count := 0
+		for c in creatures:
+			if c.kind == kind:
+				count += 1
+				if not c.tier in homes or terrain.region_at(c.global_position.x, c.global_position.z) != c.tier:
+					astray += 1
+		parts.append("%s=%d" % [CreatureScript.NAME[kind].to_lower(), count])
+	print("TEST regions: %s astray=%d of %d animals" % [" ".join(parts), astray, creatures.size()])
+
+	var ram = _test_lone(CreatureScript.Kind.RAM)
+	_test_go(ram.global_position + Vector3(8.0, 0.0, 0.0))
+	await get_tree().create_timer(2.5).timeout
+	print("TEST ram at a distance: name='%s' health_change=%.0f charging=%s" % [ram.creature_name(), player.health - 100.0, ram.gait == CreatureScript.Gait.RUN])
+	var began: float = player.health
+	var hurt := func() -> bool: return player.health < began - 1.0
+	for i in 20:
+		_test_go(ram.global_position + Vector3(1.3, 0.0, 0.0))
+		await get_tree().create_timer(0.25).timeout
+		if hurt.call():
+			break
+	print("TEST ram too close: health_change=%.0f message='%s'" % [player.health - began, player.message])
+
+	_char(1)["health"] = 100.0
+	var bear = _test_lone(CreatureScript.Kind.BEAR)
+	began = 100.0
+	var rearing := func() -> bool: return bear.gait == CreatureScript.Gait.REAR
+	for i in 20:
+		_test_go(bear.global_position + Vector3(1.6, 0.0, 0.0))
+		await get_tree().create_timer(0.1).timeout
+		if rearing.call():
+			break
+	var drew_back: int = Time.get_ticks_msec()
+	await _test_until(hurt)
+	print("TEST bear: name='%s' drew_back_ms=%d windup=%.2f reach=%.1f health_change=%.0f message='%s'" % [bear.creature_name(), Time.get_ticks_msec() - drew_back, bear.windup(), bear.reach(), player.health - began, player.message])
+
+	_char(1)["health"] = 100.0
+	var cat = _test_lone(CreatureScript.Kind.SNOWCAT)
+	_test_go(cat.global_position + Vector3(14.0, 0.0, 0.0))
+	await get_tree().create_timer(0.3).timeout
+	_char(1)["health"] = 100.0
+	await _test_until(hurt)
+	print("TEST snowcat by day: name='%s' hour=%.0f health_change=%.0f message='%s'" % [cat.creature_name(), time_of_day, player.health - began, player.message])
+
+	_char(1)["health"] = 100.0
+	var hare = _test_lone(CreatureScript.Kind.HARE)
+	request("test_set", {"Spear": 1})
+	_test_go(hare.global_position + Vector3(1.5, 0.0, 0.0))
+	await get_tree().create_timer(0.4).timeout
+	request_attack(hare.index)
+	await get_tree().create_timer(0.4).timeout
+	print("TEST hare: name='%s' alive=%s inventory=%s" % [hare.creature_name(), hare.is_alive(), player.inventory])
+	get_tree().quit()
+
+
 ## `--test-night`: a shadowcat hunts a player in the dark from further off
 ## than a wolf would, is gone at first light, and is back after dark, away
 ## from anyone. It cannot be fed.
@@ -1212,6 +1297,14 @@ func _test_torch() -> void:
 func _test_weapons() -> void:
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
+	# Both keep time from the same moment, which the host names: each seeing
+	# the other is up to a second apart.
+	if is_host:
+		await get_tree().create_timer(1.0).timeout
+		_notice(remote_players.keys()[0], "begin")
+	else:
+		while player.message != "begin":
+			await get_tree().process_frame
 	var began: int = Time.get_ticks_msec()
 	var until := func(t: float) -> void:
 		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout

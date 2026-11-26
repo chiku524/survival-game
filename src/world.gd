@@ -308,6 +308,7 @@ func _ready() -> void:
 	var test_blows := false
 	var test_torch := false
 	var test_night := false
+	var test_animals := false
 	var third_view := false
 	var test_speed := false
 	var test_settings := false
@@ -382,6 +383,8 @@ func _ready() -> void:
 			test_torch = true
 		elif arg == "--test-night":
 			test_night = true
+		elif arg == "--test-animals":
+			test_animals = true
 		elif arg.begins_with("--password="):
 			password = arg.trim_prefix("--password=")
 		elif arg == "--test-saving":
@@ -409,7 +412,7 @@ func _ready() -> void:
 		elif arg == "--test-survival":
 			test_survival = true
 		elif arg.begins_with("--look="):
-			look_at = ["deer", "boar", "wolf", "shadowcat"].find(arg.trim_prefix("--look="))
+			look_at = ["deer", "boar", "wolf", "shadowcat", "hare", "bear", "ram", "elk", "snowcat"].find(arg.trim_prefix("--look="))
 		elif arg == "--walking":
 			look_walk = true
 		elif arg == "--test-taming":
@@ -508,7 +511,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -549,7 +552,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -749,7 +752,7 @@ func nearest_threat(from: Vector3, radius: float) -> Variant:
 			for dx in range(-1, 2):
 				among.append_array(herd_cells.get(home + Vector2i(dx, dz), []))
 	for c in among:
-		if c.kind == CreatureScript.Kind.DEER or c.is_tame() or not c.is_alive():
+		if c.kind in CreatureScript.PREY or c.is_tame() or not c.is_alive():
 			continue
 		var d: float = c.global_position.distance_to(from)
 		if d < best_dist:
@@ -1060,14 +1063,20 @@ func damage_player(id: int, amount: float, source: String, from: Variant = null)
 func creature_point(kind: int, avoid_players: bool, region: int = 0) -> Vector3:
 	var r: RandomNumberGenerator = live_rng if avoid_players else rng
 	var point := Vector3.ZERO
+	var homes: Array = Balance.CREATURE_REGIONS[kind]
 	for attempt in 60:
 		match kind:
 			CreatureScript.Kind.DEER:
 				point = _random_land_point(1.0, 9.0, 12.0, r)
 			CreatureScript.Kind.BOAR:
 				point = _random_land_point(1.0, 9.0, 38.0, r)
-			_:
+			CreatureScript.Kind.WOLF, CreatureScript.Kind.CAT:
 				point = _random_land_point(2.0, 16.0, 55.0, r)
+			_:
+				point = _random_land_point(1.0, 16.0, 38.0, r)
+		# Some animals keep to their own regions.
+		if not homes.is_empty() and not terrain.region_at(point.x, point.z) in homes:
+			continue
 		if not avoid_players:
 			break
 		var who: Dictionary = nearest_player(point)

@@ -32,6 +32,7 @@ Playable prototype, built with [Godot 4](https://godotengine.org/) (made on 4.7)
 - Death that costs what you carry but never your skills, storage chests, carry weight, and tools that wear out
 - Deer to hunt, and boars and wolves that hunt you; wolves see further at night, and predators keep away from campfires
 - Dark nights, and shadowcats that are out only after dark
+- Animals of their own in each region: hares, bears, rams, elk, and snowcats
 - Taming: feed an animal until it is yours; it follows you, and tame boars and wolves fight wild ones
 - Sound: footsteps, tools, animal calls, fire, rain, wind, waves, birds, and crickets, all generated in code
 - Solo play and co-op multiplayer for up to 8 players
@@ -145,13 +146,27 @@ War between civilizations:
 
   ![The same shadowcat at midnight: two green eyes](docs/shadowcat-night.png)
 
+- **Animals of the regions:** deer, boars, wolves, and shadowcats are found everywhere. Five more each keep to two regions, or one:
+
+  | Animal | Where | What it does |
+  | --- | --- | --- |
+  | Hare | Meadowlands, Deepwood | Harmless. Bolts from 11 m and runs faster than you sprint; one blow kills it. 1 meat, 1 hide. Eats berries; tame after 2 |
+  | Bear | Deepwood, Red Hills | Slow, and takes a great deal of killing. Its blow is for 18 and takes 0.7 s to come, longer than any other animal's, so there is time to step back or raise a shield. Fire and torches do not keep it off. 5 meat, 3 hides. Eats meat or fish; tame after 6 |
+  | Ram | Red Hills, Ironmoor | Leaves you alone unless you come within 5 m or hurt it; then it butts for 16. 3 meat, 2 hides. Eats berries; tame after 4 |
+  | Elk | Ironmoor, Starfall Peaks | A deer a third bigger, always antlered, and harmless. 5 meat, 2 hides. Eats berries; tame after 4 |
+  | Snowcat | Starfall Peaks | A white cat that hunts by day as well as night. Sees you from 18 m, runs faster than you sprint, bites for 18. A fire or a lit torch keeps it off. 2 meat, 3 hides. Cannot be tamed |
+
+  Like the others, each is tougher the further out its region is, so these figures are the least each can be.
+
+  ![A ram](docs/ram.png)
+
 - **Wolf packs:** wolves live in threes, and when one starts a hunt the others near it join in. While you feed one, the rest hold back and watch.
 
 ### Regions
 
 ![The Red Hills](docs/red-hills.png)
 
-The island is about two and a half kilometres across, sixteen times the area it used to be, and split into five regions. It holds about 23,000 trees, rocks, and bushes and 710 animals, 90 of them out only at night. Sprinting from the first town to the far north takes about four minutes. You start in the south, and each region further from there is hillier, richer, and more dangerous. Woods are thick in some places and open in others, and thickest in the Deepwood. The top-left corner of the screen shows the region you are in and the way you are facing; north is always towards the better regions.
+The island is about two and a half kilometres across, sixteen times the area it used to be, and split into five regions. It holds about 23,000 trees, rocks, and bushes and 1,040 animals, 90 of them out only at night. Sprinting from the first town to the far north takes about four minutes. You start in the south, and each region further from there is hillier, richer, and more dangerous. Woods are thick in some places and open in others, and thickest in the Deepwood. The top-left corner of the screen shows the region you are in and the way you are facing; north is always towards the better regions.
 
 | Region | Found there | Animals | Cold |
 | --- | --- | --- | --- |
@@ -507,6 +522,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
 | `--test-weapons` | Self-test with two players: a sword swings faster than an axe, an axe is harder on a guard, a spear reaches further and can be thrown and taken back, a raised guard is seen, and clean blows stagger |
+| `--test-animals` | Self-test: the animals of the regions are all in their own regions, a ram ignores a player who keeps away and butts one who does not, a bear's blow is slow to come, a snowcat hunts at noon, a hare dies to one blow |
 | `--test-night` | Self-test: a shadowcat hunts in the dark, cannot be fed, is gone at first light, and is back after dark |
 | `--test-torch` | Self-test: a wolf leaves a lit torch alone, the torch burns out, and then the wolf attacks |
 | `--test-blows` | Self-test: a boar draws back before it strikes, misses a player who steps away, and flinches when hit |

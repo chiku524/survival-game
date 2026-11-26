@@ -12,8 +12,11 @@ extends RefCounted
 
 ## Real seconds for one full in-game day.
 const DAY_LENGTH := 480.0
-## How many deer, boars, wolves, and shadowcats live on the island.
-const CREATURE_COUNTS := [260, 180, 180, 90]
+## How many of each animal live on the island: deer, boars, wolves,
+## shadowcats, hares, bears, rams, elk, and snowcats.
+const CREATURE_COUNTS := [260, 180, 180, 90, 120, 50, 70, 60, 30]
+## The regions each lives in, 1 to 5; none listed means all of them.
+const CREATURE_REGIONS := [[], [], [], [], [1, 2], [2, 3], [3, 4], [4, 5], [5]]
 ## How long a dead player's bag lies there before it rots away.
 const BAG_SECONDS := 300.0
 ## How much weight a chest holds, and a bank box.
@@ -102,18 +105,22 @@ const WAR_REAL_HOURS := [19.0, 22.0]
 # --- Animals: deer, boar, wolf, shadowcat ------------------------------------
 
 ## A shadowcat is out only at night, and outruns a sprinting player.
-const CREATURE_HEALTH := [30.0, 50.0, 60.0, 70.0]
-const CREATURE_WALK_SPEED := [1.6, 1.3, 2.0, 1.8]
-const CREATURE_RUN_SPEED := [6.5, 5.4, 7.2, 8.4]
+## In the same order as CREATURE_COUNTS. A hare is quick and frail, a bear
+## slow and strong, a ram stands its ground, an elk is a great deer, and a
+## snowcat is a shadowcat of the peaks that hunts by day.
+const CREATURE_HEALTH := [30.0, 50.0, 60.0, 70.0, 12.0, 110.0, 60.0, 80.0, 65.0]
+const CREATURE_WALK_SPEED := [1.6, 1.3, 2.0, 1.8, 1.5, 1.2, 1.4, 1.5, 1.8]
+const CREATURE_RUN_SPEED := [6.5, 5.4, 7.2, 8.4, 8.6, 6.0, 6.2, 6.8, 8.0]
 ## How close a player must be for a deer to bolt, or a predator to attack.
-const CREATURE_SIGHT := [7.0, 9.0, 15.0, 24.0]
-const CREATURE_BITE := [0.0, 9.0, 13.0, 20.0]
-const CREATURE_DROPS := [{"Raw Meat": 2, "Hide": 1}, {"Raw Meat": 3, "Hide": 1}, {"Raw Meat": 1, "Hide": 2}, {"Raw Meat": 2, "Hide": 3}]
-## A shadowcat will not eat from a hand, so it cannot be tamed.
-const FEEDS_TO_TAME := [3, 4, 3, 99]
+## A ram's is short: it leaves alone anyone who keeps their distance.
+const CREATURE_SIGHT := [7.0, 9.0, 15.0, 24.0, 11.0, 12.0, 5.0, 9.0, 18.0]
+const CREATURE_BITE := [0.0, 9.0, 13.0, 20.0, 0.0, 18.0, 16.0, 0.0, 18.0]
+const CREATURE_DROPS := [{"Raw Meat": 2, "Hide": 1}, {"Raw Meat": 3, "Hide": 1}, {"Raw Meat": 1, "Hide": 2}, {"Raw Meat": 2, "Hide": 3}, {"Raw Meat": 1, "Hide": 1}, {"Raw Meat": 5, "Hide": 3}, {"Raw Meat": 3, "Hide": 2}, {"Raw Meat": 5, "Hide": 2}, {"Raw Meat": 2, "Hide": 3}]
+## A shadowcat or a snowcat will not eat from a hand, so it cannot be tamed.
+const FEEDS_TO_TAME := [3, 4, 3, 99, 2, 6, 4, 4, 99]
 ## Experience for a kill and for a skinning, by kind.
-const HUNT_XP := [25.0, 40.0, 50.0, 80.0]
-const SKIN_XP := [20.0, 30.0, 35.0, 50.0]
+const HUNT_XP := [25.0, 40.0, 50.0, 80.0, 10.0, 120.0, 45.0, 45.0, 80.0]
+const SKIN_XP := [20.0, 30.0, 35.0, 50.0, 8.0, 60.0, 30.0, 35.0, 50.0]
 ## Seconds an animal spends eating; it neither bites nor bolts meanwhile.
 const CHEW_SECONDS := 3.0
 ## Deer only bolt from players moving faster than this, so sneaking works.
@@ -123,6 +130,8 @@ const CREATURE_ATTACK_INTERVAL := 1.3
 ## An animal draws back for this long before it strikes, and then only hits
 ## a player no further off than its reach and this much more.
 const CREATURE_WINDUP := 0.45
+## A bear's blow is heavier and slower to come.
+const BEAR_WINDUP := 0.7
 const CREATURE_STRIKE_SLACK := 0.5
 ## How long an animal that has been hit stands flinching.
 const CREATURE_REEL := 0.25

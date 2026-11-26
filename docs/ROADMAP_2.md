@@ -262,6 +262,22 @@ The plan above was for each game to send its keys and the server to do the walki
 - It has no sounds of its own: its charge is a wolf's growl pitched up.
 - The darkness was judged from still pictures on one screen. How it looks on a dim or a bright one is not known, and there is no setting for it.
 
+**Built after that, animals of the regions:**
+
+- **Five more animals, 330 of them, each kept to its own regions**, so the island now holds 1,040: hares (Meadowlands and Deepwood), bears (Deepwood and Red Hills), rams (Red Hills and Ironmoor), elk (Ironmoor and Starfall Peaks), and snowcats (Starfall Peaks).
+- **Each behaves in its own way.** A hare bolts and is too fast to chase. A bear is slow and strong, draws back for 0.7 s before it strikes, and takes no notice of fire. A ram minds its own business unless a player comes within 5 m or hurts it. An elk is a big deer. A snowcat is a shadowcat for the daytime: fast, far-sighted, kept off by fire.
+- Each was looked at in a screenshot. A test checks that every one stands in a region it belongs to, the ram's two behaviours, the bear's slow blow, the snowcat hunting at noon, and a hare dying to one spear blow.
+- That test found that striking any animal after the first three failed where its cry is chosen, which the shadowcat of the step before also did; it is fixed.
+
+**Known gaps in these:**
+
+- All numbers are first guesses and none has been played. In particular nobody has tried to catch a hare, or fought a bear with the time its wind-up gives.
+- None has a sound of its own: each uses a deer's, boar's, or wolf's, pitched up or down. These have not been listened to.
+- Taming a hare, bear, ram, or elk goes through the same code as the older animals and is not tested for these four. A tame bear is as strong as a wild one, which may be too much.
+- Seen only in still pictures: how they move has not been watched. They share the walk of the deer, boar, and wolf they are drawn from.
+- 330 more animals cost the server more. The hour-long run of phase 2.2 was with 710 and has not been repeated with 1,040.
+- The Meadowlands still have only the hare of their own, and no region has a bird or anything in the water.
+
 ### 2.4 Home and craft (L)
 
 - **New: an inventory screen** with slots for what you wear, and a row of quick slots on the number keys. Today the inventory is a list of words.
