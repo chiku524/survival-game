@@ -75,6 +75,8 @@ var resources: Array = []
 var creatures: Array = []
 ## Other players' avatars, by network id.
 var remote_players := {}
+## What each player has in their hand, by network id, for everyone to see.
+var shown := {}
 var player_names := {}
 ## Server only: seconds until each used-up resource comes back, by resource id.
 var regrow := {}
@@ -177,6 +179,7 @@ func _ready() -> void:
 	var test_hold := false
 	var test_skin := false
 	var test_items := false
+	var test_seen := false
 	var third_view := false
 	var test_speed := false
 	var test_settings := false
@@ -221,6 +224,8 @@ func _ready() -> void:
 			test_bow = true
 		elif arg == "--test-hold":
 			test_hold = true
+		elif arg == "--test-seen":
+			test_seen = true
 		elif arg == "--test-skin":
 			test_skin = true
 		elif arg == "--test-items":
@@ -317,7 +322,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_bow or test_hold or test_skin or test_items or test_settings
+	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_bow or test_hold or test_skin or test_items or test_seen or test_settings
 	allow_tests = allow_tests or testing
 	is_host = multiplayer.is_server()
 	my_key = _load_key(profile)
@@ -364,6 +369,8 @@ func _ready() -> void:
 		_test_items(shot_path)
 	elif test_war:
 		_test_war(shot_path)
+	elif test_seen:
+		_test_seen(shot_path)
 	elif test_civ:
 		_test_civ(shot_path)
 	elif test_civs:
@@ -880,7 +887,7 @@ func srv_join(player_name: String, key: String) -> void:
 	for bag in bags.values():
 		dropped.append([bag.id, bag.position, bag.label])
 	var you := {"inventory": c["inventory"], "wear": c["wear"], "bags": dropped, "skills": c["skills"], "has_pos": c["has_pos"], "pos": c["pos"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
-	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "stocks": stocks, "built": built, "tamed": tamed, "rain": raining, "you": you, "civs": civ.public()})
+	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "shown": shown, "stocks": stocks, "built": built, "tamed": tamed, "rain": raining, "you": you, "civs": civ.public()})
 	cl_player_joined.rpc(id, clean)
 	civ.push()
 	print("%s joined" % clean)
@@ -892,6 +899,7 @@ func cl_world_state(state: Dictionary) -> void:
 	time_of_day = state["time"]
 	raining = state["rain"]
 	rain_amount = 1.0 if raining else 0.0
+	shown = state["shown"]
 	var names: Dictionary = state["names"]
 	for id in names:
 		player_names[id] = names[id]
@@ -1011,6 +1019,21 @@ func cl_creature_owner(index: int, owner_id: int, staying: bool, owner_name: Str
 @rpc("authority", "call_remote", "reliable")
 func cl_notice(text: String) -> void:
 	player.show_message(text)
+
+
+## What a player has in their hand has changed.
+@rpc("authority", "call_local", "reliable")
+func cl_shown(id: int, item: String) -> void:
+	shown[id] = item
+	if remote_players.has(id):
+		remote_players[id].hold(item)
+
+
+## A player has struck at something.
+@rpc("authority", "call_local", "reliable")
+func cl_swing(id: int) -> void:
+	if remote_players.has(id):
+		remote_players[id].swing()
 
 
 @rpc("authority", "call_local", "reliable")
@@ -2062,6 +2085,13 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		"hold":
 			# What the player has chosen to hold; "" lets the game choose.
 			c["held"] = arg if typeof(arg) == TYPE_STRING and Items.has(c["inventory"], arg) else ""
+		"show":
+			# What is in the player's hand, chosen or not, for others to see.
+			var item: String = arg if typeof(arg) == TYPE_STRING and Items.has(inv, arg) else ""
+			if shown.get(peer, "") != item:
+				cl_shown.rpc(peer, item)
+		"swing":
+			cl_swing.rpc(peer)
 		"block":
 			c["blocking"] = typeof(arg) == TYPE_BOOL and arg and c["stamina"] > 5.0
 		"test_born":
@@ -2291,6 +2321,7 @@ func _ensure_remote(id: int) -> Node3D:
 	var avatar = RemotePlayerScript.new()
 	avatar.setup(id, known_name)
 	add_child(avatar)
+	avatar.hold(shown.get(id, ""))
 	remote_players[id] = avatar
 	return avatar
 
@@ -2300,6 +2331,7 @@ func _on_peer_disconnected(id: int) -> void:
 		player.show_message("%s left" % player_names.get(id, "A player"))
 		remote_players[id].queue_free()
 		remote_players.erase(id)
+	shown.erase(id)
 	# Animals whose owner has gone wait where they are until the owner is back.
 	if is_host:
 		for animal in creatures:
@@ -2725,18 +2757,22 @@ func _test_taming() -> void:
 		await get_tree().create_timer(CreatureScript.CHEW_SECONDS + 0.3).timeout
 	print("TEST tame: owner=%d me=%d label='%s' health=%.0f meat_left=%d" % [wolf.owner_id, multiplayer.get_unique_id(), wolf.label.text, player.health, player.inventory["Raw Meat"]])
 
-	# Walk off; it should come along.
+	# Walk off; it should come along. The rest of its pack is still wild and
+	# still bites, so the test player is patched up before each part.
+	_char(1)["health"] = 100.0
 	player.global_position += Vector3(14.0, 0.0, 0.0)
 	player.global_position.y = terrain.height_at(player.global_position.x, player.global_position.z) + 0.6
 	await get_tree().create_timer(4.0).timeout
 	var follow_gap: float = wolf.global_position.distance_to(player.global_position)
+	var health_after_walk: float = player.health
+	_char(1)["health"] = 100.0
 	request_command(wolf.index)
 	await get_tree().create_timer(0.5).timeout
 	var wolf_at: Vector3 = wolf.global_position
 	player.global_position += Vector3(0.0, 0.0, 10.0)
 	player.global_position.y = terrain.height_at(player.global_position.x, player.global_position.z) + 0.6
 	await get_tree().create_timer(3.0).timeout
-	print("TEST follow: gap_after_follow=%.1f staying=%s moved_while_staying=%.1f" % [follow_gap, wolf.staying, wolf.global_position.distance_to(wolf_at)])
+	print("TEST follow: gap_after_follow=%.1f health_after_walk=%.0f staying=%s moved_while_staying=%.1f" % [follow_gap, health_after_walk, wolf.staying, wolf.global_position.distance_to(wolf_at)])
 	request_command(wolf.index)
 	await get_tree().create_timer(2.5).timeout
 	player.look_at_point(wolf.global_position + Vector3(0.0, 0.7, 0.0))
@@ -3067,6 +3103,48 @@ func _test_civs(shot_path: String) -> void:
 	await until.call(19.5)
 	print("TEST war: relations=%s message='%s'" % [civ_public["rel"], player.message])
 	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
+	get_tree().quit()
+
+
+## `--test-seen` is run by a host and a client together: each holds
+## something and strikes, and each reports what it saw the other do. The host
+## holds a sword and the client a torch, after dark.
+func _test_seen(shot_path: String) -> void:
+	while remote_players.is_empty():
+		await get_tree().create_timer(0.2).timeout
+	var other: int = remote_players.keys()[0]
+	var theirs = remote_players[other]
+	await get_tree().create_timer(1.0).timeout
+	var empty: String = theirs.shown
+	if is_host:
+		request("test_time", 23.5)
+	else:
+		player.global_position += Vector3(3.0, 0.0, 0.0)
+		player.global_position.y = terrain.height_at(player.global_position.x, player.global_position.z) + 0.6
+	request("test_set", {"Iron Sword": 1, "Torch": 1, "Stone Axe": 1})
+	await get_tree().create_timer(1.5).timeout
+	# Nothing was chosen yet, so each shows the best thing carried.
+	var unchosen: String = theirs.shown
+	var want: String = "Iron Sword" if is_host else "Torch"
+	while player.held != want:
+		player.cycle_held(1)
+	await get_tree().create_timer(1.0).timeout
+	for i in 3:
+		player._swing()
+		await get_tree().create_timer(0.5).timeout
+	await get_tree().create_timer(1.0).timeout
+	player.look_at_point(theirs.global_position + Vector3(0.0, 1.3, 0.0))
+	await get_tree().create_timer(0.5).timeout
+	print("TEST seen: before='%s' unchosen='%s' now='%s' lit=%s swings=%d apart=%.1f" % [empty, unchosen, theirs.shown, theirs.glow != null, theirs.swings, theirs.global_position.distance_to(player.global_position)])
+	if shot_path != "":
+		get_viewport().get_texture().get_image().save_png(shot_path)
+	# Emptying the pack empties the hand that others see.
+	request("test_set", {})
+	await get_tree().create_timer(1.5).timeout
+	print("TEST seen after losing it: now='%s' lit=%s" % [theirs.shown, theirs.glow != null])
+	if is_host:
+		# Let the client finish before the game it is in goes away.
+		await get_tree().create_timer(3.0).timeout
 	get_tree().quit()
 
 

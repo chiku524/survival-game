@@ -191,9 +191,9 @@ From a group of friends to a nation.
 - Skinning as an eleventh skill: bodies stay to be skinned, hides tan into leather on a rack, and leather makes armor and a pack.
 - More to make: swords, a knife, a wooden shield, a fur coat, a torch, a waterskin, salve, stew, and dried meat.
 - A third-person view (V), with the player's own body and what they hold shown from behind the shoulder.
+- Other players are seen holding what they hold, swinging it, and lit by their torches.
 
 **Still to do:**
-- Other players are not shown holding anything, and do not see the light of your torch.
 
 - **Needs an artist:** proper models, animation, and music. The look is as real as code alone has got it: animals and people are smooth but simple, with seams where limbs join, they walk on a plain cycle with no running, turning, or dying animation, and the sound is synthesized and nobody has listened to it.
 - **Needs real players:** experience rates, prices, upkeep, damage, and war costs are all first guesses, and nothing has been played by hand. War hours need tying to real time on a real server.

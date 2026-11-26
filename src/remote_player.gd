@@ -22,6 +22,11 @@ var own := false
 ## The right hand, and whatever is in it.
 var hand: Node3D
 var tool: Node3D
+## What is in the hand now, and the light of it if it is a torch.
+var shown := ""
+var glow: OmniLight3D
+## How many times this body has been seen to strike.
+var swings := 0
 var swing_time := 0.0
 ## How far forward the arm that holds something is carried.
 var carry := 0.5
@@ -113,11 +118,24 @@ func set_player_name(player_name: String) -> void:
 
 ## Put something in the right hand, or "" for nothing.
 func hold(item: String) -> void:
+	shown = item
 	if tool != null:
 		tool.queue_free()
 		tool = null
+	if glow != null:
+		glow.queue_free()
+		glow = null
 	if item == "":
 		return
+	if item == "Torch" and not own:
+		# The player's own torch is lit by the player; this is someone else's.
+		glow = OmniLight3D.new()
+		glow.position = Vector3(0.5, 2.0, -0.8)
+		glow.light_color = Color(1.0, 0.72, 0.42)
+		glow.light_energy = 4.5
+		glow.omni_range = 20.0
+		glow.omni_attenuation = 1.3
+		add_child(glow)
 	tool = Held.make(item)
 	carry = 1.25 if item == "Torch" else (0.9 if item == "Bow" else 0.5)
 	hand.add_child(tool)
@@ -144,6 +162,7 @@ func tip() -> Vector3:
 ## Strike with the right arm.
 func swing() -> void:
 	swing_time = 0.3
+	swings += 1
 
 
 ## Move the limbs of the player's own body, which is carried by the player.

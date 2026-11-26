@@ -787,6 +787,8 @@ func _update_hand() -> void:
 	if want == hand_item:
 		return
 	hand_item = want
+	# Other players see what is in the hand too.
+	world.request("show", want)
 	for child in hand.get_children():
 		child.queue_free()
 	rod_tip = null
@@ -824,6 +826,7 @@ func _swing() -> void:
 	swing_timer = SWING_INTERVAL
 	Sounds.play(self, "swing", -11.0)
 	figure.swing()
+	world.request("swing")
 	var t := create_tween()
 	if hand_item.ends_with("Spear"):
 		t.tween_property(hand, "position:z", HAND_REST.z - 0.45, 0.08)

@@ -344,6 +344,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-skin` | Self-test: killing a deer, skinning the body, tanning, making a pack, and the wheel in the open menu |
 | `--test-hold` | Self-test: turning the mouse wheel through what is carried, and striking with what is held |
 | `--test-bow` | Self-test: making arrows and shooting a deer |
+| `--test-seen` | Self-test for a host and a client together: each sees what the other holds, their swings, and their torch's light |
 | `--test-war` | Self-test for a host and a client together: blows, blocking, arrows, where fighting is refused, a declared war, and a town hall broken down |
 | `--test-civs` | Self-test for a host and a client together: inviting, ranks, land that keeps others out, a second town, and an alliance |
 | `--test-death` | Self-test: use a chest, wear out and mend a tool, die, and fetch the bag |
