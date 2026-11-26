@@ -21,6 +21,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_items(shot_path)
 	elif on["war"]:
 		_test_war(shot_path)
+	elif on["realwar"]:
+		_test_realwar()
 	elif on["seen"]:
 		_test_seen(shot_path)
 	elif on["far"]:
@@ -1051,6 +1053,90 @@ func _test_war(shot_path: String) -> void:
 	await get_tree().create_timer(0.5).timeout
 	print("TEST fallen: civs=%s my_civ=%d treasury=%s bags=%d halls=%d message='%s'" % [civ_public["civs"].map(func(e): return e["name"]), my_civ(), hud.civ.state.get("coins"), bags.size(), structures.values().filter(func(n): return n.kind == "townhall").size(), player.message])
 	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
+	get_tree().quit()
+
+
+## Wait until something is so, or ten seconds.
+func _test_until(so: Callable) -> void:
+	var began: int = Time.get_ticks_msec()
+	while not so.call() and Time.get_ticks_msec() - began < 10000:
+		await get_tree().create_timer(0.1).timeout
+
+
+## `--test-realwar`: a war in a world that goes by the real clock. The client
+## moves that clock on, declares war, and breaks the host's hall; the host
+## says what it saw.
+func _test_realwar() -> void:
+	while remote_players.is_empty():
+		await get_tree().create_timer(0.2).timeout
+	await get_tree().create_timer(1.0).timeout
+	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 300, "Stone Axe": 1, "Battering Ram": 1})
+	request("test_born")
+	if not is_host:
+		request("test_clock", [10.0, 0.0])
+	var site: Vector3 = _test_site(towns[0].position, 100.0)
+	var second: Vector3 = _test_site(site, 135.0)
+	_test_go((site if is_host else second) + Vector3(0.0, 0.0, 7.0))
+	await get_tree().create_timer(1.5).timeout
+	request_place("townhall", site if is_host else second, 0.0)
+	await _test_until(func(): return my_civ() != 0)
+	request("civ_give", ["Coins", 200])
+	var halls := func() -> Array:
+		return structures.values().filter(func(n): return n.kind == "townhall" and n.position.distance_to(site) < 1.0)
+	await _test_until(func(): return civ_public["civs"].size() == 2 and halls.call().size() == 1)
+	var hall = halls.call()[0]
+	var theirs: int = 0
+	for entry in civ_public["civs"]:
+		if entry["id"] != my_civ():
+			theirs = entry["id"]
+	if is_host:
+		await _test_until(func(): return hall.health < hall.max_health())
+		print("TEST real evening: hall=%.0f" % hall.health)
+		await _test_until(func(): return hall.health == hall.max_health())
+		print("TEST real next day: hall=%.0f" % hall.health)
+		await _test_until(func(): return player.message.contains("upkeep"))
+		request("civ_open")
+		await get_tree().create_timer(0.6).timeout
+		print("TEST real upkeep: message='%s' treasury=%s due=%s" % [player.message, hud.civ.state.get("coins"), hud.civ.state.get("due")])
+		await _test_until(func(): return player.message.contains("surrendered"))
+		await get_tree().create_timer(3.0).timeout
+		get_tree().quit()
+		return
+	_test_go(site + Vector3(1.5, 0.0, 7.0))
+	await get_tree().create_timer(1.5).timeout
+	request("civ_rel", [theirs, "war"])
+	await _test_until(func(): return player.message.contains("recently"))
+	print("TEST real new town: message='%s'" % player.message)
+	# Three real days on, the town is no longer new.
+	request("test_clock", [-1.0, 72.0])
+	request("civ_rel", [theirs, "war"])
+	await _test_until(func(): return relation_text(theirs, my_civ()).begins_with("war begins"))
+	print("TEST real declared: real=%s relation='%s' message='%s'" % [real_days, relation_text(theirs, my_civ()), player.message])
+	# A day and an hour on, at eleven in the morning: at war, out of hours.
+	request("test_clock", [-1.0, 25.0])
+	await _test_until(func(): return player.message.contains("has begun"))
+	request_remove(hall.id)
+	await _test_until(func(): return player.message.begins_with("Buildings"))
+	print("TEST real morning: relation='%s' hall=%.0f message='%s'" % [relation_text(theirs, my_civ()), hall.health, player.message])
+	request("test_clock", [20.0, 0.0])
+	request_remove(hall.id)
+	await _test_until(func(): return hall.health < hall.max_health())
+	print("TEST real evening: hall=%.0f" % hall.health)
+	# The next day what was damaged is made good.
+	await get_tree().create_timer(0.5).timeout
+	request("test_clock", [-1.0, 24.0])
+	await _test_until(func(): return hall.health == hall.max_health())
+	print("TEST real next day: hall=%.0f" % hall.health)
+	# A week of real days brings the upkeep.
+	await get_tree().create_timer(0.5).timeout
+	request("test_clock", [-1.0, 120.0])
+	await _test_until(func(): return player.message.contains("upkeep"))
+	await get_tree().create_timer(1.5).timeout
+	request("civ_rel", [theirs, "surrender"])
+	request("civ_rel", [theirs, "war"])
+	await _test_until(func(): return player.message.contains("truce"))
+	print("TEST real truce: message='%s'" % player.message)
+	await get_tree().create_timer(0.3).timeout
 	get_tree().quit()
 
 

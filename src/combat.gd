@@ -92,7 +92,7 @@ func fight_problem(peer: int, target: int) -> String:
 		return "%s is one of your own" % t["name"]
 	if c["civ"] != 0 and t["civ"] != 0 and world.civ.relations.get(world.civ.pair(c["civ"], t["civ"]), "") == "ally":
 		return "%s is an ally" % t["name"]
-	if world.day - int(t.get("born", 0)) < NEW_DAYS and not t.get("fought", false):
+	if world.cal_day() - int(t.get("born", 0)) < NEW_DAYS and not t.get("fought", false):
 		return "%s is new to the island and cannot be attacked yet" % t["name"]
 	# On claimed land only the two sides of a war may fight.
 	for at in [a, b]:
@@ -186,8 +186,9 @@ func siege(peer: int, c: Dictionary, node) -> String:
 	var land: Dictionary = world.claim_at(node.position)
 	if land.is_empty() or not world.civ.at_war(c["civ"], land["id"]):
 		return ""
-	if world.time_of_day < WAR_HOURS[0] or world.time_of_day >= WAR_HOURS[1]:
-		return "Buildings can only be broken between %d:00 and %d:00" % [int(WAR_HOURS[0]), int(WAR_HOURS[1])]
+	var hour: float = world.cal_hour()
+	if hour < world.war_hours[0] or hour >= world.war_hours[1]:
+		return "Buildings can only be broken between %s%s" % [world.war_hours_text(), " by the server's clock, which says %s" % world.clock_text(hour) if world.real_days else ""]
 	var ram: bool = Items.has(c["inventory"], "Battering Ram")
 	if not ready(peer, c, RAM_STAMINA if ram else SWING_STAMINA, RAM_SECONDS if ram else SWING_SECONDS):
 		return "hit"
@@ -219,9 +220,9 @@ func siege(peer: int, c: Dictionary, node) -> String:
 
 ## Each new day, whatever was damaged and still stands is made good.
 func tick() -> void:
-	if mend_day == world.day:
+	if mend_day == world.cal_day():
 		return
-	mend_day = world.day
+	mend_day = world.cal_day()
 	for node in world.structures.values():
 		if node.health < node.max_health():
 			world.cl_structure_hit.rpc(node.id, node.max_health())

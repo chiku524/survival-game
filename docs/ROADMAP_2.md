@@ -151,7 +151,21 @@ The plan above was for each game to send its keys and the server to do the walki
 - A ban by address catches everyone behind one router and is lost when the address changes.
 - The test sends each line over the network to be run as if typed; typing into a real server's window was not tried, nor was the log growing past its limit.
 
-**Still to do in 2.2:** the list of worlds; and war hours on real time.
+**Built after that, wars and upkeep by the real clock:**
+
+- A world run by `server.cmd` counts real days: 24 real hours' notice of a war, buildings broken only between 19:00 and 22:00 by the server's clock (`--war-hours` changes it), damage made good at midnight, three real days of truce and of protection, and upkeep every seven.
+- Games learn the server's clock, and show the war hours and the server's time in the civilization window.
+- A world that changes clocks has its dates moved across on loading.
+- A test with two players moves the clock on and sees each of these.
+
+**Known gaps in these:**
+
+- One window of war hours suits one part of the world. Players far from the server's time zone get them at a bad hour, and there is no second window.
+- Time goes on while a server is stopped, so a long stop can begin a war with nobody there. Nothing puts wars off for it.
+- Nothing warns players as war hours draw near or open.
+- The test moves the clock by hand; no real day of running was tried. Changing clocks was tried only on a world with no civilizations.
+
+**Still to do in 2.2:** the list of worlds.
 
 ### 2.3 Fighting and danger (M)
 

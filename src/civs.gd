@@ -127,7 +127,7 @@ func public() -> Dictionary:
 	var starts := {}
 	for k in wars:
 		starts[k] = wars[k]["at"]
-	return {"civs": list, "rel": relations, "who": who, "wars": starts}
+	return {"civs": list, "rel": relations, "who": who, "wars": starts, "clock": [world.real_days, world.cal_hours(), world.war_hours]}
 
 
 ## What one player may know about their own civilization.
@@ -159,7 +159,7 @@ func private(peer: int) -> Dictionary:
 		"id": mine["id"], "rank": mine["members"][key], "level": level,
 		"points": mine["points"], "next": LEVEL_POINTS[level + 1] if level < MAX_LEVEL else 0,
 		"coins": mine["coins"], "upkeep": upkeep(level, outposts), "unpaid": mine["unpaid"],
-		"due": maxi(UPKEEP_DAYS - (world.day - upkeep_day), 0),
+		"due": maxi(upkeep_days() - (world.cal_day() - upkeep_day), 0),
 		"members": members, "limit": member_limit(level), "outposts": outposts,
 	}, true)
 	return state
@@ -187,7 +187,7 @@ func founded(peer: int, c: Dictionary, node) -> void:
 		n += 1
 	var id: int = next_id
 	next_id += 1
-	civs[id] = {"id": id, "name": title, "color": id % COLORS.size(), "members": {world.peer_key[peer]: 2}, "invites": {}, "coins": 0, "points": 0, "unpaid": 0, "founded": world.day}
+	civs[id] = {"id": id, "name": title, "color": id % COLORS.size(), "members": {world.peer_key[peer]: 2}, "invites": {}, "coins": 0, "points": 0, "unpaid": 0, "founded": world.cal_day()}
 	c["civ"] = id
 	node.civ = id
 	world._notice(peer, "You have founded %s. Press C to run it." % title)
@@ -388,11 +388,11 @@ func _relate(peer: int, civ: Dictionary, other: Dictionary, want: String) -> voi
 		"war":
 			if now == "war":
 				return
-			if world.day - other["founded"] < NEW_TOWN_DAYS:
+			if world.cal_day() - other["founded"] < NEW_TOWN_DAYS:
 				world._notice(peer, "%s was founded too recently to be attacked" % other["name"])
 				return
-			if world.day < truces.get(k, 0):
-				world._notice(peer, "There is a truce with %s until day %d" % [other["name"], truces[k]])
+			if world.cal_day() < truces.get(k, 0):
+				world._notice(peer, "There is a truce with %s for %d more days" % [other["name"], truces[k] - world.cal_day()])
 				return
 			if civ["coins"] < WAR_COST:
 				world._notice(peer, "Declaring war costs %d coins from the treasury" % WAR_COST)
@@ -402,8 +402,8 @@ func _relate(peer: int, civ: Dictionary, other: Dictionary, want: String) -> voi
 			wars[k] = {"at": now_hours() + WAR_NOTICE_HOURS, "on": false}
 			asks.erase(out)
 			asks.erase(back)
-			tell(civ["id"], "%s has declared war on %s. Fighting begins in a day." % [civ["name"], other["name"]])
-			tell(other["id"], "%s has declared war on %s. Fighting begins in a day." % [civ["name"], other["name"]])
+			tell(civ["id"], "%s has declared war on %s. Fighting begins in %s." % [civ["name"], other["name"], "24 hours" if world.real_days else "a day"])
+			tell(other["id"], "%s has declared war on %s. Fighting begins in %s." % [civ["name"], other["name"], "24 hours" if world.real_days else "a day"])
 		"surrender":
 			# Give up: a share of the treasury buys an end to it and a truce.
 			if now != "war":
@@ -415,7 +415,7 @@ func _relate(peer: int, civ: Dictionary, other: Dictionary, want: String) -> voi
 			wars.erase(k)
 			asks.erase(out)
 			asks.erase(back)
-			truces[k] = world.day + TRUCE_DAYS
+			truces[k] = world.cal_day() + TRUCE_DAYS
 			tell(civ["id"], "%s has surrendered to %s and paid %d coins" % [civ["name"], other["name"], share])
 			tell(other["id"], "%s has surrendered to %s and paid %d coins" % [civ["name"], other["name"], share])
 		"ally":
@@ -454,9 +454,27 @@ func _relate(peer: int, civ: Dictionary, other: Dictionary, want: String) -> voi
 				asks.erase(out)
 
 
-## The time as hours since the world began.
+## Days between payments of upkeep.
+func upkeep_days() -> int:
+	return Balance.UPKEEP_REAL_DAYS if world.real_days else UPKEEP_DAYS
+
+
+## The world has changed which clock it goes by: move every time kept here.
+func shift(hours: float) -> void:
+	var days: int = roundi(hours / 24.0)
+	for civ in civs.values():
+		civ["founded"] += days
+	if upkeep_day != 0:
+		upkeep_day += days
+	for k in truces:
+		truces[k] += days
+	for k in wars:
+		wars[k]["at"] += hours
+
+
+## The time in hours on the calendar that wars and upkeep go by.
 func now_hours() -> float:
-	return world.day * 24.0 + world.time_of_day
+	return world.cal_hours()
 
 
 ## True once a declared war between two civilizations has begun.
@@ -495,13 +513,13 @@ func tick() -> void:
 ## protected, and a civilization nobody pays for is gone in the end.
 func daily() -> void:
 	if upkeep_day == 0:
-		upkeep_day = world.day
-	if world.day - upkeep_day < UPKEEP_DAYS:
+		upkeep_day = world.cal_day()
+	if world.cal_day() - upkeep_day < upkeep_days():
 		return
-	upkeep_day = world.day
+	upkeep_day = world.cal_day()
 	for id in civs.keys():
 		var civ: Dictionary = civs[id]
-		if world.day - civ["founded"] < UPKEEP_DAYS:
+		if world.cal_day() - civ["founded"] < upkeep_days():
 			continue
 		var cost: int = upkeep(level_for(civ["points"]), _outposts(id))
 		if civ["coins"] >= cost:

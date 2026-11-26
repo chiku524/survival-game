@@ -180,7 +180,7 @@ func _make(part: String) -> Variant:
 		for bag in world.bags.values():
 			dropped.append([bag.position, bag.items, bag.label, bag.time_left])
 		return {
-			"version": VERSION, "day": world.day, "time": world.time_of_day, "age": world.age,
+			"version": VERSION, "day": world.day, "time": world.time_of_day, "age": world.age, "real": world.real_days, "cal": world.cal_hours(),
 			"raining": world.raining, "weather_timer": world.weather_timer,
 			"next_structure_id": world.next_structure_id, "bags": dropped,
 			"offers": world.offers, "next_offer_id": world.next_offer_id, "last_price": world.last_price,
@@ -442,6 +442,14 @@ func _apply(head: Dictionary, characters: Dictionary, built: Array, stocks: Dict
 	world.next_offer_id = head.get("next_offer_id", 1)
 	world.last_price = head.get("last_price", {})
 	world.civ.restore(head.get("civs", {}))
+	# Wars, truces, and upkeep are kept by the game's days or by real ones.
+	# A world that changes from one to the other has them all moved across.
+	if head.get("real", false) != world.real_days:
+		var hours: float = world.cal_hours() - head.get("cal", head["day"] * 24.0 + head["time"])
+		world.civ.shift(hours)
+		for c in characters.values():
+			c["born"] = int(c.get("born", 0)) + roundi(hours / 24.0)
+		print("Wars and upkeep now go by %s." % ("the real clock" if world.real_days else "the game's days"))
 	world.admin.bans = head.get("bans", {})
 	for entry in head.get("bags", []):
 		world._drop_bag(entry[0], entry[1], entry[2], entry[3])

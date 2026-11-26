@@ -114,6 +114,7 @@ War between civilizations:
 - **Breaking buildings:** once the war has begun, and only between 12:00 and 24:00, press **X** at a building on the enemy's land to strike it. An axe does its full damage, anything else barely marks it, and a **Battering Ram** does 150 a blow but weighs 45, more than half of what you can carry. A wall takes 400, an outpost 800, and a town hall 2,500. Damage that does not finish a building is made good at the start of each day. A broken chest spills what it held.
 - **Winning:** break the enemy's town hall and their civilization is ended; half its treasury goes to yours and the rest is left where the hall stood.
 - **Ending it otherwise:** both leaders can agree to peace, or one can yield, which pays 30% of their treasury to the other and brings a three-day truce.
+- **On a server, all of this goes by the real clock.** A game day lasts eight minutes, which is no use to a world that never stops: nobody should lose a town while asleep. So in a world run by `server.cmd` a day is a real day. War begins 24 real hours after it is declared, buildings can be broken only between 19:00 and 22:00 by the server's clock, damage is made good at the server's midnight, a truce and a new town's and a newcomer's protection last three real days, and upkeep falls due every seven. The civilization window (**C**) shows the war hours and what the server's clock says now, since players may be in other time zones. The sun and the day counter still go by the game's days.
 
 ### Dying, chests, and wear
 
@@ -371,6 +372,14 @@ Names are matched without regard to capitals, and may have spaces in them.
 - **A ban by address is blunt.** Everyone behind the same router has the same address, and a player whose address changes is no longer caught by it; the name and the character stay banned either way.
 - **Only the server's window can do these.** There are no players with these powers inside the game, and someone hosting for friends from the menu cannot kick or ban.
 
+### The clock a world goes by
+
+- `server.cmd` goes by the real clock; a game hosted from the menu goes by the game's days. `--real-time` and `--game-time` choose otherwise.
+- `--war-hours=19-22` sets the hours when buildings can be broken, on either clock. Halves are allowed: `--war-hours=18.5-21`.
+- The real clock is the clock of the PC the server runs on, in its own time zone.
+- A world that changes from one clock to the other has its wars, truces, upkeep, and protections moved across when it is loaded, so that what was three days off is still three days off.
+- Time goes on while a server is stopped: a war declared before it stopped may have begun when it starts again. Upkeep is taken once, however long it was stopped.
+
 ## Controls
 
 | Key | Action |
@@ -435,6 +444,9 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--profile=NAME` | Use a separate player id, to be a second person on one PC |
 | `--password=WORD` | With `--join`: the password to give a world that keeps accounts |
 | `--accounts` | With `--host`: keep accounts, as a server does |
+| `--real-time` | With `--host`: wars and upkeep go by the real clock, as on a server |
+| `--game-time` | With `--server`: wars and upkeep go by the game's days |
+| `--war-hours=A-B` | The hours of the day when buildings can be broken in a war, like `19-22` |
 | `--no-accounts` | With `--server`: keep no accounts, and know players by their PC's id |
 | `--region=N` | With `--screenshot`: stand in region 1 to 5 |
 | `--look=deer` | With `--screenshot`: stand beside the first deer, boar, or wolf, which holds still for it. Add `--walking` to see it stride |
@@ -453,6 +465,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-saving` | Self-test: only the parts of the world that changed are written, and backups are made. Run again with `--test-saving-again` on the same `--save` to see that the world comes back as it was left |
 | `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
+| `--test-realwar` | Self-test with two players for a war by the real clock: notice, war hours, mending, upkeep, and a truce, with the clock moved on by the test |
 | `--test-admin` | Self-test for a server's window: an announcement, a kick, a ban and its lifting, a new password, and the log. Needs `--save=PATH`, the server's |
 | `--crowd-start` | With `--server`: let a new character begin wherever its game says. For trying a crowd, whose stand-ins start spread out; `crowd.cmd` uses it |
 | `--test-items` | Self-test: the knife, waterskin, salve, stew, dried meat, fur coat, shield, sword, torch, and the third-person view |

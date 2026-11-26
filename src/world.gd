@@ -198,6 +198,15 @@ var saving
 var admin
 ## Server: seconds this world has been running, over all its sessions.
 var age := 0.0
+## A world that never stops keeps its wars, truces, and upkeep by the real
+## clock, where the server is: a game day lasts eight minutes, and nobody
+## should lose a town while asleep. Otherwise they go by the game's days.
+var real_days := false
+## Buildings can be broken between these hours of the day.
+var war_hours: Array = Balance.WAR_HOURS
+## Hours to add to this PC's clock to have the server's. On the server,
+## what a test has moved the clock on by.
+var clock_shift := 0.0
 var regrow_wait := 1.0
 ## Server: names and passwords, when the world keeps them (see accounts.gd).
 var accounts
@@ -287,6 +296,9 @@ func _ready() -> void:
 	var test_saving := 0
 	# A server with nobody at it keeps accounts unless told not to.
 	var accounts_arg := 0
+	var clock_arg := 0
+	var hours_arg := ""
+	var test_realwar := false
 	var third_view := false
 	var test_speed := false
 	var test_settings := false
@@ -345,6 +357,14 @@ func _ready() -> void:
 			accounts_arg = 1
 		elif arg == "--no-accounts":
 			accounts_arg = -1
+		elif arg == "--real-time":
+			clock_arg = 1
+		elif arg == "--game-time":
+			clock_arg = -1
+		elif arg.begins_with("--war-hours="):
+			hours_arg = arg.trim_prefix("--war-hours=")
+		elif arg == "--test-realwar":
+			test_realwar = true
 		elif arg.begins_with("--password="):
 			password = arg.trim_prefix("--password=")
 		elif arg == "--test-saving":
@@ -405,6 +425,15 @@ func _ready() -> void:
 	combat.world = self
 	accounts = AccountsScript.new()
 	accounts_on = accounts_arg > 0 or (dedicated and accounts_arg == 0)
+	real_days = clock_arg > 0 or (dedicated and clock_arg == 0) or test_realwar
+	if real_days:
+		war_hours = Balance.WAR_REAL_HOURS
+	if hours_arg != "":
+		var ends: PackedStringArray = hours_arg.split("-")
+		if ends.size() == 2 and ends[0].is_valid_float() and ends[1].is_valid_float() and float(ends[0]) >= 0.0 and float(ends[0]) < float(ends[1]) and float(ends[1]) <= 24.0:
+			war_hours = [float(ends[0]), float(ends[1])]
+		else:
+			print("--war-hours wants two hours of the day, the first before the second, like 19-22. Keeping %s." % war_hours_text())
 	saving = SavingScript.new()
 	saving.world = self
 	admin = AdminScript.new()
@@ -462,7 +491,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -503,7 +532,34 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+
+
+## Hours by this PC's clock, where it is.
+func _real_hours() -> float:
+	return (Time.get_unix_time_from_system() + Time.get_time_zone_from_system()["bias"] * 60.0) / 3600.0
+
+
+## The time, in hours, on the calendar that wars and upkeep go by.
+func cal_hours() -> float:
+	return _real_hours() + clock_shift if real_days else day * 24.0 + time_of_day
+
+
+func cal_day() -> int:
+	return floori(cal_hours() / 24.0)
+
+
+## The hour of the day on that calendar.
+func cal_hour() -> float:
+	return fposmod(cal_hours(), 24.0)
+
+
+func clock_text(hour: float) -> String:
+	return "%d:%02d" % [int(hour), int(fmod(hour, 1.0) * 60.0)]
+
+
+func war_hours_text() -> String:
+	return "%s and %s" % [clock_text(war_hours[0]), clock_text(war_hours[1])]
 
 
 func _process(delta: float) -> void:
@@ -755,7 +811,7 @@ func relation_text(a: int, b: int) -> String:
 		"ally":
 			return "allied"
 		"war":
-			var hours: float = civ_public["wars"].get(k, 0.0) - (day * 24.0 + time_of_day)
+			var hours: float = civ_public["wars"].get(k, 0.0) - cal_hours()
 			return "AT WAR" if hours <= 0.0 else "war begins in %d h" % ceili(hours)
 	return "neutral"
 
@@ -817,6 +873,10 @@ func _display_name(id: int) -> String:
 @rpc("authority", "call_local", "reliable")
 func cl_civs(public: Dictionary) -> void:
 	civ_public = public
+	if public.has("clock") and not multiplayer.is_server():
+		real_days = public["clock"][0]
+		war_hours = public["clock"][2]
+		clock_shift = public["clock"][1] - _real_hours() if real_days else 0.0
 	for node in structures.values():
 		node.set_banner(Color(0.6, 0.6, 0.6), "")
 	for entry in public["civs"]:
@@ -2099,7 +2159,7 @@ func _enter(peer: int, player_name: String, key: String) -> Dictionary:
 	peer_key[peer] = key
 	if not characters.has(key):
 		saving.note_character(key)
-		characters[key] = {"inventory": {}, "skills": {}, "health": 100.0, "hunger": 100.0, "thirst": 100.0, "warmth": 100.0, "pos": Vector3.ZERO, "has_pos": false, "born": day}
+		characters[key] = {"inventory": {}, "skills": {}, "health": 100.0, "hunger": 100.0, "thirst": 100.0, "warmth": 100.0, "pos": Vector3.ZERO, "has_pos": false, "born": cal_day()}
 	var c: Dictionary = characters[key]
 	if not c.has("spawn"):
 		# Newcomers are shared out among the towns of the first region, so
@@ -2756,6 +2816,14 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			# Command-line tests only: an old hand, not a newcomer.
 			if allow_tests:
 				c["born"] = -100
+		"test_clock":
+			# Command-line tests only: move the real clock on by some hours,
+			# then on to an hour of the day.
+			if allow_tests and typeof(arg) == TYPE_ARRAY and arg.size() == 2:
+				clock_shift += float(arg[1])
+				if arg[0] >= 0.0:
+					clock_shift += fposmod(float(arg[0]) - cal_hour(), 24.0)
+				civ.push()
 		"test_time":
 			if allow_tests and typeof(arg) == TYPE_FLOAT:
 				time_of_day = arg

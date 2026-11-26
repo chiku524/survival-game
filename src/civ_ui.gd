@@ -181,6 +181,7 @@ func refresh() -> void:
 		lines.append("Land reaches %d m from the town hall" % int(Civs.hall_radius(state["level"])))
 		lines.append("Treasury: %d coins" % state["coins"])
 		lines.append("Upkeep: %d coins, due in %d days" % [state["upkeep"], state["due"]])
+		lines.append("War hours: %s%s" % [world.war_hours_text(), " by the server's clock, which says %s" % world.clock_text(world.cal_hour()) if world.real_days else ""])
 		if mine["lapsed"]:
 			lines.append("UPKEEP IS UNPAID. The land is not protected.")
 		elif state["unpaid"] > 0:

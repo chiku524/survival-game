@@ -288,7 +288,7 @@ func _start_host(dedicated: bool = false) -> void:
 	hosting = true
 	_enter_world("%s:%d" % [_lan_address(), PORT], true, dedicated)
 	if dedicated:
-		print("Type players, save, or stop and press Enter.")
+		print("Type help and press Enter to see what can be typed here; stop saves and ends the server.")
 		console = Thread.new()
 		console.start(_read_console)
 

@@ -68,6 +68,8 @@ const PLAYER_FACTOR := 0.6
 const NEW_DAYS := 3
 ## Buildings can only be broken between these hours of the day.
 const WAR_HOURS := [12.0, 24.0]
+## The same, in a world that goes by the real clock: an evening.
+const WAR_REAL_HOURS := [19.0, 22.0]
 
 # --- Animals: deer, boar, wolf -----------------------------------------------
 
@@ -118,6 +120,8 @@ const OUTPOST_RADIUS := 22.0
 const MAX_HALL_RADIUS := 60.0
 ## Upkeep is taken from the treasury every this many days.
 const UPKEEP_DAYS := 6
+## The same, in a world that goes by the real clock.
+const UPKEEP_REAL_DAYS := 7
 ## Missed payments before the land is no longer protected, and before the
 ## civilization is gone.
 const LAPSE_AFTER := 2
