@@ -248,6 +248,20 @@ The plan above was for each game to send its keys and the server to do the walki
 - The torch gives the same light to the end; it does not gutter before it goes out.
 - Where an animal was told to stay is not written to the saved world as such: after a server is stopped and started, its spot is wherever it stood when the world was saved.
 
+**Built after that, night worth fearing:**
+
+- **Nights are darker.** The moon gives a little over half the light it did and the fill light at night about half. Looked at in screenshots: a town is still readable by its lanterns, open country is shapes.
+- **The shadowcat**, a fourth animal, out only at night: 90 of them, alone, away from where players begin. It sees further than a wolf (24 m), outruns a sprinting player (8.4 m a second against 7.8), and bites for 20. Fire and a lit torch keep it off. At first light it is gone until dark, and it cannot be tamed.
+- Its body is black and its eyes glow pale green. Looked at in screenshots by day and by night: at night the eyes are what is seen.
+- A test checks that it hunts in the dark, will not be fed, is gone by day, and comes back after dark away from the player.
+
+**Known gaps in these:**
+
+- The numbers are first guesses. A lone new player away from light at night may simply die to one; that has not been played.
+- At first light a shadowcat is gone in an instant, even one a player is looking at. It does not slink off.
+- It has no sounds of its own: its charge is a wolf's growl pitched up.
+- The darkness was judged from still pictures on one screen. How it looks on a dim or a bright one is not known, and there is no setting for it.
+
 ### 2.4 Home and craft (L)
 
 - **New: an inventory screen** with slots for what you wear, and a row of quick slots on the number keys. Today the inventory is a list of words.

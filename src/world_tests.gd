@@ -29,6 +29,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_blows()
 	elif on["torch"]:
 		_test_torch()
+	elif on["night"]:
+		_test_night()
 	elif on["seen"]:
 		_test_seen(shot_path)
 	elif on["far"]:
@@ -98,6 +100,9 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 			if c.kind == look_at:
 				c.posed = true
 				c.gait = c.Gait.WALK if look_walk else c.Gait.IDLE
+				# A shadowcat looked at by day has already gone; bring it back to be seen.
+				c._show_state()
+				c.model.visible = true
 				var beside: Vector3 = c.global_position + c.global_transform.basis * Vector3(1.9, 0.0, -1.3)
 				player.global_position = Vector3(beside.x, maxf(terrain.height_at(beside.x, beside.z), c.global_position.y - 0.4) + 0.3, beside.z)
 				await get_tree().create_timer(0.6).timeout
@@ -1109,6 +1114,51 @@ func _test_blows() -> void:
 	request_attack(boar.index)
 	await get_tree().create_timer(0.05).timeout
 	print("TEST flinches: reeling=%s health=%.0f of %.0f" % [boar.reel > 0.0, boar.health, boar.max_health()])
+	get_tree().quit()
+
+
+## `--test-night`: a shadowcat hunts a player in the dark from further off
+## than a wolf would, is gone at first light, and is back after dark, away
+## from anyone. It cannot be fed.
+func _test_night() -> void:
+	await get_tree().create_timer(2.0).timeout
+	request("test_time", 0.0)
+	request("test_set", {"Raw Meat": 3})
+	# They are all gone by day; give them a moment of dark to come out.
+	await get_tree().create_timer(1.5).timeout
+	# The weakest shadowcat, and of those the one with the fewest hunters about.
+	var cat = null
+	var fewest := 999
+	for c in creatures:
+		if c.kind == CreatureScript.Kind.CAT and c.is_alive():
+			var others: int = c.tier * 100
+			for other in creatures:
+				if other != c and other.kind != CreatureScript.Kind.DEER and other.is_alive() and other.global_position.distance_to(c.global_position) < 45.0:
+					others += 1
+			if others < fewest:
+				fewest = others
+				cat = c
+	print("TEST shadowcat: name='%s' health=%.0f bite=%.0f run=%.1f sprint=%.1f" % [cat.creature_name(), cat.max_health(), cat.bite(), CreatureScript.RUN_SPEED[cat.kind], PlayerScript.SPRINT_SPEED])
+	# Twenty metres off: further than a wolf sees, not further than this does.
+	_test_go(cat.global_position + Vector3(20.0, 0.0, 0.0))
+	var began: float = player.health
+	var bitten := func() -> bool: return player.health < began - 1.0
+	await _test_until(bitten)
+	print("TEST hunted in the dark: health_change=%.0f message='%s'" % [player.health - began, player.message])
+	request_feed(cat.index)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST fed: message='%s' meat=%d tame=%s" % [player.message, player.count("Raw Meat"), cat.is_tame()])
+	request("test_time", 12.0)
+	var gone := func() -> bool: return cat.gait == CreatureScript.Gait.GONE
+	await _test_until(gone)
+	print("TEST first light: gone=%s seen=%s" % [gone.call(), cat.visible])
+	_char(1)["health"] = 100.0
+	await get_tree().create_timer(1.5).timeout
+	print("TEST by day: still_gone=%s" % gone.call())
+	request("test_time", 0.0)
+	var back := func() -> bool: return cat.is_alive()
+	await _test_until(back)
+	print("TEST after dark: back=%s far=%s" % [back.call(), cat.global_position.distance_to(player.global_position) > 35.0])
 	get_tree().quit()
 
 

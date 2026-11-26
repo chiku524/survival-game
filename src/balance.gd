@@ -12,8 +12,8 @@ extends RefCounted
 
 ## Real seconds for one full in-game day.
 const DAY_LENGTH := 480.0
-## How many deer, boars, and wolves live on the island.
-const CREATURE_COUNTS := [260, 180, 180]
+## How many deer, boars, wolves, and shadowcats live on the island.
+const CREATURE_COUNTS := [260, 180, 180, 90]
 ## How long a dead player's bag lies there before it rots away.
 const BAG_SECONDS := 300.0
 ## How much weight a chest holds, and a bank box.
@@ -99,16 +99,21 @@ const WAR_HOURS := [12.0, 24.0]
 ## The same, in a world that goes by the real clock: an evening.
 const WAR_REAL_HOURS := [19.0, 22.0]
 
-# --- Animals: deer, boar, wolf -----------------------------------------------
+# --- Animals: deer, boar, wolf, shadowcat ------------------------------------
 
-const CREATURE_HEALTH := [30.0, 50.0, 60.0]
-const CREATURE_WALK_SPEED := [1.6, 1.3, 2.0]
-const CREATURE_RUN_SPEED := [6.5, 5.4, 7.2]
+## A shadowcat is out only at night, and outruns a sprinting player.
+const CREATURE_HEALTH := [30.0, 50.0, 60.0, 70.0]
+const CREATURE_WALK_SPEED := [1.6, 1.3, 2.0, 1.8]
+const CREATURE_RUN_SPEED := [6.5, 5.4, 7.2, 8.4]
 ## How close a player must be for a deer to bolt, or a predator to attack.
-const CREATURE_SIGHT := [7.0, 9.0, 15.0]
-const CREATURE_BITE := [0.0, 9.0, 13.0]
-const CREATURE_DROPS := [{"Raw Meat": 2, "Hide": 1}, {"Raw Meat": 3, "Hide": 1}, {"Raw Meat": 1, "Hide": 2}]
-const FEEDS_TO_TAME := [3, 4, 3]
+const CREATURE_SIGHT := [7.0, 9.0, 15.0, 24.0]
+const CREATURE_BITE := [0.0, 9.0, 13.0, 20.0]
+const CREATURE_DROPS := [{"Raw Meat": 2, "Hide": 1}, {"Raw Meat": 3, "Hide": 1}, {"Raw Meat": 1, "Hide": 2}, {"Raw Meat": 2, "Hide": 3}]
+## A shadowcat will not eat from a hand, so it cannot be tamed.
+const FEEDS_TO_TAME := [3, 4, 3, 99]
+## Experience for a kill and for a skinning, by kind.
+const HUNT_XP := [25.0, 40.0, 50.0, 80.0]
+const SKIN_XP := [20.0, 30.0, 35.0, 50.0]
 ## Seconds an animal spends eating; it neither bites nor bolts meanwhile.
 const CHEW_SECONDS := 3.0
 ## Deer only bolt from players moving faster than this, so sneaking works.

@@ -31,6 +31,7 @@ Playable prototype, built with [Godot 4](https://godotengine.org/) (made on 4.7)
 - Nine safe market towns with a bank, an exchange for buy and sell offers, coins, and hand-to-hand trade
 - Death that costs what you carry but never your skills, storage chests, carry weight, and tools that wear out
 - Deer to hunt, and boars and wolves that hunt you; wolves see further at night, and predators keep away from campfires
+- Dark nights, and shadowcats that are out only after dark
 - Taming: feed an animal until it is yours; it follows you, and tame boars and wolves fight wild ones
 - Sound: footsteps, tools, animal calls, fire, rain, wind, waves, birds, and crickets, all generated in code
 - Solo play and co-op multiplayer for up to 8 players
@@ -52,7 +53,7 @@ Press **Tab** for the craft and build menu.
 - **Animals:** deer run away. Boars charge when you get close and can be outrun. Wolves are faster than you can walk, so fight, sprint, or get to a fire. Killed animals return elsewhere after a few minutes.
 - **Food:** cook raw meat and fish at a campfire (E), then eat with F. Cooked meat fills the most, then cooked fish, then berries. Stew (1 cooked meat and 3 berries, made in the menu beside a campfire) fills more than anything and quenches thirst too. Raw meat dries on a tanning rack into dried meat, which weighs next to nothing.
 - **Water:** drink at any water's edge with E. With a waterskin (2 leather, 2 fiber) the same drink fills it, and pressing E away from water, aimed at nothing, drinks from it.
-- **Light:** a torch (2 wood, 2 fiber) lights the ground around you while it is the thing you hold. It burns for ten minutes in the hand and is then gone; put away, it does not burn. While it is lit, wolves will not come at you unless you have hurt them. Boars take no notice of it, and with a torch in your hand you strike only with your fists.
+- **Light:** a torch (2 wood, 2 fiber) lights the ground around you while it is the thing you hold. It burns for ten minutes in the hand and is then gone; put away, it does not burn. While it is lit, wolves and shadowcats will not come at you unless you have hurt them. Boars take no notice of it, and with a torch in your hand you strike only with your fists.
 - **Wounds:** H uses a bandage or a salve (3 berries, 2 fiber). A salve heals twice as much, and is kept for wounds a bandage would not cover.
 - **Warmth:** it drops at night, in the rain, and fastest in water. A campfire restores it quickly, a roof keeps the rain off and halves the night chill, and hide armor halves all of it. A fur coat (6 hides, 2 leather, 4 fiber) cuts it by 70%, and is worn over any armor. At zero you start losing health.
 - **Building:** pick a piece from the menu and it follows your aim. Left click places it, R turns it, the mouse wheel changes piece, and right click stops. Start with a floor; walls snap to its edges and roofs sit on the walls. Aim at a piece and press X to take it apart for half the materials.
@@ -137,13 +138,20 @@ War between civilizations:
 - **Chests:** build a chest and press **E** on it to move things in and out. What is in a chest stays there when you die. A chest holds 300 weight and cannot be taken apart until it is empty. For now anyone can open any chest.
 - **Weight:** everything has a weight, shown under your inventory. Carry more than 80 and you slow to a trudge and cannot sprint.
 - **Wear:** tools, the fishing rod, and armor wear out with use and then break. A stone tool lasts 120 swings and a star one 700; the inventory shows what is left once something is worn. Open the menu to repair anything worn for half its materials, at a workbench for metal tools.
+- **Night:** it is dark from about seven in the evening to five in the morning, dark enough that away from a fire, a town's lanterns, or a torch you see little but shapes.
+- **Shadowcats:** a big black cat that is out only at night. It sees you from 24 m, further than a wolf, and runs faster than you can sprint, so it cannot be outrun; it bites for 20, against a wolf's 13. Its pale green eyes glow, and are seen before the rest of it. Like a wolf it will not come at a campfire or a lit torch unless you have hurt it. It hunts alone, makes no sound until it charges, cannot be tamed, and at first light is gone until the next night. It is found away from where new players begin, like wolves, and gives 2 meat and 3 hides.
+
+  ![A shadowcat by day, as it is never seen in play](docs/shadowcat.png)
+
+  ![The same shadowcat at midnight: two green eyes](docs/shadowcat-night.png)
+
 - **Wolf packs:** wolves live in threes, and when one starts a hunt the others near it join in. While you feed one, the rest hold back and watch.
 
 ### Regions
 
 ![The Red Hills](docs/red-hills.png)
 
-The island is about two and a half kilometres across, sixteen times the area it used to be, and split into five regions. It holds about 23,000 trees, rocks, and bushes and 620 animals. Sprinting from the first town to the far north takes about four minutes. You start in the south, and each region further from there is hillier, richer, and more dangerous. Woods are thick in some places and open in others, and thickest in the Deepwood. The top-left corner of the screen shows the region you are in and the way you are facing; north is always towards the better regions.
+The island is about two and a half kilometres across, sixteen times the area it used to be, and split into five regions. It holds about 23,000 trees, rocks, and bushes and 710 animals, 90 of them out only at night. Sprinting from the first town to the far north takes about four minutes. You start in the south, and each region further from there is hillier, richer, and more dangerous. Woods are thick in some places and open in others, and thickest in the Deepwood. The top-left corner of the screen shows the region you are in and the way you are facing; north is always towards the better regions.
 
 | Region | Found there | Animals | Cold |
 | --- | --- | --- | --- |
@@ -499,6 +507,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
 | `--test-weapons` | Self-test with two players: a sword swings faster than an axe, an axe is harder on a guard, a spear reaches further and can be thrown and taken back, a raised guard is seen, and clean blows stagger |
+| `--test-night` | Self-test: a shadowcat hunts in the dark, cannot be fed, is gone at first light, and is back after dark |
 | `--test-torch` | Self-test: a wolf leaves a lit torch alone, the torch burns out, and then the wolf attacks |
 | `--test-blows` | Self-test: a boar draws back before it strikes, misses a player who steps away, and flinches when hit |
 | `--test-realwar` | Self-test with two players for a war by the real clock: notice, war hours, mending, upkeep, and a truce, with the clock moved on by the test |

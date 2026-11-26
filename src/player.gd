@@ -689,7 +689,10 @@ func _interact_creature(creature: Object, distance: float) -> void:
 	else:
 		var food: String = _food_for(creature)
 		if food == "":
-			show_message("%s eat %s" % [creature.creature_name() + ("" if creature.kind == 0 else "s"), " or ".join(creature.FOOD[creature.kind]).to_lower()])
+			if creature.FOOD[creature.kind].is_empty():
+				show_message("A %s will not eat from a hand" % creature.creature_name().to_lower())
+			else:
+				show_message("%s eat %s" % [creature.creature_name() + ("" if creature.kind == 0 else "s"), " or ".join(creature.FOOD[creature.kind]).to_lower()])
 		else:
 			world.request_feed(creature.index)
 			Sounds.play(self, "eat", -12.0)

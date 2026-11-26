@@ -307,6 +307,7 @@ func _ready() -> void:
 	var test_weapons := false
 	var test_blows := false
 	var test_torch := false
+	var test_night := false
 	var third_view := false
 	var test_speed := false
 	var test_settings := false
@@ -379,6 +380,8 @@ func _ready() -> void:
 			test_blows = true
 		elif arg == "--test-torch":
 			test_torch = true
+		elif arg == "--test-night":
+			test_night = true
 		elif arg.begins_with("--password="):
 			password = arg.trim_prefix("--password=")
 		elif arg == "--test-saving":
@@ -406,7 +409,7 @@ func _ready() -> void:
 		elif arg == "--test-survival":
 			test_survival = true
 		elif arg.begins_with("--look="):
-			look_at = ["deer", "boar", "wolf"].find(arg.trim_prefix("--look="))
+			look_at = ["deer", "boar", "wolf", "shadowcat"].find(arg.trim_prefix("--look="))
 		elif arg == "--walking":
 			look_walk = true
 		elif arg == "--test-taming":
@@ -505,7 +508,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -546,7 +549,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -2032,7 +2035,7 @@ func _hit_creature(peer: int, c: Dictionary, creature, damage: float) -> void:
 		for item in drops:
 			drops[item] += bonus
 		_grant_all(peer, drops)
-		_xp(peer, "Hunting", [25.0, 40.0, 50.0][creature.kind] * (1.0 + 1.5 * (creature.tier - 1)))
+		_xp(peer, "Hunting", Balance.HUNT_XP[creature.kind] * (1.0 + 1.5 * (creature.tier - 1)))
 
 
 ## Check an offer of food. Enough meals and the animal belongs to the player.
@@ -2644,7 +2647,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				_wear(peer, knife)
 			body.skin()
 			_grant(peer, "Hide", hides)
-			_xp(peer, "Skinning", [20.0, 30.0, 35.0][body.kind] * (1.0 + 1.5 * (body.tier - 1)))
+			_xp(peer, "Skinning", Balance.SKIN_XP[body.kind] * (1.0 + 1.5 * (body.tier - 1)))
 		"repair":
 			if typeof(arg) != TYPE_INT or arg < 0 or arg >= Items.RECIPES.size():
 				return
@@ -3318,7 +3321,7 @@ func _update_sky() -> void:
 	sun.light_energy = daylight * 1.9 * (1.0 - 0.7 * rain_amount)
 	sun.light_color = Color(1.0, 0.95, 0.86).lerp(Color(1.0, 0.55, 0.3), warmth)
 	sun.visible = daylight > 0.01
-	moon.light_energy = (1.0 - daylight) * 0.45
+	moon.light_energy = (1.0 - daylight) * 0.28
 
 	sky_mat.sky_top_color = Color(0.015, 0.02, 0.06).lerp(Color(0.2, 0.4, 0.78), daylight)
 	var horizon: Color = Color(0.68, 0.79, 0.9).lerp(Color(0.98, 0.66, 0.45), warmth * 0.75)
@@ -3326,7 +3329,7 @@ func _update_sky() -> void:
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
 	sky_mat.ground_bottom_color = Color(0.02, 0.03, 0.05).lerp(Color(0.2, 0.3, 0.36), daylight)
 	env.fog_light_color = sky_mat.sky_horizon_color
-	env.ambient_light_energy = lerpf(0.8, 1.15, daylight)
+	env.ambient_light_energy = lerpf(0.42, 1.15, daylight)
 	env.ambient_light_color = Color(0.3, 0.37, 0.55).lerp(Color(0.7, 0.76, 0.82), daylight)
 
 	var cloud: Color = Color(0.07, 0.08, 0.13).lerp(Color(1.0, 1.0, 1.0), daylight)
