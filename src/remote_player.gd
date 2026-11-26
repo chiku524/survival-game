@@ -30,10 +30,48 @@ var swings := 0
 var swing_time := 0.0
 ## How far forward the arm that holds something is carried.
 var carry := 0.5
+## When the server last said where this player is.
+var seen_ms := 0
+## A body on a server with nobody watching: nothing to see or hear.
+var quiet := false
 
 
-func setup(id: int, player_name: String, mine: bool = false) -> void:
+func setup(id: int, player_name: String, mine: bool = false, bare: bool = false) -> void:
 	own = mine
+	quiet = bare
+	if bare:
+		hand = Node3D.new()
+		add_child(hand)
+	else:
+		_dress(id)
+	if own:
+		return
+
+	body = StaticBody3D.new()
+	body.set_meta("peer", id)
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.35
+	capsule.height = 1.8
+	shape.shape = capsule
+	shape.position.y = 0.9
+	body.add_child(shape)
+	add_child(body)
+	if bare:
+		return
+
+	label = Label3D.new()
+	label.position.y = 2.15
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.pixel_size = 0.004
+	label.font_size = 56
+	label.outline_size = 14
+	add_child(label)
+	set_player_name(player_name)
+
+
+## The body itself: torso, head, arms, and legs.
+func _dress(id: int) -> void:
 	# Each player gets their own shirt, hair, and skin.
 	var hue: float = fmod(float(id % 997) * 0.137, 1.0)
 	var shirt: Color = Color.from_hsv(hue, 0.45, 0.6)
@@ -87,28 +125,6 @@ func setup(id: int, player_name: String, mine: bool = false) -> void:
 	hand = Node3D.new()
 	hand.position = Vector3(0.0, -0.6, -0.04)
 	arms[1].add_child(hand)
-	if own:
-		return
-
-	body = StaticBody3D.new()
-	body.set_meta("peer", id)
-	var shape := CollisionShape3D.new()
-	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.35
-	capsule.height = 1.8
-	shape.shape = capsule
-	shape.position.y = 0.9
-	body.add_child(shape)
-	add_child(body)
-
-	label = Label3D.new()
-	label.position.y = 2.15
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.pixel_size = 0.004
-	label.font_size = 56
-	label.outline_size = 14
-	add_child(label)
-	set_player_name(player_name)
 
 
 func set_player_name(player_name: String) -> void:
@@ -125,7 +141,7 @@ func hold(item: String) -> void:
 	if glow != null:
 		glow.queue_free()
 		glow = null
-	if item == "":
+	if item == "" or quiet:
 		return
 	if item == "Torch" and not own:
 		# The player's own torch is lit by the player; this is someone else's.
@@ -176,8 +192,17 @@ func set_target(pos: Vector3, yaw: float) -> void:
 	target_yaw = yaw
 	if not has_target:
 		has_target = true
+		visible = true
 		global_position = pos
 		rotation.y = yaw
+
+
+## Out of view: the server no longer says where this player is.
+func lose() -> void:
+	has_target = false
+	visible = false
+	# Out of the way, so that nothing can be aimed at where they were.
+	global_position.y = -500.0
 
 
 func _process(delta: float) -> void:
@@ -198,7 +223,7 @@ func _stride(delta: float) -> void:
 		var before_phase: float = phase
 		phase += delta * (5.0 + speed)
 		# A footfall each time a leg swings through.
-		if not own and floori(phase / PI) != floori(before_phase / PI):
+		if not own and not quiet and floori(phase / PI) != floori(before_phase / PI):
 			Sounds.play_at(self, global_position, "step", -12.0 if speed > 2.5 else -24.0, 1.0, 25.0, 0.12)
 		stride = 0.6
 	for i in legs.size():

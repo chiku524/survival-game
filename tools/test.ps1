@@ -34,7 +34,8 @@ if (-not $godot) {
 
 # What each test must print. Each entry is a pattern that some line must match.
 # "Pair" tests run a host and a client together; "Client" is what the client
-# must print. "Menu" tests never enter a world.
+# must print. "Menu" tests never enter a world. A "Crowd" test runs a server
+# with nobody at it and that many stand-in players.
 $tests = @(
     @{ Name = "harvest"; Expect = @('TEST harvest: inventory=\{ "Wood": [1-9]') }
     @{ Name = "cheat"; Expect = @('TEST cheat: inventory=\{\s*\} structures=0') }
@@ -55,6 +56,8 @@ $tests = @(
     @{ Name = "trade"; Pair = $true; Expect = @('TEST traded: .*"Wood": 5.*trade_open=false'); Client = @('TEST traded: .*"Stone": 26.*trade_open=false') }
     @{ Name = "civs"; Pair = $true; Expect = @('TEST together: my_civ=1 rank=2', "TEST allied: relations=\{ `"1:2`": `"ally`" \}", 'TEST war: .*founded too recently'); Client = @('TEST together: my_civ=1 rank=1', 'TEST second town: .*civs=2 my_civ=2', "TEST kept out: built=0 .*chest_open=false") }
     @{ Name = "war"; Pair = $true; Expect = @('TEST newcomer: message=.*cannot be attacked yet', 'TEST siege: hall=\d+ of 2500', 'TEST fallen: .*my_civ=0'); Client = @('TEST blocked: health_change=-?\d .*\(blocked\)', 'TEST arrow: health_change=-', 'TEST fallen: .*my_civ=2') }
+    @{ Name = "far"; Pair = $true; Expect = @('TEST near: other_seen=true', 'TEST far: apart=[2-9]\d\d other_seen=true', 'TEST back: apart=\d other_seen=true'); Client = @('TEST near: other_seen=true', 'TEST far: apart=[2-9]\d\d other_seen=false animals_seen=([0-9]|[1-5][0-9]) of 62 furthest=1?\d?\d m', 'TEST back: apart=\d other_seen=true') }
+    @{ Name = "crowd"; Pair = $true; Crowd = 25; Expect = @('STATS players=25 frames=(5[5-9]|60) a second'); Client = @('CROWD: joined=25 of 25  each hears of [1-9]') }
     @{ Name = "seen"; Pair = $true; Expect = @("TEST seen: .*now='Torch' lit=true swings=3", "after losing it: now='' lit=false"); Client = @("TEST seen: .*now='Iron Sword' lit=false swings=3", "after losing it: now='' lit=false") }
 )
 if ($Only.Count -gt 0) {
@@ -64,15 +67,22 @@ if ($Only.Count -gt 0) {
     $tests = @($tests | Where-Object { $_.Name -in $wanted })
 }
 
-function Start-Game([string]$tag, [string[]]$gameArgs) {
-    $all = @("--path", "`"$root`"", "--audio-driver", "Dummy", "--") + $gameArgs
+function Start-Game([string]$tag, [string[]]$gameArgs, [switch]$Headless) {
+    $all = @("--path", "`"$root`"", "--audio-driver", "Dummy")
+    if ($Headless) { $all += "--headless" }
+    $all += @("--") + $gameArgs
     return Start-Process $godot -ArgumentList $all -RedirectStandardOutput "$work\$tag.out" -RedirectStandardError "$work\$tag.err" -PassThru -WindowStyle Hidden
 }
 
 function Start-Test($test) {
     $name = $test.Name
-    $run = @{ Test = $test; Began = Get-Date; Games = @(); Limit = 150 }
-    if ($test.Menu) {
+    $run = @{ Test = $test; Began = Get-Date; Games = @(); Helpers = @(); Limit = 150 }
+    if ($test.Crowd) {
+        # The server never ends by itself; it is stopped when the crowd has gone.
+        $run.Helpers += Start-Game "$name-host" @("--server", "--new-world", "--mute", "--stats", "--max-players=200", "--save=`"$work\$name.sav`"") -Headless
+        Start-Sleep -Seconds 6
+        $run.Games += Start-Game "$name-client" @("--join=127.0.0.1", "--mute", "--crowd=$($test.Crowd)", "--crowd-seconds=22") -Headless
+    } elseif ($test.Menu) {
         $run.Games += Start-Game $name @("--mute", "--test-$name")
         $run.Limit = 40
     } elseif ($test.Pair) {
@@ -131,7 +141,7 @@ while ($queue.Count -gt 0 -or $running.Count -gt 0) {
         $alive = @($run.Games | Where-Object { -not $_.HasExited })
         $late = ((Get-Date) - $run.Began).TotalSeconds -gt $run.Limit
         if ($alive.Count -gt 0 -and -not $late) { $still += $run; continue }
-        foreach ($game in $alive) { try { $game.Kill() } catch {} }
+        foreach ($game in @($alive) + @($run.Helpers)) { try { $game.Kill() } catch {} }
         Start-Sleep -Milliseconds 300
         $problems = @(Get-Problems $run $late)
         $took = [int]((Get-Date) - $run.Began).TotalSeconds

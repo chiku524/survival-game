@@ -50,6 +50,13 @@ var index := -1
 var puppet := false
 var target_pos := Vector3.ZERO
 var target_yaw := 0.0
+## Client: when the server last mentioned this animal, and whether it has
+## been so long that it must be out of view.
+var seen_ms := 0
+var lost := false
+## Server: false while no player is anywhere near, when a wild animal
+## simply stands where it is and costs nothing.
+var awake := true
 
 var health := 30.0
 var gait: int = Gait.IDLE
@@ -228,6 +235,15 @@ func take_damage(amount: float) -> bool:
 
 ## Client: take the latest state from the server.
 func set_target(pos: Vector3, yaw: float, new_gait: int, new_health: float) -> void:
+	seen_ms = Time.get_ticks_msec()
+	if lost:
+		# Back in view: put it where it is now, as it is now.
+		lost = false
+		global_position = pos
+		rotation.y = yaw
+		health = new_health
+		gait = new_gait
+		_show_state()
 	if new_health < health - 0.01 and gait < Gait.DEAD:
 		_cry()
 		if new_gait < Gait.DEAD:
@@ -247,11 +263,23 @@ func _physics_process(delta: float) -> void:
 		_animate(delta)
 		return
 	if puppet:
+		if lost:
+			return
+		if Time.get_ticks_msec() - seen_ms > world.STALE_MS:
+			# Too far from this game's player for the server to mention it.
+			lost = true
+			visible = false
+			shape.disabled = true
+			return
 		global_position = global_position.lerp(target_pos, minf(10.0 * delta, 1.0))
 		rotation.y = lerp_angle(rotation.y, target_yaw, 10.0 * delta)
-	else:
+	elif awake or gait >= Gait.DEAD or owner_id > 0:
 		_simulate(delta)
-	_animate(delta)
+	else:
+		return
+	# A server with nobody at it has nobody to see legs move or hear a growl.
+	if not world.dedicated:
+		_animate(delta)
 
 
 func _simulate(delta: float) -> void:

@@ -229,14 +229,14 @@ Add `--editor` to open the project in the Godot editor instead. If `godot` is on
 
 ### Checking that it still works
 
-`test.cmd` runs every self-test and prints PASS or FAIL for each, with the reason for a failure. It takes about three minutes and opens no windows you need to touch.
+`test.cmd` runs every self-test and prints PASS or FAIL for each, with the reason for a failure. It takes about four minutes and opens no windows you need to touch.
 
 ```
 .\test.cmd
 .\test.cmd items,war
 ```
 
-The second form runs only the tests named. What each test must print is listed at the top of `tools/test.ps1`.
+The second form runs only the tests named. One of the tests, `crowd`, joins a server as 25 stand-in players. What each test must print is listed at the top of `tools/test.ps1`.
 
 ## Settings and first steps
 
@@ -274,11 +274,40 @@ To try multiplayer on one PC, start the game twice, host in one window, and join
 
 ### A server on its own
 
-`server.cmd` runs the world with no window and nobody playing on it, so it can stay up while players come and go. It uses the same saved world and the same port. Type `players`, `save`, or `stop` into its window and press Enter; `stop` saves the world and ends the server. Closing the window instead loses anything from the last minute that was not yet saved. A game holds eight players unless started with `--max-players=N` (up to 32).
+`server.cmd` runs the world with no window and nobody playing on it, so it can stay up while players come and go. It uses the same saved world and the same port. Type `players`, `save`, or `stop` into its window and press Enter; `stop` saves the world and ends the server. Closing the window instead loses anything from the last minute that was not yet saved. A game holds eight players unless started with `--max-players=N` (up to 500). Add `--stats` and the server says every five seconds how many are playing, how many frames a second it manages (fewer than sixty means it cannot keep up), and how much it sends.
+
+### Who is told what
+
+Each game tells only the server where its player is. The server tells each game about the players within 200 m of its own and the animals within 160 m, and nothing about anyone further off; those within 70 m are sent fifteen times a second and the rest about four. A player or animal that goes out of view disappears and comes back when it is near again. Members of a civilization are still told where the others are every two seconds, for the map. Wild animals with no player anywhere near stand still until someone comes.
+
+### Trying a crowd
+
+`crowd.cmd` finds out how many players a server can hold without gathering them. It starts a server with nobody at it and one more program that joins as a hundred stand-in players, who walk about and swing their arms, then prints what the server said.
+
+```
+.\crowd.cmd
+.\crowd.cmd 200
+.\crowd.cmd 100 -Together
+```
+
+The last form starts everyone in the first town, which is the hardest case: everybody can see everybody. The stand-ins do not gather, build, or fight, so a crowd of real players would ask more of the server than they do.
+
+Measured on one PC that ran the server and the crowd together, on the island as it is now (640 m across):
+
+| Players | Before | Now |
+|---|---|---|
+| 20 | Fine. Server sends 540 KB a second | Fine. 135 KB a second |
+| 60 | Players start to be thrown off | Fine |
+| 100 | Half the crowd is thrown off | Fine. 61% of one processor core, 760 KB a second |
+| 150 | | Fine. 74% of a core, 1.5 MB a second |
+| 200 | | Holds, at 91% of a core and 2.5 MB a second: the limit on this PC |
+| 100 in one town | | Fine. 3 MB a second, falling as they walk apart |
+
+A server with nobody on it uses about a tenth of a core.
 
 ### Who decides what
 
-The server holds every character: what they carry, their health, hunger, thirst and warmth, and where they wake up. Crafting, building, eating, cooking, feeding animals, and fishing are all requests that the server checks against what it knows, so a tampered game cannot give itself items. Blows between players, arrows, and damage to buildings are worked out by the server from where it knows everyone to be, and it keeps each player's stamina. Movement is each player's own, but the server will not believe a player who claims to travel faster than a sprint, or than a trudge when overloaded: it keeps them where they were and tells their game to put them back.
+The server holds every character: what they carry, their health, hunger, thirst and warmth, and where they wake up. Crafting, building, eating, cooking, feeding animals, and fishing are all requests that the server checks against what it knows, so a tampered game cannot give itself items. Blows between players, arrows, and damage to buildings are worked out by the server from where it knows everyone to be, and it keeps each player's stamina. Movement is still each player's own (the server moving every player is yet to come), but the server will not believe a player who claims to travel faster than a sprint, or than a trudge when overloaded: it keeps them where they were and tells their game to put them back.
 
 ## Controls
 
@@ -320,7 +349,7 @@ src/       game scripts
 
 The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Items and recipes are in `src/items.gd`, skills and the level curve in `src/skills.gd`, building pieces in `src/structure.gd`, settings in `src/settings.gd`, civilizations in `src/civs.gd`, fighting in `src/combat.gd`, and animals in `src/creature.gd`. The look shared by every menu is in `src/ui.gd`.
 
-The numbers that set how the game plays (how fast hunger falls, how hard a wolf bites, what war costs) are gathered in `src/balance.gd`. The self-tests are in `src/world_tests.gd`, which is only loaded when a test is asked for.
+The numbers that set how the game plays (how fast hunger falls, how hard a wolf bites, what war costs) are gathered in `src/balance.gd`. The self-tests are in `src/world_tests.gd`, which is only loaded when a test is asked for. The stand-in players are `src/stand_in.gd`, and `src/crowd.gd` makes a crowd of them.
 
 ## Command-line options
 
@@ -347,7 +376,10 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-market` | Self-test: the safe zone, selling to the town, offers, and the bank |
 | `--test-trade` | Self-test for a host and a client together: an exchange deal and a hand-to-hand trade |
 | `--test-civ` | Self-test: founding a civilization, giving, an outpost, upkeep, and taking the hall down |
-| `--max-players=N` | With `--host` or `--server`: how many can play, from 2 to 32 (8 if not given) |
+| `--max-players=N` | With `--host` or `--server`: how many can play, from 2 to 500 (8 if not given) |
+| `--stats` | With `--host` or `--server`: print every five seconds how hard the server is working |
+| `--crowd=N` | With `--join=ADDRESS`: join as N stand-in players and no real one. `--crowd-seconds=S` leaves after S seconds; `--crowd-together` starts them all in the first town. `crowd.cmd` does all of it |
+| `--test-far` | Self-test for a host and a client together: going out of view of each other and of animals, and coming back |
 | `--test-settings` | Self-test: the first steps guide, changing keys, and the settings screen |
 | `--test-lan` | Self-test: sit at the menu for five seconds and report the games heard on the network |
 | `--test-speed` | Self-test for a client of a server that is not taking test requests: claim to jump 70 m and see whether the server puts you back |

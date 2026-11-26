@@ -13,7 +13,7 @@ That roadmap was about **breadth**: getting every system to exist. This one has 
 
 **What holds it back:**
 
-- **It has never held a crowd.** Nothing above two players has been tried. Every animal is sent to every player ten times a second, each player's own game decides where they are, and the island is 600 metres across, which a hundred players would strip in an evening.
+- **It had never held a crowd.** When this was written nothing above two players had been tried, and every animal and player was sent to every player. That part is now fixed (see 2.2). Each player's own game still decides where they are, and the island is 640 metres across, which a hundred players would strip in an evening.
 - **Nothing has been played by hand.** Every rate, price, and damage number is a first guess, and no sound has been listened to.
 - **Systems are wide but shallow.** There are three kinds of animal, one kind of wall, one way to fight with each weapon, and little to find by exploring.
 - **Checking is slow.** The self-tests print lines that have to be read by eye, and nearly all the game's rules live in one file of 3,800 lines.
@@ -82,6 +82,24 @@ Everything else in a shared world rests on this, so it comes straight after the 
 - **Improve: war hours and upkeep on real time**, since an always-on world goes through a game day every eight minutes.
 
 **Done when:** a hundred stand-in players share a world for an hour, the server keeps up, and none of them can be anywhere the server did not put them.
+
+**Built so far:**
+
+- **Stand-in players.** `crowd.cmd` starts a server and joins it as any number of stand-ins, who walk and swing, and reports frames, data sent, and processor use. `test.cmd` joins as 25 of them on every run.
+- **Each player is sent only what is near.** Games tell only the server where they are; the server passes on players within 200 m and animals within 160 m, the far ones at a quarter of the rate. A second test checks that a player and animals really vanish out of view and return.
+- **Animals sleep.** Wild animals with no player near stand still. An empty server fell from 44% of a processor core to 10%.
+- **A server draws nothing.** No sky, display, sounds, or bodies with shapes for players nobody is watching.
+- **Up to 500 players** can be asked for, where the limit was 32.
+
+**What the measurements say** (one PC running the server and the crowd together):
+
+- Before: players began to be thrown off at 60, and at 100 half were.
+- Now: 100 use 61% of one core and 760 KB a second; 150 use 74%; 200 hold at 91%, which is the limit on this PC.
+- The island is the next limit, not the server. At 640 m across almost everyone is within 200 m of dozens of others, so "only what is near" saves less than it will on a larger map.
+- Animals are the largest cost per head: 62 of them awake take a third of a core. More animals on a larger map need them cheaper as well as asleep.
+- Stand-ins only walk and swing. Real players gather, build, and fight, and the tests so far ran for under a minute, not an hour.
+
+**Still to do in 2.2:** the server moving every player; the larger map loaded in pieces, with animals and resources kept by the piece; accounts; saving that scales (the whole world is still written every minute and each time a player leaves); the list of worlds; tools for whoever runs a world; and war hours on real time. Gathering, building, and other one-off events are still told to every player however far away.
 
 ### 2.3 Fighting and danger (M)
 

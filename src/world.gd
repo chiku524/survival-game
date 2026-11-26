@@ -41,6 +41,25 @@ const MAX_BUILD_DISTANCE := 11.0
 const MAX_FEED_DISTANCE := 7.5
 const CREATURE_SYNC_INTERVAL := 0.1
 const CREATURES_PER_MESSAGE := 24
+## Numbers sent for each animal: which one, where, which way, gait, health.
+const CREATURE_FLOATS := 7
+## A game is only told of the players and animals this near its own player.
+const PLAYER_VIEW := 200.0
+const CREATURE_VIEW := 160.0
+const PLAYER_SYNC_INTERVAL := 0.066
+## Beyond this they are too small to see moving, and are sent only one time
+## in every FAR_EVERY.
+const NEAR_VIEW := 70.0
+const FAR_EVERY := 4
+const PLAYERS_PER_MESSAGE := 40
+## Members of a civilization are told where the others are this often,
+## however far apart, for the map.
+const FRIEND_SYNC_INTERVAL := 2.0
+## A player or animal not heard of for this long has gone out of view.
+const STALE_MS := 1200
+## Wild animals with no player within about this far stand still and wait.
+const WAKE_DISTANCE := 220.0
+const WAKE_INTERVAL := 0.25
 const TIME_SYNC_INTERVAL := 5.0
 const NEEDS_SYNC_INTERVAL := 0.2
 const AUTOSAVE_SECONDS := 60.0
@@ -100,6 +119,13 @@ var rng := RandomNumberGenerator.new()
 ## Server only: picks where animals come back, separate from the shared `rng`.
 var live_rng := RandomNumberGenerator.new()
 var creature_timer := 0.0
+var player_timer := 0.0
+var player_ticks := 0
+var wake_timer := 0.0
+var creature_ticks := 0
+var friend_timer := 0.0
+## Where the others in this player's civilization are: id to place on the map.
+var friends := {}
 var time_timer := 0.0
 ## Decided by the server; `rain_amount` eases towards it on every game.
 var raining := false
@@ -157,6 +183,11 @@ var civ_public := {"civs": [], "rel": {}, "who": {}, "wars": {}}
 ## Server: who may hurt whom, and how much.
 var combat
 var trades := {}
+## `--stats`: a server says every few seconds how hard it is working.
+var stats := false
+var stats_wait := 5.0
+var stats_frames := 0
+var stats_worst := 0.0
 
 
 func _ready() -> void:
@@ -181,6 +212,7 @@ func _ready() -> void:
 	var test_skin := false
 	var test_items := false
 	var test_seen := false
+	var test_far := false
 	var third_view := false
 	var test_speed := false
 	var test_settings := false
@@ -227,6 +259,8 @@ func _ready() -> void:
 			test_hold = true
 		elif arg == "--test-seen":
 			test_seen = true
+		elif arg == "--test-far":
+			test_far = true
 		elif arg == "--test-skin":
 			test_skin = true
 		elif arg == "--test-items":
@@ -260,6 +294,8 @@ func _ready() -> void:
 			weather_timer = 100000.0
 		elif arg == "--menu":
 			show_menu = true
+		elif arg == "--stats":
+			stats = true
 
 	_build_sky()
 
@@ -323,7 +359,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_bow or test_hold or test_skin or test_items or test_seen or test_settings
+	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_settings
 	allow_tests = allow_tests or testing
 	is_host = multiplayer.is_server()
 	my_key = _load_key(profile)
@@ -343,6 +379,9 @@ func _ready() -> void:
 			weather_timer = 100000.0
 		if dedicated:
 			# Nobody plays on this game; keep its player out of the world.
+			Engine.max_fps = 60
+			hud.set_process(false)
+			ambience.set_process(false)
 			player.set_physics_process(false)
 			player.global_position = Vector3(0.0, 500.0, 0.0)
 			print("Server ready on %s. The world is saved every minute and when a player leaves." % host_address)
@@ -356,7 +395,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "seen": test_seen, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "seen": test_seen, "far": test_far, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 func _process(delta: float) -> void:
@@ -365,21 +404,56 @@ func _process(delta: float) -> void:
 		time_of_day -= 24.0
 		day += 1
 	rain_amount = move_toward(rain_amount, 1.0 if raining else 0.0, delta / 12.0)
-	rain.emitting = rain_amount > 0.03
-	rain.amount_ratio = rain_amount
-	rain.global_position = player.global_position + Vector3(0.0, 11.0, 0.0)
-	_update_sky()
-	var land: Dictionary = claim_at(player.global_position)
-	var place: String = terrain.REGION_NAME[maxi(player.region, 1)]
-	if player.town != "":
-		place = player.town + " (safe)"
-	elif not land.is_empty():
-		place = "Land of %s" % land["name"]
-	var where: String = "%s   facing %s" % [place, player.heading()]
-	hud.set_clock(day, time_of_day, (where + "\n" + status_line()).strip_edges())
+	# A server with nobody at it has no sky, rain, or display to keep up.
+	if not dedicated:
+		rain.emitting = rain_amount > 0.03
+		rain.amount_ratio = rain_amount
+		rain.global_position = player.global_position + Vector3(0.0, 11.0, 0.0)
+		_update_sky()
+		var land: Dictionary = claim_at(player.global_position)
+		var place: String = terrain.REGION_NAME[maxi(player.region, 1)]
+		if player.town != "":
+			place = player.town + " (safe)"
+		elif not land.is_empty():
+			place = "Land of %s" % land["name"]
+		var where: String = "%s   facing %s" % [place, player.heading()]
+		hud.set_clock(day, time_of_day, (where + "\n" + status_line()).strip_edges())
 
 	if is_host:
 		_server_tick(delta)
+		if stats:
+			_count_stats(delta)
+	else:
+		# Players the server has stopped mentioning have gone out of view.
+		var now: int = Time.get_ticks_msec()
+		for id in remote_players:
+			if remote_players[id].has_target and now - remote_players[id].seen_ms > STALE_MS:
+				remote_players[id].lose()
+
+
+## Print how hard the server is working: how many frames it manages (fewer
+## than sixty means it cannot keep up), the longest one, and how much is
+## sent and received.
+func _count_stats(delta: float) -> void:
+	stats_frames += 1
+	stats_worst = maxf(stats_worst, delta)
+	stats_wait -= delta
+	if stats_wait > 0.0:
+		return
+	var sent := 0.0
+	var received := 0.0
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if enet != null and enet.host != null:
+		sent = enet.host.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA) / 1024.0 / 5.0
+		received = enet.host.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA) / 1024.0 / 5.0
+	var up := 0
+	for animal in creatures:
+		if animal.awake:
+			up += 1
+	print("STATS players=%d frames=%d a second, worst %d ms; animals awake %d of %d; sent %d KB a second, received %d" % [peer_key.size(), stats_frames / 5, int(stats_worst * 1000.0), up, creatures.size(), int(sent), int(received)])
+	stats_wait = 5.0
+	stats_frames = 0
+	stats_worst = 0.0
 
 
 func _physics_process(delta: float) -> void:
@@ -401,7 +475,7 @@ func _exit_tree() -> void:
 # --- Shared state and requests ----------------------------------------------
 
 func status_line() -> String:
-	var count: int = remote_players.size() + 1
+	var count: int = maxi(player_names.size(), 1)
 	if host_address != "":
 		return "Hosting on %s   Players: %d" % [host_address, count]
 	if count > 1:
@@ -678,8 +752,8 @@ func craft_problem(recipe: Dictionary, inventory: Dictionary, skills: Dictionary
 
 
 func send_player_state(pos: Vector3, yaw: float) -> void:
-	if not multiplayer.get_peers().is_empty():
-		sync_player.rpc(pos, yaw)
+	if not is_host:
+		srv_move.rpc_id(1, pos, yaw)
 
 
 func request_harvest(id: int) -> void:
@@ -879,8 +953,6 @@ func cl_world_state(state: Dictionary) -> void:
 	var names: Dictionary = state["names"]
 	for id in names:
 		player_names[id] = names[id]
-		if id != multiplayer.get_unique_id():
-			_ensure_remote(id)
 	var stocks: Dictionary = state["stocks"]
 	for id in stocks:
 		resources[id].set_stock(stocks[id], false)
@@ -905,16 +977,43 @@ func cl_world_state(state: Dictionary) -> void:
 func cl_player_joined(id: int, player_name: String) -> void:
 	player_names[id] = player_name
 	if id != multiplayer.get_unique_id():
-		_ensure_remote(id)
+		# Other games make a body for a player only once they come into view.
+		if is_host:
+			_ensure_remote(id)
 		player.show_message("%s joined" % player_name)
 
 
+## A game tells the server where its player is. Only the server hears it;
+## the server passes it on to the games whose players are near.
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func sync_player(pos: Vector3, yaw: float) -> void:
+func srv_move(pos: Vector3, yaw: float) -> void:
 	var id: int = multiplayer.get_remote_sender_id()
-	if is_host and not allow_tests and peer_key.has(id) and not _believable(id, pos):
+	if not is_host or not peer_key.has(id):
+		return
+	if not allow_tests and not _believable(id, pos):
 		return
 	_ensure_remote(id).set_target(pos, yaw)
+
+
+## The players near this game's own: who, and for each where and which way.
+@rpc("authority", "call_remote", "unreliable_ordered")
+func cl_players(ids: PackedInt32Array, data: PackedFloat32Array) -> void:
+	var now: int = Time.get_ticks_msec()
+	for n in ids.size():
+		if ids[n] == multiplayer.get_unique_id() or data.size() < n * 4 + 4:
+			continue
+		var avatar = _ensure_remote(ids[n])
+		avatar.set_target(Vector3(data[n * 4], data[n * 4 + 1], data[n * 4 + 2]), data[n * 4 + 3])
+		avatar.seen_ms = now
+
+
+## Where the others in this player's civilization are, for the map.
+@rpc("authority", "call_remote", "reliable")
+func cl_friends(ids: PackedInt32Array, spots: PackedVector2Array) -> void:
+	friends = {}
+	for n in mini(ids.size(), spots.size()):
+		if ids[n] != multiplayer.get_unique_id():
+			friends[ids[n]] = spots[n]
 
 
 ## Server: could this player have got from where they last were to `pos`?
@@ -1133,13 +1232,13 @@ func cl_structure_hit(id: int, health: float) -> void:
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func cl_creatures(first: int, data: PackedFloat32Array) -> void:
-	for n in data.size() / 6:
-		var i: int = first + n
-		if i >= creatures.size():
-			break
-		var o: int = n * 6
-		creatures[i].set_target(Vector3(data[o], data[o + 1], data[o + 2]), data[o + 3], int(data[o + 4]), data[o + 5])
+func cl_creatures(data: PackedFloat32Array) -> void:
+	for n in data.size() / CREATURE_FLOATS:
+		var o: int = n * CREATURE_FLOATS
+		var i: int = int(data[o])
+		if i < 0 or i >= creatures.size():
+			continue
+		creatures[i].set_target(Vector3(data[o + 1], data[o + 2], data[o + 3]), data[o + 4], int(data[o + 5]), data[o + 6])
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -2265,28 +2364,159 @@ func _server_tick(delta: float) -> void:
 		weather_timer = live_rng.randf_range(70.0, 150.0) if raining else live_rng.randf_range(220.0, 460.0)
 		time_timer = 0.0
 
+	wake_timer -= delta
+	if wake_timer <= 0.0:
+		wake_timer = WAKE_INTERVAL
+		_wake_creatures()
+
 	if multiplayer.get_peers().is_empty():
 		return
-	creature_timer -= delta
-	if creature_timer <= 0.0:
-		creature_timer = CREATURE_SYNC_INTERVAL
-		# Sent a herd at a time, to keep each message small enough to
-		# travel in one piece.
-		for first in range(0, creatures.size(), CREATURES_PER_MESSAGE):
-			var data := PackedFloat32Array()
-			for i in range(first, mini(first + CREATURES_PER_MESSAGE, creatures.size())):
-				var c = creatures[i]
-				data.append(c.global_position.x)
-				data.append(c.global_position.y)
-				data.append(c.global_position.z)
-				data.append(c.rotation.y)
-				data.append(float(c.gait))
-				data.append(c.health)
-			cl_creatures.rpc(first, data)
+	_send_nearby(delta)
 	time_timer -= delta
 	if time_timer <= 0.0:
 		time_timer = TIME_SYNC_INTERVAL
 		cl_time.rpc(day, time_of_day, raining)
+
+
+## Which square of a grid a place is in. Sorting things into squares as wide
+## as the view means only the nine squares around a player need looking at.
+func _cell(p: Vector3, size: float) -> Vector2i:
+	return Vector2i(floori(p.x / size), floori(p.z / size))
+
+
+## Server: let animals with nobody near stand still, and wake the rest.
+func _wake_creatures() -> void:
+	var lived_in := {}
+	if not dedicated:
+		lived_in[_cell(player.global_position, WAKE_DISTANCE)] = true
+	for id in remote_players:
+		if remote_players[id].has_target:
+			lived_in[_cell(remote_players[id].global_position, WAKE_DISTANCE)] = true
+	for animal in creatures:
+		var home: Vector2i = _cell(animal.global_position, WAKE_DISTANCE)
+		var near := false
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				near = near or lived_in.has(home + Vector2i(dx, dz))
+		animal.awake = near
+
+
+## Server: tell each game where the players and animals near its own player
+## are. Nothing further off is sent at all, which is what lets a world hold
+## many players.
+func _send_nearby(delta: float) -> void:
+	player_timer -= delta
+	creature_timer -= delta
+	friend_timer -= delta
+	var players_due: bool = player_timer <= 0.0
+	var creatures_due: bool = creature_timer <= 0.0
+	if not players_due and not creatures_due:
+		return
+
+	# Where everyone is, and which way they face.
+	var where := {}
+	var facing := {}
+	if not dedicated:
+		where[1] = player.global_position
+		facing[1] = player.rotation.y
+	for id in remote_players:
+		var avatar = remote_players[id]
+		if avatar.has_target and peer_key.has(id):
+			where[id] = avatar.target_pos
+			facing[id] = avatar.target_yaw
+
+	if players_due:
+		player_timer = PLAYER_SYNC_INTERVAL
+		player_ticks += 1
+		var cells := {}
+		for id in where:
+			var cell: Vector2i = _cell(where[id], PLAYER_VIEW)
+			if not cells.has(cell):
+				cells[cell] = []
+			cells[cell].append(id)
+		for id in where:
+			# The host's own game is this one and needs no message.
+			if id == 1:
+				continue
+			var at: Vector3 = where[id]
+			var home: Vector2i = _cell(at, PLAYER_VIEW)
+			# Each game gets the far ones on a different turn, to even the work out.
+			var reach: float = PLAYER_VIEW if (player_ticks + id) % FAR_EVERY == 0 else NEAR_VIEW
+			var ids := PackedInt32Array()
+			var data := PackedFloat32Array()
+			for dz in range(-1, 2):
+				for dx in range(-1, 2):
+					for other in cells.get(home + Vector2i(dx, dz), []):
+						var p: Vector3 = where[other]
+						if other == id or p.distance_squared_to(at) > reach * reach:
+							continue
+						ids.append(other)
+						data.append(p.x)
+						data.append(p.y)
+						data.append(p.z)
+						data.append(facing[other])
+						if ids.size() >= PLAYERS_PER_MESSAGE:
+							cl_players.rpc_id(id, ids, data)
+							ids = PackedInt32Array()
+							data = PackedFloat32Array()
+			if not ids.is_empty():
+				cl_players.rpc_id(id, ids, data)
+
+	if creatures_due:
+		creature_timer = CREATURE_SYNC_INTERVAL
+		creature_ticks += 1
+		var herds := {}
+		for animal in creatures:
+			var cell: Vector2i = _cell(animal.global_position, CREATURE_VIEW)
+			if not herds.has(cell):
+				herds[cell] = []
+			herds[cell].append(animal)
+		for id in where:
+			if id == 1:
+				continue
+			var at: Vector3 = where[id]
+			var home: Vector2i = _cell(at, CREATURE_VIEW)
+			var reach: float = CREATURE_VIEW if (creature_ticks + id) % FAR_EVERY == 0 else NEAR_VIEW
+			var data := PackedFloat32Array()
+			for dz in range(-1, 2):
+				for dx in range(-1, 2):
+					for c in herds.get(home + Vector2i(dx, dz), []):
+						var p: Vector3 = c.global_position
+						if p.distance_squared_to(at) > reach * reach:
+							continue
+						data.append(float(c.index))
+						data.append(p.x)
+						data.append(p.y)
+						data.append(p.z)
+						data.append(c.rotation.y)
+						data.append(float(c.gait))
+						data.append(c.health)
+						# A herd at a time, so each message travels in one piece.
+						if data.size() >= CREATURES_PER_MESSAGE * CREATURE_FLOATS:
+							cl_creatures.rpc_id(id, data)
+							data = PackedFloat32Array()
+			if not data.is_empty():
+				cl_creatures.rpc_id(id, data)
+
+	if friend_timer <= 0.0:
+		friend_timer = FRIEND_SYNC_INTERVAL
+		var groups := {}
+		for id in where:
+			var c: int = civ_public["who"].get(id, 0)
+			if c != 0:
+				if not groups.has(c):
+					groups[c] = []
+				groups[c].append(id)
+		for c in groups:
+			var ids := PackedInt32Array(groups[c])
+			var spots := PackedVector2Array()
+			for id in ids:
+				spots.append(Vector2(where[id].x, where[id].z))
+			for id in ids:
+				if id == 1:
+					cl_friends(ids, spots)
+				else:
+					cl_friends.rpc_id(id, ids, spots)
 
 
 func _ensure_remote(id: int) -> Node3D:
@@ -2295,7 +2525,8 @@ func _ensure_remote(id: int) -> Node3D:
 		remote_players[id].set_player_name(known_name)
 		return remote_players[id]
 	var avatar = RemotePlayerScript.new()
-	avatar.setup(id, known_name)
+	# A server with nobody at it needs something to hit and nothing to look at.
+	avatar.setup(id, known_name, false, dedicated)
 	add_child(avatar)
 	avatar.hold(shown.get(id, ""))
 	remote_players[id] = avatar
@@ -2308,6 +2539,7 @@ func _on_peer_disconnected(id: int) -> void:
 		remote_players[id].queue_free()
 		remote_players.erase(id)
 	shown.erase(id)
+	friends.erase(id)
 	# Animals whose owner has gone wait where they are until the owner is back.
 	if is_host:
 		for animal in creatures:

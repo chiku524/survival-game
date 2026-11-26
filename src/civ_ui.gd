@@ -315,12 +315,12 @@ class MapView extends Control:
 			draw_string(font, at + Vector2(8.0, 5.0), town.town_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.92, 0.6))
 
 		# Only your own people are shown, so the map cannot be used to hunt.
-		for id in world.remote_players:
+		for id in world.friends:
 			if mine != 0 and world.civ_public["who"].get(id, 0) == mine:
-				var p: Vector3 = world.remote_players[id].global_position
-				draw_circle(spot(p.x, p.z), 4.0, Color.WHITE)
-				draw_string_outline(font, spot(p.x, p.z) + Vector2(7.0, 4.0), world.player_names.get(id, ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color.BLACK)
-				draw_string(font, spot(p.x, p.z) + Vector2(7.0, 4.0), world.player_names.get(id, ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
+				var p: Vector2 = world.friends[id]
+				draw_circle(spot(p.x, p.y), 4.0, Color.WHITE)
+				draw_string_outline(font, spot(p.x, p.y) + Vector2(7.0, 4.0), world.player_names.get(id, ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color.BLACK)
+				draw_string(font, spot(p.x, p.y) + Vector2(7.0, 4.0), world.player_names.get(id, ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
 
 		# You: an arrow pointing the way you face.
 		var me: Vector3 = ui.player.global_position

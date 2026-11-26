@@ -1,0 +1,233 @@
+extends "res://src/world.gd"
+## A stand-in player: something that joins a world, walks about, and swings
+## its arm, so that a server can be tried with a crowd nobody had to gather.
+##
+## It is the world script with everything taken out. Being the same script is
+## what lets it talk to a real server: both ends must agree on every message.
+## It builds no island and shows nothing; it only answers messages by doing
+## nothing, and sends where it is as a real game would.
+##
+## crowd.gd makes these. See "Trying a crowd" in the README.
+
+## Which stand-in this is, from 1.
+var number := 0
+## The island's heights, shared by every stand-in.
+var land
+## True to start in the first town, as newcomers do; otherwise anywhere.
+var together := false
+var joined := false
+var here := Vector3.ZERO
+var facing := 0.0
+var goal := Vector3.ZERO
+var pace := 4.0
+var send_wait := 0.0
+var act_wait := 4.0
+var dice := RandomNumberGenerator.new()
+## Messages about other players and animals that reached this stand-in.
+var heard := 0
+
+
+func _ready() -> void:
+	pass
+
+
+func _physics_process(_delta: float) -> void:
+	pass
+
+
+func _exit_tree() -> void:
+	pass
+
+
+## The server has answered: say who this is.
+func begin() -> void:
+	dice.seed = number * 7919 + 1
+	var town: Vector2 = TOWNS[0][1]
+	here = _on_land(town.x + dice.randf_range(-6.0, 6.0), town.y + 9.0 + dice.randf_range(-6.0, 6.0))
+	if not together:
+		for attempt in 200:
+			var reach: float = land.play_radius()
+			var x: float = dice.randf_range(-reach, reach)
+			var z: float = dice.randf_range(-reach, reach)
+			if land.height_at(x, z) > 1.0:
+				here = _on_land(x, z)
+				break
+	goal = here
+	srv_join.rpc_id(1, "Stand-in %d" % number, "stand-in-%04d" % number)
+	joined = true
+
+
+func _process(delta: float) -> void:
+	if not joined:
+		return
+	var way := Vector2(goal.x - here.x, goal.z - here.z)
+	if way.length() < 1.0:
+		_new_goal()
+	else:
+		var step: Vector2 = way.normalized() * pace * delta
+		if land.height_at(here.x + step.x, here.z + step.y) < 0.4:
+			# The sea is that way.
+			_new_goal()
+		else:
+			here = _on_land(here.x + step.x, here.z + step.y)
+			facing = atan2(-step.x, -step.y)
+
+	send_wait -= delta
+	if send_wait <= 0.0:
+		send_wait = PlayerScript.NET_INTERVAL
+		srv_move.rpc_id(1, here, facing)
+
+	act_wait -= delta
+	if act_wait <= 0.0:
+		act_wait = dice.randf_range(3.0, 8.0)
+		srv_do.rpc_id(1, "swing", null)
+
+
+func _on_land(x: float, z: float) -> Vector3:
+	return Vector3(x, maxf(land.height_at(x, z), 0.0) + 0.1, z)
+
+
+## Somewhere dry within a short walk. One time in five it is run to.
+func _new_goal() -> void:
+	pace = PlayerScript.SPRINT_SPEED if dice.randf() < 0.2 else PlayerScript.WALK_SPEED
+	for attempt in 20:
+		var x: float = here.x + dice.randf_range(-80.0, 80.0)
+		var z: float = here.z + dice.randf_range(-80.0, 80.0)
+		if Vector2(x, z).length() < land.play_radius() and land.height_at(x, z) > 1.0:
+			goal = Vector3(x, 0.0, z)
+			return
+	goal = here
+
+
+# --- What the server says ------------------------------------------------------
+# Only where the stand-in has been put matters to it; the rest is counted or
+# thrown away. Every message a game can be sent needs an answer here, or the
+# real one would run and look for an island that was never built.
+
+func cl_world_state(state: Dictionary) -> void:
+	var you: Dictionary = state["you"]
+	if you["has_pos"]:
+		here = you["pos"]
+		goal = here
+
+
+func cl_correct(to: Vector3) -> void:
+	here = to
+	goal = here
+
+
+func cl_respawn(to: Vector3, _reason: String) -> void:
+	here = to
+	goal = here
+
+
+func cl_players(ids: PackedInt32Array, _data: PackedFloat32Array) -> void:
+	heard += ids.size()
+
+
+func cl_creatures(data: PackedFloat32Array) -> void:
+	heard += data.size() / CREATURE_FLOATS
+
+
+func cl_friends(_ids: PackedInt32Array, _spots: PackedVector2Array) -> void:
+	pass
+
+
+func cl_civs(_public: Dictionary) -> void:
+	pass
+
+
+func cl_civ(_state: Dictionary, _open: bool) -> void:
+	pass
+
+
+func cl_player_joined(_id: int, _player_name: String) -> void:
+	pass
+
+
+func cl_creature_owner(_index: int, _owner_id: int, _staying: bool, _owner_name: String) -> void:
+	pass
+
+
+func cl_notice(_text: String) -> void:
+	pass
+
+
+func cl_shown(_id: int, _item: String) -> void:
+	pass
+
+
+func cl_swing(_id: int) -> void:
+	pass
+
+
+func cl_resource_update(_id: int, _stock: int) -> void:
+	pass
+
+
+func cl_structure_add(_id: int, _kind: String, _pos: Vector3, _yaw: float, _owner_id: int) -> void:
+	pass
+
+
+func cl_structure_remove(_id: int) -> void:
+	pass
+
+
+func cl_inventory(_items: Dictionary, _gained: Dictionary, _wear: Dictionary) -> void:
+	pass
+
+
+func cl_bag_add(_id: int, _at: Vector3, _label: String) -> void:
+	pass
+
+
+func cl_bag_remove(_id: int) -> void:
+	pass
+
+
+func cl_chest(_id: int, _items: Dictionary, _title: String) -> void:
+	pass
+
+
+func cl_exchange(_state: Dictionary) -> void:
+	pass
+
+
+func cl_trade(_state: Dictionary) -> void:
+	pass
+
+
+func cl_trade_end(_text: String) -> void:
+	pass
+
+
+func cl_needs(_health: float, _hunger: float, _thirst: float, _warmth: float, _sheltered: bool, _stamina: float) -> void:
+	pass
+
+
+func cl_fish_bite(_keys: String, _seconds: float) -> void:
+	pass
+
+
+func cl_xp(_skill: String, _total: int, _gained: int) -> void:
+	pass
+
+
+func cl_fish_end(_text: String) -> void:
+	pass
+
+
+func cl_hurt(_text: String, _blocked: bool) -> void:
+	pass
+
+
+func cl_arrow(_from: Vector3, _to: Vector3) -> void:
+	pass
+
+
+func cl_structure_hit(_id: int, _health: float) -> void:
+	pass
+
+
+func cl_time(_new_day: int, _new_time: float, _new_raining: bool) -> void:
+	pass

@@ -23,6 +23,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_war(shot_path)
 	elif on["seen"]:
 		_test_seen(shot_path)
+	elif on["far"]:
+		_test_far()
 	elif on["civ"]:
 		_test_civ(shot_path)
 	elif on["civs"]:
@@ -618,6 +620,43 @@ func _test_seen(shot_path: String) -> void:
 		# Let the client finish before the game it is in goes away.
 		await get_tree().create_timer(3.0).timeout
 	get_tree().quit()
+
+
+## `--test-far` is run by a host and a client together. The client goes a long
+## way off and comes back: while it is away it must stop being told of the
+## host and of animals that are out of view, and then be told again.
+func _test_far() -> void:
+	while remote_players.is_empty():
+		await get_tree().create_timer(0.2).timeout
+	var other: int = remote_players.keys()[0]
+	var theirs = remote_players[other]
+	await get_tree().create_timer(2.0).timeout
+	var start: Vector3 = player.global_position
+	print("TEST near: other_seen=%s %s" % [theirs.has_target and theirs.visible, _animals_seen()])
+	if not is_host:
+		var town: Vector3 = towns[2].position
+		player.global_position = Vector3(town.x, terrain.height_at(town.x, town.z + 9.0) + 1.0, town.z + 9.0)
+	await get_tree().create_timer(4.0).timeout
+	var apart: float = start.distance_to(player.global_position) if not is_host else start.distance_to(theirs.target_pos)
+	print("TEST far: apart=%d other_seen=%s %s" % [int(apart), theirs.has_target and theirs.visible, _animals_seen()])
+	if not is_host:
+		player.global_position = start
+	await get_tree().create_timer(4.0).timeout
+	print("TEST back: apart=%d other_seen=%s %s" % [int(player.global_position.distance_to(theirs.global_position)), theirs.has_target and theirs.visible, _animals_seen()])
+	if is_host:
+		await get_tree().create_timer(3.0).timeout
+	get_tree().quit()
+
+
+## How many animals this game is showing, and how far off the furthest is.
+func _animals_seen() -> String:
+	var count := 0
+	var furthest := 0.0
+	for animal in creatures:
+		if not animal.lost:
+			count += 1
+			furthest = maxf(furthest, animal.global_position.distance_to(player.global_position))
+	return "animals_seen=%d of %d furthest=%d m" % [count, creatures.size(), int(furthest)]
 
 
 ## `--test-war` is run by a host and a client together: blows, blocking and

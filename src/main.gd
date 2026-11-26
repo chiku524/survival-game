@@ -6,6 +6,7 @@ const Sounds := preload("res://src/sounds.gd")
 const Settings := preload("res://src/settings.gd")
 const SettingsUi := preload("res://src/settings_ui.gd")
 const Ui := preload("res://src/ui.gd")
+const CrowdScript := preload("res://src/crowd.gd")
 
 const PORT := 24565
 ## Hosts call out on this port every couple of seconds so that games on the
@@ -21,6 +22,8 @@ var status: Label
 var buttons: Array[Button] = []
 var world: Node3D
 var max_players := 8
+## The most players a server will take, whatever it is asked for.
+const MOST_PLAYERS := 500
 var settings: Control
 var games_box: VBoxContainer
 ## Games heard on the network: address to {name, players, max, heard}.
@@ -58,8 +61,12 @@ func _ready() -> void:
 
 	# Command-line shortcuts: --solo, --host, --join=ADDRESS, --name=NAME,
 	# --server (host with nobody playing), --mute, and --dump-sounds=FOLDER
-	# to save every sound as a WAV file.
+	# to save every sound as a WAV file. --crowd=N with --join=ADDRESS joins
+	# as N stand-in players instead of one real one.
 	var mode := ""
+	var crowd := 0
+	var crowd_seconds := 0.0
+	var crowd_together := false
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--mute":
 			AudioServer.set_bus_mute(0, true)
@@ -76,13 +83,31 @@ func _ready() -> void:
 		elif arg.begins_with("--name="):
 			name_edit.text = arg.trim_prefix("--name=")
 		elif arg.begins_with("--max-players="):
-			max_players = clampi(int(arg.trim_prefix("--max-players=")), 2, 32)
+			max_players = clampi(int(arg.trim_prefix("--max-players=")), 2, MOST_PLAYERS)
+		elif arg.begins_with("--crowd="):
+			crowd = clampi(int(arg.trim_prefix("--crowd=")), 1, MOST_PLAYERS)
+		elif arg.begins_with("--crowd-seconds="):
+			crowd_seconds = float(arg.trim_prefix("--crowd-seconds="))
+		elif arg == "--crowd-together":
+			crowd_together = true
 		elif arg == "--test-lan":
 			lan_test = 5.0
 		elif arg.begins_with("--screenshot=") and mode == "":
 			mode = "--solo"
 		elif arg.begins_with("--shot-menu="):
 			_shoot_menu(arg.trim_prefix("--shot-menu="))
+	if crowd > 0:
+		menu.visible = false
+		Engine.max_fps = 60
+		var stand_ins = CrowdScript.new()
+		stand_ins.name = "Crowd"
+		stand_ins.address = ip_edit.text.strip_edges() if ip_edit.text.strip_edges() != "" else "127.0.0.1"
+		stand_ins.port = PORT
+		stand_ins.count = crowd
+		stand_ins.seconds = crowd_seconds
+		stand_ins.together = crowd_together
+		add_child(stand_ins)
+		return
 	match mode:
 		"--solo":
 			_start_solo()
