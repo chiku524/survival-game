@@ -10,7 +10,7 @@ const ACTIONS := [
 	["use", "Use, gather, feed, fish, drink", KEY_E], ["eat", "Eat", KEY_F], ["bandage", "Use a bandage", KEY_H],
 	["shoot", "Loose an arrow", KEY_Q], ["take_apart", "Take apart or break down", KEY_X], ["turn", "Turn the piece being built", KEY_R],
 	["trade", "Trade with a player", KEY_T], ["menu", "Craft, build, skills", KEY_TAB], ["civ", "Civilization", KEY_C],
-	["map", "Map", KEY_N], ["mute", "Sound on or off", KEY_M],
+	["map", "Map", KEY_N], ["mute", "Sound on or off", KEY_M], ["view", "First or third person", KEY_V],
 ]
 ## The letters written in prompts, and the action each stands for.
 const PROMPT_KEYS := {"E": "use", "X": "take_apart", "T": "trade", "R": "turn", "Q": "shoot", "F": "eat", "H": "bandage", "C": "civ", "N": "map"}
@@ -20,6 +20,8 @@ static var volume := 1.0
 static var fov := 75.0
 static var fullscreen := false
 static var tutorial := true
+## Seen from behind the shoulder instead of through the eyes.
+static var third := false
 static var keys := {}
 static var recent: Array = []
 ## Set when tests run, so a tester's own settings change nothing.
@@ -48,6 +50,7 @@ static func load_file() -> void:
 	fov = clampf(config.get_value("play", "fov", 75.0), 60.0, 100.0)
 	fullscreen = config.get_value("play", "fullscreen", false)
 	tutorial = config.get_value("play", "tutorial", true)
+	third = config.get_value("play", "third", false)
 	recent = config.get_value("play", "recent", [])
 	for action in ACTIONS:
 		keys[action[0]] = int(config.get_value("keys", action[0], action[2]))
@@ -62,6 +65,7 @@ static func save_file() -> void:
 	config.set_value("play", "fov", fov)
 	config.set_value("play", "fullscreen", fullscreen)
 	config.set_value("play", "tutorial", tutorial)
+	config.set_value("play", "third", third)
 	config.set_value("play", "recent", recent)
 	for action in keys:
 		config.set_value("keys", action, keys[action])

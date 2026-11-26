@@ -20,8 +20,9 @@ Playable prototype, built with [Godot 4](https://godotengine.org/) (made on 4.7)
 - Day/night cycle with a moving sun, drifting clouds, starry nights, and passing rain showers
 - Health, hunger, thirst, stamina, and warmth; sprinting burns food and water faster, long falls hurt, and cold nights, rain, and water chill you
 - Gathering wood, stone, berries, and fiber; used-up trees, rocks, and bushes grow back over time
-- Ten skills that level up as you use them and are never lost, and five tiers of trees, ore, fish, and tools that they open up
-- Crafting: axes, pickaxes, and spears in stone and four metals, plus a fishing rod, hide and leather armor, a leather pack, and bandages
+- Eleven skills that level up as you use them and are never lost, and five tiers of trees, ore, fish, and tools that they open up
+- Crafting: axes, pickaxes, and spears in stone and four metals, swords in the four metals, plus a fishing rod, hide and leather armor, a fur coat, a shield, a knife, a torch, a waterskin, a leather pack, bandages, salve, stew, and dried meat
+- A view through the eyes or from behind the shoulder: press V to change
 - Fishing: cast into open water, then press a random run of keys before the time runs out
 - Building: floors, walls, doorways, and roofs that snap together into houses, plus campfires, beds, furnaces, workbenches, and chests
 - Fighting decided by the server: stamina, blocking, bows, armor tiers, and rules for who may fight where
@@ -46,11 +47,14 @@ Press **Tab** for the craft and build menu.
 
 ![Craft and build menu](docs/crafting.png)
 
-- **Materials:** trees give wood, rocks give stone, and bushes give berries and fiber. Animals give raw meat when they fall, and the body lies where it fell for a while: aim at it and press E to skin it for its hide. Two hides tan into one leather at a tanning rack (Tab, Build), and leather makes leather armor and a pack that lets you carry 40 more.
-- **Tools:** the axe and pickaxe double what you gather. The spear is the best weapon; without one you fight with the axe or your fists. The game shows and uses whatever suits the job unless you turn the mouse wheel, which goes round everything you can hold: spears, axes, pickaxes, and the bow. A blow is then struck with what you hold (a pickaxe or bow is worth no more than fists), a click with the bow in hand looses an arrow, and trees and rocks are still worked with the right tool whatever you hold. One stop on the wheel hands the choice back to the game.
+- **Materials:** trees give wood, rocks give stone, and bushes give berries and fiber. Animals give raw meat when they fall, and the body lies where it fell for a while: aim at it and press E to skin it for its hide. Two hides tan into one leather at a tanning rack (Tab, Build), and leather makes leather armor and a pack that lets you carry 40 more. A knife (1 wood, 2 stone, 1 fiber) gets one more hide from every body.
+- **Tools:** the axe and pickaxe double what you gather. The spear has the longest reach, and from copper up a sword hits harder still but reaches no further than an axe; without either you fight with the axe or your fists. The game shows and uses whatever suits the job unless you turn the mouse wheel, which goes round everything you can hold: swords, spears, axes, pickaxes, the bow, and the torch. A blow is then struck with what you hold (a pickaxe, bow or torch is worth no more than fists), a click with the bow in hand looses an arrow, and trees and rocks are still worked with the right tool whatever you hold. One stop on the wheel hands the choice back to the game.
 - **Animals:** deer run away. Boars charge when you get close and can be outrun. Wolves are faster than you can walk, so fight, sprint, or get to a fire. Killed animals return elsewhere after a few minutes.
-- **Food:** cook raw meat and fish at a campfire (E), then eat with F. Cooked meat fills the most, then cooked fish, then berries.
-- **Warmth:** it drops at night, in the rain, and fastest in water. A campfire restores it quickly, a roof keeps the rain off and halves the night chill, and hide armor halves all of it. At zero you start losing health.
+- **Food:** cook raw meat and fish at a campfire (E), then eat with F. Cooked meat fills the most, then cooked fish, then berries. Stew (1 cooked meat and 3 berries, made in the menu beside a campfire) fills more than anything and quenches thirst too. Raw meat dries on a tanning rack into dried meat, which weighs next to nothing.
+- **Water:** drink at any water's edge with E. With a waterskin (2 leather, 2 fiber) the same drink fills it, and pressing E away from water, aimed at nothing, drinks from it.
+- **Light:** a torch (2 wood, 2 fiber) lights the ground around you while it is the thing you hold. Other players do not see its light yet.
+- **Wounds:** H uses a bandage or a salve (3 berries, 2 fiber). A salve heals twice as much, and is kept for wounds a bandage would not cover.
+- **Warmth:** it drops at night, in the rain, and fastest in water. A campfire restores it quickly, a roof keeps the rain off and halves the night chill, and hide armor halves all of it. A fur coat (6 hides, 2 leather, 4 fiber) cuts it by 70%, and is worn over any armor. At zero you start losing health.
 - **Building:** pick a piece from the menu and it follows your aim. Left click places it, R turns it, the mouse wheel changes piece, and right click stops. Start with a floor; walls snap to its edges and roofs sit on the walls. Aim at a piece and press X to take it apart for half the materials.
 - **Bed:** placing a bed makes it the place you wake up after dying.
 
@@ -95,7 +99,7 @@ Every blow is decided by the server, which knows where everyone is, what they ca
 - **Swings and stamina:** a swing costs 10 stamina and a bow shot 14. Sprinting spends the same stamina, so arriving out of breath matters. With too little you cannot swing.
 - **Blocking:** hold the **right mouse button**. A blow or bite from the front does 30% of its harm and costs you stamina instead; with none left your guard breaks. You walk slowly and cannot swing while blocking, and stamina does not come back.
 - **Bows:** craft a Bow and Arrows (five at a time), and press **Q** to loose one where you are looking, up to 45 m. Arrows fly straight and work on animals too.
-- **Armor:** copper, iron, cobalt and star armor take 50%, 58%, 66% and 74% off blows and bites, against 40% for hide and 45% for leather. Only the best piece you carry counts, and hide and leather are still the warmest.
+- **Armor:** copper, iron, cobalt and star armor take 50%, 58%, 66% and 74% off blows and bites, against 40% for hide and 45% for leather. Only the best piece you carry counts, and of the armors hide and leather are the warmest. A wooden shield (8 wood, 2 leather, 4 fiber) makes a raised guard stop 85% of a blow instead of 70%.
 - **Against players** weapons do 60% of what they do to animals. A player killed by another drops a bag like anyone else.
 
 Where you may fight another player:
@@ -285,6 +289,7 @@ The server holds every character: what they carry, their health, hunger, thirst 
 | Right mouse (hold) | Block |
 | Q | Loose an arrow |
 | M | Sound off / on |
+| V | First or third person |
 
 Every key except Esc and the mouse buttons can be changed in Settings.
 | R / mouse wheel / right click | While building: turn, change piece, stop |
@@ -334,6 +339,8 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-settings` | Self-test: the first steps guide, changing keys, and the settings screen |
 | `--test-lan` | Self-test: sit at the menu for five seconds and report the games heard on the network |
 | `--test-speed` | Self-test for a client of a server that is not taking test requests: claim to jump 70 m and see whether the server puts you back |
+| `--test-items` | Self-test: the knife, waterskin, salve, stew, dried meat, fur coat, shield, sword, torch, and the third-person view |
+| `--third` | Start in third person |
 | `--test-skin` | Self-test: killing a deer, skinning the body, tanning, making a pack, and the wheel in the open menu |
 | `--test-hold` | Self-test: turning the mouse wheel through what is carried, and striking with what is held |
 | `--test-bow` | Self-test: making arrows and shooting a deer |

@@ -9,6 +9,8 @@ const Skills := preload("res://src/skills.gd")
 const StructureScript := preload("res://src/structure.gd")
 const Sounds := preload("res://src/sounds.gd")
 const Settings := preload("res://src/settings.gd")
+const Held := preload("res://src/held.gd")
+const RemotePlayerScript := preload("res://src/remote_player.gd")
 
 const WALK_SPEED := 4.6
 const SPRINT_SPEED := 7.8
@@ -34,7 +36,11 @@ const NET_INTERVAL := 0.05
 const SWING_INTERVAL := 0.45
 const HAND_REST := Vector3(0.36, -0.33, -0.5)
 ## Tool head colours: stone, copper, iron, cobalt, star metal.
-const HEAD_COLOR := [Color.WHITE, Color(0.5, 0.5, 0.52), Color(0.82, 0.48, 0.24), Color(0.62, 0.63, 0.66), Color(0.2, 0.36, 0.85), Color(0.9, 0.88, 1.0)]
+## Third person: how far behind, to the side of, and above the head the
+## camera sits.
+const THIRD_BACK := 3.2
+const THIRD_SIDE := 0.55
+const THIRD_UP := 0.3
 
 var world
 var terrain
@@ -84,6 +90,14 @@ var hand_item := ""
 ## What the player has chosen to hold with the mouse wheel, or "" to let
 ## the game show and use whatever suits the job.
 var held := ""
+## Seen from behind the shoulder instead of through the eyes.
+var third := false
+## How far back the camera is now; it glides between the two views.
+var cam_back := 0.0
+## The player's own body, shown only in third person.
+var figure: Node3D
+## The light of a torch in the hand.
+var torch: OmniLight3D
 var sneaking := false
 ## Holding the right mouse button: blows from the front do far less.
 var blocking := false
@@ -131,6 +145,21 @@ func _ready() -> void:
 	hand = Node3D.new()
 	hand.position = HAND_REST
 	camera.add_child(hand)
+
+	figure = RemotePlayerScript.new()
+	add_child(figure)
+	figure.setup(multiplayer.get_unique_id(), "", true)
+	figure.visible = false
+	third = third or Settings.third
+
+	torch = OmniLight3D.new()
+	torch.position = Vector3(0.5, 2.0, -0.8)
+	torch.light_color = Color(1.0, 0.72, 0.42)
+	torch.light_energy = 4.5
+	torch.omni_range = 20.0
+	torch.omni_attenuation = 1.3
+	torch.visible = false
+	add_child(torch)
 
 	ghost_mat = StandardMaterial3D.new()
 	ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -217,6 +246,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			"map":
 				if captured or hud.civ.map_panel.visible:
 					hud.civ.toggle_map()
+			"view":
+				if captured:
+					third = not third
+					Settings.third = third
+					Settings.save_file()
+					show_message("Third person" if third else "First person")
 			"mute":
 				if captured:
 					var off: bool = not AudioServer.is_bus_mute(0)
@@ -421,13 +456,23 @@ func _shoot() -> void:
 	elif swing_timer <= 0.0 and not blocking:
 		_swing()
 		swing_timer = 0.9
-		world.request("shoot", -camera.global_transform.basis.z)
+		# The arrow leaves from the chest, not from the camera, so send it
+		# at whatever the crosshair is on.
+		var dir: Vector3 = -camera.global_transform.basis.z
+		var chest: Vector3 = global_position + Vector3(0.0, 1.55, 0.0)
+		var hit: Dictionary = _aim(45.0)
+		var mark: Vector3 = hit["position"] if not hit.is_empty() else _eye() + dir * 45.0
+		if chest.distance_to(mark) > 2.5:
+			dir = (mark - chest).normalized()
+		world.request("shoot", dir)
 
 
 # --- Looking and acting -----------------------------------------------------
 
 func look_at_point(point: Vector3) -> void:
-	var to: Vector3 = point - camera.global_position
+	var to: Vector3 = point - (global_position + camera.position)
+	if third:
+		to = point - (global_position + Vector3(0.0, EYE_HEIGHT, 0.0))
 	rotation.y = atan2(-to.x, -to.z)
 	camera.rotation.x = atan2(to.y, Vector2(to.x, to.z).length())
 
@@ -439,9 +484,18 @@ func heading() -> String:
 	return points[posmod(roundi(rotation.y / (TAU / 8.0)), 8)]
 
 
+## Where aiming starts. Through the eyes that is the camera; in third person
+## it is the point on the line of sight level with the head, so that reach
+## is measured from the player and nothing behind them is aimed at.
+func _eye() -> Vector3:
+	var dir: Vector3 = -camera.global_transform.basis.z
+	var head: Vector3 = global_position + Vector3(0.0, EYE_HEIGHT - eye_drop, 0.0)
+	return camera.global_position + dir * maxf((head - camera.global_position).dot(dir), 0.0)
+
+
 ## What the crosshair is on, up to `reach` metres away. Empty if nothing.
 func _aim(reach: float) -> Dictionary:
-	var from: Vector3 = camera.global_position
+	var from: Vector3 = _eye()
 	var to: Vector3 = from - camera.global_transform.basis.z * reach
 	var query := PhysicsRayQueryParameters3D.create(from, to)
 	query.exclude = [get_rid()]
@@ -503,7 +557,9 @@ func _update_prompt() -> void:
 	if _cast_point() != null:
 		prompt = "[E] Cast your line"
 	elif _near_water():
-		prompt = "[E] Drink"
+		prompt = "[E] Drink" + (" and fill your waterskin" if count("Waterskin") > 0 else "")
+	elif count("Full Waterskin") > 0 and thirst < 70.0:
+		prompt = "[E] Drink from your waterskin"
 
 
 ## Left click: place, attack, or gather.
@@ -571,7 +627,7 @@ func _interact() -> void:
 	if cast != null:
 		start_fishing(cast)
 		world.request("cast", cast)
-	elif _near_water():
+	elif _near_water() or (count("Full Waterskin") > 0 and thirst < 95.0):
 		Sounds.play(self, "drink", -8.0)
 		world.request("drink")
 
@@ -620,7 +676,7 @@ func _eat() -> void:
 
 
 func _bandage() -> void:
-	if count("Bandage") > 0 and health < 100.0:
+	if Items.best_heal(inventory, 100.0 - health) != "" and health < 100.0:
 		Sounds.play(self, "rustle", -10.0)
 	world.request("bandage")
 
@@ -656,7 +712,7 @@ func _update_ghost() -> void:
 		return
 	var hit: Dictionary = _aim(BUILD_REACH)
 	var forward: Vector3 = -camera.global_transform.basis.z
-	var point: Vector3 = camera.global_position + forward * 5.0
+	var point: Vector3 = _eye() + forward * 5.0
 	var normal := Vector3.UP
 	if not hit.is_empty():
 		point = hit["position"]
@@ -708,6 +764,8 @@ func cycle_held(step: int) -> void:
 		show_message("Holding whatever suits the job")
 	elif held == "Bow":
 		show_message("Holding your bow: click to loose an arrow")
+	elif held == "Torch":
+		show_message("Holding your torch")
 	else:
 		show_message("Holding your %s" % held.to_lower())
 
@@ -720,7 +778,7 @@ func _update_hand() -> void:
 		held = ""
 		world.request("hold", "")
 	var want: String = held
-	for kind in ["spear", "axe", "pick"]:
+	for kind in ["sword", "spear", "axe", "pick"]:
 		if want != "":
 			break
 		want = Items.best_tool(inventory, kind)
@@ -731,44 +789,33 @@ func _update_hand() -> void:
 	hand_item = want
 	for child in hand.get_children():
 		child.queue_free()
-	var wood: Material = Mat.timber()
-	# The head is the colour of what it is made of.
-	var tier: int = Items.ITEMS[want]["tier"] if want != "" else 1
-	var stone: Material = Mat.make(HEAD_COLOR[tier], 0.8 if tier == 1 else 0.35)
+	rod_tip = null
+	torch.visible = want == "Torch"
+	figure.hold(want)
+	if want == "":
+		return
+	var tool: Node3D = Held.make(want)
+	hand.add_child(tool)
 	if want == "Fishing Rod":
 		# Held out to the right, leaning forward over the water.
-		var rod := Node3D.new()
-		rod.position = Vector3(0.12, 0.0, -0.2)
-		rod.rotation = Vector3(-0.8, 0.0, -0.35)
-		hand.add_child(rod)
-		Mat.add_mesh(rod, Mat.limb(), wood, Vector3(0.0, 0.85, 0.0), Vector3(0.022, 1.7, 0.022))
-		rod_tip = Node3D.new()
-		rod_tip.position.y = 1.7
-		rod.add_child(rod_tip)
+		tool.position = Vector3(0.12, 0.0, -0.2)
+		tool.rotation = Vector3(-0.8, 0.0, -0.35)
+		rod_tip = tool.get_node("Tip")
 	elif want == "Bow":
-		# Upright at arm's length, its belly curving away, with the string.
-		var bow := Node3D.new()
-		bow.position = Vector3(-0.02, 0.12, -0.3)
-		bow.rotation = Vector3(0.0, 1.0, 0.12)
-		hand.add_child(bow)
-		var stave: Array = []
-		for i in 7:
-			var along: float = i / 3.0 - 1.0
-			stave.append([Vector3(0.0, along * 0.55, -0.17 * (1.0 - along * along)), 0.012 + 0.008 * (1.0 - absf(along)), 0.016 + 0.01 * (1.0 - absf(along)), Color.WHITE])
-		Mat.add_mesh(bow, Mat.loft("held_bow", stave, 8), wood, Vector3.ZERO)
-		Mat.add_mesh(bow, Mat.box(Vector3(0.004, 1.1, 0.004)), Mat.make(Color(0.85, 0.8, 0.7), 0.9), Vector3.ZERO)
+		# Upright at arm's length.
+		tool.position = Vector3(-0.02, 0.12, -0.3)
+		tool.rotation = Vector3(0.0, 1.0, 0.12)
+	elif want == "Torch":
+		tool.position = Vector3(0.0, -0.08, -0.1)
+		tool.rotation = Vector3(-0.25, 0.0, -0.1)
 	elif want.ends_with("Spear"):
 		# The shaft and tip point forward, away from the camera.
-		Mat.add_mesh(hand, Mat.limb(), wood, Vector3(0.0, 0.0, -0.2), Vector3(0.035, 1.5, 0.035), Vector3(-PI * 0.5, 0.0, 0.0))
-		Mat.add_mesh(hand, Mat.cone(), stone, Vector3(0.0, 0.0, -1.05), Vector3(0.032, 0.17, 0.032), Vector3(-PI * 0.5, 0.0, 0.0))
-	elif want != "":
-		var tool := Node3D.new()
+		tool.rotation.x = -PI * 0.5
+	elif want.ends_with("Sword"):
+		tool.position = Vector3(-0.04, -0.05, 0.0)
+		tool.rotation = Vector3(-0.55, 0.5, 0.0)
+	else:
 		tool.rotation.x = -0.5
-		hand.add_child(tool)
-		Mat.add_mesh(tool, Mat.limb(), wood, Vector3(0.0, 0.2, 0.0), Vector3(0.055, 0.62, 0.055))
-		var head := Vector3(0.05, 0.17, 0.22) if want.ends_with(" Axe") else Vector3(0.05, 0.07, 0.46)
-		var offset: float = -0.09 if want.ends_with(" Axe") else 0.0
-		Mat.add_mesh(tool, Mat.box(head), stone, Vector3(0.0, 0.47, offset))
 	for child in hand.find_children("*", "MeshInstance3D", true, false):
 		child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -776,6 +823,7 @@ func _update_hand() -> void:
 func _swing() -> void:
 	swing_timer = SWING_INTERVAL
 	Sounds.play(self, "swing", -11.0)
+	figure.swing()
 	var t := create_tween()
 	if hand_item.ends_with("Spear"):
 		t.tween_property(hand, "position:z", HAND_REST.z - 0.45, 0.08)
@@ -800,8 +848,24 @@ func _update_camera(delta: float, ground_speed: float, sprinting: bool) -> void:
 			step_count = steps
 			_footstep(-24.0 if sneaking else (-10.0 if sprinting else -14.0))
 	eye_drop = move_toward(eye_drop, 0.55 if sneaking else 0.0, 3.0 * delta)
-	camera.position.y = EYE_HEIGHT - eye_drop + sin(bob_phase * 2.0) * 0.045 * bob_strength
-	camera.position.x = cos(bob_phase) * 0.03 * bob_strength
+	var eye := Vector3(0.0, EYE_HEIGHT - eye_drop, 0.0)
+	cam_back = move_toward(cam_back, THIRD_BACK if third else 0.0, 12.0 * delta)
+	figure.visible = cam_back > 0.7
+	hand.visible = not figure.visible
+	if cam_back > 0.01:
+		# Behind the right shoulder, and never through a wall or the ground.
+		var share: float = cam_back / THIRD_BACK
+		var offset: Vector3 = Basis(Vector3.RIGHT, camera.rotation.x) * Vector3(THIRD_SIDE * share, THIRD_UP * share, cam_back)
+		var from: Vector3 = global_transform * eye
+		var query := PhysicsRayQueryParameters3D.create(from, global_transform * (eye + offset))
+		query.exclude = [get_rid()]
+		var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			offset *= clampf((from.distance_to(hit["position"]) - 0.3) / offset.length(), 0.05, 1.0)
+		camera.position = eye + offset
+		figure.walk(ground_speed if is_on_floor() else 0.0, delta)
+	else:
+		camera.position = eye + Vector3(cos(bob_phase) * 0.03, sin(bob_phase * 2.0) * 0.045, 0.0) * bob_strength
 	camera.fov = lerpf(camera.fov, Settings.fov + (7.0 if sprinting else 0.0), 8.0 * delta)
 
 
@@ -859,7 +923,7 @@ func corrected(at: Vector3) -> void:
 func _cast_point() -> Variant:
 	if count("Fishing Rod") <= 0 or fishing != Fishing.NONE or build_kind != "":
 		return null
-	var from: Vector3 = camera.global_position
+	var from: Vector3 = _eye()
 	var dir: Vector3 = -camera.global_transform.basis.z
 	if dir.y > -0.05:
 		return null
@@ -951,7 +1015,7 @@ func _update_fishing(delta: float) -> void:
 	bobber.position.y = terrain.water_level + sin(fish_clock * 2.5) * 0.025 + dip
 
 	# Stretch the line from the rod tip to the bobber.
-	var a: Vector3 = rod_tip.global_position
+	var a: Vector3 = figure.tip() if figure.visible else rod_tip.global_position
 	var b: Vector3 = bobber.global_position
 	var along: Vector3 = b - a
 	var y: Vector3 = along.normalized()

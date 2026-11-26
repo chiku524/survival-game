@@ -3,6 +3,7 @@ extends Node3D
 
 const Mat := preload("res://src/materials.gd")
 const Sounds := preload("res://src/sounds.gd")
+const Held := preload("res://src/held.gd")
 
 var target_pos := Vector3.ZERO
 var target_yaw := 0.0
@@ -15,9 +16,19 @@ var arms: Array[Node3D] = []
 var phase := 0.0
 ## Something solid to aim at; its "peer" meta says whose body it is.
 var body: StaticBody3D
+## True for the body of the player at this PC, seen in third person: it has
+## no name over it and nothing solid, and the player moves it.
+var own := false
+## The right hand, and whatever is in it.
+var hand: Node3D
+var tool: Node3D
+var swing_time := 0.0
+## How far forward the arm that holds something is carried.
+var carry := 0.5
 
 
-func setup(id: int, player_name: String) -> void:
+func setup(id: int, player_name: String, mine: bool = false) -> void:
+	own = mine
 	# Each player gets their own shirt, hair, and skin.
 	var hue: float = fmod(float(id % 997) * 0.137, 1.0)
 	var shirt: Color = Color.from_hsv(hue, 0.45, 0.6)
@@ -68,6 +79,11 @@ func setup(id: int, player_name: String) -> void:
 			[Vector3(0.0, -0.87, -0.05), 0.055, 0.1, boot],
 		], 9), cloth, Vector3.ZERO)
 		legs.append(hip)
+	hand = Node3D.new()
+	hand.position = Vector3(0.0, -0.6, -0.04)
+	arms[1].add_child(hand)
+	if own:
+		return
 
 	body = StaticBody3D.new()
 	body.set_meta("peer", id)
@@ -91,7 +107,49 @@ func setup(id: int, player_name: String) -> void:
 
 
 func set_player_name(player_name: String) -> void:
-	label.text = player_name
+	if label != null:
+		label.text = player_name
+
+
+## Put something in the right hand, or "" for nothing.
+func hold(item: String) -> void:
+	if tool != null:
+		tool.queue_free()
+		tool = null
+	if item == "":
+		return
+	tool = Held.make(item)
+	carry = 1.25 if item == "Torch" else (0.9 if item == "Bow" else 0.5)
+	hand.add_child(tool)
+	# Things are made standing upright; lean them the way they are carried.
+	if item == "Bow":
+		tool.rotation.x = -0.9
+	elif item == "Torch":
+		tool.rotation.x = -1.25
+	elif item == "Fishing Rod":
+		tool.rotation.x = -1.6
+	elif item.ends_with("Spear"):
+		tool.rotation.x = -1.95
+	else:
+		tool.rotation.x = -1.5
+
+
+## Where the end of the fishing rod is, for the line.
+func tip() -> Vector3:
+	if tool != null and tool.has_node("Tip"):
+		return tool.get_node("Tip").global_position
+	return hand.global_position
+
+
+## Strike with the right arm.
+func swing() -> void:
+	swing_time = 0.3
+
+
+## Move the limbs of the player's own body, which is carried by the player.
+func walk(ground_speed: float, delta: float) -> void:
+	speed = ground_speed
+	_stride(delta)
 
 
 func set_target(pos: Vector3, yaw: float) -> void:
@@ -112,15 +170,26 @@ func _process(delta: float) -> void:
 
 	var step := Vector2(global_position.x - before.x, global_position.z - before.z)
 	speed = lerpf(speed, step.length() / maxf(delta, 0.0001), minf(8.0 * delta, 1.0))
+	_stride(delta)
+
+
+func _stride(delta: float) -> void:
 	var stride: float = 0.0
 	if speed > 0.4:
 		var before_phase: float = phase
 		phase += delta * (5.0 + speed)
 		# A footfall each time a leg swings through.
-		if floori(phase / PI) != floori(before_phase / PI):
+		if not own and floori(phase / PI) != floori(before_phase / PI):
 			Sounds.play_at(self, global_position, "step", -12.0 if speed > 2.5 else -24.0, 1.0, 25.0, 0.12)
 		stride = 0.6
 	for i in legs.size():
 		legs[i].rotation.x = lerp_angle(legs[i].rotation.x, sin(phase + i * PI) * stride, 12.0 * delta)
 		# Each arm swings against the leg on its own side.
-		arms[i].rotation.x = lerp_angle(arms[i].rotation.x, -sin(phase + i * PI) * stride * 0.7, 12.0 * delta)
+		var arm: float = -sin(phase + i * PI) * stride * 0.7
+		if i == 1 and tool != null:
+			# The hand that holds something is carried a little forward.
+			arm = carry + arm * 0.3
+		if i == 1 and swing_time > 0.0:
+			arm = 1.9 if swing_time > 0.17 else 0.2
+		arms[i].rotation.x = lerp_angle(arms[i].rotation.x, arm, (26.0 if swing_time > 0.0 else 12.0) * delta)
+	swing_time = maxf(swing_time - delta, 0.0)

@@ -176,6 +176,8 @@ func _ready() -> void:
 	var test_bow := false
 	var test_hold := false
 	var test_skin := false
+	var test_items := false
+	var third_view := false
 	var test_speed := false
 	var test_settings := false
 	var save_arg := ""
@@ -221,6 +223,10 @@ func _ready() -> void:
 			test_hold = true
 		elif arg == "--test-skin":
 			test_skin = true
+		elif arg == "--test-items":
+			test_items = true
+		elif arg == "--third":
+			third_view = true
 		elif arg == "--test-speed":
 			test_speed = true
 		elif arg == "--test-settings":
@@ -273,6 +279,7 @@ func _ready() -> void:
 	player.spawn_point = _spawn_for(multiplayer.get_unique_id())
 	# A test never takes the mouse: it would catch whatever is being clicked.
 	player.capture_mouse = shot_path == "" and not Settings.frozen
+	player.third = third_view
 	add_child(player)
 	player.global_position = player.spawn_point
 
@@ -310,7 +317,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_bow or test_hold or test_skin or test_settings
+	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_bow or test_hold or test_skin or test_items or test_settings
 	allow_tests = allow_tests or testing
 	is_host = multiplayer.is_server()
 	my_key = _load_key(profile)
@@ -353,6 +360,8 @@ func _ready() -> void:
 		_test_hold(shot_path)
 	elif test_skin:
 		_test_skin(shot_path)
+	elif test_items:
+		_test_items(shot_path)
 	elif test_war:
 		_test_war(shot_path)
 	elif test_civ:
@@ -1803,6 +1812,11 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			# A practised hand spoils less of the hide.
 			var skinning: int = Skills.level_of(c["skills"], "Skinning")
 			var hides: int = body.drops()["Hide"] + (2 if skinning >= 50 else (1 if skinning >= 20 else 0))
+			# And a knife gets under it better than fingers do.
+			var knife: String = Items.carried_with(inv, "skinning")
+			if knife != "":
+				hides += Items.ITEMS[knife]["skinning"]
+				_wear(peer, knife)
 			body.skin()
 			_grant(peer, "Hide", hides)
 			_xp(peer, "Skinning", [20.0, 30.0, 35.0][body.kind] * (1.0 + 1.5 * (body.tier - 1)))
@@ -1953,17 +1967,33 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		"drink":
 			if pos.y < terrain.water_level + 1.0:
 				c["thirst"] = minf(c["thirst"] + 25.0, 100.0)
-				_notice(peer, "You drink some water")
+				if Items.has(inv, "Waterskin"):
+					inv["Full Waterskin"] = int(inv.get("Full Waterskin", 0)) + int(inv["Waterskin"])
+					inv["Waterskin"] = 0
+					_push_inventory(peer)
+					_notice(peer, "You drink, and fill your waterskin")
+				else:
+					_notice(peer, "You drink some water")
+			elif Items.has(inv, "Full Waterskin"):
+				if c["thirst"] >= 95.0:
+					_notice(peer, "You are not thirsty")
+				else:
+					inv["Full Waterskin"] -= 1
+					inv["Waterskin"] = int(inv.get("Waterskin", 0)) + 1
+					c["thirst"] = minf(c["thirst"] + Items.ITEMS["Full Waterskin"]["drink"], 100.0)
+					_push_inventory(peer)
+					_notice(peer, "You drink from your waterskin")
 		"bandage":
-			if not Items.has(inv, "Bandage"):
+			var dressing: String = Items.best_heal(inv, 100.0 - c["health"])
+			if dressing == "":
 				_notice(peer, "No bandages. Craft one from fiber (Tab)")
 			elif c["health"] >= 100.0:
 				_notice(peer, "You are not hurt")
 			else:
-				inv["Bandage"] -= 1
-				c["health"] = minf(c["health"] + Items.ITEMS["Bandage"]["heals"], 100.0)
+				inv[dressing] -= 1
+				c["health"] = minf(c["health"] + Items.ITEMS[dressing]["heals"], 100.0)
 				_push_inventory(peer)
-				_notice(peer, "You bandage your wounds")
+				_notice(peer, "You bandage your wounds" if dressing == "Bandage" else "You rub %s into your wounds" % dressing.to_lower())
 		"bed":
 			if typeof(arg) == TYPE_INT and structures.has(arg) and structures[arg].kind == "bed" and pos.distance_to(structures[arg].position) < 8.0:
 				c["spawn"] = structures[arg].position + Vector3(0.0, 0.8, 0.0)
@@ -2618,15 +2648,26 @@ func _test_survival() -> void:
 		await get_tree().create_timer(0.15).timeout
 	print("TEST craft: inventory=%s damage=%.0f" % [player.inventory, player.attack_damage()])
 
-	# Stand next to the nearest wolf, let it bite, then fight back.
+	# Stand next to a wolf that is on its own, let it bite, then fight back.
+	# (Beside a pack the test player is dead before the fight is over.)
 	var wolf = null
+	var fewest := 999
 	for c in creatures:
 		if c.kind == CreatureScript.Kind.WOLF and c.is_alive():
-			if wolf == null or c.global_position.distance_to(player.global_position) < wolf.global_position.distance_to(player.global_position):
+			# The weakest first, and of those the loneliest.
+			var pack: int = c.tier * 100
+			for other in creatures:
+				if other != c and other.kind == CreatureScript.Kind.WOLF and other.is_alive() and other.global_position.distance_to(c.global_position) < 40.0:
+					pack += 1
+			if pack < fewest:
+				fewest = pack
 				wolf = c
 	player.global_position = wolf.global_position + Vector3(1.3, 0.4, 0.0)
 	await get_tree().create_timer(2.5).timeout
 	var health_after_bites: float = player.health
+	# The bites are counted; now patch the test player up, so that a second
+	# wolf running in does not end the test before the house is built.
+	_char(1)["health"] = 100.0
 	for i in 6:
 		player.global_position = wolf.global_position + Vector3(1.3, 0.4, 0.0)
 		request_attack(wolf.index)
@@ -3266,6 +3307,157 @@ func _test_skin(shot_path: String) -> void:
 	for list in lists:
 		after.append(list.scroll_vertical if list.is_visible_in_tree() else -1)
 	print("TEST wheel in menu: open=%s scroll before=%s after=%s" % [player.hud.menu_open, before, after])
+	get_tree().quit()
+
+
+func _recipe(item: String) -> int:
+	for i in Items.RECIPES.size():
+		if Items.RECIPES[i]["item"] == item:
+			return i
+	return -1
+
+
+## `--test-items`: the knife, waterskin, salve, stew, dried meat, fur coat,
+## shield, sword and torch, and the view from behind the shoulder.
+func _test_items(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var camp: Vector3 = _test_camp()
+	player.global_position = camp + Vector3(0.0, 0.5, 0.0)
+	player.velocity = Vector3.ZERO
+	await get_tree().create_timer(0.5).timeout
+	request("test_set", {"Wood": 40, "Stone": 20, "Fiber": 40, "Leather": 8, "Hide": 6, "Berries": 9, "Cooked Meat": 2, "Raw Meat": 2, "Bandage": 1})
+	await get_tree().create_timer(0.3).timeout
+	for item in ["Knife", "Torch", "Wooden Shield", "Fur Coat", "Waterskin", "Salve", "Stew", "Dried Meat"]:
+		request("craft", _recipe(item))
+	await get_tree().create_timer(0.4).timeout
+	print("TEST made by hand: %s; stew=%d dried=%d message='%s'" % [["Knife", "Torch", "Wooden Shield", "Fur Coat", "Waterskin", "Salve"].map(func(i): return player.count(i)), player.count("Stew"), player.count("Dried Meat"), player.message])
+	player.build_piece("campfire", Vector3(camp.x + 2.5, terrain.height_at(camp.x + 2.5, camp.z), camp.z), 0.0)
+	player.build_piece("rack", Vector3(camp.x - 2.5, terrain.height_at(camp.x - 2.5, camp.z), camp.z), 0.0)
+	await get_tree().create_timer(0.4).timeout
+	request("craft", _recipe("Stew"))
+	request("craft", _recipe("Dried Meat"))
+	await get_tree().create_timer(0.4).timeout
+	print("TEST at fire and rack: stew=%d dried=%d cooking_xp=%s best_food=%s" % [player.count("Stew"), player.count("Dried Meat"), player.skills.get("Cooking", 0), Items.best_food(player.inventory)])
+	print("TEST coat and shield: cold x%.2f, guard x%.2f, kept on death %s" % [Items.protection(player.inventory, "insulation"), 0.3 * Items.protection(player.inventory, "block"), [Items.kept_on_death("Fur Coat"), Items.kept_on_death("Wooden Shield"), Items.kept_on_death("Torch")]])
+	# The waterskin: empty away from water, filled at it, drunk from on land.
+	var me: Dictionary = _char(1)
+	me["thirst"] = 30.0
+	request("drink")
+	await get_tree().create_timer(0.3).timeout
+	print("TEST dry skin: thirst=%.0f skins=%d/%d" % [me["thirst"], player.count("Waterskin"), player.count("Full Waterskin")])
+	var shore: Vector3 = camp
+	for step in 400:
+		shore = camp + Vector3(0.0, 0.0, step * 1.0)
+		if terrain.height_at(shore.x, shore.z) < terrain.water_level - 0.2:
+			break
+		shore = camp + Vector3(step * 1.0, 0.0, 0.0)
+		if terrain.height_at(shore.x, shore.z) < terrain.water_level - 0.2:
+			break
+	player.global_position = Vector3(shore.x, terrain.water_level + 0.2, shore.z)
+	player.velocity = Vector3.ZERO
+	await get_tree().create_timer(0.3).timeout
+	request("drink")
+	await get_tree().create_timer(0.3).timeout
+	print("TEST at water: thirst=%.0f skins=%d/%d message='%s'" % [me["thirst"], player.count("Waterskin"), player.count("Full Waterskin"), player.message])
+	player.global_position = camp + Vector3(0.0, 0.5, 0.0)
+	player.velocity = Vector3.ZERO
+	await get_tree().create_timer(0.5).timeout
+	me["thirst"] = 30.0
+	player.thirst = 30.0
+	player.look_at_point(player.global_position + Vector3(0.0, 3.0, -6.0))
+	await get_tree().create_timer(0.3).timeout
+	var asked: String = player.prompt
+	player._interact()
+	await get_tree().create_timer(0.3).timeout
+	print("TEST on land: prompt='%s' thirst=%.0f skins=%d/%d" % [asked, me["thirst"], player.count("Waterskin"), player.count("Full Waterskin")])
+	# Wounds: a scratch takes the bandage, a bad one the salve.
+	me["health"] = 80.0
+	request("bandage")
+	await get_tree().create_timer(0.3).timeout
+	var after_scratch: float = me["health"]
+	var left := [player.count("Bandage"), player.count("Salve")]
+	me["health"] = 20.0
+	request("bandage")
+	await get_tree().create_timer(0.3).timeout
+	print("TEST wounds: 80 -> %.0f leaving %s; 20 -> %.0f leaving %s" % [after_scratch, left, me["health"], [player.count("Bandage"), player.count("Salve")]])
+	# A sword is what is shown and struck with; the torch is on the wheel.
+	request("test_set", {"Spear": 1, "Iron Sword": 1, "Torch": 1, "Knife": 1})
+	await get_tree().create_timer(0.4).timeout
+	print("TEST sword: shows '%s' damage %.0f can hold %s" % [player.hand_item, player.attack_damage(), Items.holdable(player.inventory)])
+	while player.held != "Torch":
+		player.cycle_held(1)
+	print("TEST torch: shows '%s' lit=%s damage %.0f" % [player.hand_item, player.torch.visible, player.attack_damage()])
+	# The knife gets one more hide.
+	var deer = null
+	for animal in creatures:
+		if animal.kind == CreatureScript.Kind.DEER and (deer == null or animal.global_position.distance_to(player.global_position) < deer.global_position.distance_to(player.global_position)):
+			deer = animal
+	deer.posed = true
+	var at: Vector3 = deer.global_position
+	player.global_position = Vector3(at.x + 1.8, at.y + 0.3, at.z)
+	player.velocity = Vector3.ZERO
+	player.cycle_held(1)
+	await get_tree().create_timer(0.5).timeout
+	var blows := 0
+	while deer.is_alive() and blows < 12:
+		request_attack(deer.index)
+		blows += 1
+		await get_tree().create_timer(0.5).timeout
+	request("skin", deer.index)
+	await get_tree().create_timer(0.4).timeout
+	print("TEST knife: blows=%d hides=%d wear=%s" % [blows, player.count("Hide"), player.wear])
+	# From behind the shoulder: the body shows, and aim still reaches.
+	var fire := Vector3(camp.x + 2.5, terrain.height_at(camp.x + 2.5, camp.z) + 0.3, camp.z)
+	player.global_position = camp + Vector3(-0.8, 0.5, 0.0)
+	player.velocity = Vector3.ZERO
+	player.third = true
+	await get_tree().create_timer(0.8).timeout
+	# Sweep the aim across the fire until the crosshair finds it.
+	var seen := ""
+	for step in 40:
+		player.look_at_point(fire + Vector3(-1.0 + step * 0.05, 0.0, 0.0))
+		await get_tree().process_frame
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		if player.prompt.contains("Take apart"):
+			seen = player.prompt.replace("\n", " / ")
+			break
+	if shot_path != "":
+		await get_tree().create_timer(0.3).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path)
+	print("TEST third person: body=%s hand=%s camera %.1f m behind, prompt='%s'" % [player.figure.visible, player.hand.visible, player.camera.global_position.distance_to(player.global_position + Vector3(0.0, 1.65, 0.0)), seen])
+	# Each thing in the hand, seen from the side, and the torch after dark.
+	if shot_path != "":
+		request("test_set", {"Spear": 1, "Iron Sword": 1, "Torch": 1, "Stone Axe": 1, "Bow": 1})
+		await get_tree().create_timer(0.3).timeout
+		var view := Camera3D.new()
+		add_child(view)
+		view.global_position = player.global_position + player.global_transform.basis * Vector3(1.5, 2.3, -1.5)
+		view.look_at(player.global_position + Vector3(0.0, 1.2, 0.0))
+		view.fov = 55.0
+		for item in ["Iron Sword", "Spear", "Stone Axe", "Bow", "Torch"]:
+			while player.held != item:
+				player.cycle_held(1)
+			view.current = true
+			await get_tree().create_timer(0.6).timeout
+			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-%s.png" % item.to_lower().replace(" ", "-")))
+		player.camera.current = true
+		view.queue_free()
+	player.third = false
+	await get_tree().create_timer(0.6).timeout
+	print("TEST first person again: body=%s hand=%s camera %.2f m from the eye" % [player.figure.visible, player.hand.visible, player.camera.global_position.distance_to(player.global_position + Vector3(0.0, 1.65, 0.0))])
+	if shot_path != "":
+		for item in ["Iron Sword", "Torch"]:
+			while player.held != item:
+				player.cycle_held(1)
+			await get_tree().create_timer(0.5).timeout
+			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-first-%s.png" % item.to_lower().replace(" ", "-")))
+		request("test_time", 23.5)
+		await get_tree().create_timer(2.0).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-night-first.png"))
+		player.third = true
+		await get_tree().create_timer(0.8).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-night.png"))
 	get_tree().quit()
 
 

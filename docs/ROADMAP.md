@@ -187,8 +187,13 @@ From a group of friends to a nation.
 - Up to 32 players with `--max-players`, and a stand-alone server that can be told to save and stop.
 - Self-tests no longer take the mouse or react to clicks on their windows.
 - A pass on how real it looks, all still made in code: animals with smooth one-piece bodies, fur, jointed legs, ears, tails, and antlers, that graze, look about, and flick their ears; trees with leaves and needles in place of blobs; weathered boulders; finer grass; rougher ground with bare earth; water that shows the bed through its ripples; boards, thatch, and dressed stone on buildings; other players with a human shape; and softer, more natural light with mist.
+- The mouse wheel changes what is held, and scrolls the open menu.
+- Skinning as an eleventh skill: bodies stay to be skinned, hides tan into leather on a rack, and leather makes armor and a pack.
+- More to make: swords, a knife, a wooden shield, a fur coat, a torch, a waterskin, salve, stew, and dried meat.
+- A third-person view (V), with the player's own body and what they hold shown from behind the shoulder.
 
 **Still to do:**
+- Other players are not shown holding anything, and do not see the light of your torch.
 
 - **Needs an artist:** proper models, animation, and music. The look is as real as code alone has got it: animals and people are smooth but simple, with seams where limbs join, they walk on a plain cycle with no running, turning, or dying animation, and the sound is synthesized and nobody has listened to it.
 - **Needs real players:** experience rates, prices, upkeep, damage, and war costs are all first guesses, and nothing has been played by hand. War hours need tying to real time on a real server.

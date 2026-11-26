@@ -57,7 +57,10 @@ func hurt(id: int, amount: float, text: String, from: Variant) -> void:
 		var facing: bool = Vector2(-sin(yaw), -cos(yaw)).dot(Vector2(to.x, to.z).normalized()) > 0.3
 		if facing and c["stamina"] >= amount * 0.5:
 			c["stamina"] -= amount * 0.5
-			amount *= BLOCK_FACTOR
+			# A shield on the arm catches more of it.
+			amount *= BLOCK_FACTOR * Items.protection(c["inventory"], "block")
+			world._wear(id, Items.carried_with(c["inventory"], "block"))
+			world._push_inventory(id)
 			blocked = true
 		elif facing:
 			c["stamina"] = 0.0

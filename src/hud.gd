@@ -161,7 +161,7 @@ func write_help() -> void:
 	help.text += "Click: attack / gather   Right click: block   %s: shoot\n" % k.call("shoot")
 	help.text += "%s: use / feed / fish / drink   %s: take apart\n" % [k.call("use"), k.call("take_apart")]
 	help.text += "%s: craft, build, skills, settings   %s: eat   %s: bandage   %s: trade\n" % [k.call("menu"), k.call("eat"), k.call("bandage"), k.call("trade")]
-	help.text += "%s: civilization   %s: map   %s: sound on/off\n" % [k.call("civ"), k.call("map"), k.call("mute")]
+	help.text += "%s: civilization   %s: map   %s: view   %s: sound on/off\n" % [k.call("civ"), k.call("map"), k.call("view"), k.call("mute")]
 	help.text += "Esc: release mouse, then Q: quit to menu"
 
 

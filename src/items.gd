@@ -12,12 +12,14 @@ const FISH := ["", "Raw Fish", "Raw Trout", "Raw Pike", "Raw Sturgeon", "Raw Dee
 ## What each item is and does.
 ##   food / water   hunger and thirst restored by eating one
 ##   cooks_to       what it becomes at a campfire
-##   tool           "axe", "pick", or "spear"; with its tier, what it can work
+##   tool           "axe", "pick", "spear", or "sword"; with its tier, what it can work
 ##   damage / reach as a weapon (the hardest-hitting one carried is used)
 ##   armor          what bites and blows are multiplied by (the best one counts)
 ##   insulation     what cold is multiplied by (the best one counts)
 ##   siege          harm done to a building by one blow
 ##   heals          health restored by using one
+##   block          what a blow caught on a raised guard is multiplied by, again
+##   skinning       hides more from every body skinned
 ##   weight         how heavy one is, where `weight_of` cannot work it out
 const ITEMS := {
 	"Wood": {"tier": 1}, "Hardwood": {"tier": 2}, "Redwood": {"tier": 3}, "Ironwood": {"tier": 4}, "Elderwood": {"tier": 5},
@@ -67,6 +69,19 @@ const ITEMS := {
 	"Leather": {"tier": 2, "weight": 0.5},
 	"Leather Armor": {"tier": 1, "armor": 0.55, "insulation": 0.5, "weight": 3.0},
 	"Leather Pack": {"tier": 1, "carry": 40.0, "weight": 1.0},
+	"Copper Sword": {"tier": 2, "tool": "sword", "damage": 52.0, "reach": 3.5},
+	"Iron Sword": {"tier": 3, "tool": "sword", "damage": 66.0, "reach": 3.5},
+	"Cobalt Sword": {"tier": 4, "tool": "sword", "damage": 82.0, "reach": 3.5},
+	"Star Sword": {"tier": 5, "tool": "sword", "damage": 104.0, "reach": 3.5},
+	"Knife": {"tier": 1, "skinning": 1, "weight": 0.5},
+	"Wooden Shield": {"tier": 1, "block": 0.5, "weight": 4.0},
+	"Fur Coat": {"tier": 1, "insulation": 0.3, "weight": 3.0},
+	"Torch": {"tier": 1, "weight": 1.0},
+	"Waterskin": {"tier": 1, "weight": 0.5},
+	"Full Waterskin": {"tier": 1, "drink": 60.0, "weight": 1.5},
+	"Stew": {"tier": 1, "food": 70.0, "water": 20.0, "weight": 1.0},
+	"Dried Meat": {"tier": 1, "food": 30.0, "weight": 0.2},
+	"Salve": {"tier": 1, "heals": 70.0, "weight": 0.3},
 }
 ## Fighting with nothing in hand.
 const FISTS := {"damage": 10.0, "reach": 3.5}
@@ -105,10 +120,19 @@ static func _recipes() -> Array:
 		list.append({"item": metal + " Pickaxe", "cost": {bar: 3, wood: 2, "Fiber": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Twice the %s and below per swing" % ORE[tier].to_lower()})
 		list.append({"item": metal + " Armor", "cost": {bar: 6, "Hide": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Bites and blows hurt %d%% less" % roundi((1.0 - ITEMS[metal + " Armor"]["armor"]) * 100.0)})
 		list.append({"item": metal + " Spear", "cost": {bar: 2, wood: 3, "Fiber": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Hits for %d" % int(ITEMS[metal + " Spear"]["damage"])})
+		list.append({"item": metal + " Sword", "cost": {bar: 4, wood: 1, "Leather": 1}, "once": true, "tier": tier, "station": "workbench", "info": "Hits for %d, but has no more reach than an axe" % int(ITEMS[metal + " Sword"]["damage"])})
 	# Leather work: its experience goes to Skinning, not Crafting.
 	list.append({"item": "Leather", "cost": {"Hide": 2}, "once": false, "tier": 1, "station": "rack", "skill": "Skinning", "xp": 15.0, "info": "Tanned from hides at a tanning rack"})
 	list.append({"item": "Leather Armor", "cost": {"Leather": 5, "Fiber": 4}, "once": true, "tier": 1, "station": "", "skill": "Skinning", "info": "Bites hurt 45% less; as warm as hide, and lighter"})
 	list.append({"item": "Leather Pack", "cost": {"Leather": 4, "Fiber": 6}, "once": true, "tier": 1, "station": "", "skill": "Skinning", "info": "Carry 40 more before you are slowed"})
+	list.append({"item": "Fur Coat", "cost": {"Hide": 6, "Leather": 2, "Fiber": 4}, "once": true, "tier": 1, "station": "", "skill": "Skinning", "info": "You lose warmth 70% slower. Worn over any armor"})
+	list.append({"item": "Waterskin", "cost": {"Leather": 2, "Fiber": 2}, "once": false, "tier": 1, "station": "", "skill": "Skinning", "info": "Fills when you drink at water. Press E to drink from it anywhere"})
+	list.append({"item": "Wooden Shield", "cost": {"Wood": 8, "Leather": 2, "Fiber": 4}, "once": true, "tier": 1, "station": "", "info": "A raised guard stops 85% of a blow instead of 70%"})
+	list.append({"item": "Knife", "cost": {"Wood": 1, "Stone": 2, "Fiber": 1}, "once": true, "tier": 1, "station": "", "info": "One more hide from every body you skin"})
+	list.append({"item": "Torch", "cost": {"Wood": 2, "Fiber": 2}, "once": true, "tier": 1, "station": "", "info": "Turn the mouse wheel to hold it, and it lights the night"})
+	list.append({"item": "Salve", "cost": {"Berries": 3, "Fiber": 2}, "once": false, "tier": 1, "station": "", "info": "Press H to heal. Twice as good as a bandage"})
+	list.append({"item": "Stew", "cost": {"Cooked Meat": 1, "Berries": 3}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 10.0, "info": "Cooked at a campfire. The most filling food, and it quenches thirst"})
+	list.append({"item": "Dried Meat", "cost": {"Raw Meat": 1}, "once": false, "tier": 1, "station": "rack", "skill": "Cooking", "xp": 6.0, "info": "Dried on a tanning rack. Light food for a journey"})
 	list.append({"item": "Battering Ram", "cost": {"Hardwood": 20, "Copper Bar": 4, "Fiber": 10}, "once": true, "tier": 2, "station": "workbench", "info": "Breaks buildings in a war; very heavy. Press X at an enemy building"})
 	return list
 
@@ -147,16 +171,18 @@ static func weapon(inventory: Dictionary) -> Dictionary:
 
 
 ## Everything carried that can be held in the hand, in a steady order:
-## spears, axes, pickaxes, each from the best down, then the bow.
+## swords, spears, axes, pickaxes, each from the best down, then the bow and
+## the torch.
 static func holdable(inventory: Dictionary) -> Array:
 	var out: Array = []
-	for kind in ["spear", "axe", "pick"]:
+	for kind in ["sword", "spear", "axe", "pick"]:
 		for tier in range(5, 0, -1):
 			for item in ITEMS:
 				if ITEMS[item].get("tool", "") == kind and ITEMS[item]["tier"] == tier and has(inventory, item):
 					out.append(item)
-	if has(inventory, "Bow"):
-		out.append("Bow")
+	for item in ["Bow", "Torch"]:
+		if has(inventory, item):
+			out.append(item)
 	return out
 
 
@@ -221,6 +247,32 @@ static func protection(inventory: Dictionary, field: String) -> float:
 	return factor
 
 
+## What to dress a wound with: the strongest thing carried if the wound is
+## bad enough to need it, otherwise the weakest. "" with nothing.
+static func best_heal(inventory: Dictionary, missing: float) -> String:
+	var best := ""
+	for item in inventory:
+		var heals: float = ITEMS.get(item, {}).get("heals", 0.0)
+		if not has(inventory, item) or heals <= 0.0:
+			continue
+		if best == "":
+			best = item
+			continue
+		var now: float = ITEMS[best]["heals"]
+		# Prefer the smallest that covers the wound, else the biggest there is.
+		if (heals >= missing and (now < missing or heals < now)) or (now < missing and heals > now):
+			best = item
+	return best
+
+
+## The first thing carried that has this field, or "".
+static func carried_with(inventory: Dictionary, field: String) -> String:
+	for item in inventory:
+		if has(inventory, item) and ITEMS.get(item, {}).has(field):
+			return item
+	return ""
+
+
 ## The armor that is taking the blows: the most protective carried, or "".
 static func best_armor(inventory: Dictionary) -> String:
 	var best := ""
@@ -271,8 +323,10 @@ static func max_uses(item: String) -> int:
 		return 60
 	if item == "Bow":
 		return 100
-	if info.has("armor"):
+	if info.has("armor") or info.has("insulation") or info.has("block"):
 		return 150
+	if item == "Knife":
+		return 80
 	return 0
 
 
