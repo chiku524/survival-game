@@ -62,6 +62,13 @@ const STALE_MS := 1200
 const WAKE_INTERVAL := 0.25
 const TIME_SYNC_INTERVAL := 5.0
 const NEEDS_SYNC_INTERVAL := 0.2
+## The most a player out of breath can keep up: a little over what sprinting
+## in the bursts their breath allows comes to.
+const WINDED_SPEED := 6.2
+## How much height, in metres, a player may gain faster than a slope could be
+## walked, and how quickly that comes back. A jump is 0.84 m.
+const CLIMB_MOST := 1.8
+const CLIMB_RATE := 1.5
 const AUTOSAVE_SECONDS := 60.0
 const SAVE_VERSION := 3
 const DEFAULT_SAVE := "user://world.sav"
@@ -208,9 +215,18 @@ var next_offer_id := 1
 var last_price := {}
 ## Server: who has asked whom to trade, and trades under way, by network id.
 var trade_asks := {}
-## Server: where each player was last accepted to be, to catch games that
-## claim to move faster than anyone can.
+## Server: what it last agreed about where each player is (see _judge_move).
 var moves := {}
+## Server: whether each step is checked. Tests move players about by hand, so
+## a game taking test requests starts with this off.
+var strict_moves := true
+## Server: how many times a player has been put back, by the reason.
+var refused := {"speed": 0, "ground": 0, "air": 0, "wall": 0}
+## Server, `--crowd-start`: a new character begins wherever its game says.
+## For trying a crowd, whose stand-ins start spread out.
+var loose_start := false
+## How many times the server has put this game's player back.
+var corrections := 0
 ## Set by a test that wants the first steps guide on screen.
 var show_guide := false
 ## Civilizations. The server runs them; `civ_public` is what every game is
@@ -251,6 +267,7 @@ func _ready() -> void:
 	var test_seen := false
 	var test_far := false
 	var test_pieces := false
+	var test_moves := false
 	var third_view := false
 	var test_speed := false
 	var test_settings := false
@@ -301,6 +318,10 @@ func _ready() -> void:
 			test_far = true
 		elif arg == "--test-pieces":
 			test_pieces = true
+		elif arg == "--test-moves":
+			test_moves = true
+		elif arg == "--crowd-start":
+			loose_start = true
 		elif arg == "--test-skin":
 			test_skin = true
 		elif arg == "--test-items":
@@ -404,8 +425,9 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_settings
+	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_settings
 	allow_tests = allow_tests or testing
+	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
 	my_key = _load_key(profile)
 	if is_host:
@@ -439,7 +461,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "seen": test_seen, "far": test_far, "pieces": test_pieces, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 func _process(delta: float) -> void:
@@ -495,7 +517,7 @@ func _count_stats(delta: float) -> void:
 	for animal in creatures:
 		if animal.awake:
 			up += 1
-	print("STATS players=%d frames=%d a second, worst %d ms; animals awake %d of %d; sent %d KB a second, received %d" % [peer_key.size(), stats_frames / 5, int(stats_worst * 1000.0), up, creatures.size(), int(sent), int(received)])
+	print("STATS players=%d frames=%d a second, worst %d ms; animals awake %d of %d; sent %d KB a second, received %d; players put back %d" % [peer_key.size(), stats_frames / 5, int(stats_worst * 1000.0), up, creatures.size(), int(sent), int(received), refused["speed"] + refused["ground"] + refused["air"] + refused["wall"]])
 	stats_wait = 5.0
 	stats_frames = 0
 	stats_worst = 0.0
@@ -1015,6 +1037,9 @@ func srv_join(player_name: String, key: String) -> void:
 	if clean == "":
 		clean = "Player"
 	var c: Dictionary = _enter(id, clean, key)
+	# From here on the server has its own word on where this player is.
+	if c["has_pos"] or not loose_start:
+		moves[id] = _fresh_move(c["pos"] if c["has_pos"] else c["spawn"])
 
 	var built: Array = []
 	for node in structures.values():
@@ -1076,9 +1101,8 @@ func srv_move(pos: Vector3, yaw: float) -> void:
 	var id: int = multiplayer.get_remote_sender_id()
 	if not is_host or not peer_key.has(id):
 		return
-	if not allow_tests and not _believable(id, pos):
-		return
-	_ensure_remote(id).set_target(pos, yaw)
+	if _judge_move(id, pos):
+		_ensure_remote(id).set_target(pos, yaw)
 
 
 ## The players near this game's own: who, and for each where and which way.
@@ -1102,31 +1126,155 @@ func cl_friends(ids: PackedInt32Array, spots: PackedVector2Array) -> void:
 			friends[ids[n]] = spots[n]
 
 
-## Server: could this player have got from where they last were to `pos`?
-## If not, they stay where they were until enough time has gone by, and
-## their game is told so.
-func _believable(id: int, pos: Vector3) -> bool:
+## Server: a new record of where a player is, for one the server has just put
+## somewhere or is not checking.
+func _fresh_move(pos: Vector3) -> Dictionary:
 	var now: int = Time.get_ticks_msec()
-	if not moves.has(id):
-		moves[id] = {"pos": pos, "time": now, "strikes": 0}
+	return {"pos": pos, "safe": pos, "time": now, "allow": 2.0, "climb": CLIMB_MOST, "air_ms": now, "base": pos.y, "peak": pos.y, "up": true, "spent": 0.0, "told": 0}
+
+
+## Server: may this player be where their game says they are? Each game moves
+## its own player, so that walking feels immediate, but the server checks
+## every step against what a player can do and keeps its own word on where
+## everyone is. A step is refused if it is
+##   - further than their speed allows (slower when out of breath, wading,
+##     overloaded, or with a guard up),
+##   - higher than a jump could have taken them, or a climb no slope allows,
+##   - under the ground, or
+##   - through a wall, floor, or roof.
+## A player whose step is refused is put back where they last stood. The
+## server also works out how far they fell, and what it cost them.
+func _judge_move(id: int, pos: Vector3) -> bool:
+	if not strict_moves or not moves.has(id):
+		moves[id] = _fresh_move(pos)
 		return true
 	var m: Dictionary = moves[id]
-	var dt: float = clampf((now - m["time"]) / 1000.0, 0.02, 30.0)
-	var top: float = PlayerScript.SPRINT_SPEED
-	if Items.weight(_char(id)["inventory"]) > Items.carry_limit(_char(id)["inventory"]):
-		top = PlayerScript.WALK_SPEED * 0.45
-	var flat: float = Vector2(pos.x - m["pos"].x, pos.z - m["pos"].z).length()
-	if flat > top * 1.4 * dt + 1.5 or pos.y - m["pos"].y > 9.0 * dt + 1.5:
-		m["strikes"] += 1
-		if m["strikes"] % 4 == 3:
-			cl_correct.rpc_id(id, m["pos"])
+	var c: Dictionary = _char(id)
+	var now: int = Time.get_ticks_msec()
+	var dt: float = clampf((now - m["time"]) / 1000.0, 0.0, 2.0)
+	m["time"] = now
+	var was: Vector3 = m["pos"]
+
+	# How fast they may go. Out of breath means no more sprinting until
+	# some of it is back.
+	if c["stamina"] <= 0.0:
+		m["spent"] += dt
+	elif c["stamina"] > 10.0:
+		m["spent"] = 0.0
+	var top: float = PlayerScript.SPRINT_SPEED if m["spent"] < 1.0 else WINDED_SPEED
+	var wading: bool = pos.y < terrain.water_level - 0.5
+	var heavy: bool = Items.weight(c["inventory"]) > Items.carry_limit(c["inventory"])
+	if wading or heavy or c["blocking"]:
+		top = PlayerScript.WALK_SPEED * (0.55 if wading else 1.0) * (0.45 if heavy else 1.0) * (0.5 if c["blocking"] else 1.0)
+	# Distance is allowed as time goes by, with a little saved up, so that
+	# messages arriving in a bunch are not mistaken for a dash.
+	m["allow"] = minf(m["allow"] + top * 1.1 * dt, top * 0.6 + 0.5)
+	m["climb"] = minf(m["climb"] + CLIMB_RATE * dt, CLIMB_MOST)
+
+	var flat: float = Vector2(pos.x - was.x, pos.z - was.z).length()
+	# Height lost counts towards distance: a steep slope is slid down faster
+	# than it could be walked.
+	var need: float = maxf(flat - maxf(was.y - pos.y, 0.0), 0.0)
+	# Rising faster than the steepest slope that can be walked is a jump, and
+	# jumps are rationed.
+	var steep: float = maxf(pos.y - was.y - flat * 1.2, 0.0)
+	var ground: float = maxf(terrain.height_at(pos.x, pos.z), terrain.water_level - 1.5)
+	var held_up: bool = pos.y <= ground + 0.8 or _stood_on(id, pos, ground)
+	var aloft: float = (now - m["air_ms"]) / 1000.0
+	var why := ""
+	if need > m["allow"]:
+		why = "speed"
+	elif pos.y < ground - 1.5:
+		why = "ground"
+	elif steep > m["climb"]:
+		why = "air"
+	elif not held_up and pos.y > m["base"] + PlayerScript.JUMP_VELOCITY * aloft - 0.5 * PlayerScript.GRAVITY * aloft * aloft + 0.8:
+		why = "air"
+	elif flat > 0.02 and _wall_between(was, pos):
+		why = "wall"
+	if why != "":
+		# Their game is told at once, and again if it goes on claiming. What
+		# was already on its way when it was told does not count again.
+		if now - m["told"] >= 400:
+			refused[why] += 1
+			var back: Vector3 = m["safe"]
+			var fresh: Dictionary = _fresh_move(back)
+			fresh["told"] = now
+			fresh["allow"] = 0.5
+			fresh["spent"] = m["spent"]
+			moves[id] = fresh
+			if remote_players.has(id):
+				remote_players[id].target_pos = back
+			cl_correct.rpc_id(id, back)
 		return false
-	moves[id] = {"pos": pos, "time": now, "strikes": 0}
+
+	m["allow"] -= need
+	m["climb"] -= steep
+	m["pos"] = pos
+	if held_up:
+		if not m["up"] and not wading:
+			# Down again: how far they dropped says how hard they landed.
+			_fall(c, sqrt(2.0 * PlayerScript.GRAVITY * maxf(m["peak"] - pos.y, 0.0)))
+		m["up"] = true
+		m["safe"] = pos
+		m["air_ms"] = now
+		m["base"] = pos.y
+		m["peak"] = pos.y
+	else:
+		m["up"] = false
+		m["peak"] = maxf(m["peak"], pos.y)
 	return true
+
+
+## Server: is there something under these feet other than the ground? A
+## floor, a roof, a rock, an animal, or somebody's head.
+func _stood_on(id: int, pos: Vector3, ground: float) -> bool:
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var own: Array[RID] = []
+	if remote_players.has(id) and remote_players[id].body != null:
+		own.append(remote_players[id].body.get_rid())
+	for offset in [Vector3.ZERO, Vector3(0.3, 0.0, 0.0), Vector3(-0.3, 0.0, 0.0), Vector3(0.0, 0.0, 0.3), Vector3(0.0, 0.0, -0.3)]:
+		var query := PhysicsRayQueryParameters3D.create(pos + offset + Vector3(0.0, 0.3, 0.0), pos + offset - Vector3(0.0, 0.5, 0.0), 5)
+		query.exclude = own
+		if not space.intersect_ray(query).is_empty():
+			return true
+	# A server with nobody at it has made no trees or rocks, but it knows
+	# where they stand.
+	if pos.y > ground + 3.0:
+		return false
+	var looked := {}
+	for dx in [-2.0, 2.0]:
+		for dz in [-2.0, 2.0]:
+			var piece: int = terrain.piece_number(terrain.piece_at(pos.x + dx, pos.z + dz))
+			if piece < 0 or looked.has(piece):
+				continue
+			looked[piece] = true
+			for record in field.in_piece(piece):
+				if Vector2(record["pos"].x - pos.x, record["pos"].z - pos.z).length_squared() < 4.0:
+					return true
+	return false
+
+
+## Server: is there a wall, floor, or roof between two places a player says
+## they stepped between? Looked for at the height of the belly and the chin.
+func _wall_between(from: Vector3, to: Vector3) -> bool:
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	for up in [0.9, 1.5]:
+		var lift := Vector3(0.0, up, 0.0)
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(from + lift, to + lift, 4)).is_empty():
+			return true
+	return false
+
+
+## Server: a landing at this speed, and what it costs.
+func _fall(c: Dictionary, landing_speed: float) -> void:
+	if landing_speed > PlayerScript.SAFE_FALL_SPEED:
+		c["health"] -= (minf(landing_speed, 40.0) - PlayerScript.SAFE_FALL_SPEED) * Balance.FALL_DAMAGE
 
 
 @rpc("authority", "call_remote", "reliable")
 func cl_correct(at: Vector3) -> void:
+	corrections += 1
 	player.corrected(at)
 
 
@@ -2124,7 +2272,9 @@ func _finish_trade(peer: int) -> void:
 
 func _send_home(peer: int, reason: String) -> void:
 	var c: Dictionary = _char(peer)
-	moves.erase(peer)
+	moves[peer] = _fresh_move(c["spawn"])
+	# Word of where they were may still be on its way.
+	moves[peer]["told"] = Time.get_ticks_msec()
 	if _is_local(peer):
 		player.respawned(c["spawn"], reason)
 	else:
@@ -2350,11 +2500,14 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				c["spawn"] = structures[arg].position + Vector3(0.0, 0.8, 0.0)
 				_notice(peer, "You will wake up here from now on")
 		"fall":
-			# Players report their own hard landings; movement is theirs.
-			if typeof(arg) == TYPE_FLOAT and arg > PlayerScript.SAFE_FALL_SPEED:
-				c["health"] -= (minf(arg, 40.0) - PlayerScript.SAFE_FALL_SPEED) * Balance.FALL_DAMAGE
-		"unstuck":
-			_send_home(peer, "")
+			# Only the game the server runs in says this of its own player.
+			# The server works out everyone else's falls (see _judge_move).
+			if _is_local(peer) and typeof(arg) == TYPE_FLOAT:
+				_fall(c, arg)
+		"test_strict":
+			# Command-line tests only: check every step, or stop checking.
+			if allow_tests and typeof(arg) == TYPE_BOOL:
+				strict_moves = arg
 		"cast":
 			var ok: bool = typeof(arg) == TYPE_VECTOR3 and Items.has(inv, "Fishing Rod")
 			ok = ok and pos.distance_to(arg) < PlayerScript.CAST_REACH + 4.0 and terrain.height_at(arg.x, arg.z) < terrain.water_level - 0.3

@@ -9,6 +9,9 @@ const GRID := 3.0
 const WALL_HEIGHT := 2.8
 ## How far walls and posts reach below floor level, to cover sloping ground.
 const SKIRT := 1.5
+## The pieces that shut a place in. They are on a layer of their own as well,
+## so that the server can ask whether a player stepped through one.
+const ENCLOSING := ["floor", "wall", "doorway", "roof", "townhall", "outpost"]
 
 const ORDER := ["floor", "wall", "doorway", "roof", "campfire", "bed", "workbench", "furnace", "rack", "chest", "townhall", "outpost"]
 const PIECES := {
@@ -59,6 +62,8 @@ func setup(k: String, ghost_material: Material = null) -> void:
 	if ghost != null:
 		collision_layer = 0
 		collision_mask = 0
+	elif kind in ENCLOSING:
+		collision_layer = 5
 	var wood: Material = _m(Mat.planks())
 	var beam: Material = _m(Mat.timber(Color(0.36, 0.25, 0.17)))
 	var wall_h: float = WALL_HEIGHT + SKIRT

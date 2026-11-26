@@ -58,6 +58,7 @@ $tests = @(
     @{ Name = "war"; Pair = $true; Expect = @('TEST newcomer: message=.*cannot be attacked yet', 'TEST siege: hall=\d+ of 2500', 'TEST fallen: .*my_civ=0'); Client = @('TEST blocked: health_change=-?\d .*\(blocked\)', 'TEST arrow: health_change=-', 'TEST fallen: .*my_civ=2') }
     @{ Name = "far"; Pair = $true; Expect = @('TEST near: other_seen=true', 'TEST far: apart=[2-9]\d\d other_seen=true', 'TEST back: apart=\d other_seen=true'); Client = @('TEST near: other_seen=true', 'TEST far: apart=[2-9]\d\d other_seen=false animals_seen=\d+ of 620 furthest=1?\d?\d m', 'TEST back: apart=\d other_seen=true') }
     @{ Name = "pieces"; Pair = $true; Expect = @('TEST cut: near=3 far=2 of 4, [5-9]\d\d m apart'); Client = @('TEST told: near=3 near_shown=3 far_known=false far_made=false', 'TEST arrived: far=2 far_shown=2 near_made=false', 'TEST back: far_made=false near_made=true') }
+    @{ Name = "moves"; Pair = $true; Expect = @('TEST built: pieces=2', 'TEST put back: speed=[1-9]\d* air=[1-9]\d* wall=[1-9]\d* ground=0'); Client = @('TEST honest: put_back=0, 0\.\d m', 'TEST wall: side=south put_back=[1-9]', 'TEST fast: went (\d|1[0-4]) m of 75, put_back=[1-9]', 'TEST flew: height=0 put_back=[1-9]', 'TEST fell: health_change=-[34]\d height=0', 'TEST ran: [3-9]\d m out, put_back=0', 'TEST deck: above_it=0\.0 over_ground=1\.\d, then off it: over_ground=0\.\d put_back=0', 'TEST hill: slope=\d\.\d\d went down \d+ m, put_back=0') }
     @{ Name = "crowd"; Pair = $true; Crowd = 25; Expect = @('STATS players=25 frames=(5[5-9]|60) a second'); Client = @('CROWD: joined=25 of 25  each hears of [1-9]') }
     @{ Name = "seen"; Pair = $true; Expect = @("TEST seen: .*now='Torch' lit=true swings=3", "after losing it: now='' lit=false"); Client = @("TEST seen: .*now='Iron Sword' lit=false swings=3", "after losing it: now='' lit=false") }
 )
@@ -80,7 +81,7 @@ function Start-Test($test) {
     $run = @{ Test = $test; Began = Get-Date; Games = @(); Helpers = @(); Limit = 150 }
     if ($test.Crowd) {
         # The server never ends by itself; it is stopped when the crowd has gone.
-        $run.Helpers += Start-Game "$name-host" @("--server", "--new-world", "--mute", "--stats", "--max-players=200", "--save=`"$work\$name.sav`"") -Headless
+        $run.Helpers += Start-Game "$name-host" @("--server", "--new-world", "--mute", "--stats", "--crowd-start", "--max-players=200", "--save=`"$work\$name.sav`"") -Headless
         Start-Sleep -Seconds 6
         $run.Games += Start-Game "$name-client" @("--join=127.0.0.1", "--mute", "--crowd=$($test.Crowd)", "--crowd-seconds=22") -Headless
     } elseif ($test.Menu) {

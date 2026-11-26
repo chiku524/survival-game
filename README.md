@@ -303,11 +303,22 @@ Measured on one PC that ran the server and the crowd together, each run under a 
 | 400 | Not tried | 397 stayed joined; 89% of a core, 6.5 MB a second, and a frame now and then ran long |
 | 100 in one town | 3 MB a second | 27% of a core, 2 MB a second |
 
-At 400 the program playing the crowd was itself using a whole core, so that run says less about the server than the others. A server with nobody on it uses about 8% of a core. Before any of this work, half of a crowd of 100 was thrown off.
+At 400 the program playing the crowd was itself using a whole core, so that run says less about the server than the others. Checking every step, which came after these were measured, made no difference that could be measured: 100 stand-ins used 34 to 37% of a core and 200 used 51%, and none was put back. A server with nobody on it uses about 8% of a core. Before any of this work, half of a crowd of 100 was thrown off.
 
 ### Who decides what
 
-The server holds every character: what they carry, their health, hunger, thirst and warmth, and where they wake up. Crafting, building, eating, cooking, feeding animals, and fishing are all requests that the server checks against what it knows, so a tampered game cannot give itself items. Blows between players, arrows, and damage to buildings are worked out by the server from where it knows everyone to be, and it keeps each player's stamina. Movement is still each player's own (the server moving every player is yet to come), but the server will not believe a player who claims to travel faster than a sprint, or than a trudge when overloaded: it keeps them where they were and tells their game to put them back.
+The server holds every character: what they carry, their health, hunger, thirst and warmth, and where they wake up. Crafting, building, eating, cooking, feeding animals, and fishing are all requests that the server checks against what it knows, so a tampered game cannot give itself items. Blows between players, arrows, and damage to buildings are worked out by the server from where it knows everyone to be, and it keeps each player's stamina.
+
+Each game moves its own player, so that walking answers the keys at once, but the server checks every step it is told of and keeps its own word on where everyone is. It refuses a step that is:
+
+- further than the player's speed allows. Sprinting stops when the server's count of their stamina runs out, and wading, an overloaded pack, and a raised guard slow them as they should;
+- higher than a jump could have carried them, or a climb faster than any slope can be walked. Hanging in the air ends after the length of a jump;
+- under the ground;
+- through a wall, floor, roof, town hall, or outpost.
+
+A player whose step is refused is put back where they last stood, and other players never see the refused step. The server also works out how far each player fell and takes the cost from their health, where before their own game reported it. A character who joins, dies, or wakes at a bed is where the server put them, not where their game says.
+
+What this does not check: trees, rocks, animals, and other players are solid only in each player's own game, so a tampered game could walk through those. It could also dart about five metres at once, since that much is allowed for messages that arrive in a bunch, and it need never sneak slowly.
 
 ## Controls
 
@@ -377,13 +388,15 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-trade` | Self-test for a host and a client together: an exchange deal and a hand-to-hand trade |
 | `--test-civ` | Self-test: founding a civilization, giving, an outpost, upkeep, and taking the hall down |
 | `--max-players=N` | With `--host` or `--server`: how many can play, from 2 to 500 (8 if not given) |
-| `--stats` | With `--host` or `--server`: print every five seconds how hard the server is working |
+| `--stats` | With `--host` or `--server`: print every five seconds how hard the server is working, and how many times it has put a player back |
 | `--crowd=N` | With `--join=ADDRESS`: join as N stand-in players and no real one. `--crowd-seconds=S` leaves after S seconds; `--crowd-together` starts them all in the first town. `crowd.cmd` does all of it |
 | `--test-far` | Self-test for a host and a client together: going out of view of each other and of animals, and coming back |
 | `--test-pieces` | Self-test for a host and a client together: trees are made and cleared as a player moves, and one cut by one player is cut for the other, also when they arrive later |
 | `--test-settings` | Self-test: the first steps guide, changing keys, and the settings screen |
 | `--test-lan` | Self-test: sit at the menu for five seconds and report the games heard on the network |
 | `--test-speed` | Self-test for a client of a server that is not taking test requests: claim to jump 70 m and see whether the server puts you back |
+| `--test-moves` | Self-test for a host and a client together: the client walks, runs, jumps, and stands on a floor honestly and is left alone; it tries to walk through a wall, go three times too fast, and rise into the air, and is put back; and it falls nine metres and is hurt |
+| `--crowd-start` | With `--server`: let a new character begin wherever its game says. For trying a crowd, whose stand-ins start spread out; `crowd.cmd` uses it |
 | `--test-items` | Self-test: the knife, waterskin, salve, stew, dried meat, fur coat, shield, sword, torch, and the third-person view |
 | `--third` | Start in third person |
 | `--test-skin` | Self-test: killing a deer, skinning the body, tanning, making a pack, and the wheel in the open menu |

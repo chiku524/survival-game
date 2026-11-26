@@ -103,6 +103,9 @@ var sneaking := false
 ## Holding the right mouse button: blows from the front do far less.
 var blocking := false
 var eye_drop := 0.0
+## Set by a test to walk the player as if keys were held:
+## {"move": Vector2, "sprint": bool, "jump": bool}.
+var driven := {}
 
 var fishing: int = Fishing.NONE
 ## Letters to press, in order, once a fish bites.
@@ -272,6 +275,8 @@ func _physics_process(delta: float) -> void:
 		if Settings.down("right"):
 			input.x += 1.0
 	input = input.normalized()
+	if not driven.is_empty():
+		input = driven["move"]
 	if fishing != Fishing.NONE:
 		input = Vector2.ZERO
 
@@ -281,7 +286,7 @@ func _physics_process(delta: float) -> void:
 	var was_on_floor: bool = is_on_floor()
 
 	sneaking = Settings.down("sneak") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	var sprinting: bool = Settings.down("sprint") and stamina > 0.0 and input != Vector2.ZERO and not wading and not sneaking and not overloaded() and not blocking
+	var sprinting: bool = (Settings.down("sprint") or driven.get("sprint", false)) and stamina > 0.0 and input != Vector2.ZERO and not wading and not sneaking and not overloaded() and not blocking
 	var speed: float = SPRINT_SPEED if sprinting else WALK_SPEED
 	if blocking:
 		speed *= 0.5
@@ -305,7 +310,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y = move_toward(velocity.y, 1.5, 30.0 * delta)
 	elif not was_on_floor:
 		velocity.y -= GRAVITY * delta
-	elif Settings.down("jump") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and fishing == Fishing.NONE:
+	elif ((Settings.down("jump") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED) or driven.get("jump", false)) and fishing == Fishing.NONE:
 		velocity.y = JUMP_VELOCITY
 
 	var fall_speed: float = -velocity.y
@@ -316,7 +321,9 @@ func _physics_process(delta: float) -> void:
 		_footstep(-8.0)
 	if is_on_floor() and not was_on_floor and fall_speed > SAFE_FALL_SPEED and not wading:
 		Sounds.play(self, "hit", -4.0)
-		world.request("fall", fall_speed)
+		# The server works out what a fall costs; only its own game tells it.
+		if world.is_host:
+			world.request("fall", fall_speed)
 		hurt_flash = 1.0
 		show_message("That fall hurt")
 
@@ -902,8 +909,9 @@ func _keep_in_bounds() -> void:
 		flat = flat.limit_length(limit)
 		global_position = Vector3(flat.x, global_position.y, flat.y)
 	if global_position.y < -40.0:
-		global_position.y = 60.0
-		world.request("unstuck")
+		# Fell through the world: back onto it.
+		global_position.y = maxf(terrain.height_at(global_position.x, global_position.z), terrain.water_level) + 1.0
+		velocity = Vector3.ZERO
 
 
 ## The server has put this player back at their bed or starting point.

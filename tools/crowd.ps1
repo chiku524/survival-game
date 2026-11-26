@@ -54,7 +54,7 @@ function Stop-Game($game) {
 
 $Seconds = [Math]::Max($Seconds, 30)
 Write-Host "Starting a server and $Count stand-ins for $Seconds seconds."
-$server = Start-Game "server" @("--server", "--new-world", "--mute", "--stats", "--max-players=500", "--save=`"$work\crowd.sav`"")
+$server = Start-Game "server" @("--server", "--new-world", "--mute", "--stats", "--crowd-start", "--max-players=500", "--save=`"$work\crowd.sav`"")
 Start-Sleep -Seconds 6
 if ($server.HasExited) {
     Write-Host "The server did not start. Is another game already hosting on this PC?"

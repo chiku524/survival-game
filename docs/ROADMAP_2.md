@@ -13,7 +13,7 @@ That roadmap was about **breadth**: getting every system to exist. This one has 
 
 **What holds it back:**
 
-- **It had never held a crowd.** When this was written nothing above two players had been tried, and every animal and player was sent to every player. That part is now fixed (see 2.2). Each player's own game still decides where they are, and the island, then 640 metres across, was one a hundred players would strip in an evening; it is now four times as wide.
+- **It had never held a crowd.** When this was written nothing above two players had been tried, and every animal and player was sent to every player. That part is now fixed (see 2.2). Each player's own game then decided where they were, which the server now checks step by step, and the island, then 640 metres across, was one a hundred players would strip in an evening; it is now four times as wide.
 - **Nothing has been played by hand.** Every rate, price, and damage number is a first guess, and no sound has been listened to.
 - **Systems are wide but shallow.** There are three kinds of animal, one kind of wall, one way to fight with each weapon, and little to find by exploring.
 - **Checking is slow.** The self-tests print lines that have to be read by eye, and nearly all the game's rules live in one file of 3,800 lines.
@@ -117,7 +117,15 @@ Everything else in a shared world rests on this, so it comes straight after the 
 - Buildings and bags are still told to every player however far away, and every building is sent to a player who joins.
 - There are no new kinds of animal or resource yet, only more of them; those belong to 2.5.
 
-**Still to do in 2.2:** the server moving every player; accounts; saving that scales (the whole world is still written every minute and each time a player leaves); the list of worlds; tools for whoever runs a world; and war hours on real time.
+**Built after that, the server's word on where everyone is:**
+
+The plan above was for each game to send its keys and the server to do the walking. What was built instead is the server checking every step each game reports, which closes the same ways to cheat for far less. The server holds no ground, trees, or rocks to walk a player over, and making them around every player would cost more than everything else it does; and walking would wait on the network. So each game still moves its own player, and the server refuses any step that is too far for their speed and stamina, too high for a jump, under the ground, or through a wall, floor, or roof, and puts the player back. It works out falls itself. A new self-test tries each cheat with two games, and walks, sprints, jumps, and stands on a raised floor honestly to see that an honest player is left alone.
+
+- **Not checked:** walking through trees, rocks, animals, and other players, which are solid only in each game; a dart of about five metres; and sneaking.
+- **Cost:** none that could be measured. 200 stand-ins use 51% of a core, as before, and none was put back.
+- **Not tried:** a real player on a poor connection. The checks allow for messages held up for about half a second; longer than that and an honest player is pulled back a few metres. Swimming was not tried by a test either.
+
+**Still to do in 2.2:** accounts; saving that scales (the whole world is still written every minute and each time a player leaves); the list of worlds; tools for whoever runs a world; and war hours on real time.
 
 ### 2.3 Fighting and danger (M)
 

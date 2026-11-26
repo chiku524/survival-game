@@ -20,6 +20,8 @@ var here := Vector3.ZERO
 var facing := 0.0
 var goal := Vector3.ZERO
 var pace := 4.0
+## Breath for sprinting, kept as a real game keeps it.
+var wind := 100.0
 var send_wait := 0.0
 var act_wait := 4.0
 var dice := RandomNumberGenerator.new()
@@ -67,7 +69,12 @@ func _process(delta: float) -> void:
 	if way.length() < 1.0:
 		_new_goal()
 	else:
-		var step: Vector2 = way.normalized() * pace * delta
+		var speed: float = pace if wind > 0.0 else minf(pace, PlayerScript.WALK_SPEED)
+		if speed > PlayerScript.WALK_SPEED:
+			wind = maxf(wind - 18.0 * delta, 0.0)
+		else:
+			wind = minf(wind + 12.0 * delta, 100.0)
+		var step: Vector2 = way.normalized() * speed * delta
 		if land.height_at(here.x + step.x, here.z + step.y) < 0.4:
 			# The sea is that way.
 			_new_goal()
@@ -87,7 +94,8 @@ func _process(delta: float) -> void:
 
 
 func _on_land(x: float, z: float) -> Vector3:
-	return Vector3(x, maxf(land.height_at(x, z), 0.0) + 0.1, z)
+	# On the ground, or afloat as a swimmer is, low in the water.
+	return Vector3(x, maxf(land.height_at(x, z), land.water_level - 1.4) + 0.1, z)
 
 
 ## Somewhere dry within a short walk. One time in five it is run to.
@@ -208,8 +216,8 @@ func cl_trade_end(_text: String) -> void:
 	pass
 
 
-func cl_needs(_health: float, _hunger: float, _thirst: float, _warmth: float, _sheltered: bool, _stamina: float) -> void:
-	pass
+func cl_needs(_health: float, _hunger: float, _thirst: float, _warmth: float, _sheltered: bool, stamina: float) -> void:
+	wind = stamina
 
 
 func cl_fish_bite(_keys: String, _seconds: float) -> void:

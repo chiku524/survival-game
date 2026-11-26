@@ -27,6 +27,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_far()
 	elif on["pieces"]:
 		_test_pieces()
+	elif on["moves"]:
+		_test_moves()
 	elif on["civ"]:
 		_test_civ(shot_path)
 	elif on["civs"]:
@@ -233,7 +235,8 @@ func _test_taming() -> void:
 	# Walk off; it should come along. The rest of its pack is still wild and
 	# still bites, so the test player is patched up before each part.
 	_char(1)["health"] = 100.0
-	player.global_position += Vector3(14.0, 0.0, 0.0)
+	# Inland: a wolf will not follow anyone into the sea.
+	player.global_position += _test_inland(player.global_position, 14.0)
 	player.global_position.y = terrain.height_at(player.global_position.x, player.global_position.z) + 0.6
 	await get_tree().create_timer(4.0).timeout
 	var follow_gap: float = wolf.global_position.distance_to(player.global_position)
@@ -242,7 +245,7 @@ func _test_taming() -> void:
 	request_command(wolf.index)
 	await get_tree().create_timer(0.5).timeout
 	var wolf_at: Vector3 = wolf.global_position
-	player.global_position += Vector3(0.0, 0.0, 10.0)
+	player.global_position += _test_inland(player.global_position, 10.0)
 	player.global_position.y = terrain.height_at(player.global_position.x, player.global_position.z) + 0.6
 	await get_tree().create_timer(3.0).timeout
 	print("TEST follow: gap_after_follow=%.1f health_after_walk=%.0f staying=%s moved_while_staying=%.1f" % [follow_gap, health_after_walk, wolf.staying, wolf.global_position.distance_to(wolf_at)])
@@ -678,6 +681,172 @@ func _test_pieces() -> void:
 		await get_tree().create_timer(4.0).timeout
 		print("TEST back: far_made=%s near_made=%s pieces=%d" % [nodes.has(far_tree["id"]), nodes.has(near_tree["id"]), grown.size()])
 	get_tree().quit()
+
+
+## `--test-moves` is run by a host and a client together. The host builds a
+## wall; the client walks honestly, then tries to walk through the wall, to go
+## three times as fast as anyone can, and to rise into the air, and is put
+## back each time. Then it falls nine metres and the server takes the cost.
+func _test_moves() -> void:
+	while remote_players.is_empty():
+		await get_tree().create_timer(0.2).timeout
+	await get_tree().create_timer(2.0).timeout
+	var site: Vector3 = _test_camp()
+	if is_host:
+		request("test_set", {"Wood": 20})
+		player.global_position = site + Vector3(0.0, 0.6, 5.0)
+		await get_tree().create_timer(0.5).timeout
+		request_place("wall", site, 0.0)
+		# And a floor on posts, to be stood on and walked off.
+		request_place("floor", _moves_ground(site + Vector3(6.0, 0.0, 3.0)) + Vector3(0.0, 1.5, 0.0), 0.0)
+		await get_tree().create_timer(0.5).timeout
+		print("TEST built: pieces=%d" % structures.size())
+		player.global_position = _moves_ground(site + Vector3(25.0, 0.0, -25.0)) + Vector3(0.0, 0.6, 0.0)
+		while not remote_players.is_empty():
+			await get_tree().create_timer(0.3).timeout
+		print("TEST put back: speed=%d air=%d wall=%d ground=%d" % [refused["speed"], refused["air"], refused["wall"], refused["ground"]])
+		get_tree().quit()
+		return
+
+	while structures.size() < 2:
+		await get_tree().create_timer(0.2).timeout
+	# The wall runs east and west; this side of it is the south.
+	var near: Vector3 = _moves_ground(site + Vector3(0.0, 0.0, 3.0))
+	request("test_strict", false)
+	player.global_position = near
+	await get_tree().create_timer(1.0).timeout
+	request("test_strict", true)
+	await get_tree().create_timer(0.6).timeout
+
+	var before: int = corrections
+	await _moves_walk(near + Vector3(0.0, 0.0, 9.0), 4.5)
+	await _moves_walk(near, 4.5)
+	await get_tree().create_timer(0.8).timeout
+	print("TEST honest: put_back=%d, %.1f m from where it began" % [corrections - before, player.global_position.distance_to(near)])
+
+	before = corrections
+	await _moves_walk(site + Vector3(0.0, 0.0, -3.0), 4.5)
+	await get_tree().create_timer(1.5).timeout
+	print("TEST wall: side=%s put_back=%d" % ["south" if player.global_position.z > site.z else "north", corrections - before])
+
+	before = corrections
+	var from: Vector3 = player.global_position
+	await _moves_walk(from + Vector3(0.0, 0.0, 75.0), 25.0)
+	await get_tree().create_timer(1.5).timeout
+	print("TEST fast: went %d m of 75, put_back=%d" % [int(player.global_position.distance_to(from)), corrections - before])
+
+	before = corrections
+	from = player.global_position
+	for i in 180:
+		player.global_position = from + Vector3(0.0, minf(i / 60.0 * 3.0, 6.0), 0.0)
+		player.velocity = Vector3.ZERO
+		await get_tree().physics_frame
+	await get_tree().create_timer(1.5).timeout
+	print("TEST flew: height=%d put_back=%d" % [int(player.global_position.y - terrain.height_at(player.global_position.x, player.global_position.z)), corrections - before])
+
+	# Up nine metres with the server not looking, then down with it looking.
+	var health: float = player.health
+	request("test_strict", false)
+	await get_tree().create_timer(0.5).timeout
+	from = player.global_position + Vector3(0.0, 9.0, 0.0)
+	for i in 40:
+		if i == 20:
+			request("test_strict", true)
+		player.global_position = from
+		player.velocity = Vector3.ZERO
+		await get_tree().physics_frame
+	await get_tree().create_timer(3.0).timeout
+	print("TEST fell: health_change=%d height=%d" % [int(player.health - health), int(player.global_position.y - terrain.height_at(player.global_position.x, player.global_position.z))])
+
+	# Now honestly, with the game's own walking: sprint and jump until out of
+	# breath and beyond, there and back.
+	before = corrections
+	from = player.global_position
+	player.rotation.y = PI
+	player.driven = {"move": Vector2(0.0, -1.0), "sprint": true, "jump": true}
+	await get_tree().create_timer(7.0).timeout
+	var furthest: float = player.global_position.distance_to(from)
+	player.rotation.y = 0.0
+	await get_tree().create_timer(5.0).timeout
+	player.driven = {}
+	await get_tree().create_timer(0.8).timeout
+	print("TEST ran: %d m out, put_back=%d" % [int(furthest), corrections - before])
+
+	# Stand on the floor, which is well off the ground, for longer than anyone
+	# can hang in the air; then walk off the edge of it.
+	var deck = structures.values().filter(func(piece): return piece.kind == "floor")[0]
+	request("test_strict", false)
+	await get_tree().create_timer(0.5).timeout
+	player.global_position = deck.position + Vector3(0.0, 0.1, 0.0)
+	player.velocity = Vector3.ZERO
+	await get_tree().create_timer(1.0).timeout
+	request("test_strict", true)
+	await get_tree().create_timer(0.6).timeout
+	before = corrections
+	player.rotation.y = 0.0
+	await get_tree().create_timer(2.5).timeout
+	var stood: String = "above_it=%.1f over_ground=%.1f" % [player.global_position.y - deck.position.y, player.global_position.y - terrain.height_at(player.global_position.x, player.global_position.z)]
+	player.driven = {"move": Vector2(0.0, -1.0), "sprint": false, "jump": true}
+	await get_tree().create_timer(1.2).timeout
+	player.driven = {}
+	await get_tree().create_timer(1.0).timeout
+	print("TEST deck: %s, then off it: over_ground=%.1f put_back=%d" % [stood, player.global_position.y - terrain.height_at(player.global_position.x, player.global_position.z), corrections - before])
+
+	# And down the steepest hillside on the island, then back up it.
+	var hill: Array = _moves_hill()
+	request("test_strict", false)
+	await get_tree().create_timer(0.5).timeout
+	player.global_position = _moves_ground(hill[0]) + Vector3(0.0, 0.5, 0.0)
+	player.velocity = Vector3.ZERO
+	await get_tree().create_timer(1.0).timeout
+	request("test_strict", true)
+	await get_tree().create_timer(0.6).timeout
+	before = corrections
+	from = player.global_position
+	player.rotation.y = atan2(-hill[1].x, -hill[1].y)
+	player.driven = {"move": Vector2(0.0, -1.0), "sprint": true, "jump": false}
+	await get_tree().create_timer(3.0).timeout
+	player.driven["jump"] = true
+	await get_tree().create_timer(3.0).timeout
+	var down: float = from.y - player.global_position.y
+	player.rotation.y += PI
+	await get_tree().create_timer(5.0).timeout
+	player.driven = {}
+	await get_tree().create_timer(0.8).timeout
+	print("TEST hill: slope=%.2f went down %d m, put_back=%d" % [hill[2], int(down), corrections - before])
+	get_tree().quit()
+
+
+## The top of the steepest hillside on the island, which way is down, and how
+## steep it is (height lost for each metre along).
+func _moves_hill() -> Array:
+	var best: Array = [Vector3.ZERO, Vector2.RIGHT, 0.0]
+	for xi in range(-48, 49):
+		for zi in range(-48, 49):
+			var x: float = xi * 25.0
+			var z: float = zi * 25.0
+			var h: float = terrain.height_at(x, z)
+			if h < 8.0:
+				continue
+			for way in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+				var low: float = terrain.height_at(x + way.x * 30.0, z + way.y * 30.0)
+				if low > 2.0 and (h - low) / 30.0 > best[2]:
+					best = [Vector3(x, h, z), way, (h - low) / 30.0]
+	return best
+
+
+func _moves_ground(at: Vector3) -> Vector3:
+	return Vector3(at.x, terrain.height_at(at.x, at.z) + 0.05, at.z)
+
+
+## Carry the test player along the ground to a place at a steady speed.
+func _moves_walk(to: Vector3, speed: float) -> void:
+	var from: Vector3 = player.global_position
+	var steps: int = maxi(ceili(Vector2(to.x - from.x, to.z - from.z).length() / speed * 60.0), 1)
+	for i in steps:
+		player.global_position = _moves_ground(from.lerp(to, float(i + 1) / steps))
+		player.velocity = Vector3.ZERO
+		await get_tree().physics_frame
 
 
 ## How many animals this game is showing, and how far off the furthest is.
@@ -1316,6 +1485,20 @@ func _nearest_resource(kind: int, tier: int) -> Dictionary:
 
 
 ## Dry, fairly low ground just outside the first town, for tests that build.
+## The step of this length, out of eight ways to go, that ends on the highest
+## ground.
+func _test_inland(from: Vector3, length: float) -> Vector3:
+	var best := Vector3(length, 0.0, 0.0)
+	var best_height: float = -INF
+	for n in 8:
+		var step := Vector3(cos(n * TAU / 8.0), 0.0, sin(n * TAU / 8.0)) * length
+		var height: float = terrain.height_at(from.x + step.x, from.z + step.z)
+		if height > best_height:
+			best_height = height
+			best = step
+	return best
+
+
 func _test_camp() -> Vector3:
 	var town: Vector3 = towns[0].position
 	for ring in range(2, 8):
