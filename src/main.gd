@@ -8,6 +8,7 @@ const SettingsUi := preload("res://src/settings_ui.gd")
 const Ui := preload("res://src/ui.gd")
 const CrowdScript := preload("res://src/crowd.gd")
 const AccountsTest := preload("res://src/accounts_test.gd")
+const ListingScript := preload("res://src/listing.gd")
 
 const PORT := 24565
 ## Hosts call out on this port every couple of seconds so that games on the
@@ -41,6 +42,28 @@ var console: Thread
 var typed: Array = []
 var typed_lock := Mutex.new()
 var lan_test := -1.0
+
+## Where the list of worlds is kept, like "http://203.0.113.7:24567", or ""
+## for none. `--list=ADDRESS` says otherwise. Nobody keeps one for this game
+## yet; when somebody does, its address goes here.
+const LIST_ADDRESS := ""
+## Games that cannot play together have different numbers here.
+const NET_VERSION := 1
+const TELL_SECONDS := 60.0
+const ASK_SECONDS := 20.0
+var list_address := LIST_ADDRESS
+var world_name := ""
+## A game hosted from the menu is put on the list only if asked.
+var public_host := false
+var teller: HTTPRequest
+var tell_timer := 2.0
+var told := 0
+var asker: HTTPRequest
+var ask_timer := 0.0
+## Worlds on the list, as it last came.
+var listed: Array = []
+var listed_problem := ""
+var worlds_test := -1.0
 
 
 func _ready() -> void:
@@ -108,6 +131,16 @@ func _ready() -> void:
 			test_save = arg.trim_prefix("--save=")
 		elif arg == "--test-lan":
 			lan_test = 5.0
+		elif arg.begins_with("--list="):
+			list_address = arg.trim_prefix("--list=").strip_edges().trim_suffix("/")
+		elif arg.begins_with("--world-name="):
+			world_name = arg.trim_prefix("--world-name=").strip_edges()
+		elif arg == "--public":
+			public_host = true
+		elif arg == "--test-worlds":
+			worlds_test = 9.0
+		elif arg == "--list-server" or arg.begins_with("--list-port="):
+			mode = "--list-server" if arg == "--list-server" else mode
 		elif arg.begins_with("--screenshot=") and mode == "":
 			mode = "--solo"
 		elif arg.begins_with("--shot-menu="):
@@ -136,6 +169,16 @@ func _ready() -> void:
 		add_child(stand_ins)
 		return
 	match mode:
+		"--list-server":
+			menu.visible = false
+			Engine.max_fps = 30
+			var keeper = ListingScript.new()
+			keeper.name = "Listing"
+			for arg in OS.get_cmdline_user_args():
+				if arg.begins_with("--list-port="):
+					keeper.port = clampi(int(arg.trim_prefix("--list-port=")), 1024, 65535)
+			add_child(keeper)
+			list_address = ""
 		"--solo":
 			_start_solo()
 		"--host":
@@ -178,6 +221,13 @@ func _process(delta: float) -> void:
 		if list_timer <= 0.0:
 			list_timer = 1.0
 			_fill_games()
+	_tell_list(delta)
+	_ask_list(delta)
+	if worlds_test >= 0.0:
+		worlds_test -= delta
+		if worlds_test < 0.0:
+			worlds_test = -1.0
+			_test_worlds()
 	if lan_test >= 0.0:
 		lan_test -= delta
 		if lan_test < 0.0:
@@ -193,6 +243,77 @@ func _process(delta: float) -> void:
 	typed_lock.unlock()
 	for line in lines:
 		_command(line)
+
+
+## A server tells the list of worlds that it is up, about once a minute.
+func _tell_list(delta: float) -> void:
+	if not hosting or world == null or list_address == "" or not (world.dedicated or public_host):
+		return
+	tell_timer -= delta
+	if tell_timer > 0.0:
+		return
+	tell_timer = TELL_SECONDS
+	if teller == null:
+		teller = HTTPRequest.new()
+		teller.timeout = 10.0
+		add_child(teller)
+		teller.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, _body: PackedByteArray):
+			var now: int = 1 if result == HTTPRequest.RESULT_SUCCESS and code == 200 else -1
+			if now != told:
+				told = now
+				print("This world is on the list at %s" % list_address if now == 1 else "Could not put this world on the list at %s. It will keep trying." % list_address))
+	if teller.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		return
+	var title: String = world_name if world_name != "" else ("A world" if world.dedicated else "%s's world" % world.local_name)
+	var words := {
+		"game": "survival-game", "name": title, "version": NET_VERSION, "max": max_players,
+		"players": world.peer_key.size(), "accounts": world.accounts_on, "real": world.real_days, "hours": world.war_hours,
+	}
+	teller.request(list_address + "/worlds", ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(words))
+
+
+## A game at the menu asks the list which worlds there are.
+func _ask_list(delta: float) -> void:
+	if list_address == "" or not menu.visible or hosting:
+		return
+	ask_timer -= delta
+	if ask_timer > 0.0:
+		return
+	ask_timer = ASK_SECONDS
+	if asker == null:
+		asker = HTTPRequest.new()
+		asker.timeout = 10.0
+		add_child(asker)
+		asker.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray):
+			var said = JSON.parse_string(body.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS and code == 200 else null
+			if typeof(said) != TYPE_DICTIONARY or typeof(said.get("worlds")) != TYPE_ARRAY:
+				listed_problem = "The list of worlds could not be reached."
+				return
+			listed_problem = ""
+			listed = said["worlds"].filter(func(w): return typeof(w) == TYPE_DICTIONARY and typeof(w.get("address")) == TYPE_STRING))
+	if asker.get_http_client_status() == HTTPClient.STATUS_DISCONNECTED:
+		asker.request(list_address + "/worlds")
+
+
+## `--test-worlds`: say what the menu lists, then try the list's manners.
+func _test_worlds() -> void:
+	var seen: Array = []
+	for w in listed:
+		seen.append("%s (%d of %d) at %s accounts=%s hours=%s" % [w.get("name"), w.get("players"), w.get("max"), w.get("address"), w.get("accounts"), w.get("hours")])
+	_fill_games()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	print("TEST worlds: listed=%s rows=%d problem='%s'" % [seen, games_box.get_child_count(), listed_problem])
+	var codes: Array = []
+	for trial in [["/nowhere", HTTPClient.METHOD_GET, ""], ["/worlds", HTTPClient.METHOD_POST, "not json"], ["/worlds", HTTPClient.METHOD_POST, "x".repeat(6000)], ["/worlds", HTTPClient.METHOD_POST, JSON.stringify({"game": "survival-game", "name": "<b>Second</b>"})], ["/worlds", HTTPClient.METHOD_POST, JSON.stringify({"game": "survival-game", "name": "Third"})]]:
+		var http := HTTPRequest.new()
+		add_child(http)
+		http.request(list_address + trial[0], [], trial[1], trial[2])
+		var answer: Array = await http.request_completed
+		codes.append(answer[1])
+		http.queue_free()
+	print("TEST list manners: unknown=%d junk=%d long=%d twice=%d" % [codes[0], codes[1], codes[2], codes[4]])
+	get_tree().quit()
 
 
 ## Start hearing hosts on the network. Only one game on a PC can listen at a
@@ -212,13 +333,28 @@ func _fill_games() -> void:
 		if now - found[address]["heard"] > 6000:
 			found.erase(address)
 	var shown := {}
+	for w in listed:
+		var address: String = w["address"]
+		if shown.has(address):
+			continue
+		shown[address] = true
+		var under: String = "%d of %d players   %s" % [int(w.get("players", 0)), int(w.get("max", 0)), "needs a password" if w.get("accounts", false) else "no password"]
+		var hours = w.get("hours", [])
+		if w.get("real", false) and typeof(hours) == TYPE_ARRAY and hours.size() == 2:
+			under += "   war hours %d:%02d to %d:%02d" % [int(hours[0]), int(fmod(hours[0], 1.0) * 60.0), int(hours[1]), int(fmod(hours[1], 1.0) * 60.0)]
+		var same: bool = int(w.get("version", 0)) == NET_VERSION
+		_join_button(str(w.get("name", "A world")).left(40), under, "On the internet" if same else "Needs another version of the game", Ui.GOOD if same else Ui.DIM, address)
 	for address in found:
+		if shown.has(address):
+			continue
 		var g: Dictionary = found[address]
 		shown[address] = true
 		_join_button("%s's game" % g["name"], "%d of %d players   %s" % [g["players"], g["max"], address], "On your network", Ui.GOOD, address)
 	for address in Settings.recent:
 		if not shown.has(address):
 			_join_button(address, "", "Joined before", Ui.DIM, address)
+	if listed_problem != "":
+		Ui.hint(games_box, listed_problem)
 	if shown.is_empty() and Settings.recent.is_empty():
 		Ui.hint(games_box, "No games found on your network yet." if listener != null else "Another game on this PC is already listening for games.")
 

@@ -67,6 +67,7 @@ $tests = @(
     @{ Name = "oldsave"; Fixture = "tools\fixtures\old-world.sav"; Expect = @('Loaded the saved world from its old single file: day 1, 12 buildings', 'TEST old save: structures=12 wood=21 parts=5 old_file=false kept_as_old=true') }
     @{ Name = "accounts"; Pair = $true; Accounts = $true; Expect = @('Robin is a new account'); Client = @("TEST accounts: new=true twin='Robin is already playing' wrong='Wrong password' back=true wood=7 short='A name here ' no_password='This world keeps accounts'", "TEST guessing: after_eight='Too many wrong passwords'"); Again = @("TEST accounts again: back=true wood=7 thief='Wrong password'") }
     @{ Name = "admin"; Pair = $true; Accounts = $true; Expect = @('Banned Bea of the Hill: breaking in'); Client = @("TEST kick: told='The server stops soon' answer='Bea of the Hill was put out' reason='You were put out of this world: for a test' back=true", "TEST ban: put_out='You are banned from this world: breaking in' barred='You are banned from this world: breaking in' other_name='You are banned' list='1 banned: Bea of the Hill \(breaking in\)' forgiven=true", "TEST password: short='A password needs' given='Bea of the Hill has a new password' old='Wrong password' new=true", 'TEST log: lines=\d\d joined=true kicked=true banned=true unbanned=true said=true wrong_password=true new_password=true') }
+    @{ Name = "worlds"; Pair = $true; Worlds = $true; Expect = @('This world is on the list at http://127.0.0.1:24567'); Client = @('TEST worlds: listed=\["Test World \(0 of 8\) at 127.0.0.1 accounts=true hours=\[18.5, 21(\.0)?\]"\] rows=[1-9]', 'TEST list manners: unknown=404 junk=400 long=413 twice=429') }
     @{ Name = "crowd"; Pair = $true; Crowd = 25; Expect = @('STATS players=25 frames=(5[5-9]|60) a second'); Client = @('CROWD: joined=25 of 25  each hears of [1-9]') }
     @{ Name = "seen"; Pair = $true; Expect = @("TEST seen: .*now='Torch' lit=true swings=3", "after losing it: now='' lit=false"); Client = @("TEST seen: .*now='Iron Sword' lit=false swings=3", "after losing it: now='' lit=false") }
 )
@@ -92,6 +93,13 @@ function Start-Test($test) {
         $run.Helpers += Start-Game "$name-host" @("--server", "--new-world", "--mute", "--stats", "--crowd-start", "--max-players=200", "--save=`"$work\$name.sav`"") -Headless
         Start-Sleep -Seconds 6
         $run.Games += Start-Game "$name-client" @("--join=127.0.0.1", "--mute", "--crowd=$($test.Crowd)", "--crowd-seconds=22", "--password=stand-in-pass") -Headless
+    } elseif ($test.Worlds) {
+        # The keeper of the list, a server that tells it, and a game at the menu that asks it.
+        $run.Helpers += Start-Game "$name-list" @("--list-server", "--mute") -Headless
+        Start-Sleep -Seconds 3
+        $run.Helpers += Start-Game "$name-host" @("--server", "--new-world", "--mute", "--list=http://127.0.0.1:24567", "--world-name=`"Test World`"", "--war-hours=18.5-21", "--save=`"$work\$name.sav`"") -Headless
+        Start-Sleep -Seconds 6
+        $run.Games += Start-Game "$name-client" @("--mute", "--list=http://127.0.0.1:24567", "--test-$name") -Headless
     } elseif ($test.Accounts) {
         $run.Helpers += Start-Game "$name-host" @("--server", "--new-world", "--mute", "--allow-test-requests", "--save=`"$work\$name.sav`"") -Headless
         Start-Sleep -Seconds 6

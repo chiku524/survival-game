@@ -349,6 +349,22 @@ A player whose step is refused is put back where they last stood, and other play
 
 What this does not check: trees, rocks, animals, and other players are solid only in each player's own game, so a tampered game could walk through those. It could also dart about five metres at once, since that much is allowed for messages that arrive in a bunch, and it need never sneak slowly.
 
+## The list of worlds
+
+Worlds on the internet can be found from the start menu, without knowing an address, once somebody keeps a list. **Nobody keeps one for this game yet**, so until then the list is something you run yourself.
+
+- **Keeping a list:** `list.cmd` runs it, on port 24567 (TCP) of that PC. It has no window to type into; close it to end it. It holds nothing on disk: worlds tell it they are up about once a minute, and one not heard from for two and a half minutes is dropped.
+- **Putting a world on it:** start the server with `server.cmd --list=http://ADDRESS:24567 --world-name="Some Name"`. A game hosted from the menu is listed only if started with `--public` as well.
+- **Seeing it:** start the game with `play.cmd -- --list=http://ADDRESS:24567`. Listed worlds appear on the start menu marked "On the internet", with how many are playing, whether a password is needed, and the war hours. Click one to join.
+- **For everyone to see it without typing that,** the address goes in `LIST_ADDRESS` at the top of `src/main.gd`.
+
+What it does and does not guard against:
+
+- A world is listed under the address its message came from, so nobody can put somebody else's address on the list. The game still needs UDP port 24565 open on the world's side, as for any joining over the internet.
+- The list does not check that a world can really be joined, or that its name and player count are true.
+- One address may speak once in ten seconds and holds one place on the list; names are cut to 40 letters; a message over 4 KB is refused; the list holds 2,000 worlds.
+- It speaks plain HTTP: `POST /worlds` and `GET /worlds`, both JSON. Nothing is secret in it, and nothing stops someone who can stand between a game and the list from changing what the game is shown.
+
 ## Running a world
 
 Whoever runs a world with `server.cmd` types into its window and presses Enter:
@@ -420,7 +436,7 @@ src/       game scripts
 
 The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Items and recipes are in `src/items.gd`, skills and the level curve in `src/skills.gd`, building pieces in `src/structure.gd`, settings in `src/settings.gd`, civilizations in `src/civs.gd`, fighting in `src/combat.gd`, and animals in `src/creature.gd`. The look shared by every menu is in `src/ui.gd`.
 
-The numbers that set how the game plays (how fast hunger falls, how hard a wolf bites, what war costs) are gathered in `src/balance.gd`. The self-tests are in `src/world_tests.gd`, which is only loaded when a test is asked for. The stand-in players are `src/stand_in.gd`, and `src/crowd.gd` makes a crowd of them. `src/terrain.gd` is the shape of the land and makes its ground a piece at a time; `src/field.gd` says what grows on each piece. `src/saving.gd` keeps the world on disk and `src/accounts.gd` is names and passwords, and `src/admin.gd` is what whoever runs a world can type, and the log.
+The numbers that set how the game plays (how fast hunger falls, how hard a wolf bites, what war costs) are gathered in `src/balance.gd`. The self-tests are in `src/world_tests.gd`, which is only loaded when a test is asked for. The stand-in players are `src/stand_in.gd`, and `src/crowd.gd` makes a crowd of them. `src/terrain.gd` is the shape of the land and makes its ground a piece at a time; `src/field.gd` says what grows on each piece. `src/saving.gd` keeps the world on disk and `src/accounts.gd` is names and passwords, `src/admin.gd` is what whoever runs a world can type, and the log, and `src/listing.gd` keeps the list of worlds.
 
 ## Command-line options
 
@@ -444,6 +460,10 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--profile=NAME` | Use a separate player id, to be a second person on one PC |
 | `--password=WORD` | With `--join`: the password to give a world that keeps accounts |
 | `--accounts` | With `--host`: keep accounts, as a server does |
+| `--list=ADDRESS` | Where the list of worlds is kept, like `http://203.0.113.7:24567`. A server tells it; a game at the menu asks it |
+| `--world-name=NAME` | With `--server`: the name on the list of worlds |
+| `--public` | With `--host`: put this game on the list of worlds too |
+| `--list-server` | Keep the list of worlds and nothing else (`list.cmd` does this). `--list-port=N` uses another port |
 | `--real-time` | With `--host`: wars and upkeep go by the real clock, as on a server |
 | `--game-time` | With `--server`: wars and upkeep go by the game's days |
 | `--war-hours=A-B` | The hours of the day when buildings can be broken in a war, like `19-22` |
@@ -466,6 +486,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
 | `--test-realwar` | Self-test with two players for a war by the real clock: notice, war hours, mending, upkeep, and a truce, with the clock moved on by the test |
+| `--test-worlds` | Self-test at the menu: what the list given by `--list` shows, and that the list refuses what it should |
 | `--test-admin` | Self-test for a server's window: an announcement, a kick, a ban and its lifting, a new password, and the log. Needs `--save=PATH`, the server's |
 | `--crowd-start` | With `--server`: let a new character begin wherever its game says. For trying a crowd, whose stand-ins start spread out; `crowd.cmd` uses it |
 | `--test-items` | Self-test: the knife, waterskin, salve, stew, dried meat, fur coat, shield, sword, torch, and the third-person view |

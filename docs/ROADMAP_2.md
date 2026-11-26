@@ -165,7 +165,21 @@ The plan above was for each game to send its keys and the server to do the walki
 - Nothing warns players as war hours draw near or open.
 - The test moves the clock by hand; no real day of running was tried. Changing clocks was tried only on a world with no civilizations.
 
-**Still to do in 2.2:** the list of worlds.
+**Built after that, the list of worlds:**
+
+- `list.cmd` keeps a list that servers tell they are up and games at the menu ask. Listed worlds show on the start menu with their players, whether they keep accounts, and their war hours.
+- A world is listed under the address its message came from. Messages are limited in size and in how often they come, and names are cut and cleaned.
+- A test runs a list, a server that tells it, and a game that asks it, and tries what the list should refuse.
+
+**Known gaps in these:**
+
+- Nobody keeps a list for this game, so the address built into the game is empty and each player has to be given one. That needs a PC with a fixed address that is always on.
+- The list does not check that a world can be joined, or that what it says of itself is true.
+- It is plain HTTP: not secret, and not safe from someone standing in between.
+- A world behind the same router as the list is listed under an address others cannot use.
+- Tried on one PC only, never over the internet.
+
+**Everything listed for 2.2 is now built.** Not yet met is its "done when": a hundred stand-in players sharing a world for an hour. The longest crowd so far ran for minutes, on the same PC as the server.
 
 ### 2.3 Fighting and danger (M)
 
