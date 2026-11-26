@@ -13,7 +13,7 @@ That roadmap was about **breadth**: getting every system to exist. This one has 
 
 **What holds it back:**
 
-- **It had never held a crowd.** When this was written nothing above two players had been tried, and every animal and player was sent to every player. That part is now fixed (see 2.2). Each player's own game still decides where they are, and the island is 640 metres across, which a hundred players would strip in an evening.
+- **It had never held a crowd.** When this was written nothing above two players had been tried, and every animal and player was sent to every player. That part is now fixed (see 2.2). Each player's own game still decides where they are, and the island, then 640 metres across, was one a hundred players would strip in an evening; it is now four times as wide.
 - **Nothing has been played by hand.** Every rate, price, and damage number is a first guess, and no sound has been listened to.
 - **Systems are wide but shallow.** There are three kinds of animal, one kind of wall, one way to fight with each weapon, and little to find by exploring.
 - **Checking is slow.** The self-tests print lines that have to be read by eye, and nearly all the game's rules live in one file of 3,800 lines.
@@ -99,7 +99,25 @@ Everything else in a shared world rests on this, so it comes straight after the 
 - Animals are the largest cost per head: 62 of them awake take a third of a core. More animals on a larger map need them cheaper as well as asleep.
 - Stand-ins only walk and swing. Real players gather, build, and fight, and the tests so far ran for under a minute, not an hour.
 
-**Still to do in 2.2:** the server moving every player; the larger map loaded in pieces, with animals and resources kept by the piece; accounts; saving that scales (the whole world is still written every minute and each time a player leaves); the list of worlds; tools for whoever runs a world; and war hours on real time. Gathering, building, and other one-off events are still told to every player however far away.
+**Built next, the larger map:**
+
+- **Four times the width.** The island is 2,560 m across, sixteen times the area, with about 23,000 trees, rocks, and bushes where there were 1,460. Woods are thick in places and open in others.
+- **Loaded in pieces.** The map is cut into pieces 64 m square. Each game makes the ground and what grows on the pieces around its player and clears them away behind; a coarse sheet stands in for the land further off.
+- **Resources by the piece.** What grows on a piece is worked out from its number, so no game is told. The server keeps no tree or rock, only what is left of the ones that have been cut, and tells a game about those near its player. A new test checks this with two games.
+- **Nine market towns** where there were three. New characters are shared out among the three in the first region.
+- **620 animals** where there were 62, and cheaper ones: an animal asks who is near by looking in the squares around it, not by asking every player, and one with nobody within sixty metres thinks a third as often. Its body is only made in a game once it is near enough to see.
+- **Swings and arrows** are told to games within 120 m, not to everyone.
+
+**What the measurements say now:** 100 stand-ins use 34% of a core (61% on the small island) and 200 use 50% (91%). 400 nearly held: 397 stayed, at 89% of a core, but the program playing the crowd had run out of processor itself, so the server's own limit is somewhere above 200 and not yet found.
+
+**Known gaps in what was built:**
+
+- On a server with nobody at it there are no trees or ground for an arrow or an animal to meet. Hills stop arrows, by sum; tree trunks do not, and animals walk through trees there.
+- Animals are put at the height of the ground, so a tame one standing on a raised floor sinks into it a little.
+- Buildings and bags are still told to every player however far away, and every building is sent to a player who joins.
+- There are no new kinds of animal or resource yet, only more of them; those belong to 2.5.
+
+**Still to do in 2.2:** the server moving every player; accounts; saving that scales (the whole world is still written every minute and each time a player leaves); the list of worlds; tools for whoever runs a world; and war hours on real time.
 
 ### 2.3 Fighting and danger (M)
 

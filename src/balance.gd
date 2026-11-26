@@ -13,7 +13,7 @@ extends RefCounted
 ## Real seconds for one full in-game day.
 const DAY_LENGTH := 480.0
 ## How many deer, boars, and wolves live on the island.
-const CREATURE_COUNTS := [24, 18, 20]
+const CREATURE_COUNTS := [260, 180, 180]
 ## How long a dead player's bag lies there before it rots away.
 const BAG_SECONDS := 300.0
 ## How much weight a chest holds, and a bank box.

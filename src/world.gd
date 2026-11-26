@@ -18,6 +18,7 @@ const TerrainScript := preload("res://src/terrain.gd")
 const PlayerScript := preload("res://src/player.gd")
 const RemotePlayerScript := preload("res://src/remote_player.gd")
 const ResourceScript := preload("res://src/resource_node.gd")
+const FieldScript := preload("res://src/field.gd")
 const CreatureScript := preload("res://src/creature.gd")
 const HudScript := preload("res://src/hud.gd")
 const StructureScript := preload("res://src/structure.gd")
@@ -45,7 +46,7 @@ const CREATURES_PER_MESSAGE := 24
 const CREATURE_FLOATS := 7
 ## A game is only told of the players and animals this near its own player.
 const PLAYER_VIEW := 200.0
-const CREATURE_VIEW := 160.0
+const CREATURE_VIEW := 130.0
 const PLAYER_SYNC_INTERVAL := 0.066
 ## Beyond this they are too small to see moving, and are sent only one time
 ## in every FAR_EVERY.
@@ -58,12 +59,11 @@ const FRIEND_SYNC_INTERVAL := 2.0
 ## A player or animal not heard of for this long has gone out of view.
 const STALE_MS := 1200
 ## Wild animals with no player within about this far stand still and wait.
-const WAKE_DISTANCE := 220.0
 const WAKE_INTERVAL := 0.25
 const TIME_SYNC_INTERVAL := 5.0
 const NEEDS_SYNC_INTERVAL := 0.2
 const AUTOSAVE_SECONDS := 60.0
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 const DEFAULT_SAVE := "user://world.sav"
 ## How long a dead player's bag lies there before it rots away.
 const BAG_SECONDS := Balance.BAG_SECONDS
@@ -72,12 +72,28 @@ const CHEST_LIMIT := Balance.CHEST_LIMIT
 const BANK_LIMIT := Balance.BANK_LIMIT
 ## Market towns: a name, roughly where as a step from the starting point,
 ## and the region each must be in.
-const TOWNS := [["Southport", Vector2(28.0, -6.0), 1], ["Redgate", Vector2(-40.0, -185.0), 3], ["Moorhold", Vector2(110.0, -245.0), 4]]
+## New characters begin in one of the towns of the first region, in turn.
+const TOWNS := [
+	["Southport", Vector2(28.0, -6.0), 1], ["Redgate", Vector2(-160.0, -740.0), 3], ["Moorhold", Vector2(440.0, -980.0), 4],
+	["Oakhollow", Vector2(-300.0, -330.0), 2], ["Westmere", Vector2(-190.0, 30.0), 1], ["Eastwick", Vector2(185.0, 55.0), 1],
+	["Fernway", Vector2(380.0, -250.0), 2], ["Rustford", Vector2(520.0, -560.0), 3], ["Highwatch", Vector2(-100.0, -1400.0), 5],
+]
 ## The share of a sale the exchange keeps.
 const EXCHANGE_FEE := Balance.EXCHANGE_FEE
 const MAX_OFFERS := Balance.MAX_OFFERS
 ## Trees and rocks are not drawn beyond this distance.
-const RESOURCE_VIEW_DISTANCE := 330.0
+const RESOURCE_VIEW_DISTANCE := 250.0
+## Trees, rocks, and bushes are made for the pieces of the map this many
+## pieces around the player. The server tells a game what is left of those
+## in a slightly wider ring, so a game is never ahead of what it has heard.
+const GROW_REACH := 4
+const WATCH_REACH := 5
+const WATCH_INTERVAL := 0.5
+## Players are sorted into squares this wide so that finding who is near a
+## place does not mean asking everybody.
+const NEAR_CELL := 64.0
+## How far off a swing or an arrow is told to other games.
+const EVENT_VIEW := 120.0
 ## How much colder the last two regions are than anywhere else.
 const REGION_COLD := Balance.REGION_COLD
 
@@ -91,7 +107,28 @@ var spawn := Vector3.ZERO
 var terrain
 var player
 var hud
-var resources: Array = []
+## Where everything that can be gathered stands; see field.gd.
+var field
+## What is left of each tree, rock, or bush that is not whole, by its id.
+## The server knows them all; other games know those near their player.
+var stocks := {}
+## The trees, rocks, and bushes made in this game: each by its id, and the
+## list for each piece of the map that has been made.
+var nodes := {}
+var grown := {}
+var grow_tidy := 0.0
+## Server: which pieces each game is told about, the games told about each
+## piece, and the piece each player was in when that was last worked out.
+var watching := {}
+var watchers := {}
+var watch_at := {}
+var watch_timer := 0.0
+## Server: players and animals sorted into squares, and where fires burn.
+var near_cells := {}
+var herd_cells := {}
+var fires := {}
+## The towns new characters begin in, as places in `towns`.
+var starters: Array = []
 var creatures: Array = []
 ## Other players' avatars, by network id.
 var remote_players := {}
@@ -213,6 +250,7 @@ func _ready() -> void:
 	var test_items := false
 	var test_seen := false
 	var test_far := false
+	var test_pieces := false
 	var third_view := false
 	var test_speed := false
 	var test_settings := false
@@ -261,6 +299,8 @@ func _ready() -> void:
 			test_seen = true
 		elif arg == "--test-far":
 			test_far = true
+		elif arg == "--test-pieces":
+			test_pieces = true
 		elif arg == "--test-skin":
 			test_skin = true
 		elif arg == "--test-items":
@@ -301,7 +341,9 @@ func _ready() -> void:
 
 	terrain = TerrainScript.new()
 	add_child(terrain)
-	terrain.build()
+	# A server with nobody at it needs the shape of the land and no more.
+	if not dedicated:
+		terrain.build()
 
 	# Everything placed with `rng` must happen in the same order in every game.
 	_build_towns()
@@ -311,9 +353,9 @@ func _ready() -> void:
 	combat.world = self
 	# New players arrive inside the first town, where nothing can hurt them.
 	spawn = towns[0].position + Vector3(0.0, 0.5, 9.0)
-	_scatter(ResourceScript.Kind.TREE, 900, 1.0, 11.0)
-	_scatter(ResourceScript.Kind.ROCK, 300, 0.6, 18.0)
-	_scatter(ResourceScript.Kind.BUSH, 260, 0.9, 7.0)
+	field = FieldScript.new()
+	field.terrain = terrain
+	field.world = self
 
 	player = PlayerScript.new()
 	player.world = self
@@ -322,8 +364,11 @@ func _ready() -> void:
 	# A test never takes the mouse: it would catch whatever is being clicked.
 	player.capture_mouse = shot_path == "" and not Settings.frozen
 	player.third = third_view
+	# The ground is a layer of its own (see terrain.gd).
+	player.collision_mask = 3
 	add_child(player)
 	player.global_position = player.spawn_point
+	terrain.follow = player
 
 	for kind in CREATURE_COUNTS.size():
 		for i in CREATURE_COUNTS[kind]:
@@ -359,7 +404,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_settings
+	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_settings
 	allow_tests = allow_tests or testing
 	is_host = multiplayer.is_server()
 	my_key = _load_key(profile)
@@ -387,15 +432,14 @@ func _ready() -> void:
 			print("Server ready on %s. The world is saved every minute and when a player leaves." % host_address)
 		else:
 			var mine: Dictionary = _enter(1, local_name, my_key)
-			if mine["has_pos"]:
-				player.global_position = mine["pos"]
+			player.global_position = mine["pos"] if mine["has_pos"] else mine["spawn"]
 			player.set_inventory(mine["inventory"], {}, mine["wear"])
 			player.skills = mine["skills"]
 		civ.push()
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "seen": test_seen, "far": test_far, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "seen": test_seen, "far": test_far, "pieces": test_pieces, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 func _process(delta: float) -> void:
@@ -418,6 +462,7 @@ func _process(delta: float) -> void:
 			place = "Land of %s" % land["name"]
 		var where: String = "%s   facing %s" % [place, player.heading()]
 		hud.set_clock(day, time_of_day, (where + "\n" + status_line()).strip_edges())
+		_grow_pieces(delta)
 
 	if is_host:
 		_server_tick(delta)
@@ -458,6 +503,7 @@ func _count_stats(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	if is_host:
+		_sort_players()
 		_tick_characters(delta)
 		_tick_fishing(delta)
 
@@ -489,18 +535,51 @@ func is_night() -> bool:
 
 ## The closest player to a point, as {id, pos, speed}. The id is 0 if there
 ## is nobody in the world.
+##
+## Server only, and it looks no further than the squares around the place:
+## anyone more than about sixty metres off is nobody, as far as an animal
+## deciding what to do is concerned.
 func nearest_player(from: Vector3) -> Dictionary:
 	var best := {"id": 0, "pos": from, "speed": 0.0}
 	var best_dist: float = INF
+	var home: Vector2i = _cell(from, NEAR_CELL)
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			for entry in near_cells.get(home + Vector2i(dx, dz), []):
+				var d: float = from.distance_squared_to(entry[1])
+				if d < best_dist:
+					best_dist = d
+					best = {"id": entry[0], "pos": entry[1], "speed": entry[2]}
+	return best
+
+
+## Server: sort everyone into squares, once each step, for the many things
+## that ask who is near a place.
+func _sort_players() -> void:
+	near_cells = {}
 	if not dedicated:
-		best = {"id": multiplayer.get_unique_id(), "pos": player.global_position, "speed": Vector2(player.velocity.x, player.velocity.z).length()}
-		best_dist = from.distance_to(player.global_position)
+		near_cells[_cell(player.global_position, NEAR_CELL)] = [[multiplayer.get_unique_id(), player.global_position, Vector2(player.velocity.x, player.velocity.z).length()]]
 	for id in remote_players:
 		var avatar = remote_players[id]
-		if avatar.has_target and from.distance_to(avatar.global_position) < best_dist:
-			best_dist = from.distance_to(avatar.global_position)
-			best = {"id": id, "pos": avatar.global_position, "speed": avatar.speed}
-	return best
+		if not avatar.has_target:
+			continue
+		var cell: Vector2i = _cell(avatar.global_position, NEAR_CELL)
+		if not near_cells.has(cell):
+			near_cells[cell] = []
+		near_cells[cell].append([id, avatar.global_position, avatar.speed])
+
+
+## Server: the players within `reach` of a place, as network ids.
+func _peers_near(at: Vector3, reach: float) -> Array:
+	var out: Array = []
+	var home: Vector2i = _cell(at, NEAR_CELL)
+	var span: int = ceili(reach / NEAR_CELL)
+	for dz in range(-span, span + 1):
+		for dx in range(-span, span + 1):
+			for entry in near_cells.get(home + Vector2i(dx, dz), []):
+				if entry[1].distance_to(at) <= reach:
+					out.append(entry[0])
+	return out
 
 
 ## Where a player is, or null if they are not in the game.
@@ -521,7 +600,15 @@ func _is_local(id: int) -> bool:
 func nearest_threat(from: Vector3, radius: float) -> Variant:
 	var best = null
 	var best_dist: float = radius
-	for c in creatures:
+	var among: Array = creatures
+	if radius <= CREATURE_VIEW and not herd_cells.is_empty():
+		# Only the animals in the squares around the place need looking at.
+		among = []
+		var home: Vector2i = _cell(from, CREATURE_VIEW)
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				among.append_array(herd_cells.get(home + Vector2i(dx, dz), []))
+	for c in among:
 		if c.kind == CreatureScript.Kind.DEER or c.is_tame() or not c.is_alive():
 			continue
 		var d: float = c.global_position.distance_to(from)
@@ -543,7 +630,10 @@ func pet_kill(owner_id: int, victim) -> void:
 
 ## True if a campfire is burning within `radius` of the point.
 func near_fire(point: Vector3, radius: float) -> bool:
-	return near_structure("campfire", point, radius)
+	for at in fires.values():
+		if at.distance_to(point) < radius:
+			return true
+	return false
 
 
 func near_structure(kind: String, point: Vector3, radius: float) -> bool:
@@ -710,6 +800,8 @@ func _build_towns() -> void:
 		add_child(town)
 		town.position = Vector3(best.x, terrain.height_at(best.x, best.y), best.y)
 		town.setup(entry[0], terrain)
+		if entry[2] == 1:
+			starters.append(towns.size())
 		towns.append(town)
 
 
@@ -828,8 +920,8 @@ func creature_point(kind: int, avoid_players: bool, region: int = 0) -> Vector3:
 				point = _random_land_point(2.0, 16.0, 55.0, r)
 		if not avoid_players:
 			break
-		var who: Vector3 = nearest_player(point)["pos"]
-		if who.distance_to(point) > 35.0 and (region == 0 or terrain.region_at(point.x, point.z) == region):
+		var who: Dictionary = nearest_player(point)
+		if (who["id"] == 0 or who["pos"].distance_to(point) > 35.0) and (region == 0 or terrain.region_at(point.x, point.z) == region):
 			break
 	return point
 
@@ -906,6 +998,8 @@ func _add_structure(id: int, kind: String, pos: Vector3, yaw: float, owner_id: i
 	node.position = pos
 	node.rotation.y = yaw
 	structures[id] = node
+	if kind == "campfire":
+		fires[id] = pos
 	if StructureScript.PIECES[kind]["grid"]:
 		occupied[_slot_key(kind, pos)] = id
 
@@ -922,10 +1016,6 @@ func srv_join(player_name: String, key: String) -> void:
 		clean = "Player"
 	var c: Dictionary = _enter(id, clean, key)
 
-	var stocks := {}
-	for node in resources:
-		if node.stock != node.max_stock():
-			stocks[node.id] = node.stock
 	var built: Array = []
 	for node in structures.values():
 		built.append([node.id, node.kind, node.position, node.rotation.y, node.owner_id, node.health])
@@ -936,8 +1026,8 @@ func srv_join(player_name: String, key: String) -> void:
 	var dropped: Array = []
 	for bag in bags.values():
 		dropped.append([bag.id, bag.position, bag.label])
-	var you := {"inventory": c["inventory"], "wear": c["wear"], "bags": dropped, "skills": c["skills"], "has_pos": c["has_pos"], "pos": c["pos"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
-	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "shown": shown, "stocks": stocks, "built": built, "tamed": tamed, "rain": raining, "you": you, "civs": civ.public()})
+	var you := {"inventory": c["inventory"], "wear": c["wear"], "bags": dropped, "skills": c["skills"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
+	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "shown": shown, "built": built, "tamed": tamed, "rain": raining, "you": you, "civs": civ.public()})
 	cl_player_joined.rpc(id, clean)
 	civ.push()
 	print("%s joined" % clean)
@@ -953,9 +1043,6 @@ func cl_world_state(state: Dictionary) -> void:
 	var names: Dictionary = state["names"]
 	for id in names:
 		player_names[id] = names[id]
-	var stocks: Dictionary = state["stocks"]
-	for id in stocks:
-		resources[id].set_stock(stocks[id], false)
 	for entry in state["built"]:
 		_add_structure(entry[0], entry[1], entry[2], entry[3], entry[4])
 		structures[entry[0]].health = entry[5]
@@ -963,8 +1050,7 @@ func cl_world_state(state: Dictionary) -> void:
 		cl_creature_owner(entry[0], entry[1], entry[2], entry[3])
 	cl_civs(state["civs"])
 	var you: Dictionary = state["you"]
-	if you["has_pos"]:
-		player.global_position = you["pos"]
+	player.global_position = you["pos"] if you["has_pos"] else you["spawn"]
 	player.set_inventory(you["inventory"], {}, you["wear"])
 	player.skills = you["skills"]
 	for entry in you["bags"]:
@@ -1104,16 +1190,178 @@ func cl_shown(id: int, item: String) -> void:
 		remote_players[id].hold(item)
 
 
-## A player has struck at something.
-@rpc("authority", "call_local", "reliable")
+## A player near this game's own has struck at something.
+@rpc("authority", "call_remote", "reliable")
 func cl_swing(id: int) -> void:
 	if remote_players.has(id):
 		remote_players[id].swing()
 
 
-@rpc("authority", "call_local", "reliable")
+## What is left of one tree, rock, or bush near this game's player.
+@rpc("authority", "call_remote", "reliable")
 func cl_resource_update(id: int, stock: int) -> void:
-	resources[id].set_stock(stock, true)
+	_apply_stock(id, stock, true)
+
+
+## The player has come within sight of these pieces of the map: here is
+## everything on them that is not whole. Anything else on them is.
+@rpc("authority", "call_remote", "reliable")
+func cl_stocks(pieces: PackedInt32Array, ids: PackedInt32Array, left: PackedByteArray) -> void:
+	var given := {}
+	for n in mini(ids.size(), left.size()):
+		given[ids[n]] = left[n]
+	for piece in pieces:
+		for slot in FieldScript.SLOTS:
+			var id: int = piece * FieldScript.SLOTS + slot
+			if given.has(id):
+				_apply_stock(id, given[id], false)
+			elif stocks.has(id):
+				_apply_stock(id, -1, false)
+
+
+## Note what is left of something and show it, if it has been made in this
+## game. Less than nothing means whole again.
+func _apply_stock(id: int, value: int, animate: bool) -> void:
+	var record: Dictionary = field.find(id)
+	if record.is_empty():
+		return
+	var whole: int = ResourceScript.MAX_STOCK[record["kind"]]
+	if value < 0 or value >= whole:
+		value = whole
+		stocks.erase(id)
+	else:
+		stocks[id] = value
+	if nodes.has(id):
+		nodes[id].set_stock(value, animate)
+
+
+## What is left of the thing a record describes.
+func stock_of(record: Dictionary) -> int:
+	return stocks.get(record["id"], ResourceScript.MAX_STOCK[record["kind"]])
+
+
+## Server: change what is left of something, and tell the games near it.
+func _set_stock(id: int, value: int) -> void:
+	_apply_stock(id, value, true)
+	for peer in watchers.get(id / FieldScript.SLOTS, {}):
+		cl_resource_update.rpc_id(peer, id, value)
+
+
+## Server: work out which pieces of the map each game should be hearing
+## about, and send what is left on the ones that have just come into view.
+func _watch_pieces() -> void:
+	for id in remote_players:
+		var avatar = remote_players[id]
+		if not avatar.has_target or not peer_key.has(id):
+			continue
+		var middle: Vector2i = terrain.piece_at(avatar.target_pos.x, avatar.target_pos.z)
+		if watch_at.get(id) == middle:
+			continue
+		watch_at[id] = middle
+		var before: Dictionary = watching.get(id, {})
+		var now := {}
+		var fresh := PackedInt32Array()
+		for dz in range(-WATCH_REACH, WATCH_REACH + 1):
+			for dx in range(-WATCH_REACH, WATCH_REACH + 1):
+				var piece: int = terrain.piece_number(middle + Vector2i(dx, dz))
+				if piece < 0:
+					continue
+				now[piece] = true
+				if not before.has(piece):
+					fresh.append(piece)
+					if not watchers.has(piece):
+						watchers[piece] = {}
+					watchers[piece][id] = true
+		for piece in before:
+			if not now.has(piece):
+				watchers[piece].erase(id)
+		watching[id] = now
+		if fresh.is_empty():
+			continue
+		var ids := PackedInt32Array()
+		var left := PackedByteArray()
+		for piece in fresh:
+			for slot in FieldScript.SLOTS:
+				var thing: int = piece * FieldScript.SLOTS + slot
+				if stocks.has(thing):
+					ids.append(thing)
+					left.append(stocks[thing])
+		cl_stocks.rpc_id(id, fresh, ids, left)
+
+
+## Make the trees, rocks, and bushes of the pieces of the map around this
+## game's player, nearest first and two pieces a frame, and clear away those
+## the player has left behind.
+func _grow_pieces(delta: float) -> void:
+	var middle: Vector2i = terrain.piece_at(player.global_position.x, player.global_position.z)
+	for n in 2:
+		var next := Vector2i.ZERO
+		var next_d: int = 1 << 30
+		for dz in range(-GROW_REACH, GROW_REACH + 1):
+			for dx in range(-GROW_REACH, GROW_REACH + 1):
+				var d: int = dx * dx + dz * dz
+				var cell: Vector2i = middle + Vector2i(dx, dz)
+				if d < next_d and not grown.has(cell) and terrain.piece_number(cell) >= 0:
+					next_d = d
+					next = cell
+		if next_d == 1 << 30:
+			break
+		var made: Array = []
+		for record in field.in_piece(terrain.piece_number(next)):
+			var node = ResourceScript.new()
+			node.id = record["id"]
+			# How each one looks comes from its id, so it is the same in every
+			# game and every time it is made.
+			var own := RandomNumberGenerator.new()
+			own.seed = record["id"] * 7919 + 13
+			node.setup(record["kind"], own, record["pos"].y, record["tier"])
+			node.cull_beyond(RESOURCE_VIEW_DISTANCE)
+			add_child(node)
+			node.position = record["pos"]
+			node.rotation.y = own.randf() * TAU
+			if stocks.has(node.id):
+				node.set_stock(stocks[node.id], false)
+			nodes[node.id] = node
+			made.append(node)
+		grown[next] = made
+
+	grow_tidy -= delta
+	if grow_tidy <= 0.0:
+		grow_tidy = 2.0
+		for cell in grown.keys():
+			if absi(cell.x - middle.x) > GROW_REACH + 2 or absi(cell.y - middle.y) > GROW_REACH + 2:
+				for node in grown[cell]:
+					nodes.erase(node.id)
+					node.queue_free()
+				grown.erase(cell)
+
+
+## Server: tell the games near a place that a player there has swung.
+func _tell_swing(peer: int) -> void:
+	var at = player_position(peer)
+	if at == null:
+		return
+	for id in _peers_near(at, EVENT_VIEW):
+		if id == peer:
+			continue
+		if _is_local(id):
+			cl_swing(peer)
+		else:
+			cl_swing.rpc_id(id, peer)
+
+
+## Server: show an arrow's flight to the games near where it began or ended.
+func tell_arrow(from: Vector3, to: Vector3) -> void:
+	var told := {}
+	for at in [from, to]:
+		for id in _peers_near(at, EVENT_VIEW):
+			if told.has(id):
+				continue
+			told[id] = true
+			if _is_local(id):
+				cl_arrow(from, to)
+			else:
+				cl_arrow.rpc_id(id, from, to)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -1128,6 +1376,7 @@ func cl_structure_remove(id: int) -> void:
 		var node = structures[id]
 		occupied.erase(_slot_key(node.kind, node.position))
 		structures.erase(id)
+		fires.erase(id)
 		Sounds.play_at(self, node.position + Vector3(0.0, 1.0, 0.0), "place", -5.0, 1.35)
 		node.queue_free()
 
@@ -1204,8 +1453,8 @@ func cl_hurt(text: String, blocked: bool) -> void:
 	player.hurt(text, blocked)
 
 
-## An arrow has flown: show it for a moment.
-@rpc("authority", "call_local", "reliable")
+## An arrow has flown near this game's player: show it for a moment.
+@rpc("authority", "call_remote", "reliable")
 func cl_arrow(from: Vector3, to: Vector3) -> void:
 	if from.distance_to(to) < 0.5:
 		return
@@ -1253,41 +1502,42 @@ func cl_time(new_day: int, new_time: float, new_raining: bool) -> void:
 ## Check a gather request and, if it is fair, apply it for everyone.
 func _harvest(peer: int, id: int) -> void:
 	var c = _char(peer)
-	if c == null or id < 0 or id >= resources.size():
+	# The server keeps no tree or rock, only where each is and what is left.
+	var node: Dictionary = field.find(id) if c != null else {}
+	if node.is_empty() or stock_of(node) <= 0:
 		return
-	var node = resources[id]
-	if node.stock <= 0:
+	if not _peer_within(peer, node["pos"], MAX_HARVEST_DISTANCE):
 		return
-	if not _peer_within(peer, node.global_position, MAX_HARVEST_DISTANCE):
-		return
+	var kind: int = node["kind"]
+	var tier: int = node["tier"]
 
 	# Better trees and ore need the skill, and a tool one tier below or better.
-	var skill: String = ResourceScript.SKILL[node.kind]
+	var skill: String = ResourceScript.SKILL[kind]
 	var lvl: int = Skills.level_of(c["skills"], skill)
-	var tool_kind: String = ResourceScript.TOOL[node.kind]
+	var tool_kind: String = ResourceScript.TOOL[kind]
 	var tool_tier: int = Items.tool_tier(c["inventory"], tool_kind)
-	if lvl < Skills.TIER_LEVEL[node.tier]:
-		_notice(peer, "You need %s level %d for this" % [skill, Skills.TIER_LEVEL[node.tier]])
+	if lvl < Skills.TIER_LEVEL[tier]:
+		_notice(peer, "You need %s level %d for this" % [skill, Skills.TIER_LEVEL[tier]])
 		return
-	if node.tier > 1 and tool_tier < node.tier - 1:
-		_notice(peer, "You need a %s %s or better" % [Skills.TIER_NAME[node.tier - 1], "axe" if tool_kind == "axe" else "pickaxe"])
+	if tier > 1 and tool_tier < tier - 1:
+		_notice(peer, "You need a %s %s or better" % [Skills.TIER_NAME[tier - 1], "axe" if tool_kind == "axe" else "pickaxe"])
 		return
 
-	var left: int = node.stock - 1
+	var left: int = stock_of(node) - 1
 	if left <= 0:
-		regrow[id] = node.regrow_seconds()
-	cl_resource_update.rpc(id, left)
-	var amount: int = ResourceScript.AMOUNT[node.kind]
+		regrow[id] = ResourceScript.regrow_for(kind, tier)
+	_set_stock(id, left)
+	var amount: int = ResourceScript.AMOUNT[kind]
 	# A tool as good as the tree or rock doubles what comes off it.
-	if tool_kind != "" and tool_tier >= node.tier:
+	if tool_kind != "" and tool_tier >= tier:
 		amount *= 2
 	_wear(peer, Items.best_tool(c["inventory"], tool_kind))
-	var gained := {node.item(): amount}
-	if node.kind == ResourceScript.Kind.BUSH:
+	var gained := {ResourceScript.item_for(kind, tier): amount}
+	if kind == ResourceScript.Kind.BUSH:
 		gained["Berries"] += lvl / 20
 		gained["Fiber"] = 2
 	_grant_all(peer, gained)
-	_xp(peer, skill, ResourceScript.BASE_XP[node.kind] * Skills.TIER_XP[node.tier])
+	_xp(peer, skill, ResourceScript.BASE_XP[kind] * Skills.TIER_XP[tier])
 
 
 ## Check a hit on an animal and hand over meat and hide if it dies.
@@ -1531,7 +1781,10 @@ func _enter(peer: int, player_name: String, key: String) -> Dictionary:
 		characters[key] = {"inventory": {}, "skills": {}, "health": 100.0, "hunger": 100.0, "thirst": 100.0, "warmth": 100.0, "pos": Vector3.ZERO, "has_pos": false, "born": day}
 	var c: Dictionary = characters[key]
 	if not c.has("spawn"):
-		c["spawn"] = _spawn_for(peer)
+		# Newcomers are shared out among the towns of the first region, so
+		# that a crowd does not all arrive in one place. Tests keep together.
+		var town: int = 0 if allow_tests else starters[(characters.size() - 1) % starters.size()]
+		c["spawn"] = _spawn_for(peer, town)
 	c["name"] = player_name
 	if not c.has("skills"):
 		c["skills"] = {}
@@ -2166,7 +2419,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			if shown.get(peer, "") != item:
 				cl_shown.rpc(peer, item)
 		"swing":
-			cl_swing.rpc(peer)
+			_tell_swing(peer)
 		"block":
 			c["blocking"] = typeof(arg) == TYPE_BOOL and arg and c["stamina"] > 5.0
 		"test_born":
@@ -2247,10 +2500,6 @@ func save_world() -> void:
 	var dropped: Array = []
 	for bag in bags.values():
 		dropped.append([bag.position, bag.items, bag.label, bag.time_left])
-	var stocks := {}
-	for node in resources:
-		if node.stock != node.max_stock():
-			stocks[node.id] = node.stock
 	var animals: Array = []
 	for animal in creatures:
 		animals.append([animal.position, animal.health, not animal.is_alive(), animal.respawn_timer, animal.owner_key, animal.staying, animal.feeds])
@@ -2282,15 +2531,15 @@ func _load_world() -> void:
 		return
 	var file := FileAccess.open(save_path, FileAccess.READ)
 	var data = file.get_var() if file != null else null
-	if typeof(data) == TYPE_DICTIONARY and data.get("version", 0) == 1:
-		# A world from the small island: the land has changed, so buildings
+	if typeof(data) == TYPE_DICTIONARY and data.get("version", 0) in [1, 2]:
+		# A world from a smaller island: the land has changed, so buildings
 		# and animals cannot be kept, but every character keeps what they
 		# carry and all their skills.
 		characters = data["characters"]
 		for key in characters:
 			characters[key]["has_pos"] = false
 			characters[key].erase("spawn")
-		print("The saved world is from the smaller island. Starting a new world; %d characters keep their skills and belongings." % characters.size())
+		print("The saved world is from a smaller island. Starting a new world; %d characters keep their skills and belongings." % characters.size())
 		return
 	if typeof(data) != TYPE_DICTIONARY or data.get("version", 0) != SAVE_VERSION:
 		push_warning("The saved world at %s could not be read; starting a new one" % save_path)
@@ -2318,9 +2567,7 @@ func _load_world() -> void:
 	civ.restore(data.get("civs", {}))
 	for entry in data.get("bags", []):
 		_drop_bag(entry[0], entry[1], entry[2], entry[3])
-	var stocks: Dictionary = data["stocks"]
-	for id in stocks:
-		resources[id].set_stock(stocks[id], false)
+	stocks = data["stocks"]
 	regrow = data["regrow"]
 	var animals: Array = data["creatures"]
 	for i in mini(animals.size(), creatures.size()):
@@ -2334,7 +2581,7 @@ func _server_tick(delta: float) -> void:
 		regrow[id] -= delta
 		if regrow[id] <= 0.0:
 			regrow.erase(id)
-			cl_resource_update.rpc(id, resources[id].max_stock())
+			_set_stock(id, -1)
 
 	# Showers come and go.
 	for id in trades.keys():
@@ -2369,6 +2616,11 @@ func _server_tick(delta: float) -> void:
 		wake_timer = WAKE_INTERVAL
 		_wake_creatures()
 
+	watch_timer -= delta
+	if watch_timer <= 0.0:
+		watch_timer = WATCH_INTERVAL
+		_watch_pieces()
+
 	if multiplayer.get_peers().is_empty():
 		return
 	_send_nearby(delta)
@@ -2385,15 +2637,22 @@ func _cell(p: Vector3, size: float) -> Vector2i:
 
 
 ## Server: let animals with nobody near stand still, and wake the rest.
+## The animals are sorted into squares as wide as they can be seen from, and
+## an animal is awake if a player is in its square or one beside it; so every
+## animal a player can see is awake.
 func _wake_creatures() -> void:
 	var lived_in := {}
 	if not dedicated:
-		lived_in[_cell(player.global_position, WAKE_DISTANCE)] = true
+		lived_in[_cell(player.global_position, CREATURE_VIEW)] = true
 	for id in remote_players:
 		if remote_players[id].has_target:
-			lived_in[_cell(remote_players[id].global_position, WAKE_DISTANCE)] = true
+			lived_in[_cell(remote_players[id].global_position, CREATURE_VIEW)] = true
+	herd_cells = {}
 	for animal in creatures:
-		var home: Vector2i = _cell(animal.global_position, WAKE_DISTANCE)
+		var home: Vector2i = _cell(animal.global_position, CREATURE_VIEW)
+		if not herd_cells.has(home):
+			herd_cells[home] = []
+		herd_cells[home].append(animal)
 		var near := false
 		for dz in range(-1, 2):
 			for dx in range(-1, 2):
@@ -2465,12 +2724,8 @@ func _send_nearby(delta: float) -> void:
 	if creatures_due:
 		creature_timer = CREATURE_SYNC_INTERVAL
 		creature_ticks += 1
-		var herds := {}
-		for animal in creatures:
-			var cell: Vector2i = _cell(animal.global_position, CREATURE_VIEW)
-			if not herds.has(cell):
-				herds[cell] = []
-			herds[cell].append(animal)
+		# The squares were sorted when the animals were last woken, a moment ago.
+		var herds: Dictionary = herd_cells
 		for id in where:
 			if id == 1:
 				continue
@@ -2553,6 +2808,10 @@ func _on_peer_disconnected(id: int) -> void:
 		peer_key.erase(id)
 		fishers.erase(id)
 		moves.erase(id)
+		for piece in watching.get(id, {}):
+			watchers[piece].erase(id)
+		watching.erase(id)
+		watch_at.erase(id)
 		civ.push()
 		save_world()
 	player_names.erase(id)
@@ -2716,10 +2975,10 @@ func _build_rain() -> void:
 
 
 ## Players start in a ring around the spawn so they do not overlap.
-func _spawn_for(id: int) -> Vector3:
+func _spawn_for(id: int, town: int = 0) -> Vector3:
 	var a: float = float(id % 12) / 12.0 * TAU
-	var x: float = spawn.x + cos(a) * 2.5
-	var z: float = spawn.z + sin(a) * 2.5
+	var x: float = towns[town].position.x + cos(a) * 2.5
+	var z: float = towns[town].position.z + 9.0 + sin(a) * 2.5
 	return Vector3(x, maxf(terrain.height_at(x, z), 0.0) + 0.5, z)
 
 
@@ -2739,25 +2998,10 @@ func _random_land_point(min_h: float, max_h: float, avoid_dist: float, r: Random
 	return Vector3(spawn.x + avoid_dist, terrain.height_at(spawn.x + avoid_dist, spawn.z), spawn.z)
 
 
-func _scatter(kind: int, count: int, min_h: float, max_h: float) -> void:
-	for i in count:
-		var p: Vector3 = _random_land_point(min_h, max_h, 5.0)
-		var node = ResourceScript.new()
-		node.id = resources.size()
-		node.setup(kind, rng, p.y, _tier_at(p, node.id, kind))
-		node.cull_beyond(RESOURCE_VIEW_DISTANCE)
-		if town_at(p, 2.0) != "":
-			node.clear()
-		add_child(node)
-		node.global_position = p
-		node.rotation.y = rng.randf() * TAU
-		resources.append(node)
-
-
 ## Which tier a tree or rock is. Four in ten everywhere are ordinary. Of the
 ## rest, most are the tier of the region they stand in and a few are lower.
 ## Worked out from the id alone, so it is the same in every game.
-func _tier_at(p: Vector3, id: int, kind: int) -> int:
+func tier_at(p: Vector3, id: int, kind: int) -> int:
 	if kind == ResourceScript.Kind.BUSH:
 		return 1
 	var top: int = terrain.region_at(p.x, p.z)

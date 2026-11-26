@@ -151,11 +151,12 @@ func shoot(peer: int, dir: Vector3) -> void:
 	world._wear(peer, "Bow")
 	world._push_inventory(peer)
 	var from: Vector3 = world.player_position(peer) + Vector3(0.0, 1.55, 0.0)
-	var to: Vector3 = from + dir.normalized() * BOW_RANGE
+	# A hill stops an arrow, whether or not its ground has been made here.
+	var to: Vector3 = world.terrain.first_ground(from, from + dir.normalized() * BOW_RANGE)
 	var query := PhysicsRayQueryParameters3D.create(from, to)
 	query.exclude = [world.player.get_rid() if world._is_local(peer) else world.remote_players[peer].body.get_rid()]
 	var found: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(query)
-	world.cl_arrow.rpc(from, found["position"] if not found.is_empty() else to)
+	world.tell_arrow(from, found["position"] if not found.is_empty() else to)
 	if found.is_empty():
 		return
 	var obj: Object = found["collider"]

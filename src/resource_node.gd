@@ -131,7 +131,23 @@ func max_stock() -> int:
 
 
 func regrow_seconds() -> float:
-	return REGROW_SECONDS[kind] * (1.0 + 0.5 * (tier - 1))
+	return regrow_for(kind, tier)
+
+
+## What one swing at a tree, rock, or bush of this kind and tier yields, and
+## how long one takes to come back. The server works from these alone: it
+## keeps no tree or rock, only where each one is and what is left of it.
+static func item_for(k: int, t: int) -> String:
+	match k:
+		Kind.TREE:
+			return Items.WOOD[t]
+		Kind.ROCK:
+			return Items.ORE[t]
+	return "Berries"
+
+
+static func regrow_for(k: int, t: int) -> float:
+	return REGROW_SECONDS[k] * (1.0 + 0.5 * (t - 1))
 
 
 ## Apply the amount left, as decided by the server.

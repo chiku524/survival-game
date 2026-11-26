@@ -3,13 +3,28 @@ extends StaticBody3D
 ## edges, covered in grass and surrounded by sea. The same seed always gives
 ## the same island, which is what keeps multiplayer worlds identical.
 ##
-## The island is split into five regions. Players start on the south shore
-## in the first; each one further north is higher, wilder, and richer.
+## The island is split into five regions. Players start in the south, in the
+## first; each one further from there is higher, wilder, and richer.
+##
+## The island is far too large to build at once. The ground a player walks on
+## is made a piece at a time as they come near and dropped when they have
+## gone; one coarse sheet stands in for everything further off.
 
 const Mat := preload("res://src/materials.gd")
 
-const SIZE := 640.0
-const RES := 320
+const SIZE := 2560.0
+## The island is cut into square pieces this wide. Ground, and the trees and
+## rocks on it, are made and kept by the piece.
+const PIECE := 64.0
+const PIECES := 40
+## Metres between the points of the ground that is walked on.
+const STEP := 2.0
+## How many pieces away from the player the walked-on ground reaches.
+const GROUND_REACH := 5
+## Metres between the points of the far-off sheet, and how far it is sunk so
+## that it never shows through the real ground.
+const FAR_STEP := 20.0
+const FAR_SINK := 1.2
 const REGIONS := 5
 const REGION_NAME := ["", "Meadowlands", "Deepwood", "Red Hills", "Ironmoor", "Starfall Peaks"]
 const GRASS_CELL := 32.0
@@ -23,6 +38,13 @@ var water_level := 0.0
 var noise := FastNoiseLite.new()
 var detail := FastNoiseLite.new()
 var wobble := FastNoiseLite.new()
+var woods := FastNoiseLite.new()
+## Whose surroundings to keep built: this game's own player.
+var follow: Node3D
+## Pieces of ground made so far, by where they are: the mesh and its shape.
+var ground := {}
+var soil: ShaderMaterial
+var piece_indices := PackedInt32Array()
 ## Grass chunks made so far, by grid cell. Empty cells are kept as null.
 var grass_cells := {}
 var tuft: ArrayMesh
@@ -42,6 +64,13 @@ func _init() -> void:
 	wobble.seed = 4242
 	wobble.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	wobble.frequency = 0.006
+	woods.seed = 9001
+	woods.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	woods.frequency = 0.009
+	# The ground is a layer of its own: players stand on it, while animals
+	# are simply put at its height and never have to push against it.
+	collision_layer = 2
+	collision_mask = 0
 
 
 ## Radius the player and creatures are kept inside.
@@ -49,7 +78,7 @@ func play_radius() -> float:
 	return SIZE * 0.5 - 6.0
 
 
-## Where new players arrive: inland from the south shore.
+## Where new players arrive: the middle of the south.
 func start_point() -> Vector2:
 	return Vector2(0.0, SIZE * 0.25)
 
@@ -58,7 +87,7 @@ func start_point() -> Vector2:
 ## under 6.0. The whole part is the region; the borders wander a little.
 func region_value(x: float, z: float) -> float:
 	var far: float = Vector2(x, z).distance_to(start_point()) / (SIZE * 0.6)
-	far += wobble.get_noise_2d(x, z) * 0.06
+	far += wobble.get_noise_2d(x, z) * 0.03
 	return 1.0 + clampf(far, 0.0, 0.999) * REGIONS
 
 
@@ -73,52 +102,155 @@ func height_at(x: float, z: float) -> float:
 	var h: float = noise.get_noise_2d(x, z) * (10.0 + 1.5 * rise) + 3.0 + 0.5 * rise
 	h += detail.get_noise_2d(x, z) * 0.9
 	var d: float = Vector2(x, z).length() / (SIZE * 0.5)
-	var edge: float = clampf((d - 0.62) / 0.38, 0.0, 1.0)
-	return h - edge * edge * 16.0
+	var edge: float = clampf((d - 0.8) / 0.2, 0.0, 1.0)
+	return h - edge * edge * 22.0
 
 
+## How thickly trees grow at a place, from 0.1 (open ground) to 1.0 (deep
+## forest). The second region is wooded nearly everywhere.
+func wooded(x: float, z: float) -> float:
+	var thick: float = 0.5 + woods.get_noise_2d(x, z) * 1.1
+	if region_at(x, z) == 2:
+		thick += 0.25
+	return clampf(thick, 0.1, 1.0)
+
+
+## Which piece of the map a place is in, counted from the north-west corner.
+func piece_at(x: float, z: float) -> Vector2i:
+	return Vector2i(floori((x + SIZE * 0.5) / PIECE), floori((z + SIZE * 0.5) / PIECE))
+
+
+## A piece's number, or -1 if it is off the map.
+func piece_number(cell: Vector2i) -> int:
+	if cell.x < 0 or cell.y < 0 or cell.x >= PIECES or cell.y >= PIECES:
+		return -1
+	return cell.y * PIECES + cell.x
+
+
+## Where along the line from `from` to `to` the ground is first met, or `to`
+## if nothing is in the way.
+func first_ground(from: Vector3, to: Vector3) -> Vector3:
+	var steps: int = maxi(int(from.distance_to(to) / 1.5), 1)
+	for n in range(1, steps + 1):
+		var p: Vector3 = from.lerp(to, float(n) / steps)
+		if height_at(p.x, p.z) > p.y:
+			return p
+	return to
+
+
+## Make what can be seen. A server with nobody at it never calls this.
 func build() -> void:
-	_build_ground()
+	soil = Mat.shader("res://shaders/terrain.gdshader")
+	soil.set_shader_parameter("normal_a", Mat.normal_texture(1))
+	soil.set_shader_parameter("normal_b", Mat.normal_texture(2))
+	var cells: int = int(PIECE / STEP)
+	for zi in cells:
+		for xi in cells:
+			var i: int = zi * (cells + 1) + xi
+			piece_indices.append_array([i, i + 1, i + cells + 1, i + 1, i + cells + 2, i + cells + 1])
+	_build_far()
 	_build_water()
 	tuft = _tuft_mesh()
 	grass_mat = Mat.shader("res://shaders/grass.gdshader")
 
 
-func _build_ground() -> void:
+## The whole island as one coarse sheet, for looking at from far away. It
+## lies a little under the real ground, so wherever the real ground has been
+## made it is hidden.
+func _build_far() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var step: float = SIZE / RES
+	var count: int = int(SIZE / FAR_STEP)
 	var half: float = SIZE * 0.5
-	for zi in RES + 1:
-		for xi in RES + 1:
-			var x: float = -half + xi * step
-			var z: float = -half + zi * step
-			# The shader colours the ground by region, carried in red.
+	var near: float = FAR_STEP * 0.5
+	for zi in count + 1:
+		for xi in count + 1:
+			var x: float = -half + xi * FAR_STEP
+			var z: float = -half + zi * FAR_STEP
+			var low: float = INF
+			for dz in range(-1, 2):
+				for dx in range(-1, 2):
+					low = minf(low, height_at(x + dx * near, z + dz * near))
 			st.set_color(Color(region_value(x, z) / 6.0, 0.0, 0.0))
-			st.add_vertex(Vector3(x, height_at(x, z), z))
-	for zi in RES:
-		for xi in RES:
-			var i: int = zi * (RES + 1) + xi
+			st.add_vertex(Vector3(x, low - FAR_SINK, z))
+	for zi in count:
+		for xi in count:
+			var i: int = zi * (count + 1) + xi
 			st.add_index(i)
 			st.add_index(i + 1)
-			st.add_index(i + RES + 1)
+			st.add_index(i + count + 1)
 			st.add_index(i + 1)
-			st.add_index(i + RES + 2)
-			st.add_index(i + RES + 1)
+			st.add_index(i + count + 2)
+			st.add_index(i + count + 1)
 	st.generate_normals()
-	var mesh: ArrayMesh = st.commit()
+	var sheet := MeshInstance3D.new()
+	sheet.mesh = st.commit()
+	sheet.material_override = soil
+	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(sheet)
 
-	var ground := MeshInstance3D.new()
-	ground.mesh = mesh
-	var soil: ShaderMaterial = Mat.shader("res://shaders/terrain.gdshader")
-	soil.set_shader_parameter("normal_a", Mat.normal_texture(1))
-	soil.set_shader_parameter("normal_b", Mat.normal_texture(2))
-	ground.material_override = soil
-	add_child(ground)
 
+## One piece of the ground that is walked on: what is drawn and what is solid.
+func _build_piece(cell: Vector2i) -> void:
+	var count: int = int(PIECE / STEP)
+	var side: int = count + 1
+	var x0: float = cell.x * PIECE - SIZE * 0.5
+	var z0: float = cell.y * PIECE - SIZE * 0.5
+	# Heights one point beyond every edge too, so that the slope at the edge
+	# matches the next piece and no seam shows.
+	var wide: int = side + 2
+	var heights := PackedFloat32Array()
+	heights.resize(wide * wide)
+	for zi in wide:
+		for xi in wide:
+			heights[zi * wide + xi] = height_at(x0 + (xi - 1) * STEP, z0 + (zi - 1) * STEP)
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	points.resize(side * side)
+	normals.resize(side * side)
+	colors.resize(side * side)
+	for zi in side:
+		for xi in side:
+			var at: int = (zi + 1) * wide + xi + 1
+			var x: float = x0 + xi * STEP
+			var z: float = z0 + zi * STEP
+			var i: int = zi * side + xi
+			points[i] = Vector3(x, heights[at], z)
+			normals[i] = Vector3(heights[at - 1] - heights[at + 1], 2.0 * STEP, heights[at - wide] - heights[at + wide]).normalized()
+			# The shader colours the ground by region, carried in red.
+			colors[i] = Color(region_value(x, z) / 6.0, 0.0, 0.0)
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = piece_indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+	var drawn := MeshInstance3D.new()
+	drawn.mesh = mesh
+	drawn.material_override = soil
+	add_child(drawn)
 	var shape := CollisionShape3D.new()
 	shape.shape = mesh.create_trimesh_shape()
 	add_child(shape)
+	ground[cell] = [drawn, shape]
+
+
+## Make sure there is ground to stand on at a place, now. Called before the
+## player moves, so that arriving somewhere new in one go never means falling
+## through a piece that has not been made yet.
+func stand_on(at: Vector3) -> void:
+	if soil == null:
+		return
+	var here: Vector2i = piece_at(at.x, at.z)
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var cell: Vector2i = here + Vector2i(dx, dz)
+			if not ground.has(cell) and piece_number(cell) >= 0:
+				_build_piece(cell)
 
 
 func _build_water() -> void:
@@ -126,7 +258,7 @@ func _build_water() -> void:
 	mat.set_shader_parameter("normal_a", Mat.normal_texture(1))
 	mat.set_shader_parameter("normal_b", Mat.normal_texture(2))
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(SIZE * 12.0, SIZE * 12.0)
+	plane.size = Vector2(SIZE * 5.0, SIZE * 5.0)
 	var water := MeshInstance3D.new()
 	water.mesh = plane
 	water.material_override = mat
@@ -135,12 +267,36 @@ func _build_water() -> void:
 	add_child(water)
 
 
-## Grass is drawn as instanced tufts in square chunks. The island is too big
-## to cover at once, so chunks are made as the camera comes near and dropped
-## when it has gone.
+## Ground and grass are made as the player comes near and dropped when they
+## have gone: one piece of ground and two chunks of grass each frame.
 func _process(delta: float) -> void:
+	if soil == null or follow == null:
+		return
+	var middle: Vector2i = piece_at(follow.global_position.x, follow.global_position.z)
+	var next := Vector2i.ZERO
+	var next_d: int = 1 << 30
+	for dz in range(-GROUND_REACH, GROUND_REACH + 1):
+		for dx in range(-GROUND_REACH, GROUND_REACH + 1):
+			var d: int = dx * dx + dz * dz
+			var cell: Vector2i = middle + Vector2i(dx, dz)
+			if d < next_d and not ground.has(cell) and piece_number(cell) >= 0:
+				next_d = d
+				next = cell
+	if next_d != 1 << 30:
+		_build_piece(next)
+
+	tidy_timer -= delta
+	var tidy: bool = tidy_timer <= 0.0
+	if tidy:
+		tidy_timer = 2.0
+		for cell in ground.keys():
+			if absi(cell.x - middle.x) > GROUND_REACH + 2 or absi(cell.y - middle.y) > GROUND_REACH + 2:
+				for part in ground[cell]:
+					part.queue_free()
+				ground.erase(cell)
+
 	var camera: Camera3D = get_viewport().get_camera_3d()
-	if camera == null or tuft == null or DisplayServer.get_name() == "headless":
+	if camera == null or DisplayServer.get_name() == "headless":
 		return
 	var here := Vector2i(floori(camera.global_position.x / GRASS_CELL), floori(camera.global_position.z / GRASS_CELL))
 	var reach: int = ceili((GRASS_VIEW_DISTANCE + 12.0) / GRASS_CELL)
@@ -159,9 +315,7 @@ func _process(delta: float) -> void:
 			break
 		grass_cells[best] = _build_grass_cell(best)
 
-	tidy_timer -= delta
-	if tidy_timer <= 0.0:
-		tidy_timer = 2.0
+	if tidy:
 		for cell in grass_cells.keys():
 			if absi(cell.x - here.x) > reach + 2 or absi(cell.y - here.y) > reach + 2:
 				if grass_cells[cell] != null:

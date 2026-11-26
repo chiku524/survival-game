@@ -42,13 +42,16 @@ func _exit_tree() -> void:
 ## The server has answered: say who this is.
 func begin() -> void:
 	dice.seed = number * 7919 + 1
-	var town: Vector2 = TOWNS[0][1]
+	var town: Vector2 = land.start_point() + TOWNS[0][1]
 	here = _on_land(town.x + dice.randf_range(-6.0, 6.0), town.y + 9.0 + dice.randf_range(-6.0, 6.0))
 	if not together:
+		# As a real crowd would begin: around the towns of the first region,
+		# some in the streets and some a few minutes' walk out.
+		var first: Array = TOWNS.filter(func(entry): return entry[2] == 1)
+		town = land.start_point() + first[number % first.size()][1]
 		for attempt in 200:
-			var reach: float = land.play_radius()
-			var x: float = dice.randf_range(-reach, reach)
-			var z: float = dice.randf_range(-reach, reach)
+			var x: float = town.x + dice.randf_range(-170.0, 170.0)
+			var z: float = town.y + dice.randf_range(-170.0, 170.0)
 			if land.height_at(x, z) > 1.0:
 				here = _on_land(x, z)
 				break
@@ -163,6 +166,10 @@ func cl_swing(_id: int) -> void:
 
 func cl_resource_update(_id: int, _stock: int) -> void:
 	pass
+
+
+func cl_stocks(_pieces: PackedInt32Array, _ids: PackedInt32Array, _left: PackedByteArray) -> void:
+	heard += 1
 
 
 func cl_structure_add(_id: int, _kind: String, _pos: Vector3, _yaw: float, _owner_id: int) -> void:

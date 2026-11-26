@@ -57,6 +57,13 @@ var lost := false
 ## Server: false while no player is anywhere near, when a wild animal
 ## simply stands where it is and costs nothing.
 var awake := true
+## Server: nobody is within sixty metres or so. Such an animal thinks and
+## moves a third as often, in steps three times as long.
+var far := false
+var think_time := 0.0
+## The body is only made once somebody could see it.
+var dressed := false
+var look_wait := 0.0
 
 var health := 30.0
 var gait: int = Gait.IDLE
@@ -110,15 +117,16 @@ func _ready() -> void:
 	add_child(shape)
 	model = Node3D.new()
 	add_child(model)
-	match kind:
-		Kind.DEER:
-			_build_deer()
-		Kind.BOAR:
-			_build_boar()
-		Kind.WOLF:
-			_build_wolf()
 	model.scale = _size()
 	target_pos = global_position
+	# It is put at the height of the ground and pushes only against what
+	# stands on it: buildings, trees, and other animals.
+	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	if puppet:
+		# Not there until the server first mentions it.
+		lost = true
+		visible = false
+		shape.disabled = true
 
 	label = Label3D.new()
 	label.position.y = BODY_HEIGHT[kind] + 0.9
@@ -129,6 +137,20 @@ func _ready() -> void:
 	label.modulate = Color(0.75, 1.0, 0.75)
 	label.visible = false
 	add_child(label)
+
+
+## Make the body, the first time somebody is near enough to see it.
+func _dress() -> void:
+	if dressed:
+		return
+	dressed = true
+	match kind:
+		Kind.DEER:
+			_build_deer()
+		Kind.BOAR:
+			_build_boar()
+		Kind.WOLF:
+			_build_wolf()
 
 
 func creature_name() -> String:
@@ -236,6 +258,7 @@ func take_damage(amount: float) -> bool:
 ## Client: take the latest state from the server.
 func set_target(pos: Vector3, yaw: float, new_gait: int, new_health: float) -> void:
 	seen_ms = Time.get_ticks_msec()
+	_dress()
 	if lost:
 		# Back in view: put it where it is now, as it is now.
 		lost = false
@@ -260,6 +283,7 @@ func set_target(pos: Vector3, yaw: float, new_gait: int, new_health: float) -> v
 
 func _physics_process(delta: float) -> void:
 	if posed:
+		_dress()
 		_animate(delta)
 		return
 	if puppet:
@@ -273,16 +297,45 @@ func _physics_process(delta: float) -> void:
 			return
 		global_position = global_position.lerp(target_pos, minf(10.0 * delta, 1.0))
 		rotation.y = lerp_angle(rotation.y, target_yaw, 10.0 * delta)
-	elif awake or gait >= Gait.DEAD or owner_id > 0:
-		_simulate(delta)
-	else:
+		_animate(delta)
 		return
+	if awake or gait >= Gait.DEAD or owner_id > 0:
+		_simulate(delta)
 	# A server with nobody at it has nobody to see legs move or hear a growl.
-	if not world.dedicated:
+	if world.dedicated:
+		return
+	# The host's own player sees only the animals that are near.
+	look_wait -= delta
+	if look_wait <= 0.0:
+		look_wait = 0.5
+		model.visible = global_position.distance_to(world.player.global_position) < world.CREATURE_VIEW
+		if model.visible:
+			_dress()
+	if model.visible and dressed:
 		_animate(delta)
 
 
 func _simulate(delta: float) -> void:
+	if gait < Gait.DEAD:
+		think_time += delta
+		if far and (Engine.get_physics_frames() + index) % 3 != 0:
+			return
+		var step: float = think_time
+		think_time = 0.0
+		_think(step)
+		if far:
+			if velocity.x != 0.0 or velocity.z != 0.0:
+				move_and_collide(Vector3(velocity.x, 0.0, velocity.z) * step)
+		else:
+			velocity.y = 0.0
+			move_and_slide()
+		global_position.y = terrain.height_at(global_position.x, global_position.z)
+		return
+	_lie_dead(delta)
+
+
+## Server: a body waits to be skinned, then to come back somewhere else.
+func _lie_dead(delta: float) -> void:
 	if gait >= Gait.DEAD:
 		respawn_timer -= delta
 		body_timer -= delta
@@ -296,12 +349,16 @@ func _simulate(delta: float) -> void:
 			timer = 0.0
 			alert = 0.0
 			_show_state()
-		return
+
+
+## Server: decide what to do and which way to go.
+func _think(delta: float) -> void:
 	bite_timer -= delta
 	alert = maxf(alert - delta, 0.0)
 	chew_timer = maxf(chew_timer - delta, 0.0)
 
 	var near: Dictionary = world.nearest_player(global_position)
+	far = near["id"] == 0 and owner_id == 0
 	var to_player: Vector3 = near["pos"] - global_position
 	to_player.y = 0.0
 	var dist: float = to_player.length() if near["id"] != 0 else INF
@@ -382,10 +439,6 @@ func _simulate(delta: float) -> void:
 	else:
 		velocity.x = 0.0
 		velocity.z = 0.0
-
-	if not is_on_floor():
-		velocity.y -= 18.0 * delta
-	move_and_slide()
 
 
 ## Server: what a tame animal does. Guard first, then follow or wait.

@@ -309,6 +309,8 @@ func _physics_process(delta: float) -> void:
 		velocity.y = JUMP_VELOCITY
 
 	var fall_speed: float = -velocity.y
+	# The ground is made a piece at a time; be sure of the piece underfoot.
+	terrain.stand_on(global_position)
 	move_and_slide()
 	if is_on_floor() and not was_on_floor and fall_speed > 3.0:
 		_footstep(-8.0)

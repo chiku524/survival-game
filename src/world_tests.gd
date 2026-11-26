@@ -25,6 +25,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_seen(shot_path)
 	elif on["far"]:
 		_test_far()
+	elif on["pieces"]:
+		_test_pieces()
 	elif on["civ"]:
 		_test_civ(shot_path)
 	elif on["civs"]:
@@ -44,15 +46,12 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_survival: bool, look_at: int, show_menu: bool, test_taming: bool, test_fishing: bool, test_cheat: bool, test_skills: bool, test_death: bool) -> void:
 	await get_tree().create_timer(delay).timeout
 	if test_harvest:
-		var best = null
-		for node in resources:
-			if node.stock > 0 and (best == null or node.global_position.distance_to(player.global_position) < best.global_position.distance_to(player.global_position)):
-				best = node
-		player.global_position = best.global_position + Vector3(1.5, 0.5, 0.0)
+		var best: Dictionary = field.nearest(player.global_position, ResourceScript.Kind.TREE)
+		player.global_position = best["pos"] + Vector3(1.5, 0.5, 0.0)
 		await get_tree().create_timer(0.5).timeout
-		request_harvest(best.id)
+		request_harvest(best["id"])
 		await get_tree().create_timer(1.0).timeout
-		print("TEST harvest: inventory=%s stock_left=%d players=%d" % [player.inventory, best.stock, remote_players.size() + 1])
+		print("TEST harvest: inventory=%s stock_left=%d shown=%s players=%d" % [player.inventory, stock_of(best), nodes[best["id"]].stock if nodes.has(best["id"]) else "not made", remote_players.size() + 1])
 	if test_cheat:
 		# Ask for things this character cannot pay for; nothing should come.
 		request("craft", 2)
@@ -65,14 +64,14 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 		await _test_death()
 	elif look_region > 0:
 		# `--region=N` stands at the nearest tree of that region's own tier.
-		var tree = _nearest_resource(ResourceScript.Kind.TREE, look_region)
-		var at: Vector3 = tree.global_position + Vector3(7.0, 0.0, 7.0)
+		var tree: Dictionary = _nearest_resource(ResourceScript.Kind.TREE, look_region)
+		var at: Vector3 = tree["pos"] + Vector3(7.0, 0.0, 7.0)
 		player.global_position = Vector3(at.x, terrain.height_at(at.x, at.z) + 0.6, at.z)
 		await get_tree().create_timer(0.3).timeout
-		player.look_at_point(tree.global_position + Vector3(0.0, 2.5, 0.0))
+		player.look_at_point(tree["pos"] + Vector3(0.0, 2.5, 0.0))
 		await get_tree().create_timer(2.5).timeout
 		var beast = nearest_threat(player.global_position, 400.0)
-		print("TEST region: %s tree='%s' nearest_predator='%s' health=%.0f bite=%.0f" % [terrain.REGION_NAME[look_region], tree.label(), beast.creature_name(), beast.max_health(), beast.bite()])
+		print("TEST region: %s tree='%s' nearest_predator='%s' health=%.0f bite=%.0f" % [terrain.REGION_NAME[look_region], nodes[tree["id"]].label() if nodes.has(tree["id"]) else "not made", beast.creature_name(), beast.max_health(), beast.bite()])
 	elif test_skills:
 		await _test_skills()
 	elif test_survival:
@@ -133,7 +132,7 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 		var by_tier := [0, 0, 0, 0, 0, 0]
 		for c in creatures:
 			by_tier[c.tier] += 1
-		print("TEST world: region=%s facing=%s animals_by_region=%s resources=%d fps=%d draw_calls=%d frame_ms=%.1f" % [terrain.REGION_NAME[maxi(player.region, 1)], player.heading(), by_tier.slice(1), resources.size(), Performance.get_monitor(Performance.TIME_FPS), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0])
+		print("TEST world: region=%s facing=%s animals_by_region=%s resources=%d fps=%d draw_calls=%d frame_ms=%.1f" % [terrain.REGION_NAME[maxi(player.region, 1)], player.heading(), by_tier.slice(1), nodes.size(), Performance.get_monitor(Performance.TIME_FPS), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0])
 		var playing: Array = []
 		for node in find_children("*", "", true, false):
 			if (node is AudioStreamPlayer or node is AudioStreamPlayer3D) and node.playing and not node.stream_paused:
@@ -612,7 +611,9 @@ func _test_seen(shot_path: String) -> void:
 	print("TEST seen: before='%s' unchosen='%s' now='%s' lit=%s swings=%d apart=%.1f" % [empty, unchosen, theirs.shown, theirs.glow != null, theirs.swings, theirs.global_position.distance_to(player.global_position)])
 	if shot_path != "":
 		get_viewport().get_texture().get_image().save_png(shot_path)
-	# Emptying the pack empties the hand that others see.
+	# Emptying the pack empties the hand that others see. Not at once: the
+	# other game may be a moment behind and still has to look.
+	await get_tree().create_timer(1.2).timeout
 	request("test_set", {})
 	await get_tree().create_timer(1.5).timeout
 	print("TEST seen after losing it: now='%s' lit=%s" % [theirs.shown, theirs.glow != null])
@@ -634,7 +635,7 @@ func _test_far() -> void:
 	var start: Vector3 = player.global_position
 	print("TEST near: other_seen=%s %s" % [theirs.has_target and theirs.visible, _animals_seen()])
 	if not is_host:
-		var town: Vector3 = towns[2].position
+		var town: Vector3 = towns[3].position
 		player.global_position = Vector3(town.x, terrain.height_at(town.x, town.z + 9.0) + 1.0, town.z + 9.0)
 	await get_tree().create_timer(4.0).timeout
 	var apart: float = start.distance_to(player.global_position) if not is_host else start.distance_to(theirs.target_pos)
@@ -645,6 +646,37 @@ func _test_far() -> void:
 	print("TEST back: apart=%d other_seen=%s %s" % [int(player.global_position.distance_to(theirs.global_position)), theirs.has_target and theirs.visible, _animals_seen()])
 	if is_host:
 		await get_tree().create_timer(3.0).timeout
+	get_tree().quit()
+
+
+## `--test-pieces` is run by a host and a client together. The host cuts a
+## tree beside the first town, which the client is near, and one beside a
+## town far off. The client must hear of the near one at once and of the far
+## one only when it goes there; and the far trees must be made when it
+## arrives and cleared away when it has left.
+func _test_pieces() -> void:
+	while remote_players.is_empty():
+		await get_tree().create_timer(0.2).timeout
+	await get_tree().create_timer(2.0).timeout
+	var near_tree: Dictionary = field.nearest(towns[0].position, ResourceScript.Kind.TREE, 1)
+	var far_tree: Dictionary = field.nearest(towns[1].position, ResourceScript.Kind.TREE, 1)
+	var start: Vector3 = player.global_position
+	if is_host:
+		await _test_swing(far_tree, 2)
+		await _test_swing(near_tree, 1)
+		player.global_position = start
+		await get_tree().create_timer(0.5).timeout
+		print("TEST cut: near=%d far=%d of %d, %d m apart" % [stock_of(near_tree), stock_of(far_tree), ResourceScript.MAX_STOCK[0], int(near_tree["pos"].distance_to(far_tree["pos"]))])
+		await get_tree().create_timer(12.0).timeout
+	else:
+		await get_tree().create_timer(4.0).timeout
+		print("TEST told: near=%d near_shown=%s far_known=%s far_made=%s pieces=%d trees=%d" % [stock_of(near_tree), nodes[near_tree["id"]].stock if nodes.has(near_tree["id"]) else "not made", stocks.has(far_tree["id"]), nodes.has(far_tree["id"]), grown.size(), nodes.size()])
+		player.global_position = far_tree["pos"] + Vector3(2.0, 0.6, 0.0)
+		await get_tree().create_timer(3.0).timeout
+		print("TEST arrived: far=%d far_shown=%s near_made=%s" % [stock_of(far_tree), nodes[far_tree["id"]].stock if nodes.has(far_tree["id"]) else "not made", nodes.has(near_tree["id"])])
+		player.global_position = start
+		await get_tree().create_timer(4.0).timeout
+		print("TEST back: far_made=%s near_made=%s pieces=%d" % [nodes.has(far_tree["id"]), nodes.has(near_tree["id"]), grown.size()])
 	get_tree().quit()
 
 
@@ -994,7 +1026,7 @@ func _test_items(shot_path: String) -> void:
 		await get_tree().create_timer(0.5).timeout
 	request("skin", deer.index)
 	await get_tree().create_timer(0.4).timeout
-	print("TEST knife: blows=%d hides=%d wear=%s" % [blows, player.count("Hide"), player.wear])
+	print("TEST knife: blows=%d hides=%d, %d more than without, wear=%s" % [blows, player.count("Hide"), player.count("Hide") - deer.drops()["Hide"], player.wear])
 	# From behind the shoulder: the body shows, and aim still reaches.
 	var fire := Vector3(camp.x + 2.5, terrain.height_at(camp.x + 2.5, camp.z) + 0.3, camp.z)
 	player.global_position = camp + Vector3(-0.8, 0.5, 0.0)
@@ -1227,8 +1259,8 @@ func _test_death() -> void:
 ## and tools, then smelts a bar and makes a copper axe.
 func _test_skills() -> void:
 	var counts := {}
-	for node in resources:
-		var key: String = "%s%d" % [["tree", "rock", "bush"][node.kind], node.tier]
+	for node in field.everything():
+		var key: String = "%s%d" % [["tree", "rock", "bush"][node["kind"]], node["tier"]]
 		counts[key] = int(counts.get(key, 0)) + 1
 	print("TEST tiers: %s" % counts)
 	print("TEST curve: level 2=%d 15=%d 35=%d 55=%d 75=%d 99=%d xp" % [Skills.xp_for(2), Skills.xp_for(15), Skills.xp_for(35), Skills.xp_for(55), Skills.xp_for(75), Skills.xp_for(99)])
@@ -1245,7 +1277,7 @@ func _test_skills() -> void:
 	request("craft", 1)
 	await _test_swing(tree, 2)
 	await _test_swing(rock, 2)
-	print("TEST unlocked: hardwood=%d copper_ore=%d prompt='%s'" % [player.count("Hardwood"), player.count("Copper Ore"), tree.prompt_text().replace("\n", " / ")])
+	print("TEST unlocked: hardwood=%d copper_ore=%d prompt='%s'" % [player.count("Hardwood"), player.count("Copper Ore"), nodes[tree["id"]].prompt_text().replace("\n", " / ") if nodes.has(tree["id"]) else "out of view"])
 
 	var bar: int = -1
 	var axe: int = -1
@@ -1278,13 +1310,9 @@ func _test_skills() -> void:
 	await get_tree().create_timer(0.4).timeout
 
 
-func _nearest_resource(kind: int, tier: int) -> Node3D:
-	var best: Node3D = null
-	for node in resources:
-		if node.kind == kind and node.tier == tier:
-			if best == null or node.global_position.distance_to(player.global_position) < best.global_position.distance_to(player.global_position):
-				best = node
-	return best
+## The record (see field.gd) of the nearest tree, rock, or bush of a tier.
+func _nearest_resource(kind: int, tier: int) -> Dictionary:
+	return field.nearest(player.global_position, kind, tier)
 
 
 ## Dry, fairly low ground just outside the first town, for tests that build.
@@ -1300,9 +1328,9 @@ func _test_camp() -> Vector3:
 	return town + Vector3(TownScript.RADIUS + 15.0, 0.0, 0.0)
 
 
-func _test_swing(node: Node3D, times: int) -> void:
-	player.global_position = node.global_position + Vector3(1.6, 0.6, 0.0)
+func _test_swing(node: Dictionary, times: int) -> void:
+	player.global_position = node["pos"] + Vector3(1.6, 0.6, 0.0)
 	await get_tree().create_timer(0.4).timeout
 	for i in times:
-		request_harvest(node.id)
+		request_harvest(node["id"])
 		await get_tree().create_timer(0.25).timeout

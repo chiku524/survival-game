@@ -28,7 +28,7 @@ Playable prototype, built with [Godot 4](https://godotengine.org/) (made on 4.7)
 - Fighting decided by the server: stamina, blocking, bows, armor tiers, and rules for who may fight where
 - Wars between civilizations: a day's notice, buildings broken in war hours, and town halls that fall
 - Civilizations: a town hall, claimed land, ranks, a treasury, levels, upkeep, alliances, and a map
-- Three safe market towns with a bank, an exchange for buy and sell offers, coins, and hand-to-hand trade
+- Nine safe market towns with a bank, an exchange for buy and sell offers, coins, and hand-to-hand trade
 - Death that costs what you carry but never your skills, storage chests, carry weight, and tools that wear out
 - Deer to hunt, and boars and wolves that hunt you; wolves see further at night, and predators keep away from campfires
 - Taming: feed an animal until it is yours; it follows you, and tame boars and wolves fight wild ones
@@ -62,7 +62,7 @@ Press **Tab** for the craft and build menu.
 
 ![Southport, the first market town](docs/town.png)
 
-There are three market towns, each a ring of lanterns around a tall banner: **Southport** in the Meadowlands, where new players arrive, **Redgate** in the Red Hills, and **Moorhold** in Ironmoor.
+There are nine market towns, each a ring of lanterns around a tall banner. New characters begin in one of the three in the Meadowlands, **Southport**, **Westmere**, and **Eastwick**, shared out in turn so that a crowd does not all arrive in one place. Further out are **Oakhollow** and **Fernway** in the Deepwood, **Redgate** and **Rustford** in the Red Hills, **Moorhold** in Ironmoor, and **Highwatch** in the Starfall Peaks.
 
 - **Safe:** inside the ring nothing can hurt you, animals turn away, and nothing can be built. The road between towns is as dangerous as anywhere else.
 - **Coins:** the exchange stall buys any goods for a low fixed price, which is how coins come into the world. Coins weigh nothing but are dropped like anything else when you die.
@@ -129,7 +129,7 @@ War between civilizations:
 
 ![The Red Hills](docs/red-hills.png)
 
-The island is about 600 metres across and split into five regions. You start on the south shore, and each region further north is hillier, richer, and more dangerous. The top-left corner of the screen shows the region you are in and the way you are facing; north is always towards the better regions.
+The island is about two and a half kilometres across, sixteen times the area it used to be, and split into five regions. It holds about 23,000 trees, rocks, and bushes and 620 animals. Sprinting from the first town to the far north takes about four minutes. You start in the south, and each region further from there is hillier, richer, and more dangerous. Woods are thick in some places and open in others, and thickest in the Deepwood. The top-left corner of the screen shows the region you are in and the way you are facing; north is always towards the better regions.
 
 | Region | Found there | Animals | Cold |
 | --- | --- | --- | --- |
@@ -229,7 +229,7 @@ Add `--editor` to open the project in the Godot editor instead. If `godot` is on
 
 ### Checking that it still works
 
-`test.cmd` runs every self-test and prints PASS or FAIL for each, with the reason for a failure. It takes about four minutes and opens no windows you need to touch.
+`test.cmd` runs every self-test and prints PASS or FAIL for each, with the reason for a failure. It takes about four and a half minutes and opens no windows you need to touch.
 
 ```
 .\test.cmd
@@ -254,7 +254,7 @@ The world is saved every minute, when a player leaves, and when the host quits. 
 
 - **What is kept:** civilizations with their members, land, treasuries and dealings, offers at the exchange, bank boxes, buildings and what is in chests, bags left by the dead, used-up trees and rocks, the animals and who has tamed them, the day, time and weather, and for every player what they carry, their health and other needs, where they were standing, and their bed.
 - **Whose character is whose:** each PC keeps a private random id, so the host recognises you when you come back, even under a different name. If your animals' owner is away they wait where they are.
-- **Older saves:** a world saved on the earlier, smaller island cannot be kept, but its characters keep what they carry and their skills.
+- **Older saves:** a world saved on an earlier, smaller island cannot be kept, but its characters keep what they carry and their skills. They begin again in a town.
 - **Where:** the save is `world.sav` in Godot's user data folder for this game (on Windows, `%APPDATA%\Godot\app_userdata\Survival Game\`).
 
 ## Multiplayer
@@ -278,7 +278,9 @@ To try multiplayer on one PC, start the game twice, host in one window, and join
 
 ### Who is told what
 
-Each game tells only the server where its player is. The server tells each game about the players within 200 m of its own and the animals within 160 m, and nothing about anyone further off; those within 70 m are sent fifteen times a second and the rest about four. A player or animal that goes out of view disappears and comes back when it is near again. Members of a civilization are still told where the others are every two seconds, for the map. Wild animals with no player anywhere near stand still until someone comes.
+Each game tells only the server where its player is. The server tells each game about the players within 200 m of its own and the animals within 130 m, and nothing about anyone further off; those within 70 m are sent fifteen times a second and the rest about four. A player or animal that goes out of view disappears and comes back when it is near again. Members of a civilization are still told where the others are every two seconds, for the map. Wild animals with no player anywhere near stand still until someone comes, and those with nobody within sixty metres or so think a third as often.
+
+The island is cut into pieces 64 m square. Each game makes the ground, trees, rocks, and bushes of the pieces around its own player (ground to about 320 m, the rest to 250 m) and clears them away behind; one coarse sheet stands in for the land further off. Where everything grows is worked out from each piece's number, so no game has to be told. The server keeps no tree or rock at all, only what is left of each one that has been cut, and tells a game about those in the pieces near its player. A swing or an arrow is told to the games within 120 m. Buildings and bags are still told to everyone.
 
 ### Trying a crowd
 
@@ -290,20 +292,18 @@ Each game tells only the server where its player is. The server tells each game 
 .\crowd.cmd 100 -Together
 ```
 
-The last form starts everyone in the first town, which is the hardest case: everybody can see everybody. The stand-ins do not gather, build, or fight, so a crowd of real players would ask more of the server than they do.
+The stand-ins begin as a real crowd would, around the three towns of the first region. The last form starts everyone in the first town, which is the hardest case: everybody can see everybody. The stand-ins do not gather, build, or fight, so a crowd of real players would ask more of the server than they do.
 
-Measured on one PC that ran the server and the crowd together, on the island as it is now (640 m across):
+Measured on one PC that ran the server and the crowd together, each run under a minute. The middle column is the old island, 640 m across, once each player was sent only what is near; the last is the island as it is now.
 
-| Players | Before | Now |
+| Players | Small island | Now |
 |---|---|---|
-| 20 | Fine. Server sends 540 KB a second | Fine. 135 KB a second |
-| 60 | Players start to be thrown off | Fine |
-| 100 | Half the crowd is thrown off | Fine. 61% of one processor core, 760 KB a second |
-| 150 | | Fine. 74% of a core, 1.5 MB a second |
-| 200 | | Holds, at 91% of a core and 2.5 MB a second: the limit on this PC |
-| 100 in one town | | Fine. 3 MB a second, falling as they walk apart |
+| 100 | 61% of one processor core, 760 KB a second sent | 34% of a core, 510 KB a second |
+| 200 | 91% of a core, 2.5 MB a second: the limit | 50% of a core, 1.8 MB a second |
+| 400 | Not tried | 397 stayed joined; 89% of a core, 6.5 MB a second, and a frame now and then ran long |
+| 100 in one town | 3 MB a second | 27% of a core, 2 MB a second |
 
-A server with nobody on it uses about a tenth of a core.
+At 400 the program playing the crowd was itself using a whole core, so that run says less about the server than the others. A server with nobody on it uses about 8% of a core. Before any of this work, half of a crowd of 100 was thrown off.
 
 ### Who decides what
 
@@ -349,7 +349,7 @@ src/       game scripts
 
 The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Items and recipes are in `src/items.gd`, skills and the level curve in `src/skills.gd`, building pieces in `src/structure.gd`, settings in `src/settings.gd`, civilizations in `src/civs.gd`, fighting in `src/combat.gd`, and animals in `src/creature.gd`. The look shared by every menu is in `src/ui.gd`.
 
-The numbers that set how the game plays (how fast hunger falls, how hard a wolf bites, what war costs) are gathered in `src/balance.gd`. The self-tests are in `src/world_tests.gd`, which is only loaded when a test is asked for. The stand-in players are `src/stand_in.gd`, and `src/crowd.gd` makes a crowd of them.
+The numbers that set how the game plays (how fast hunger falls, how hard a wolf bites, what war costs) are gathered in `src/balance.gd`. The self-tests are in `src/world_tests.gd`, which is only loaded when a test is asked for. The stand-in players are `src/stand_in.gd`, and `src/crowd.gd` makes a crowd of them. `src/terrain.gd` is the shape of the land and makes its ground a piece at a time; `src/field.gd` says what grows on each piece.
 
 ## Command-line options
 
@@ -380,6 +380,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--stats` | With `--host` or `--server`: print every five seconds how hard the server is working |
 | `--crowd=N` | With `--join=ADDRESS`: join as N stand-in players and no real one. `--crowd-seconds=S` leaves after S seconds; `--crowd-together` starts them all in the first town. `crowd.cmd` does all of it |
 | `--test-far` | Self-test for a host and a client together: going out of view of each other and of animals, and coming back |
+| `--test-pieces` | Self-test for a host and a client together: trees are made and cleared as a player moves, and one cut by one player is cut for the other, also when they arrive later |
 | `--test-settings` | Self-test: the first steps guide, changing keys, and the settings screen |
 | `--test-lan` | Self-test: sit at the menu for five seconds and report the games heard on the network |
 | `--test-speed` | Self-test for a client of a server that is not taking test requests: claim to jump 70 m and see whether the server puts you back |
