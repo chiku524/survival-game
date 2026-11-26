@@ -8,7 +8,9 @@ const Balance := preload("res://src/balance.gd")
 const Mat := preload("res://src/materials.gd")
 const Sounds := preload("res://src/sounds.gd")
 
-enum Kind { DEER, BOAR, WOLF, CAT, HARE, BEAR, RAM, ELK, SNOWCAT }
+enum Kind { DEER, BOAR, WOLF, CAT, HARE, BEAR, RAM, ELK, SNOWCAT, TUSK, MOTHER, HORN, PALE }
+## The great beasts: one of each, at its own lair, and too much for one player.
+const GREAT := [Kind.TUSK, Kind.MOTHER, Kind.HORN, Kind.PALE]
 ## Those that run from players and never fight, and those a lit torch keeps off.
 const PREY := [Kind.DEER, Kind.HARE, Kind.ELK]
 const LIGHT_SHY := [Kind.WOLF, Kind.CAT, Kind.SNOWCAT]
@@ -16,7 +18,7 @@ const LIGHT_SHY := [Kind.WOLF, Kind.CAT, Kind.SNOWCAT]
 ## REAR is drawing back to strike.
 enum Gait { IDLE, WALK, RUN, REAR, DEAD, GONE }
 
-const NAME := ["Deer", "Boar", "Wolf", "Shadowcat", "Hare", "Bear", "Ram", "Elk", "Snowcat"]
+const NAME := ["Deer", "Boar", "Wolf", "Shadowcat", "Hare", "Bear", "Ram", "Elk", "Snowcat", "Old Tusk", "The Red Mother", "Grey Horn", "The Pale Hunter"]
 ## Animals of the outer regions are bigger, tougher, and bite harder.
 const TIER_PREFIX := ["", "", "Hardy", "Fierce", "Dire", "Elder"]
 const MAX_HEALTH := Balance.CREATURE_HEALTH
@@ -26,15 +28,15 @@ const RUN_SPEED := Balance.CREATURE_RUN_SPEED
 const SIGHT := Balance.CREATURE_SIGHT
 const BITE := Balance.CREATURE_BITE
 const DROPS := Balance.CREATURE_DROPS
-const BODY_HEIGHT := [1.2, 0.9, 0.9, 0.85, 0.45, 1.25, 1.0, 1.6, 0.85]
+const BODY_HEIGHT := [1.2, 0.9, 0.9, 0.85, 0.45, 1.25, 1.0, 1.6, 0.85, 2.0, 2.2, 2.1, 1.7]
 ## How high or low each one's growl or grunt is.
-const VOICE_PITCH := [1.0, 1.0, 1.0, 1.7, 1.0, 0.6, 1.4, 1.0, 1.7]
-const BODY_RADIUS := [0.35, 0.35, 0.35, 0.35, 0.25, 0.55, 0.35, 0.45, 0.35]
+const VOICE_PITCH := [1.0, 1.0, 1.0, 1.7, 1.0, 0.6, 1.4, 1.0, 1.7, 0.55, 0.45, 0.7, 0.9]
+const BODY_RADIUS := [0.35, 0.35, 0.35, 0.35, 0.25, 0.55, 0.35, 0.45, 0.35, 0.75, 0.95, 0.75, 0.7]
 ## How much bigger than its drawing each is made.
-const KIND_SCALE := [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.35, 1.0]
+const KIND_SCALE := [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.35, 1.0, 2.2, 1.8, 2.1, 2.0]
 ## What each animal will eat from a player's hand, and how many times it must
 ## be fed before it is tame.
-const FOOD := [["Berries"], ["Berries"], ["Raw Meat", "Raw Fish", "Cooked Meat"], [], ["Berries"], ["Raw Meat", "Raw Fish", "Cooked Meat"], ["Berries"], ["Berries"], []]
+const FOOD := [["Berries"], ["Berries"], ["Raw Meat", "Raw Fish", "Cooked Meat"], [], ["Berries"], ["Raw Meat", "Raw Fish", "Cooked Meat"], ["Berries"], ["Berries"], [], [], [], [], []]
 const FEEDS_TO_TAME := Balance.FEEDS_TO_TAME
 ## Seconds an animal spends eating; it neither bites nor bolts meanwhile.
 const CHEW_SECONDS := Balance.CHEW_SECONDS
@@ -92,6 +94,13 @@ var alert := 0.0
 var owner_id := 0
 ## Server: where a tame animal was told to stay.
 var stay_at := Vector3.ZERO
+## A great beast's home, which it does not go far from.
+var lair := Vector3.ZERO
+## Server: how much harm each player has done a great beast since it was last
+## whole, by their lasting key; and when each was last told its hide turned
+## their blow, or that it had seen them.
+var harm := {}
+var told := {}
 ## Server: the owner's lasting key, so the animal is still theirs next time.
 var owner_key := ""
 ## A tame animal told to wait where it is.
@@ -177,30 +186,39 @@ func _dress() -> void:
 			_build_deer("elk", Color(0.36, 0.26, 0.18), Color(0.24, 0.17, 0.12), Color(0.66, 0.58, 0.46), Color(0.2, 0.15, 0.11), true)
 		Kind.SNOWCAT:
 			_build_cat("snowcat", Color(0.86, 0.87, 0.9), Color(0.7, 0.72, 0.78), Color(0.95, 0.95, 0.97), Color(0.25, 0.26, 0.3), Color(0.55, 0.8, 1.0), 0.5)
+		Kind.TUSK:
+			_build_boar("tusk", Color(0.5, 0.5, 0.58))
+		Kind.MOTHER:
+			_build_bear("mother", Color(1.3, 0.82, 0.74))
+		Kind.HORN:
+			_build_ram("horn", Color(0.5, 0.53, 0.63))
+		Kind.PALE:
+			_build_cat("pale", Color(0.78, 0.8, 0.9), Color(0.55, 0.58, 0.72), Color(0.92, 0.93, 0.98), Color(0.18, 0.18, 0.25), Color(0.8, 0.93, 1.0), 2.2)
 
 
 func creature_name() -> String:
-	return NAME[kind] if tier == 1 else "%s %s" % [TIER_PREFIX[tier], NAME[kind].to_lower()]
+	return NAME[kind] if tier == 1 or kind in GREAT else "%s %s" % [TIER_PREFIX[tier], NAME[kind].to_lower()]
 
 
 func max_health() -> float:
-	return MAX_HEALTH[kind] * (1.0 + 0.7 * (tier - 1))
+	return MAX_HEALTH[kind] * (1.0 if kind in GREAT else 1.0 + 0.7 * (tier - 1))
 
 
 func bite() -> float:
-	return BITE[kind] * (1.0 + 0.5 * (tier - 1))
+	return BITE[kind] * (1.0 if kind in GREAT else 1.0 + 0.5 * (tier - 1))
 
 
 ## What a kill yields: more from the bigger animals.
 func drops() -> Dictionary:
 	var out: Dictionary = DROPS[kind].duplicate()
-	for item in out:
-		out[item] += tier - 1
+	if not kind in GREAT:
+		for item in out:
+			out[item] += tier - 1
 	return out
 
 
 func _size() -> Vector3:
-	return Vector3.ONE * (1.0 + 0.08 * (tier - 1)) * KIND_SCALE[kind]
+	return Vector3.ONE * (1.0 if kind in GREAT else 1.0 + 0.08 * (tier - 1)) * KIND_SCALE[kind]
 
 
 ## How close it must be to strike: further for a bigger body.
@@ -209,7 +227,34 @@ func reach() -> float:
 
 
 func windup() -> float:
+	if kind in GREAT:
+		return Balance.GREAT_WINDUP
 	return Balance.BEAR_WINDUP if kind == Kind.BEAR else Balance.CREATURE_WINDUP
+
+
+## True if the point is in front of this animal, where a great beast's hide
+## is thickest.
+func facing(point: Vector3) -> bool:
+	var to: Vector3 = point - global_position
+	return Vector2(-sin(rotation.y), -cos(rotation.y)).dot(Vector2(to.x, to.z).normalized()) > Balance.GREAT_FRONT_DOT
+
+
+## Server: what is left of a blow struck at a great beast from `from`, and a
+## note of who struck it.
+func turned(from: Variant, damage: float, who: String) -> float:
+	if from != null and facing(from):
+		damage *= Balance.GREAT_FRONT
+	harm[who] = harm.get(who, 0.0) + minf(damage, health)
+	return damage
+
+
+## Server: true if this player has not been told `what` for a while.
+func tell(peer: int, what: String, every: float) -> bool:
+	var now: int = Time.get_ticks_msec()
+	if now - int(told.get([peer, what], -1000000)) < int(every * 1000.0):
+		return false
+	told[[peer, what]] = now
+	return true
 
 
 func is_alive() -> bool:
@@ -286,7 +331,7 @@ func take_damage(amount: float) -> bool:
 	if health <= 0.0:
 		health = 0.0
 		gait = Gait.DEAD
-		respawn_timer = RESPAWN_SECONDS
+		respawn_timer = Balance.GREAT_RESPAWN if kind in GREAT else RESPAWN_SECONDS
 		body_timer = BODY_SECONDS
 		velocity = Vector3.ZERO
 		_show_state()
@@ -344,6 +389,10 @@ func _physics_process(delta: float) -> void:
 		return
 	if awake or gait >= Gait.DEAD or owner_id > 0:
 		_simulate(delta)
+	elif kind in GREAT and health < max_health():
+		# With nobody anywhere near, it is soon whole again.
+		health = max_health()
+		harm.clear()
 	# A server with nobody at it has nobody to see legs move or hear a growl.
 	if world.dedicated:
 		return
@@ -387,7 +436,8 @@ func _lie_dead(delta: float) -> void:
 			_show_state()
 		# A shadowcat comes back only in the dark.
 		if respawn_timer <= 0.0 and (kind != Kind.CAT or world.is_night()):
-			global_position = world.creature_point(kind, true, tier)
+			global_position = lair if kind in GREAT else world.creature_point(kind, true, tier)
+			harm.clear()
 			health = max_health()
 			gait = Gait.IDLE
 			timer = 0.0
@@ -405,6 +455,9 @@ func _think(delta: float) -> void:
 		wind = 0.0
 		velocity = Vector3.ZERO
 		_show_state()
+		return
+	if kind in GREAT:
+		_great_think(delta)
 		return
 	bite_timer -= delta
 	reel = maxf(reel - delta, 0.0)
@@ -511,6 +564,78 @@ func _think(delta: float) -> void:
 		velocity.z = 0.0
 
 
+## Server: a great beast keeps to its lair, goes for whoever is nearest, hits
+## everyone within its reach at once, and mends all the while. Fire and
+## torches mean nothing to it.
+func _great_think(delta: float) -> void:
+	bite_timer -= delta
+	reel = maxf(reel - delta, 0.0)
+	alert = maxf(alert - delta, 0.0)
+	var near: Dictionary = world.nearest_player(global_position)
+	far = near["id"] == 0
+	var to_player: Vector3 = near["pos"] - global_position
+	to_player.y = 0.0
+	var dist: float = to_player.length() if near["id"] != 0 else INF
+	var sight: float = SIGHT[kind] * (2.0 if alert > 0.0 else 1.0)
+	var hunting: bool = dist > 0.01 and dist < sight and near["pos"].distance_to(lair) < Balance.GREAT_LEASH and world.town_at(near["pos"]) == ""
+	if health < max_health():
+		health = minf(health + Balance.GREAT_MEND[kind - Kind.TUSK] * delta * (1.0 if hunting else Balance.GREAT_REST_MEND), max_health())
+		if health >= max_health():
+			harm.clear()
+	if hunting and tell(near["id"], "seen", 120.0):
+		world._notice(near["id"], "%s has seen you" % creature_name())
+
+	if not hunting:
+		wind = 0.0
+		var home: Vector3 = lair - global_position
+		home.y = 0.0
+		if home.length() > 5.0:
+			dir = home.normalized()
+			gait = Gait.WALK
+			timer = 1.0
+		else:
+			timer -= delta
+			if timer <= 0.0:
+				gait = Gait.WALK if rng.randf() < 0.4 else Gait.IDLE
+				var a: float = rng.randf() * TAU
+				dir = Vector3(cos(a), 0.0, sin(a))
+				timer = rng.randf_range(2.0, 5.0)
+	else:
+		dir = to_player.normalized()
+		if wind > 0.0:
+			gait = Gait.REAR
+			rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 10.0 * delta)
+			wind -= delta
+			if wind <= 0.0:
+				gait = Gait.IDLE
+				_lunge()
+				for id in world._peers_near(global_position, reach() + Balance.GREAT_SWEEP):
+					world.combat.hurt(id, bite(), "%s strikes you" % creature_name(), global_position)
+		elif dist < reach():
+			gait = Gait.IDLE
+			rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 10.0 * delta)
+			if bite_timer <= 0.0:
+				bite_timer = ATTACK_INTERVAL
+				wind = windup()
+				gait = Gait.REAR
+				_rear()
+		else:
+			gait = Gait.RUN
+
+	if gait != Gait.IDLE and gait != Gait.REAR and reel <= 0.0:
+		var speed: float = RUN_SPEED[kind] if gait == Gait.RUN else WALK_SPEED[kind]
+		var ahead: Vector3 = global_position + dir * 2.5
+		if terrain.height_at(ahead.x, ahead.z) < 0.4:
+			speed = 0.0
+			gait = Gait.IDLE
+		velocity.x = dir.x * speed
+		velocity.z = dir.z * speed
+		rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 8.0 * delta)
+	else:
+		velocity.x = 0.0
+		velocity.z = 0.0
+
+
 ## Server: what a tame animal does. Guard first, then follow or wait.
 func _tame_brain(delta: float) -> void:
 	if not kind in PREY:
@@ -564,7 +689,7 @@ func _tame_brain(delta: float) -> void:
 func _cry() -> void:
 	var at: Vector3 = global_position + Vector3(0.0, 0.7, 0.0)
 	Sounds.play_at(self, at, "hit", -4.0)
-	Sounds.play_at(self, at, ["bleat", "squeal", "yelp", "yelp", "squeal", "squeal", "bleat", "bleat", "yelp"][kind], -6.0, VOICE_PITCH[kind])
+	Sounds.play_at(self, at, ["bleat", "squeal", "yelp", "yelp", "squeal", "squeal", "bleat", "bleat", "yelp", "squeal", "squeal", "bleat", "yelp"][kind], -6.0, VOICE_PITCH[kind])
 
 
 ## Growls when a predator starts a charge, and the odd grunt or howl.
@@ -575,7 +700,7 @@ func _voice(delta: float) -> void:
 		if gait == Gait.RUN and wild_hunter and growl_wait <= 0.0:
 			growl_wait = 4.0
 			# A shadowcat's is a thin, high snarl.
-			Sounds.play_at(self, global_position, "grunt" if kind in [Kind.BOAR, Kind.RAM] else "growl", -2.0, VOICE_PITCH[kind], 55.0)
+			Sounds.play_at(self, global_position, "grunt" if kind in [Kind.BOAR, Kind.RAM, Kind.TUSK, Kind.HORN] else "growl", -2.0, VOICE_PITCH[kind], 55.0)
 		last_gait = gait
 	if gait >= Gait.DEAD or not wild_hunter:
 		return
@@ -584,6 +709,10 @@ func _voice(delta: float) -> void:
 		if kind == Kind.BOAR:
 			voice_timer = rng.randf_range(9.0, 26.0)
 			Sounds.play_at(self, global_position, "grunt", -10.0, 1.0, 30.0)
+		elif kind in GREAT:
+			# A great beast is heard from a long way off.
+			voice_timer = rng.randf_range(20.0, 45.0)
+			Sounds.play_at(self, global_position, "growl", -3.0, VOICE_PITCH[kind], 170.0)
 		else:
 			voice_timer = rng.randf_range(50.0, 150.0)
 			# Wolves howl; a shadowcat makes no sound until it comes.
@@ -620,7 +749,7 @@ func _animate(delta: float) -> void:
 	head.rotation.x = lerp_angle(head.rotation.x, sin(phase * 2.0) * 0.05 * moving - graze - (0.15 if gait == Gait.RUN else 0.0), 3.0 * delta)
 	head.rotation.y = lerp_angle(head.rotation.y, look * 0.5 * (1.0 - moving) * (1.0 - graze), 3.0 * delta)
 	tail.rotation.y = sin(idle_time * (2.0 + 6.0 * moving) + index) * (0.25 + 0.2 * moving)
-	tail.rotation.x = 0.5 * moving if kind in [Kind.WOLF, Kind.CAT, Kind.SNOWCAT] else 0.0
+	tail.rotation.x = 0.5 * moving if kind in [Kind.WOLF, Kind.CAT, Kind.SNOWCAT, Kind.PALE] else 0.0
 	for i in ears.size():
 		var flick: float = maxf(sin(idle_time * 0.9 + index + i * 2.3) - 0.93, 0.0) * 6.0
 		ears[i].rotation.x = ear_rest[i] - flick
@@ -785,14 +914,14 @@ func _build_deer(key: String = "deer", coat: Color = Color(0.5, 0.33, 0.2), back
 	_add_legs(key, coat, sock, dark, 0.88, 0.42, 0.46, 0.085, 0.14, -0.36, 0.42, 1.0)
 
 
-func _build_boar() -> void:
-	var coat := Color(0.4, 0.3, 0.22)
-	var back := Color(0.24, 0.18, 0.14)
-	var under := Color(0.47, 0.37, 0.28)
+func _build_boar(key: String = "boar", shade: Color = Color.WHITE) -> void:
+	var coat := Color(0.4, 0.3, 0.22) * shade
+	var back := Color(0.24, 0.18, 0.14) * shade
+	var under := Color(0.47, 0.37, 0.28) * shade
 	var snout := Color(0.45, 0.33, 0.3)
 	var dark := Color(0.06, 0.05, 0.04)
 	var ivory := Color(0.92, 0.88, 0.76)
-	_skin("boar_body", [
+	_skin(key + "_body", [
 		_ring(0.7, 0.68, 0.05, 0.06, back, coat),
 		_ring(0.7, 0.58, 0.2, 0.22, back, coat),
 		_ring(0.67, 0.36, 0.28, 0.3, back, under),
@@ -801,7 +930,7 @@ func _build_boar() -> void:
 		_ring(0.7, -0.48, 0.26, 0.33, back, coat),
 	], model)
 	# A ridge of bristles along the back.
-	_skin("boar_ridge", [
+	_skin(key + "_ridge", [
 		_ring(0.92, 0.5, 0.015, 0.03, back, back),
 		_ring(0.94, 0.1, 0.025, 0.05, back, back),
 		_ring(1.06, -0.28, 0.03, 0.06, back, back),
@@ -810,7 +939,7 @@ func _build_boar() -> void:
 	head = Node3D.new()
 	head.position = Vector3(0.0, 0.68, -0.48)
 	model.add_child(head)
-	_skin("boar_head", [
+	_skin(key + "_head", [
 		_ring(0.02, 0.22, 0.2, 0.24, back, coat),
 		_ring(0.02, 0.04, 0.255, 0.32, back, coat),
 		_ring(-0.04, -0.16, 0.21, 0.25, coat, coat),
@@ -820,10 +949,10 @@ func _build_boar() -> void:
 		_ring(-0.17, -0.56, 0.07, 0.07, dark, dark),
 	], head)
 	_eyes(Mat.make(dark, 0.1), 0.165, 0.03, -0.26, 0.04)
-	_ear("boar_ear", coat, back, Vector3(0.15, 0.2, -0.1), Vector3(-0.3, 0.0, -0.7), 0.15, 0.065)
-	_ear("boar_ear", coat, back, Vector3(-0.15, 0.2, -0.1), Vector3(-0.3, 0.0, 0.7), 0.15, 0.065)
+	_ear(key + "_ear", coat, back, Vector3(0.15, 0.2, -0.1), Vector3(-0.3, 0.0, -0.7), 0.15, 0.065)
+	_ear(key + "_ear", coat, back, Vector3(-0.15, 0.2, -0.1), Vector3(-0.3, 0.0, 0.7), 0.15, 0.065)
 	for side in [-1.0, 1.0]:
-		_skin("boar_tusk", [
+		_skin(key + "_tusk", [
 			[Vector3(0.0, 0.0, 0.0), 0.02, 0.02, ivory],
 			[Vector3(0.0, 0.06, -0.015), 0.016, 0.016, ivory],
 			[Vector3(0.0, 0.12, 0.01), 0.004, 0.004, ivory],
@@ -831,13 +960,13 @@ func _build_boar() -> void:
 	tail = Node3D.new()
 	tail.position = Vector3(0.0, 0.74, 0.68)
 	model.add_child(tail)
-	_skin("boar_tail", [
+	_skin(key + "_tail", [
 		_ring(0.0, -0.02, 0.02, 0.02, coat, coat),
 		_ring(-0.12, 0.05, 0.013, 0.013, coat, coat),
 		_ring(-0.22, 0.06, 0.03, 0.025, back, back),
 		_ring(-0.28, 0.06, 0.006, 0.006, back, back),
 	], tail, Vector3.ZERO, Vector3.ZERO, 6)
-	_add_legs("boar", coat, back, dark, 0.48, 0.24, 0.24, 0.085, 0.18, -0.3, 0.42, 1.0)
+	_add_legs(key, coat, back, dark, 0.48, 0.24, 0.24, 0.085, 0.18, -0.3, 0.42, 1.0)
 
 
 ## A shadowcat: long, low, and near black, with eyes that show in the dark.
@@ -927,13 +1056,13 @@ func _build_hare() -> void:
 
 
 ## A bear: heavy, high at the shoulder, with a broad head and small ears.
-func _build_bear() -> void:
-	var coat := Color(0.27, 0.18, 0.11)
-	var back := Color(0.18, 0.12, 0.08)
-	var under := Color(0.32, 0.22, 0.14)
+func _build_bear(key: String = "bear", shade: Color = Color.WHITE) -> void:
+	var coat := Color(0.27, 0.18, 0.11) * shade
+	var back := Color(0.18, 0.12, 0.08) * shade
+	var under := Color(0.32, 0.22, 0.14) * shade
 	var muzzle := Color(0.5, 0.39, 0.27)
 	var dark := Color(0.05, 0.04, 0.035)
-	_skin("bear_body", [
+	_skin(key + "_body", [
 		_ring(0.9, 0.86, 0.08, 0.1, back, coat),
 		_ring(0.93, 0.72, 0.3, 0.33, back, coat),
 		_ring(0.93, 0.42, 0.4, 0.42, back, under),
@@ -945,7 +1074,7 @@ func _build_bear() -> void:
 	head = Node3D.new()
 	head.position = Vector3(0.0, 1.0, -0.76)
 	model.add_child(head)
-	_skin("bear_head", [
+	_skin(key + "_head", [
 		_ring(-0.02, 0.18, 0.2, 0.23, back, coat),
 		_ring(0.02, 0.0, 0.26, 0.27, coat, coat),
 		_ring(0.0, -0.18, 0.23, 0.22, coat, coat),
@@ -954,28 +1083,28 @@ func _build_bear() -> void:
 		_ring(-0.07, -0.49, 0.06, 0.05, dark, dark),
 	], head)
 	_eyes(Mat.make(dark, 0.1), 0.13, 0.1, -0.27, 0.04)
-	_ear("bear_ear", coat, back, Vector3(0.19, 0.2, -0.04), Vector3(-0.1, 0.0, -0.5), 0.1, 0.075)
-	_ear("bear_ear", coat, back, Vector3(-0.19, 0.2, -0.04), Vector3(-0.1, 0.0, 0.5), 0.1, 0.075)
+	_ear(key + "_ear", coat, back, Vector3(0.19, 0.2, -0.04), Vector3(-0.1, 0.0, -0.5), 0.1, 0.075)
+	_ear(key + "_ear", coat, back, Vector3(-0.19, 0.2, -0.04), Vector3(-0.1, 0.0, 0.5), 0.1, 0.075)
 	tail = Node3D.new()
 	tail.position = Vector3(0.0, 0.95, 0.84)
 	model.add_child(tail)
-	_skin("bear_tail", [
+	_skin(key + "_tail", [
 		_ring(0.0, -0.03, 0.06, 0.06, back, back),
 		_ring(-0.04, 0.04, 0.05, 0.05, back, back),
 		_ring(-0.07, 0.08, 0.01, 0.01, back, back),
 	], tail, Vector3.ZERO, Vector3.ZERO, 8)
-	_add_legs("bear", coat, back, dark, 0.74, 0.37, 0.37, 0.14, 0.24, -0.48, 0.56, 1.5)
+	_add_legs(key, coat, back, dark, 0.74, 0.37, 0.37, 0.14, 0.24, -0.48, 0.56, 1.5)
 
 
 ## A ram: stocky and shaggy, with heavy horns that curl back and round.
-func _build_ram() -> void:
-	var coat := Color(0.62, 0.57, 0.48)
-	var back := Color(0.5, 0.45, 0.37)
-	var under := Color(0.78, 0.74, 0.65)
+func _build_ram(key: String = "ram", shade: Color = Color.WHITE) -> void:
+	var coat := Color(0.62, 0.57, 0.48) * shade
+	var back := Color(0.5, 0.45, 0.37) * shade
+	var under := Color(0.78, 0.74, 0.65) * shade
 	var face := Color(0.3, 0.26, 0.22)
 	var dark := Color(0.06, 0.05, 0.04)
 	var horn := Color(0.55, 0.48, 0.36)
-	_skin("ram_body", [
+	_skin(key + "_body", [
 		_ring(0.86, 0.62, 0.05, 0.06, back, coat),
 		_ring(0.86, 0.52, 0.2, 0.22, back, coat),
 		_ring(0.84, 0.3, 0.27, 0.3, back, under),
@@ -987,7 +1116,7 @@ func _build_ram() -> void:
 	head = Node3D.new()
 	head.position = Vector3(0.0, 1.02, -0.54)
 	model.add_child(head)
-	_skin("ram_head", [
+	_skin(key + "_head", [
 		_ring(-0.1, 0.1, 0.09, 0.1, coat, under),
 		_ring(0.0, 0.0, 0.13, 0.14, coat, coat),
 		_ring(0.03, -0.12, 0.115, 0.12, face, face),
@@ -996,11 +1125,11 @@ func _build_ram() -> void:
 		_ring(-0.085, -0.38, 0.04, 0.04, dark, dark),
 	], head)
 	_eyes(Mat.make(dark, 0.08), 0.105, 0.05, -0.13, 0.04)
-	_ear("ram_ear", coat, face, Vector3(0.13, 0.03, 0.0), Vector3(-0.2, 0.0, -1.3), 0.11, 0.045)
-	_ear("ram_ear", coat, face, Vector3(-0.13, 0.03, 0.0), Vector3(-0.2, 0.0, 1.3), 0.11, 0.045)
+	_ear(key + "_ear", coat, face, Vector3(0.13, 0.03, 0.0), Vector3(-0.2, 0.0, -1.3), 0.11, 0.045)
+	_ear(key + "_ear", coat, face, Vector3(-0.13, 0.03, 0.0), Vector3(-0.2, 0.0, 1.3), 0.11, 0.045)
 	# Each horn rises, sweeps back, comes down, and turns forward again.
 	for side in [-1.0, 1.0]:
-		_skin("ram_horn", [
+		_skin(key + "_horn", [
 			[Vector3(0.0, 0.0, 0.0), 0.05, 0.055, horn],
 			[Vector3(0.03, 0.1, 0.06), 0.048, 0.052, horn],
 			[Vector3(0.08, 0.12, 0.18), 0.042, 0.046, horn],
@@ -1012,12 +1141,12 @@ func _build_ram() -> void:
 	tail = Node3D.new()
 	tail.position = Vector3(0.0, 0.88, 0.6)
 	model.add_child(tail)
-	_skin("ram_tail", [
+	_skin(key + "_tail", [
 		_ring(0.0, -0.02, 0.03, 0.03, coat, coat),
 		_ring(-0.07, 0.03, 0.03, 0.025, coat, coat),
 		_ring(-0.13, 0.04, 0.008, 0.008, coat, coat),
 	], tail, Vector3.ZERO, Vector3.ZERO, 8)
-	_add_legs("ram", coat, face, dark, 0.68, 0.33, 0.35, 0.08, 0.15, -0.32, 0.4, 1.0)
+	_add_legs(key, coat, face, dark, 0.68, 0.33, 0.35, 0.08, 0.15, -0.32, 0.4, 1.0)
 
 
 func _build_wolf() -> void:

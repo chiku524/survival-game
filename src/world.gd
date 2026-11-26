@@ -309,6 +309,7 @@ func _ready() -> void:
 	var test_torch := false
 	var test_night := false
 	var test_animals := false
+	var test_beasts := false
 	var third_view := false
 	var test_speed := false
 	var test_settings := false
@@ -385,6 +386,8 @@ func _ready() -> void:
 			test_night = true
 		elif arg == "--test-animals":
 			test_animals = true
+		elif arg == "--test-beasts":
+			test_beasts = true
 		elif arg.begins_with("--password="):
 			password = arg.trim_prefix("--password=")
 		elif arg == "--test-saving":
@@ -412,7 +415,7 @@ func _ready() -> void:
 		elif arg == "--test-survival":
 			test_survival = true
 		elif arg.begins_with("--look="):
-			look_at = ["deer", "boar", "wolf", "shadowcat", "hare", "bear", "ram", "elk", "snowcat"].find(arg.trim_prefix("--look="))
+			look_at = ["deer", "boar", "wolf", "shadowcat", "hare", "bear", "ram", "elk", "snowcat", "tusk", "mother", "horn", "pale"].find(arg.trim_prefix("--look="))
 		elif arg == "--walking":
 			look_walk = true
 		elif arg == "--test-taming":
@@ -495,6 +498,9 @@ func _ready() -> void:
 				if beside.y > 1.0:
 					home = beside
 			creature.tier = terrain.region_at(home.x, home.z)
+			creature.lair = home
+			if kind in CreatureScript.GREAT:
+				_build_lair(home)
 			add_child(creature)
 			creature.global_position = home
 			creature.target_pos = creature.global_position
@@ -511,7 +517,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -552,7 +558,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -752,7 +758,8 @@ func nearest_threat(from: Vector3, radius: float) -> Variant:
 			for dx in range(-1, 2):
 				among.append_array(herd_cells.get(home + Vector2i(dx, dz), []))
 	for c in among:
-		if c.kind in CreatureScript.PREY or c.is_tame() or not c.is_alive():
+		# A tame animal will not go near a great beast.
+		if c.kind in CreatureScript.PREY or c.kind in CreatureScript.GREAT or c.is_tame() or not c.is_alive():
 			continue
 		var d: float = c.global_position.distance_to(from)
 		if d < best_dist:
@@ -1057,6 +1064,33 @@ func damage_player(id: int, amount: float, source: String, from: Variant = null)
 	combat.hurt(id, amount, "A %s attacks you" % source.to_lower(), from)
 
 
+## A ring of tall stones round the place a great beast keeps to, so that it
+## can be found, and seen from a way off.
+func _build_lair(at: Vector3) -> void:
+	var stone: Material = Mat.shader("res://shaders/rock.gdshader")
+	for i in 7:
+		var angle: float = TAU * i / 7.0 + 0.3
+		var tall: float = 3.6 + 1.5 * absf(sin(i * 2.1))
+		var spot := Vector3(at.x + cos(angle) * 11.0, 0.0, at.z + sin(angle) * 11.0)
+		spot.y = terrain.height_at(spot.x, spot.z) - 0.4
+		var body := StaticBody3D.new()
+		body.position = spot
+		body.rotation = Vector3(0.07 * sin(i * 1.7), -angle, 0.09 * cos(i * 2.9))
+		add_child(body)
+		# A boulder drawn out tall and narrow. Its mesh runs from 0.34 below
+		# its middle to about 0.8 above.
+		var up: float = tall / 1.14
+		var slab: MeshInstance3D = Mat.add_mesh(body, Mat.rock(i), stone, Vector3(0.0, 0.34 * up, 0.0), Vector3(0.62, up, 1.05), Vector3(0.0, i * 1.3, 0.0))
+		var grey: float = 0.3 + 0.05 * (i % 3)
+		slab.set_instance_shader_parameter("tint", Color(grey, grey, grey * 1.08))
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(0.8, tall, 1.2)
+		shape.shape = box
+		shape.position.y = tall * 0.5
+		body.add_child(shape)
+
+
 ## Where a new animal of this kind should appear. Predators start well away
 ## from where players begin. Animals coming back do so out of sight and in
 ## their own region (`region` 0 means anywhere).
@@ -1076,6 +1110,9 @@ func creature_point(kind: int, avoid_players: bool, region: int = 0) -> Vector3:
 				point = _random_land_point(1.0, 16.0, 38.0, r)
 		# Some animals keep to their own regions.
 		if not homes.is_empty() and not terrain.region_at(point.x, point.z) in homes:
+			continue
+		# A great beast's lair is well away from any market town.
+		if kind in CreatureScript.GREAT and town_at(point, 150.0) != "":
 			continue
 		if not avoid_players:
 			break
@@ -2033,6 +2070,12 @@ func _attack(peer: int, index: int) -> void:
 
 ## Server: a blow or an arrow has landed on an animal.
 func _hit_creature(peer: int, c: Dictionary, creature, damage: float) -> void:
+	var great: bool = creature.kind in CreatureScript.GREAT
+	if great:
+		var whole: float = damage
+		damage = creature.turned(player_position(peer), damage, peer_key.get(peer, ""))
+		if damage < whole and creature.tell(peer, "turned", 8.0):
+			_notice(peer, "Its hide turns your blow. Strike from the side or from behind")
 	_xp(peer, "Combat", minf(damage, creature.health) * 0.5)
 	if creature.take_damage(damage):
 		# A practised hunter wastes less of the animal.
@@ -2045,6 +2088,27 @@ func _hit_creature(peer: int, c: Dictionary, creature, damage: float) -> void:
 			drops[item] += bonus
 		_grant_all(peer, drops)
 		_xp(peer, "Hunting", Balance.HUNT_XP[creature.kind] * (1.0 + 1.5 * (creature.tier - 1)))
+		if great:
+			_great_fallen(peer, creature)
+
+
+## Server: a great beast is dead. Whoever struck the last blow, and everyone
+## who did a fair share of the harm, has its trophy, and the island is told.
+func _great_fallen(killer: int, creature) -> void:
+	var trophy: String = Balance.GREAT_TROPHY[creature.kind - CreatureScript.Kind.TUSK]
+	var names := PackedStringArray()
+	for id in peer_key:
+		if id == killer or creature.harm.get(peer_key[id], 0.0) >= creature.max_health() * Balance.GREAT_SHARE:
+			_grant(id, trophy, 1)
+			names.append(player_names.get(id, "Someone"))
+			if id != killer:
+				_xp(id, "Hunting", Balance.HUNT_XP[creature.kind] * (1.0 + 1.5 * (creature.tier - 1)))
+	creature.harm.clear()
+	var last: String = names[names.size() - 1]
+	names.remove_at(names.size() - 1)
+	var who: String = last if names.is_empty() else "%s and %s" % [", ".join(names), last]
+	admin.note("%s was killed by %s" % [creature.creature_name(), who])
+	announce("%s has fallen to %s" % [creature.creature_name(), who])
 
 
 ## Check an offer of food. Enough meals and the animal belongs to the player.
@@ -2650,7 +2714,10 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			var skinning: int = Skills.level_of(c["skills"], "Skinning")
 			var hides: int = body.drops()["Hide"] + (2 if skinning >= 50 else (1 if skinning >= 20 else 0))
 			# And a knife gets under it better than fingers do.
-			var knife: String = Items.carried_with(inv, "skinning")
+			var knife := ""
+			for item in inv:
+				if Items.has(inv, item) and Items.ITEMS.get(item, {}).get("skinning", 0) > (Items.ITEMS[knife]["skinning"] if knife != "" else 0):
+					knife = item
 			if knife != "":
 				hides += Items.ITEMS[knife]["skinning"]
 				_wear(peer, knife)

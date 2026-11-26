@@ -278,6 +278,25 @@ The plan above was for each game to send its keys and the server to do the walki
 - 330 more animals cost the server more. The hour-long run of phase 2.2 was with 710 and has not been repeated with 1,040.
 - The Meadowlands still have only the hare of their own, and no region has a bird or anything in the water.
 
+**Built after that, creatures that need a group:**
+
+- **Four great beasts**, one each in the Deepwood, Red Hills, Ironmoor, and Starfall Peaks: Old Tusk, the Red Mother, Grey Horn, and the Pale Hunter. Each is a boar, bear, ram, or cat about twice the size, in its own colours, with 6,000 to 13,000 health.
+- **A lair for each**: a ring of seven standing stones at a place fixed for the world, at least 150 m beyond the edge of any market town. The beast does not follow anyone more than 40 m from it.
+- **Why one player is not enough.** A blow from in front does a quarter of its harm, and the beast faces whoever is nearest; it mends through the fight faster than one player of its region can hurt it from in front; and its blow lands on everyone within about 3 m.
+- **A reward worth the trip.** A trophy for everyone who did a twentieth of the harm, and from each trophy one thing nothing else gives: a knife that skins three more hides, the warmest coat, the best shield, and the hardest-hitting spear. The island is told who killed it, and it is back in half an hour.
+- Each was looked at in a screenshot, with its stones. A test checks where the lairs are, the blow, the quarter from in front and the whole from behind, both rates of mending, the death, the trophy, and the knife.
+- The number that says which version of the game can join which went up, since older games do not know these animals.
+
+**Known gaps in these:**
+
+- **No fight with two players has been run, by test or by hand.** The test strikes from in front for real, and asks the beast directly what a blow from behind would be worth. That two players can in fact get one of them behind it and bring it down has not been shown.
+- Every number is a first guess. Whether two are enough or it takes four, and whether a strong player from a further region can do it alone, is not known. The arithmetic says a player with the best sword can out-hit Old Tusk's mending from in front; that is left as it is.
+- A lair is found only by coming on its stones, hearing the beast from within about 130 m, or being told. Nothing on the screen points to one.
+- A beast that walks into its own stones stops against them, and one drawn to the edge of its 40 m simply turns for home with its back to whoever drew it there, which may make it too easy to hit and run.
+- When it comes back to life it appears at the lair in an instant, even with players standing there.
+- The Red Mantle, Horn Shield, and Fang Spear are entries in the same tables as the coat, shield, and spears already there, and were not each tried; only the knife was made in the test, and skinning with it was not.
+- No sounds of their own, and none listened to: a growl or grunt pitched low.
+
 ### 2.4 Home and craft (L)
 
 - **New: an inventory screen** with slots for what you wear, and a row of quick slots on the number keys. Today the inventory is a list of words.

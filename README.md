@@ -33,6 +33,7 @@ Playable prototype, built with [Godot 4](https://godotengine.org/) (made on 4.7)
 - Deer to hunt, and boars and wolves that hunt you; wolves see further at night, and predators keep away from campfires
 - Dark nights, and shadowcats that are out only after dark
 - Animals of their own in each region: hares, bears, rams, elk, and snowcats
+- Four great beasts, each at its own lair, that take more than one player to kill
 - Taming: feed an animal until it is yours; it follows you, and tame boars and wolves fight wild ones
 - Sound: footsteps, tools, animal calls, fire, rain, wind, waves, birds, and crickets, all generated in code
 - Solo play and co-op multiplayer for up to 8 players
@@ -159,6 +160,29 @@ War between civilizations:
   Like the others, each is tougher the further out its region is, so these figures are the least each can be.
 
   ![A ram](docs/ram.png)
+
+- **The great beasts:** there are four, one each in the Deepwood, the Red Hills, Ironmoor, and the Starfall Peaks. Each keeps to a lair marked by a ring of seven tall stones, well away from any town, and follows nobody more than 40 m from it.
+
+  | Beast | Where | Health | Its blow | What it leaves | What is made of it |
+  | --- | --- | --- | --- | --- | --- |
+  | Old Tusk, a boar | Deepwood | 6,000 | 30 | Great Tusk | Tusk Knife: three more hides from every body skinned |
+  | The Red Mother, a bear | Red Hills | 8,000 | 38 | Red Pelt | Red Mantle: warmth lost 85% slower |
+  | Grey Horn, a ram | Ironmoor | 10,000 | 46 | Great Horn | Horn Shield: a raised guard stops 91% of a blow |
+  | The Pale Hunter, a cat | Starfall Peaks | 13,000 | 55 | Pale Fang | Fang Spear: hits for 110, the hardest-hitting weapon there is |
+
+  What makes one a fight for several players:
+
+  - **Its hide turns a blow from in front.** Anything that lands from within about seventy degrees of where it is facing, an arrow or a thrown spear as much as a sword, does a quarter of its harm. It faces whoever is nearest, so a player alone is always in front of it. With two or more, one holds its eye while the others strike its sides and back.
+  - **It mends as it fights**, by 45 health a second for Old Tusk up to 95 for the Pale Hunter, which is more than one player of its region takes off from in front. Left alone it mends five times as fast, and with nobody anywhere near it is whole again at once.
+  - **It hits everyone near it at once.** It draws back for 0.9 s, longer than any animal, and then strikes every player within about 3 m, whichever way they stand. That is time to step back or raise a guard. A spear reaches it from outside that.
+  - Fire and torches mean nothing to it, it cannot be fed, and tame animals will not go near it.
+
+  When one dies the whole island is told who killed it. Whoever struck the last blow gets the meat, and they and everyone who did at least a twentieth of the harm get its trophy. It is back at its lair half an hour later. Mending something made from a trophy never asks for another trophy.
+
+  ![The Red Mother, with one of the stones of her lair behind her](docs/red-mother.png)
+
+  ![The Pale Hunter in the ring of stones](docs/pale-hunter.png)
+
 
 - **Wolf packs:** wolves live in threes, and when one starts a hunt the others near it join in. While you feed one, the rest hold back and watch.
 
@@ -522,6 +546,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
 | `--test-weapons` | Self-test with two players: a sword swings faster than an axe, an axe is harder on a guard, a spear reaches further and can be thrown and taken back, a raised guard is seen, and clean blows stagger |
+| `--test-beasts` | Self-test: each great beast is in its own region away from the towns, Old Tusk strikes, turns three quarters of a blow from in front and none from behind, mends, and leaves a tusk that a knife is made of |
 | `--test-animals` | Self-test: the animals of the regions are all in their own regions, a ram ignores a player who keeps away and butts one who does not, a bear's blow is slow to come, a snowcat hunts at noon, a hare dies to one blow |
 | `--test-night` | Self-test: a shadowcat hunts in the dark, cannot be fed, is gone at first light, and is back after dark |
 | `--test-torch` | Self-test: a wolf leaves a lit torch alone, the torch burns out, and then the wolf attacks |

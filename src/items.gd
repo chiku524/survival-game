@@ -83,6 +83,13 @@ const ITEMS := {
 	"Stew": {"tier": 1, "food": 70.0, "water": 20.0, "weight": 1.0},
 	"Dried Meat": {"tier": 1, "food": 30.0, "weight": 0.2},
 	"Salve": {"tier": 1, "heals": 70.0, "weight": 0.3},
+	# What the great beasts leave, and what is made of it.
+	"Great Tusk": {"tier": 2, "weight": 3.0}, "Red Pelt": {"tier": 3, "weight": 4.0},
+	"Great Horn": {"tier": 4, "weight": 3.0}, "Pale Fang": {"tier": 5, "weight": 1.0},
+	"Tusk Knife": {"tier": 2, "skinning": 3, "weight": 0.5},
+	"Red Mantle": {"tier": 3, "insulation": 0.15, "weight": 3.0},
+	"Horn Shield": {"tier": 4, "block": 0.3, "weight": 4.0},
+	"Fang Spear": {"tier": 5, "tool": "spear", "damage": 110.0, "reach": Balance.SPEAR_REACH},
 }
 ## Fighting with nothing in hand.
 const FISTS := Balance.FISTS
@@ -135,6 +142,10 @@ static func _recipes() -> Array:
 	list.append({"item": "Stew", "cost": {"Cooked Meat": 1, "Berries": 3}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 10.0, "info": "Cooked at a campfire. The most filling food, and it quenches thirst"})
 	list.append({"item": "Dried Meat", "cost": {"Raw Meat": 1}, "once": false, "tier": 1, "station": "rack", "skill": "Cooking", "xp": 6.0, "info": "Dried on a tanning rack. Light food for a journey"})
 	list.append({"item": "Battering Ram", "cost": {"Hardwood": 20, "Copper Bar": 4, "Fiber": 10}, "once": true, "tier": 2, "station": "workbench", "info": "Breaks buildings in a war; very heavy. Press X at an enemy building"})
+	list.append({"item": "Tusk Knife", "cost": {"Great Tusk": 1, "Hardwood": 2, "Leather": 1}, "once": true, "tier": 2, "station": "", "info": "Three more hides from every body you skin. Made from the tusk of Old Tusk"})
+	list.append({"item": "Red Mantle", "cost": {"Red Pelt": 1, "Leather": 4, "Fiber": 6}, "once": true, "tier": 3, "station": "", "info": "You lose warmth 85% slower. Worn over any armor. Made from the pelt of the Red Mother"})
+	list.append({"item": "Horn Shield", "cost": {"Great Horn": 1, "Ironwood": 6, "Leather": 3}, "once": true, "tier": 4, "station": "", "info": "A raised guard stops 91% of a blow. Made from the horn of Grey Horn"})
+	list.append({"item": "Fang Spear", "cost": {"Pale Fang": 1, "Elderwood": 3, "Star Bar": 1}, "once": true, "tier": 5, "station": "workbench", "info": "Hits for 110 at long reach; Q throws it. Made from the fang of the Pale Hunter"})
 	return list
 
 
@@ -340,6 +351,8 @@ static func max_uses(item: String) -> int:
 		return 150
 	if item == "Knife":
 		return 80
+	if info.has("skinning"):
+		return 240
 	return 0
 
 
@@ -364,7 +377,9 @@ static func weapon_name(inventory: Dictionary) -> String:
 static func repair_cost(recipe: Dictionary) -> Dictionary:
 	var cost := {}
 	for item in recipe["cost"]:
-		cost[item] = (int(recipe["cost"][item]) + 1) / 2
+		# Mending never asks for another trophy.
+		if not item in Balance.GREAT_TROPHY:
+			cost[item] = (int(recipe["cost"][item]) + 1) / 2
 	return cost
 
 

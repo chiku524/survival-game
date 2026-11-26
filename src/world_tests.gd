@@ -33,6 +33,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_night()
 	elif on["animals"]:
 		_test_animals()
+	elif on["beasts"]:
+		_test_beasts()
 	elif on["seen"]:
 		_test_seen(shot_path)
 	elif on["far"]:
@@ -105,10 +107,11 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 				# A shadowcat looked at by day has already gone; bring it back to be seen.
 				c._show_state()
 				c.model.visible = true
-				var beside: Vector3 = c.global_position + c.global_transform.basis * Vector3(1.9, 0.0, -1.3)
+				var big: float = CreatureScript.KIND_SCALE[c.kind]
+				var beside: Vector3 = c.global_position + c.global_transform.basis * Vector3(1.9, 0.0, -1.3) * big
 				player.global_position = Vector3(beside.x, maxf(terrain.height_at(beside.x, beside.z), c.global_position.y - 0.4) + 0.3, beside.z)
 				await get_tree().create_timer(0.6).timeout
-				player.look_at_point(c.global_position + Vector3(0.0, 0.75, 0.0))
+				player.look_at_point(c.global_position + Vector3(0.0, 0.75 * big, 0.0))
 				await get_tree().create_timer(0.1).timeout
 				break
 	elif shot_path != "" and not structures.is_empty():
@@ -1202,6 +1205,87 @@ func _test_animals() -> void:
 	get_tree().quit()
 
 
+## `--test-beasts`: each great beast is at a lair in its own region, away from
+## the towns. Old Tusk hits whoever is in reach, its hide turns three quarters
+## of a blow from in front and none of one from behind, it mends, and when it
+## dies it leaves a tusk that a knife can be made of.
+func _test_beasts() -> void:
+	await get_tree().create_timer(2.0).timeout
+	request("test_time", 12.0)
+	var great: Array = []
+	for c in creatures:
+		if c.kind in CreatureScript.GREAT:
+			great.append(c)
+	var parts := PackedStringArray()
+	var near_town := 0
+	for c in great:
+		parts.append("%s in %s %.0f" % [c.creature_name(), terrain.REGION_NAME[terrain.region_at(c.lair.x, c.lair.z)], c.max_health()])
+		if town_at(c.lair, 100.0) != "":
+			near_town += 1
+	print("TEST beasts: %s near_a_town=%d" % ["; ".join(parts), near_town])
+	var tusk = great[0]
+	print("TEST pets: would_fight=%s" % (nearest_threat(great[1].global_position, 3.0) == great[1]))
+
+	request("test_set", {"Copper Sword": 1})
+	_test_go(tusk.global_position + Vector3(3.0, 0.0, 0.0))
+	var began: float = 100.0
+	var hurt := func() -> bool: return player.health < began - 1.0
+	await _test_until(hurt)
+	print("TEST struck: health_change=%.0f message='%s' windup=%.1f" % [player.health - began, player.message, tusk.windup()])
+
+	_char(1)["health"] = 100.0
+	var me: String = peer_key.get(1, "")
+	tusk.harm.clear()
+	request_attack(tusk.index)
+	print("TEST from in front: facing=%s counted=%.0f of 52 message='%s'" % [tusk.facing(player.global_position), tusk.harm.get(me, 0.0), player.message])
+	var behind: Vector3 = tusk.global_position + tusk.global_transform.basis.z * 3.0
+	print("TEST from behind: facing=%s left_of_52=%.0f, in front %.0f" % [tusk.facing(behind), tusk.turned(behind, 52.0, "nobody"), tusk.turned(player.global_position, 52.0, "nobody")])
+
+	tusk.health = tusk.max_health() - 2000.0
+	var low: float = tusk.health
+	await get_tree().create_timer(2.0).timeout
+	print("TEST mends in a fight: gained=%.0f" % (tusk.health - low))
+	_test_go(tusk.lair + Vector3(60.0, 0.0, 0.0))
+	low = tusk.health
+	await get_tree().create_timer(2.0).timeout
+	print("TEST mends left alone: gained=%.0f" % (tusk.health - low))
+
+	_char(1)["health"] = 100.0
+	_test_go(tusk.global_position + Vector3(3.0, 0.0, 0.0))
+	await get_tree().create_timer(0.6).timeout
+	_char(1)["health"] = 100.0
+	tusk.health = 5.0
+	request_attack(tusk.index)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST fallen: alive=%s tusks=%d meat=%d back_in=%.0f message='%s'" % [tusk.is_alive(), player.count("Great Tusk"), player.count("Raw Meat"), tusk.respawn_timer, player.message])
+
+	var recipe := -1
+	for i in Items.RECIPES.size():
+		if Items.RECIPES[i]["item"] == "Tusk Knife":
+			recipe = i
+	request("test_set", {"Great Tusk": 1, "Hardwood": 2, "Leather": 1})
+	request("test_xp", {"Crafting": 200000})
+	request("craft", recipe)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST made: inventory=%s mend_cost=%s" % [player.inventory, Items.repair_cost(Items.RECIPES[recipe])])
+	get_tree().quit()
+
+
+## A place `far` metres from `from` with dry ground all the way between: an
+## animal will not follow anyone into the water.
+func _test_dry(from: Vector3, far: float) -> Vector3:
+	for i in 16:
+		var way := Vector3(cos(i * TAU / 16.0), 0.0, sin(i * TAU / 16.0))
+		var dry := true
+		for step in range(1, 9):
+			var at: Vector3 = from + way * far * (step / 6.0)
+			if terrain.height_at(at.x, at.z) < 1.0 or town_at(at, 10.0) != "":
+				dry = false
+		if dry:
+			return from + way * far
+	return from + Vector3(far, 0.0, 0.0)
+
+
 ## `--test-night`: a shadowcat hunts a player in the dark from further off
 ## than a wolf would, is gone at first light, and is back after dark, away
 ## from anyone. It cannot be fed.
@@ -1225,7 +1309,7 @@ func _test_night() -> void:
 				cat = c
 	print("TEST shadowcat: name='%s' health=%.0f bite=%.0f run=%.1f sprint=%.1f" % [cat.creature_name(), cat.max_health(), cat.bite(), CreatureScript.RUN_SPEED[cat.kind], PlayerScript.SPRINT_SPEED])
 	# Twenty metres off: further than a wolf sees, not further than this does.
-	_test_go(cat.global_position + Vector3(20.0, 0.0, 0.0))
+	_test_go(_test_dry(cat.global_position, 20.0))
 	var began: float = player.health
 	var bitten := func() -> bool: return player.health < began - 1.0
 	await _test_until(bitten)

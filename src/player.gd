@@ -690,7 +690,7 @@ func _interact_creature(creature: Object, distance: float) -> void:
 		var food: String = _food_for(creature)
 		if food == "":
 			if creature.FOOD[creature.kind].is_empty():
-				show_message("A %s will not eat from a hand" % creature.creature_name().to_lower())
+				show_message("%s will not eat from a hand" % (creature.creature_name() if creature.kind in creature.GREAT else "A " + creature.creature_name().to_lower()))
 			else:
 				show_message("%s eat %s" % [creature.creature_name() + ("" if creature.kind in [creature.Kind.DEER, creature.Kind.ELK] else "s"), " or ".join(creature.FOOD[creature.kind]).to_lower()])
 		else:
