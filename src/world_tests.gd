@@ -25,6 +25,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_realwar()
 	elif on["weapons"]:
 		_test_weapons()
+	elif on["blows"]:
+		_test_blows()
 	elif on["seen"]:
 		_test_seen(shot_path)
 	elif on["far"]:
@@ -975,8 +977,7 @@ func _test_war(shot_path: String) -> void:
 	before = player.health
 	await until.call(8.7)
 	if is_host:
-		var aim: Vector3 = remote_players[other].global_position + Vector3(0.0, 1.0, 0.0) - (player.global_position + Vector3(0.0, 1.55, 0.0))
-		request("shoot", aim.normalized())
+		request("shoot", CombatScript.aim(player.global_position + Vector3(0.0, 1.55, 0.0), remote_players[other].global_position + Vector3(0.0, 1.0, 0.0), Balance.ARROW_SPEED))
 	await until.call(9.5)
 	if is_host:
 		print("TEST arrow loosed: arrows=%d stamina=%.0f" % [player.count("Arrow"), player.stamina])
@@ -1059,6 +1060,50 @@ func _test_war(shot_path: String) -> void:
 
 
 ## Wait until something is so, or ten seconds.
+## `--test-blows`: a boar draws back before it strikes, the strike lands on a
+## player who stays, misses one who steps away, and a boar that is hit
+## flinches.
+func _test_blows() -> void:
+	await get_tree().create_timer(2.0).timeout
+	# The weakest boar, and of those the one with the fewest hunters about.
+	var boar = null
+	var fewest := 999
+	for c in creatures:
+		if c.kind == CreatureScript.Kind.BOAR and c.is_alive():
+			var others: int = c.tier * 100
+			for other in creatures:
+				if other != c and other.kind != CreatureScript.Kind.DEER and other.is_alive() and other.global_position.distance_to(c.global_position) < 40.0:
+					others += 1
+			if others < fewest:
+				fewest = others
+				boar = c
+	var rearing := func() -> bool: return boar.gait == CreatureScript.Gait.REAR
+	var done := func() -> bool: return boar.gait != CreatureScript.Gait.REAR
+	player.global_position = boar.global_position + Vector3(1.3, 0.4, 0.0)
+	await _test_until(rearing)
+	var before: float = player.health
+	print("TEST draws back: rearing=%s health=%.0f" % [rearing.call(), before])
+	await _test_until(done)
+	await get_tree().create_timer(0.2).timeout
+	print("TEST strikes: health_change=%.0f message='%s'" % [player.health - before, player.message])
+	# Stay for the next one to begin, then step away before it lands.
+	player.global_position = boar.global_position + Vector3(1.3, 0.4, 0.0)
+	await _test_until(rearing)
+	before = player.health
+	var was_rearing: bool = rearing.call()
+	player.global_position = boar.global_position + Vector3(5.0, 0.4, 0.0)
+	await _test_until(done)
+	await get_tree().create_timer(0.2).timeout
+	print("TEST stepped away: rearing=%s health_change=%.0f" % [was_rearing, player.health - before])
+	request("test_set", {"Spear": 1})
+	player.global_position = boar.global_position + Vector3(1.3, 0.4, 0.0)
+	await get_tree().create_timer(0.2).timeout
+	request_attack(boar.index)
+	await get_tree().create_timer(0.05).timeout
+	print("TEST flinches: reeling=%s health=%.0f of %.0f" % [boar.reel > 0.0, boar.health, boar.max_health()])
+	get_tree().quit()
+
+
 ## `--test-weapons` is run by a host and a client together. The host strikes
 ## and the client says what it felt: a sword swings faster than an axe, an
 ## axe is harder on a raised guard, a spear reaches where a sword does not,
@@ -1104,6 +1149,7 @@ func _test_weapons() -> void:
 			request("hold", weapon)
 		await until.call(at + 0.5)
 		if is_host:
+			print("TEST guard seen before %s: %s" % [weapon, remote_players[other].guard_time > 0.0])
 			request("hit", other)
 		await until.call(at + 1.3)
 		if not is_host:
@@ -1123,6 +1169,7 @@ func _test_weapons() -> void:
 			request("hold", weapon)
 		await until.call(at + 0.5)
 		if is_host:
+			print("TEST guard seen after it dropped, before %s: %s" % [weapon, remote_players[other].guard_time > 0.0])
 			request("hit", other)
 		await until.call(at + 1.3)
 		if not is_host:
@@ -1135,8 +1182,7 @@ func _test_weapons() -> void:
 	var before: float = player.health
 	await until.call(24.2)
 	if is_host:
-		var aim: Vector3 = remote_players[other].global_position + Vector3(0.0, 1.0, 0.0) - (player.global_position + Vector3(0.0, 1.55, 0.0))
-		request("throw", aim.normalized())
+		request("throw", CombatScript.aim(player.global_position + Vector3(0.0, 1.55, 0.0), remote_players[other].global_position + Vector3(0.0, 1.0, 0.0), Balance.SPEAR_SPEED))
 	await until.call(25.0)
 	if is_host:
 		print("TEST thrown: spears=%d bags=%d stamina=%.0f" % [player.count("Copper Spear"), bags.size(), player.stamina])
@@ -1147,6 +1193,9 @@ func _test_weapons() -> void:
 			request("loot", id)
 	else:
 		print("TEST spear thrown at me: health_change=%.0f message='%s' bags=%d" % [player.health - before, player.message, bags.size()])
+		# Every blow that was not blocked staggered: five with the sword, three
+		# with the axe, the spear's thrust, and the thrown spear.
+		print("TEST staggered: times=%d" % player.staggers)
 	await until.call(26.5)
 	if is_host:
 		print("TEST taken back: spears=%d uses=%s bags=%d" % [player.count("Copper Spear"), player.wear.get("Copper Spear"), bags.size()])
@@ -1156,7 +1205,16 @@ func _test_weapons() -> void:
 		request("throw", Vector3(1.0, 0.0, 0.0))
 		await get_tree().create_timer(0.5).timeout
 		print("TEST throw a sword: message='%s' swords=%d" % [player.message, player.count("Copper Sword")])
-	await until.call(28.0)
+		# Thrown level, away from anyone, a spear comes down some way off.
+		request("hold", "Copper Spear")
+		await get_tree().create_timer(0.6).timeout
+		request("throw", Vector3(-1.0, 0.0, 0.0))
+		await get_tree().create_timer(1.5).timeout
+		var fell: float = -1.0
+		for id in bags:
+			fell = Vector2(bags[id].position.x - player.global_position.x, bags[id].position.z - player.global_position.z).length()
+		print("TEST thrown level: fell=%.1f m off, spears=%d" % [fell, player.count("Copper Spear")])
+	await until.call(30.5)
 	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
 	get_tree().quit()
 
@@ -1263,8 +1321,7 @@ func _test_bow() -> void:
 		player.global_position = Vector3(at.x + 9.0, terrain.height_at(at.x + 9.0, at.z) + 0.6, at.z)
 		player.velocity = Vector3.ZERO
 		await get_tree().create_timer(0.15).timeout
-		var aim: Vector3 = deer.global_position + Vector3(0.0, 0.7, 0.0) - (player.global_position + Vector3(0.0, 1.55, 0.0))
-		request("shoot", aim.normalized())
+		request("shoot", CombatScript.aim(player.global_position + Vector3(0.0, 1.55, 0.0), deer.global_position + Vector3(0.0, 0.7, 0.0), Balance.ARROW_SPEED))
 		shots += 1
 		await get_tree().create_timer(1.0).timeout
 		print("TEST shot %d: deer_health=%.0f of %.0f arrows=%d stamina=%.0f" % [shots, deer.health, deer.max_health(), player.count("Arrow"), player.stamina])

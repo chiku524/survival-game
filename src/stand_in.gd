@@ -254,11 +254,19 @@ func cl_fish_end(_text: String) -> void:
 	pass
 
 
-func cl_hurt(_text: String, _blocked: bool) -> void:
+func cl_hurt(_text: String, _blocked: bool, _stagger: bool) -> void:
 	pass
 
 
-func cl_arrow(_from: Vector3, _to: Vector3) -> void:
+func cl_guard(_id: int) -> void:
+	pass
+
+
+func cl_shot(_id: int, _from: Vector3, _vel: Vector3, _spear: bool) -> void:
+	pass
+
+
+func cl_shot_end(_id: int, _at: Vector3) -> void:
 	pass
 
 

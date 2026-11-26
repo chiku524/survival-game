@@ -25,6 +25,10 @@ const WAR_HOURS := Balance.WAR_HOURS
 
 var world
 var mend_day := 0
+## Arrows and spears in the air, each {id, peer, at, vel, age, damage, text,
+## item, told}.
+var shots: Array = []
+var next_shot := 1
 
 
 ## True if this character can swing now; takes the stamina if so.
@@ -52,7 +56,7 @@ func _yaw(peer: int) -> float:
 ## Harm done to a player by an animal, a blow, or an arrow coming from `from`.
 ## Armor takes some of it, and a raised guard most of the rest; an axe
 ## (`breaking`) asks far more of a guard than anything else.
-func hurt(id: int, amount: float, text: String, from: Variant, breaking: bool = false) -> void:
+func hurt(id: int, amount: float, text: String, from: Variant, breaking: bool = false, stagger: bool = false) -> void:
 	var c = world._char(id)
 	if c == null or world.town_at(c["pos"]) != "":
 		return
@@ -80,10 +84,14 @@ func hurt(id: int, amount: float, text: String, from: Variant, breaking: bool = 
 	if armor != "":
 		world._wear(id, armor)
 		world._push_inventory(id)
+	# A blow that lands clean staggers: no striking back for a moment.
+	stagger = stagger and not blocked
+	if stagger:
+		c["next_swing"] = maxi(c["next_swing"], Time.get_ticks_msec() + int(Balance.STAGGER_SECONDS * 1000.0))
 	if world._is_local(id):
-		world.player.hurt(text, blocked)
+		world.player.hurt(text, blocked, stagger)
 	else:
-		world.cl_hurt.rpc_id(id, text, blocked)
+		world.cl_hurt.rpc_id(id, text, blocked, stagger)
 
 
 ## Why one player may not hurt another right now, or "".
@@ -117,7 +125,7 @@ func _strike(peer: int, target: int, damage: float, text: String, breaking: bool
 	c["fought"] = true
 	damage *= PLAYER_FACTOR
 	world._xp(peer, "Combat", minf(damage, maxf(t["health"], 0.0)) * 0.5)
-	hurt(target, damage, text, world.player_position(peer), breaking)
+	hurt(target, damage, text, world.player_position(peer), breaking, true)
 	if t["health"] <= 0.0:
 		world._notice(peer, "You killed %s" % t["name"])
 		world.admin.note("%s was killed by %s" % [world.player_names.get(target, "A player"), c["name"]])
@@ -159,7 +167,7 @@ func shoot(peer: int, dir: Vector3) -> void:
 	c["inventory"]["Arrow"] -= 1
 	world._wear(peer, "Bow")
 	world._push_inventory(peer)
-	_fly(peer, c, dir, BOW_RANGE, BOW_DAMAGE, "%s's arrow hits you" % c["name"])
+	_loose(peer, c, dir, Balance.ARROW_SPEED, BOW_DAMAGE, "%s's arrow hits you" % c["name"], "")
 
 
 ## Throw the spear in hand the way the player is looking. It lies where it
@@ -185,44 +193,90 @@ func throw(peer: int, dir: Vector3) -> void:
 		# What wear it has stays with the thrower, who most often takes it back.
 		c["inventory"][item] -= 1
 	world._push_inventory(peer)
-	var end: Vector3 = _fly(peer, c, dir, Balance.THROW_RANGE, Items.ITEMS[item]["damage"] * Balance.THROW_FACTOR, "%s's spear hits you" % c["name"])
-	if whole:
-		end.y = world.terrain.height_at(end.x, end.z) + 0.3
-		world._drop_bag(end, {item: 1}, "Thrown spear", world.BAG_SECONDS)
+	_loose(peer, c, dir, Balance.SPEAR_SPEED, Items.ITEMS[item]["damage"] * Balance.THROW_FACTOR, "%s's spear hits you" % c["name"], item if whole else "")
 
 
-## Something loosed from a player's chest in a straight line: an arrow or a
-## thrown spear. The server follows its path and returns where it ended.
-func _fly(peer: int, c: Dictionary, dir: Vector3, reach: float, base: float, text: String) -> Vector3:
+## Which way to loose something from `from` so that it comes down on `to`,
+## leaving at `speed`: the flatter of the two ways, or as far as it will go.
+static func aim(from: Vector3, to: Vector3, speed: float) -> Vector3:
+	var flat := Vector3(to.x - from.x, 0.0, to.z - from.z)
+	var far: float = flat.length()
+	if far < 0.01:
+		return Vector3.UP if to.y > from.y else Vector3.DOWN
+	var g: float = Balance.SHOT_GRAVITY
+	var v2: float = speed * speed
+	var under: float = v2 * v2 - g * (g * far * far + 2.0 * (to.y - from.y) * v2)
+	var slope: float = 1.0 if under < 0.0 else (v2 - sqrt(under)) / (g * far)
+	return (flat / far + Vector3.UP * slope).normalized()
+
+
+## Something leaves a player's chest: an arrow, or a thrown spear (`item`).
+## The server follows it through the air, a step at a time.
+func _loose(peer: int, c: Dictionary, dir: Vector3, speed: float, base: float, text: String, item: String) -> void:
 	var from: Vector3 = world.player_position(peer) + Vector3(0.0, 1.55, 0.0)
-	# A hill stops it, whether or not its ground has been made here.
-	var to: Vector3 = world.terrain.first_ground(from, from + dir.normalized() * reach)
-	var query := PhysicsRayQueryParameters3D.create(from, to)
-	query.exclude = [world.player.get_rid() if world._is_local(peer) else world.remote_players[peer].body.get_rid()]
-	var found: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(query)
-	var end: Vector3 = found["position"] if not found.is_empty() else to
-	world.tell_arrow(from, end)
-	if found.is_empty():
-		return end
-	var obj: Object = found["collider"]
-	var damage: float = base * (1.0 + Skills.level_of(c["skills"], "Combat") / 100.0)
+	var vel: Vector3 = dir.normalized() * speed
+	shots.append({
+		"id": next_shot, "peer": peer, "at": from, "vel": vel, "age": 0.0, "item": item, "text": text,
+		"damage": base * (1.0 + Skills.level_of(c["skills"], "Combat") / 100.0),
+		"told": world.tell_shot(next_shot, from, vel, item != ""),
+	})
+	next_shot += 1
+
+
+## Move everything in the air on by one step, and land what has hit.
+func step(delta: float) -> void:
+	if shots.is_empty():
+		return
+	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	for shot in shots.duplicate():
+		shot["vel"].y -= Balance.SHOT_GRAVITY * delta
+		shot["age"] += delta
+		var from: Vector3 = shot["at"]
+		var to: Vector3 = from + shot["vel"] * delta
+		# A hill stops it, whether or not its ground has been made here.
+		var ground: Vector3 = world.terrain.first_ground(from, to)
+		var query := PhysicsRayQueryParameters3D.create(from, ground)
+		var peer: int = shot["peer"]
+		if world._is_local(peer):
+			query.exclude = [world.player.get_rid()]
+		elif world.remote_players.has(peer):
+			query.exclude = [world.remote_players[peer].body.get_rid()]
+		var found: Dictionary = space.intersect_ray(query)
+		if not found.is_empty():
+			_land(shot, found["position"], found["collider"])
+		elif ground != to or shot["age"] >= Balance.SHOT_SECONDS:
+			_land(shot, ground, null)
+		else:
+			shot["at"] = to
+
+
+## An arrow or a spear has come down, on the ground or on `obj`.
+func _land(shot: Dictionary, at: Vector3, obj: Object) -> void:
+	shots.erase(shot)
+	world.tell_shot_end(shot["told"], shot["id"], at)
+	if shot["item"] != "":
+		# A spear lies where it fell, for whoever picks it up.
+		world._drop_bag(Vector3(at.x, world.terrain.height_at(at.x, at.z) + 0.3, at.z), {shot["item"]: 1}, "Thrown spear", world.BAG_SECONDS)
+	var peer: int = shot["peer"]
+	var c = world._char(peer)
+	if obj == null or c == null:
+		return
 	if obj.has_method("creature_name"):
 		if obj.is_alive() and not obj.is_tame():
-			world._hit_creature(peer, c, obj, damage)
-		return end
+			world._hit_creature(peer, c, obj, shot["damage"])
+		return
 	var target: int = 0
 	if obj == world.player and not world.dedicated:
 		target = 1
 	elif obj.has_meta("peer"):
 		target = obj.get_meta("peer")
-	if target == 0:
-		return end
+	if target == 0 or target == peer:
+		return
 	var problem: String = fight_problem(peer, target)
 	if problem != "":
 		world._notice(peer, problem)
-		return end
-	_strike(peer, target, damage, text)
-	return end
+		return
+	_strike(peer, target, shot["damage"], shot["text"])
 
 
 ## A blow at a building on another civilization's land. Returns "" if this

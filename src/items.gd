@@ -102,11 +102,11 @@ static func _recipes() -> Array:
 	var list: Array = [
 		{"item": "Stone Axe", "cost": {"Wood": 3, "Stone": 2, "Fiber": 2}, "once": true, "info": "Twice the wood per swing. Slow in a fight, but wears down a raised guard"},
 		{"item": "Stone Pickaxe", "cost": {"Wood": 3, "Stone": 3, "Fiber": 2}, "once": true, "info": "Twice the stone per swing"},
-		{"item": "Spear", "cost": {"Wood": 4, "Stone": 1, "Fiber": 2}, "once": true, "info": "Long reach, and Q throws it up to 20 m; slower than a sword"},
+		{"item": "Spear", "cost": {"Wood": 4, "Stone": 1, "Fiber": 2}, "once": true, "info": "Long reach, and Q throws it; slower than a sword"},
 		{"item": "Fishing Rod", "cost": {"Wood": 3, "Fiber": 3}, "once": true, "info": "Aim at open water and press E to cast"},
 		{"item": "Hide Armor", "cost": {"Hide": 4, "Fiber": 4}, "once": true, "info": "Bites hurt 40% less, and you lose warmth half as fast"},
 		{"item": "Bandage", "cost": {"Fiber": 3}, "once": false, "info": "Press H to heal"},
-		{"item": "Bow", "cost": {"Wood": 4, "Fiber": 6}, "once": true, "info": "Press Q to loose an arrow, up to 45 m"},
+		{"item": "Bow", "cost": {"Wood": 4, "Fiber": 6}, "once": true, "info": "Press Q to loose an arrow. It drops as it flies, so aim high at a far mark"},
 		{"item": "Arrow", "cost": {"Wood": 1, "Stone": 1, "Fiber": 1}, "once": false, "makes": 5, "info": "Makes five"},
 	]
 	for recipe in list:

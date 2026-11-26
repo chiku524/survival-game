@@ -10,7 +10,8 @@ const Sounds := preload("res://src/sounds.gd")
 
 enum Kind { DEER, BOAR, WOLF }
 ## DEAD is a body lying where it fell; GONE is nothing there until it comes back.
-enum Gait { IDLE, WALK, RUN, DEAD, GONE }
+## REAR is drawing back to strike.
+enum Gait { IDLE, WALK, RUN, REAR, DEAD, GONE }
 
 const NAME := ["Deer", "Boar", "Wolf"]
 ## Animals of the outer regions are bigger, tougher, and bite harder.
@@ -71,6 +72,9 @@ var rng := RandomNumberGenerator.new()
 var dir := Vector3.FORWARD
 var timer := 0.0
 var bite_timer := 0.0
+## Seconds left of drawing back before a strike, and of flinching from a blow.
+var wind := 0.0
+var reel := 0.0
 var respawn_timer := 0.0
 var body_timer := 0.0
 ## Seconds left of being on edge after getting hurt.
@@ -242,6 +246,7 @@ func take_damage(amount: float) -> bool:
 		return false
 	health -= amount
 	alert = 8.0
+	reel = Balance.CREATURE_REEL
 	_pop()
 	_cry()
 	if health <= 0.0:
@@ -274,6 +279,10 @@ func set_target(pos: Vector3, yaw: float, new_gait: int, new_health: float) -> v
 	health = new_health
 	var was: int = gait
 	gait = new_gait
+	if gait == Gait.REAR and was != Gait.REAR:
+		_rear()
+	elif was == Gait.REAR and gait < Gait.DEAD:
+		_lunge()
 	if was != gait and (was >= Gait.DEAD or gait >= Gait.DEAD):
 		_show_state()
 		global_position = pos
@@ -354,6 +363,7 @@ func _lie_dead(delta: float) -> void:
 ## Server: decide what to do and which way to go.
 func _think(delta: float) -> void:
 	bite_timer -= delta
+	reel = maxf(reel - delta, 0.0)
 	alert = maxf(alert - delta, 0.0)
 	chew_timer = maxf(chew_timer - delta, 0.0)
 
@@ -379,6 +389,8 @@ func _think(delta: float) -> void:
 			sight *= 2.0
 		hunting = dist > 0.01 and dist < sight and not world.near_fire(near["pos"], FIRE_FEAR) and world.town_at(near["pos"]) == ""
 
+	if not hunting:
+		wind = 0.0
 	if tame:
 		_tame_brain(delta)
 	elif chew_timer > 0.0:
@@ -393,13 +405,24 @@ func _think(delta: float) -> void:
 			world.rouse_pack(self)
 		dir = to_player.normalized()
 		timer = 0.5
-		if dist < ATTACK_RANGE:
+		if wind > 0.0:
+			# Drawn back to strike: the moment for a player to step away.
+			gait = Gait.REAR
+			rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 10.0 * delta)
+			wind -= delta
+			if wind <= 0.0:
+				gait = Gait.IDLE
+				_lunge()
+				if dist < ATTACK_RANGE + Balance.CREATURE_STRIKE_SLACK:
+					world.damage_player(near["id"], bite(), creature_name(), global_position)
+		elif dist < ATTACK_RANGE:
 			gait = Gait.IDLE
 			rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 10.0 * delta)
 			if bite_timer <= 0.0:
 				bite_timer = ATTACK_INTERVAL
-				_lunge()
-				world.damage_player(near["id"], bite(), creature_name(), global_position)
+				wind = Balance.CREATURE_WINDUP
+				gait = Gait.REAR
+				_rear()
 		else:
 			gait = Gait.RUN
 	else:
@@ -410,7 +433,7 @@ func _think(delta: float) -> void:
 			dir = Vector3(cos(a), 0.0, sin(a))
 			timer = rng.randf_range(2.0, 5.0)
 
-	if gait != Gait.IDLE:
+	if gait != Gait.IDLE and gait != Gait.REAR and reel <= 0.0:
 		var speed: float = RUN_SPEED[kind] if gait == Gait.RUN else WALK_SPEED[kind]
 		# Steer away from water, the edge of the island, and campfires.
 		var ahead: Vector3 = global_position + dir * 2.5
@@ -565,6 +588,12 @@ func _show_state() -> void:
 func _pop() -> void:
 	model.scale = _size() * 1.18
 	create_tween().tween_property(model, "scale", _size(), 0.25)
+
+
+## Draw back before a strike, for anyone watching to read.
+func _rear() -> void:
+	var t := create_tween()
+	t.tween_property(model, "position:z", 0.3, Balance.CREATURE_WINDUP * 0.8)
 
 
 func _lunge() -> void:

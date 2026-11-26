@@ -28,6 +28,8 @@ var glow: OmniLight3D
 ## How many times this body has been seen to strike.
 var swings := 0
 var swing_time := 0.0
+## Seconds the guard is still shown raised; kept up by being told again.
+var guard_time := 0.0
 ## How far forward the arm that holds something is carried.
 var carry := 0.5
 ## When the server last said where this player is.
@@ -176,6 +178,11 @@ func tip() -> Vector3:
 
 
 ## Strike with the right arm.
+## This player's guard is up.
+func guard() -> void:
+	guard_time = 1.2
+
+
 func swing() -> void:
 	swing_time = 0.3
 	swings += 1
@@ -235,5 +242,9 @@ func _stride(delta: float) -> void:
 			arm = carry + arm * 0.3
 		if i == 1 and swing_time > 0.0:
 			arm = 1.9 if swing_time > 0.17 else 0.2
+		if i == 0 and guard_time > 0.0:
+			# The other arm is held up across the body.
+			arm = 1.4
 		arms[i].rotation.x = lerp_angle(arms[i].rotation.x, arm, (26.0 if swing_time > 0.0 else 12.0) * delta)
 	swing_time = maxf(swing_time - delta, 0.0)
+	guard_time = maxf(guard_time - delta, 0.0)

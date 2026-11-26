@@ -97,8 +97,9 @@ Press **N** for the map. It shows the regions, the market towns, every civilizat
 Every blow is decided by the server, which knows where everyone is, what they carry, and whether they may fight at all.
 
 - **Swings and stamina:** a swing costs 10 stamina and a bow shot 14. Sprinting spends the same stamina, so arriving out of breath matters. With too little you cannot swing.
-- **Blocking:** hold the **right mouse button**. A blow or bite from the front does 30% of its harm and costs you stamina instead; with none left your guard breaks. You walk slowly and cannot swing while blocking, and stamina does not come back.
-- **Bows:** craft a Bow and Arrows (five at a time), and press **Q** to loose one where you are looking, up to 45 m. Arrows fly straight and work on animals too.
+- **Blocking:** hold the **right mouse button**. A blow or bite from the front does 30% of its harm and costs you stamina instead; with none left your guard breaks. You walk slowly and cannot swing while blocking, and stamina does not come back. Other players see your arm raised.
+- **Reading a blow:** a boar or wolf draws back for a little under half a second before it strikes. Step out of its reach in that time and it misses. An animal that is hit flinches and stands still for a moment. A blow, arrow, or spear from another player that you do not block staggers you: for 0.4 seconds you cannot strike and move at less than half speed.
+- **Bows:** craft a Bow and Arrows (five at a time), and press **Q** to loose one where you are looking. An arrow takes time to arrive and drops as it flies: about 30 cm at 15 m and over a metre at 30 m, so aim above a far mark and ahead of a moving one. Arrows work on animals too.
 - **Weapons:** each kind is good at one thing.
 
   | | Time between blows | Breath a blow takes | Reach | What it is for |
@@ -108,7 +109,7 @@ Every blow is decided by the server, which knows where everyone is, what they ca
   | Axe | 0.7 s | 14 | 3.5 m | Wears down a raised guard, and breaks buildings in a war |
   | Fists | 0.45 s | 10 | 3.5 m | |
 
-  **Throwing a spear:** Q throws the spear in your hand up to 20 m. It lands a quarter harder than a thrust, takes three uses out of the spear, and then lies where it fell for five minutes; walk to it and press E to take it back. Anyone else can take it too. If you also carry a bow and arrows, Q looses an arrow unless you chose the spear with the mouse wheel.
+  **Throwing a spear:** Q throws the spear in your hand. It is much slower than an arrow and drops a metre in the first 10 m, so it is for close marks unless you throw high. It lands a quarter harder than a thrust, takes three uses out of the spear, and then lies where it fell for five minutes; walk to it and press E to take it back. Anyone else can take it too. If you also carry a bow and arrows, Q looses an arrow unless you chose the spear with the mouse wheel.
 
   **An axe against a guard:** a blocked axe blow lets twice as much through as any other, costs the one blocking three times the breath, and wears their shield three times as fast.
 - **Armor:** copper, iron, cobalt and star armor take 50%, 58%, 66% and 74% off blows and bites, against 40% for hide and 45% for leather. Only the best piece you carry counts, and of the armors hide and leather are the warmest. A wooden shield (8 wood, 2 leather, 4 fiber) makes a raised guard stop 85% of a blow instead of 70%.
@@ -497,7 +498,8 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-saving` | Self-test: only the parts of the world that changed are written, and backups are made. Run again with `--test-saving-again` on the same `--save` to see that the world comes back as it was left |
 | `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
-| `--test-weapons` | Self-test with two players: a sword swings faster than an axe, an axe is harder on a guard, a spear reaches further and can be thrown and taken back |
+| `--test-weapons` | Self-test with two players: a sword swings faster than an axe, an axe is harder on a guard, a spear reaches further and can be thrown and taken back, a raised guard is seen, and clean blows stagger |
+| `--test-blows` | Self-test: a boar draws back before it strikes, misses a player who steps away, and flinches when hit |
 | `--test-realwar` | Self-test with two players for a war by the real clock: notice, war hours, mending, upkeep, and a truce, with the clock moved on by the test |
 | `--test-worlds` | Self-test at the menu: what the list given by `--list` shows, and that the list refuses what it should |
 | `--test-admin` | Self-test for a server's window: an announcement, a kick, a ban and its lifting, a new password, and the log. Needs `--save=PATH`, the server's |

@@ -86,6 +86,9 @@ var bob_strength := 0.0
 var step_count := 0
 var net_timer := 0.0
 var swing_timer := 0.0
+## Seconds left of reeling from a blow, and how many blows have done it.
+var stagger_timer := 0.0
+var staggers := 0
 var hand: Node3D
 var hand_item := ""
 ## What the player has chosen to hold with the mouse wheel, or "" to let
@@ -290,6 +293,9 @@ func _physics_process(delta: float) -> void:
 	var speed: float = SPRINT_SPEED if sprinting else WALK_SPEED
 	if blocking:
 		speed *= 0.5
+		figure.guard()
+	if stagger_timer > 0.0:
+		speed *= Balance.STAGGER_SLOW
 	hand.rotation.z = lerp_angle(hand.rotation.z, 1.0 if blocking else 0.0, 14.0 * delta)
 	if overloaded():
 		speed *= 0.45
@@ -335,6 +341,7 @@ func _physics_process(delta: float) -> void:
 	_update_prompt()
 
 	swing_timer = maxf(swing_timer - delta, 0.0)
+	stagger_timer = maxf(stagger_timer - delta, 0.0)
 	xp_time = maxf(xp_time - delta, 0.0)
 	region_timer -= delta
 	if region_timer <= 0.0:
@@ -448,7 +455,12 @@ func attack_damage() -> float:
 
 
 ## Called by the world when something hurts this player.
-func hurt(text: String, blocked: bool = false) -> void:
+func hurt(text: String, blocked: bool = false, stagger: bool = false) -> void:
+	if stagger:
+		# No striking back for a moment, and slow on the feet.
+		stagger_timer = Balance.STAGGER_SECONDS
+		swing_timer = maxf(swing_timer, Balance.STAGGER_SECONDS)
+		staggers += 1
 	hurt_flash = 0.4 if blocked else 1.0
 	Sounds.play(self, "hit" if blocked else "bite", -3.0)
 	show_message(text + ("  (blocked)" if blocked else ""))

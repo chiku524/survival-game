@@ -76,12 +76,22 @@ const BOW_STAMINA := 14.0
 const BOW_SECONDS := 0.9
 const BOW_DAMAGE := 32.0
 const BOW_RANGE := 45.0
+## Arrows and thrown spears fly: metres a second as they leave, how fast they
+## fall, and how long one may stay in the air.
+const ARROW_SPEED := 60.0
+const SPEAR_SPEED := 22.0
+const SHOT_GRAVITY := 9.8
+const SHOT_SECONDS := 4.0
 const RAM_STAMINA := 20.0
 const RAM_SECONDS := 1.0
 ## A blocked blow does this much of its harm, and costs stamina instead.
 const BLOCK_FACTOR := 0.3
 ## Players are tougher than their weapons were made for.
 const PLAYER_FACTOR := 0.6
+## A blow from a player that is not blocked staggers: for this long the one
+## hit cannot strike back and moves at this share of their speed.
+const STAGGER_SECONDS := 0.4
+const STAGGER_SLOW := 0.4
 ## Days a new character cannot be attacked, unless they attack someone first.
 const NEW_DAYS := 3
 ## Buildings can only be broken between these hours of the day.
@@ -105,6 +115,12 @@ const CHEW_SECONDS := 3.0
 const QUIET_SPEED := 2.5
 const CREATURE_ATTACK_RANGE := 1.7
 const CREATURE_ATTACK_INTERVAL := 1.3
+## An animal draws back for this long before it strikes, and then only hits
+## a player no further off than its reach and this much more.
+const CREATURE_WINDUP := 0.45
+const CREATURE_STRIKE_SLACK := 0.5
+## How long an animal that has been hit stands flinching.
+const CREATURE_REEL := 0.25
 const CREATURE_RESPAWN_SECONDS := 150.0
 ## How long a body lies before it is gone, if nobody skins it.
 const BODY_SECONDS := 100.0

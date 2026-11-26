@@ -229,6 +229,9 @@ var peer_key := {}
 var fishers := {}
 ## Bags dropped by dead players, by bag id.
 var bags := {}
+## Arrows and spears this game is showing in the air: id -> {node, vel, age}.
+var flying := {}
+var guard_wait := 0.0
 var next_bag_id := 1
 ## The market towns, as nodes.
 var towns: Array = []
@@ -300,6 +303,7 @@ func _ready() -> void:
 	var hours_arg := ""
 	var test_realwar := false
 	var test_weapons := false
+	var test_blows := false
 	var third_view := false
 	var test_speed := false
 	var test_settings := false
@@ -368,6 +372,8 @@ func _ready() -> void:
 			test_realwar = true
 		elif arg == "--test-weapons":
 			test_weapons = true
+		elif arg == "--test-blows":
+			test_blows = true
 		elif arg.begins_with("--password="):
 			password = arg.trim_prefix("--password=")
 		elif arg == "--test-saving":
@@ -494,7 +500,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -535,7 +541,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -625,7 +631,10 @@ func _count_stats(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_fly_shots(delta)
 	if is_host:
+		combat.step(delta)
+		_tell_guards(delta)
 		_sort_players()
 		_tick_characters(delta)
 		_tick_fishing(delta)
@@ -1580,6 +1589,14 @@ func cl_swing(id: int) -> void:
 		remote_players[id].swing()
 
 
+## A player near this game's own has their guard up. Said again every half
+## second while it is, so one that is dropped or missed soon stops showing.
+@rpc("authority", "call_remote", "unreliable")
+func cl_guard(id: int) -> void:
+	if remote_players.has(id):
+		remote_players[id].guard()
+
+
 ## What is left of one tree, rock, or bush near this game's player.
 @rpc("authority", "call_remote", "reliable")
 func cl_resource_update(id: int, stock: int) -> void:
@@ -1719,6 +1736,26 @@ func _grow_pieces(delta: float) -> void:
 				grown.erase(cell)
 
 
+## Server: show every raised guard to the games near it.
+func _tell_guards(delta: float) -> void:
+	guard_wait -= delta
+	if guard_wait > 0.0:
+		return
+	guard_wait = 0.5
+	for peer in peer_key:
+		var c = _char(peer)
+		var at = player_position(peer)
+		if c == null or at == null or not c["blocking"]:
+			continue
+		for id in _peers_near(at, EVENT_VIEW):
+			if id == peer:
+				continue
+			if _is_local(id):
+				cl_guard(peer)
+			else:
+				cl_guard.rpc_id(id, peer)
+
+
 ## Server: tell the games near a place that a player there has swung.
 func _tell_swing(peer: int) -> void:
 	var at = player_position(peer)
@@ -1733,18 +1770,24 @@ func _tell_swing(peer: int) -> void:
 			cl_swing.rpc_id(id, peer)
 
 
-## Server: show an arrow's flight to the games near where it began or ended.
-func tell_arrow(from: Vector3, to: Vector3) -> void:
-	var told := {}
-	for at in [from, to]:
-		for id in _peers_near(at, EVENT_VIEW):
-			if told.has(id):
-				continue
-			told[id] = true
-			if _is_local(id):
-				cl_arrow(from, to)
-			else:
-				cl_arrow.rpc_id(id, from, to)
+## Server: show something loosed to the games near where it leaves. Returns
+## who was told, so that they can be told where it came down.
+func tell_shot(id: int, from: Vector3, vel: Vector3, spear: bool) -> Array:
+	var told: Array = _peers_near(from, EVENT_VIEW)
+	for peer in told:
+		if _is_local(peer):
+			cl_shot(id, from, vel, spear)
+		else:
+			cl_shot.rpc_id(peer, id, from, vel, spear)
+	return told
+
+
+func tell_shot_end(told: Array, id: int, at: Vector3) -> void:
+	for peer in told:
+		if _is_local(peer):
+			cl_shot_end(id, at)
+		elif peer in multiplayer.get_peers():
+			cl_shot_end.rpc_id(peer, id, at)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -1832,26 +1875,52 @@ func cl_fish_end(text: String) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func cl_hurt(text: String, blocked: bool) -> void:
-	player.hurt(text, blocked)
+func cl_hurt(text: String, blocked: bool, stagger: bool) -> void:
+	player.hurt(text, blocked, stagger)
 
 
-## An arrow has flown near this game's player: show it for a moment.
+## An arrow or a spear has been loosed near this game's player. This game
+## flies it the same way the server does, until told where it came down.
 @rpc("authority", "call_remote", "reliable")
-func cl_arrow(from: Vector3, to: Vector3) -> void:
-	if from.distance_to(to) < 0.5:
-		return
+func cl_shot(id: int, from: Vector3, vel: Vector3, spear: bool) -> void:
 	var shaft := MeshInstance3D.new()
-	shaft.mesh = Mat.box(Vector3(0.03, 0.03, 1.0))
-	shaft.material_override = Mat.make(Color(0.85, 0.8, 0.65), 0.8)
+	shaft.mesh = Mat.box(Vector3(0.05, 0.05, 2.0) if spear else Vector3(0.03, 0.03, 1.0))
+	shaft.material_override = Mat.make(Color(0.5, 0.36, 0.22) if spear else Color(0.85, 0.8, 0.65), 0.8)
 	add_child(shaft)
-	shaft.look_at_from_position(from, to, Vector3.UP if absf((to - from).normalized().y) < 0.95 else Vector3.RIGHT)
-	Sounds.play_at(self, from, "swing", -6.0, 1.5)
-	Sounds.play_at(self, to, "hit", -8.0, 1.3)
+	shaft.global_position = from
+	Sounds.play_at(self, from, "swing", -6.0, 1.0 if spear else 1.5)
+	flying[id] = {"node": shaft, "vel": vel, "age": 0.0}
+	_fly_shots(0.0)
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_shot_end(id: int, at: Vector3) -> void:
+	if not flying.has(id):
+		return
+	var shaft: MeshInstance3D = flying[id]["node"]
+	flying.erase(id)
+	shaft.global_position = at
+	Sounds.play_at(self, at, "hit", -8.0, 1.3)
 	var t := create_tween()
-	t.tween_property(shaft, "global_position", to, clampf(from.distance_to(to) / 90.0, 0.05, 0.5))
 	t.tween_interval(0.6)
 	t.tween_callback(shaft.queue_free)
+
+
+## Move the arrows and spears this game is showing.
+func _fly_shots(delta: float) -> void:
+	for id in flying.keys():
+		var shot: Dictionary = flying[id]
+		shot["vel"].y -= Balance.SHOT_GRAVITY * delta
+		shot["age"] += delta
+		var shaft: MeshInstance3D = shot["node"]
+		var at: Vector3 = shaft.global_position + shot["vel"] * delta
+		var ahead: Vector3 = shot["vel"].normalized()
+		shaft.look_at_from_position(at, at + ahead, Vector3.UP if absf(ahead.y) < 0.95 else Vector3.RIGHT)
+		# The server always says where one came down; this is for one it
+		# could not tell this game of.
+		if shot["age"] > Balance.SHOT_SECONDS + 2.0:
+			flying.erase(id)
+			shaft.queue_free()
 
 
 @rpc("authority", "call_local", "reliable")
@@ -2818,6 +2887,9 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			_tell_swing(peer)
 		"block":
 			c["blocking"] = typeof(arg) == TYPE_BOOL and arg and c["stamina"] > 5.0
+			# Others see it at once, not at the next half second.
+			if c["blocking"]:
+				guard_wait = 0.0
 		"test_born":
 			# Command-line tests only: an old hand, not a newcomer.
 			if allow_tests:

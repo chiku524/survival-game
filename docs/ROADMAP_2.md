@@ -206,18 +206,33 @@ The plan above was for each game to send its keys and the server to do the walki
 **Built so far, each weapon has a job:**
 
 - **Pace and breath.** A sword strikes every 0.35 s for 8 breath, a spear every 0.55 s for 10, an axe every 0.7 s for 14. The server holds each to its pace.
-- **The spear** reaches 4.8 m (it was 4.3) and can be thrown 20 m with Q. A thrown spear lands a quarter harder, loses three uses, and lies where it fell to be picked up.
+- **The spear** reaches 4.8 m (it was 4.3) and can be thrown with Q. A thrown spear lands a quarter harder, loses three uses, and lies where it fell to be picked up.
 - **The axe** against a raised guard lets twice as much through, costs the blocker three times the breath, and wears the shield three times as fast.
 - A test with two players checks all of it.
 
 **Known gaps in these:**
 
 - None of the numbers has been tuned by play. They are first guesses.
-- A thrown spear flies in a straight line and lands at once, like an arrow does today; "arrows fly" below is to change both.
-- A thrown spear looks like an arrow in flight, and lies on the ground as a bag like any other.
+- A thrown spear lies on the ground as a bag like any other.
 - Its wear stays with the thrower, so someone else who picks it up gets it as new.
 - One that lands in deep water lies on the bottom.
 - Animals do not block, so against them an axe is only slow.
+
+**Built after that, arrows fly and blows can be read:**
+
+- **Arrows and thrown spears take time and fall.** An arrow leaves at 60 m a second and a spear at 22; the server follows each through the air a step at a time, and every game near shows the same arc.
+- **Animals draw back before they strike**, for 0.45 s, and miss a player who has stepped out of reach by then. Other games see the drawing back and the lunge, which they did not before.
+- **An animal that is hit flinches** and stands still for a quarter of a second.
+- **A clean blow from a player staggers**: 0.4 s of not striking back and moving slowly. A blocked one does not.
+- **A raised guard shows** to the players near, as a lifted arm.
+- Tests check a boar's strike, a step away from it, the flinch, the guard being seen, the staggers, and a spear thrown level falling short.
+
+**Known gaps in these:**
+
+- None of it has been seen by eye. The drawing back is the animal's body sliding back a little, and the guard is one arm lifted; whether either reads well in play is not known.
+- Players do not wind up: a player's blow still lands the moment it is struck.
+- Animals' bites do not stagger, so that a pack cannot hold a player still.
+- A sword's pace is close to the flinch, so a sword can keep a lone animal from moving much, though it still strikes.
 
 ### 2.4 Home and craft (L)
 
