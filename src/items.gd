@@ -130,7 +130,7 @@ static func _recipes() -> Array:
 	list.append({"item": "Waterskin", "cost": {"Leather": 2, "Fiber": 2}, "once": false, "tier": 1, "station": "", "skill": "Skinning", "info": "Fills when you drink at water. Press E to drink from it anywhere"})
 	list.append({"item": "Wooden Shield", "cost": {"Wood": 8, "Leather": 2, "Fiber": 4}, "once": true, "tier": 1, "station": "", "info": "A raised guard stops 85% of a blow instead of 70%"})
 	list.append({"item": "Knife", "cost": {"Wood": 1, "Stone": 2, "Fiber": 1}, "once": true, "tier": 1, "station": "", "info": "One more hide from every body you skin"})
-	list.append({"item": "Torch", "cost": {"Wood": 2, "Fiber": 2}, "once": true, "tier": 1, "station": "", "info": "Turn the mouse wheel to hold it, and it lights the night"})
+	list.append({"item": "Torch", "cost": {"Wood": 2, "Fiber": 2}, "once": true, "tier": 1, "station": "", "info": "Turn the mouse wheel to hold it. It lights the night and keeps wolves off, and burns for ten minutes"})
 	list.append({"item": "Salve", "cost": {"Berries": 3, "Fiber": 2}, "once": false, "tier": 1, "station": "", "info": "Press H to heal. Twice as good as a bandage"})
 	list.append({"item": "Stew", "cost": {"Cooked Meat": 1, "Berries": 3}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 10.0, "info": "Cooked at a campfire. The most filling food, and it quenches thirst"})
 	list.append({"item": "Dried Meat", "cost": {"Raw Meat": 1}, "once": false, "tier": 1, "station": "rack", "skill": "Cooking", "xp": 6.0, "info": "Dried on a tanning rack. Light food for a journey"})
@@ -332,6 +332,8 @@ static func max_uses(item: String) -> int:
 		return TOOL_USES[info["tier"]]
 	if item == "Fishing Rod" or item == "Battering Ram":
 		return 60
+	if item == "Torch":
+		return Balance.TORCH_SECONDS
 	if item == "Bow":
 		return 100
 	if info.has("armor") or info.has("insulation") or info.has("block"):

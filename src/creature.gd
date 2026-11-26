@@ -82,6 +82,8 @@ var alert := 0.0
 ## Network id of the player who tamed this animal, or 0 if it is wild.
 ## -1 means the owner is not in the game right now.
 var owner_id := 0
+## Server: where a tame animal was told to stay.
+var stay_at := Vector3.ZERO
 ## Server: the owner's lasting key, so the animal is still theirs next time.
 var owner_key := ""
 ## A tame animal told to wait where it is.
@@ -201,6 +203,9 @@ func eats(item: String) -> bool:
 
 ## Applied on every game when the server says who owns this animal.
 func set_owner_state(new_owner: int, new_staying: bool, owner_name: String) -> void:
+	if new_staying and not staying:
+		# Where it was told to stay is where it goes back to.
+		stay_at = global_position
 	owner_id = new_owner
 	staying = new_staying
 	label.visible = new_owner != 0
@@ -388,6 +393,9 @@ func _think(delta: float) -> void:
 		if alert > 0.0:
 			sight *= 2.0
 		hunting = dist > 0.01 and dist < sight and not world.near_fire(near["pos"], FIRE_FEAR) and world.town_at(near["pos"]) == ""
+		# A wolf will not close with a lit torch, unless it has been hurt.
+		if hunting and kind == Kind.WOLF and alert <= 0.0 and world.torch_lit(near["id"]):
+			hunting = false
 
 	if not hunting:
 		wind = 0.0
@@ -467,7 +475,8 @@ func _think(delta: float) -> void:
 ## Server: what a tame animal does. Guard first, then follow or wait.
 func _tame_brain(delta: float) -> void:
 	if kind != Kind.DEER:
-		var foe = world.nearest_threat(global_position, 9.0)
+		# Told to stay, it guards its spot and does not go looking further.
+		var foe = world.nearest_threat(stay_at, Balance.STAY_GUARD) if staying else world.nearest_threat(global_position, 9.0)
 		if foe != null:
 			var to_foe: Vector3 = foe.global_position - global_position
 			to_foe.y = 0.0
@@ -484,8 +493,18 @@ func _tame_brain(delta: float) -> void:
 				gait = Gait.RUN
 			return
 
+	if staying:
+		# Back to its spot after a fight, or after being pushed off it.
+		var back: Vector3 = stay_at - global_position
+		back.y = 0.0
+		if back.length() > 1.5:
+			dir = back.normalized()
+			gait = Gait.RUN if back.length() > 6.0 else Gait.WALK
+		else:
+			gait = Gait.IDLE
+		return
 	var home = world.player_position(owner_id)
-	if staying or home == null:
+	if home == null:
 		gait = Gait.IDLE
 		return
 	var to_owner: Vector3 = home - global_position

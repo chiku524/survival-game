@@ -232,6 +232,8 @@ var bags := {}
 ## Arrows and spears this game is showing in the air: id -> {node, vel, age}.
 var flying := {}
 var guard_wait := 0.0
+## Server: the part of a second each lit torch has burned since it last lost one.
+var torch_time := {}
 var next_bag_id := 1
 ## The market towns, as nodes.
 var towns: Array = []
@@ -304,6 +306,7 @@ func _ready() -> void:
 	var test_realwar := false
 	var test_weapons := false
 	var test_blows := false
+	var test_torch := false
 	var third_view := false
 	var test_speed := false
 	var test_settings := false
@@ -374,6 +377,8 @@ func _ready() -> void:
 			test_weapons = true
 		elif arg == "--test-blows":
 			test_blows = true
+		elif arg == "--test-torch":
+			test_torch = true
 		elif arg.begins_with("--password="):
 			password = arg.trim_prefix("--password=")
 		elif arg == "--test-saving":
@@ -500,7 +505,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -541,7 +546,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -758,6 +763,12 @@ func pet_kill(owner_id: int, victim) -> void:
 	var drops: Dictionary = victim.drops()
 	drops.erase("Hide")
 	_grant_all(owner_id, drops)
+
+
+## Server: true if this player has a burning torch in their hand.
+func torch_lit(id: int) -> bool:
+	var c = _char(id)
+	return c != null and shown.get(id, "") == "Torch" and Items.has(c["inventory"], "Torch")
 
 
 ## True if a campfire is burning within `radius` of the point.
@@ -2187,7 +2198,7 @@ func _wear(peer: int, item: String) -> void:
 		return
 	c["inventory"][item] = 0
 	c["wear"].erase(item)
-	_notice(peer, "Your %s broke" % item.to_lower())
+	_notice(peer, "Your torch has burned out" if item == "Torch" else "Your %s broke" % item.to_lower())
 
 
 ## Server: experience earned in a skill.
@@ -2272,6 +2283,14 @@ func _tick_characters(delta: float) -> void:
 		var pos: Vector3 = at
 		c["pos"] = pos
 		c["has_pos"] = true
+		if torch_lit(peer):
+			# A torch in the hand burns down, a second at a time.
+			torch_time[peer] = torch_time.get(peer, 0.0) + delta
+			if torch_time[peer] >= 1.0:
+				torch_time[peer] -= 1.0
+				_wear(peer, "Torch")
+				if not Items.has(c["inventory"], "Torch") or int(c["wear"].get("Torch", 0)) % 10 == 0:
+					_push_inventory(peer)
 
 		# Running burns food and water faster.
 		var speed: float = Vector2(player.velocity.x, player.velocity.z).length() if _is_local(peer) else remote_players[peer].speed
@@ -3202,6 +3221,7 @@ func _on_peer_disconnected(id: int) -> void:
 			if not dedicated:
 				print("%s left" % player_names.get(id, "A player"))
 		admin.put_backs.erase(id)
+		torch_time.erase(id)
 		if trades.has(id):
 			_end_trade(id, "The trade was called off")
 		trade_asks.erase(id)

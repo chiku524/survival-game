@@ -234,6 +234,20 @@ The plan above was for each game to send its keys and the server to do the walki
 - Animals' bites do not stagger, so that a pack cannot hold a player still.
 - A sword's pace is close to the flinch, so a sword can keep a lone animal from moving much, though it still strikes.
 
+**Built after that, the torch and the wolf that stays:**
+
+- **The torch burns down:** ten minutes in the hand, counted by the server a second at a time, and then it is gone. Put away, it does not burn.
+- **A lit torch keeps wolves off**, unless the wolf has been hurt. Boars take no notice.
+- **A tame animal told to stay guards its spot:** it fights only what comes within 7 m of where it was told, and goes back there afterwards. Before, it followed each fight further off and never came back.
+- Tests check a wolf beside a lit torch, the torch burning out, the wolf attacking after, and a staying wolf going back to its spot.
+
+**Known gaps in these:**
+
+- Ten minutes and 7 m are first guesses.
+- A wolf held off by a torch simply loses interest; it does not circle or wait at the edge of the light.
+- The torch gives the same light to the end; it does not gutter before it goes out.
+- Where an animal was told to stay is not written to the saved world as such: after a server is stopped and started, its spot is wherever it stood when the world was saved.
+
 ### 2.4 Home and craft (L)
 
 - **New: an inventory screen** with slots for what you wear, and a row of quick slots on the number keys. Today the inventory is a list of words.

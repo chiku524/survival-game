@@ -121,6 +121,10 @@ const CREATURE_WINDUP := 0.45
 const CREATURE_STRIKE_SLACK := 0.5
 ## How long an animal that has been hit stands flinching.
 const CREATURE_REEL := 0.25
+## A tame animal told to stay fights only what comes this close to its spot.
+const STAY_GUARD := 7.0
+## Seconds a torch burns while it is the thing in the hand.
+const TORCH_SECONDS := 600
 const CREATURE_RESPAWN_SECONDS := 150.0
 ## How long a body lies before it is gone, if nobody skins it.
 const BODY_SECONDS := 100.0

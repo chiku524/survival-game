@@ -52,7 +52,7 @@ Press **Tab** for the craft and build menu.
 - **Animals:** deer run away. Boars charge when you get close and can be outrun. Wolves are faster than you can walk, so fight, sprint, or get to a fire. Killed animals return elsewhere after a few minutes.
 - **Food:** cook raw meat and fish at a campfire (E), then eat with F. Cooked meat fills the most, then cooked fish, then berries. Stew (1 cooked meat and 3 berries, made in the menu beside a campfire) fills more than anything and quenches thirst too. Raw meat dries on a tanning rack into dried meat, which weighs next to nothing.
 - **Water:** drink at any water's edge with E. With a waterskin (2 leather, 2 fiber) the same drink fills it, and pressing E away from water, aimed at nothing, drinks from it.
-- **Light:** a torch (2 wood, 2 fiber) lights the ground around you while it is the thing you hold. Other players do not see its light yet.
+- **Light:** a torch (2 wood, 2 fiber) lights the ground around you while it is the thing you hold. It burns for ten minutes in the hand and is then gone; put away, it does not burn. While it is lit, wolves will not come at you unless you have hurt them. Boars take no notice of it, and with a torch in your hand you strike only with your fists.
 - **Wounds:** H uses a bandage or a salve (3 berries, 2 fiber). A salve heals twice as much, and is kept for wounds a bandage would not cover.
 - **Warmth:** it drops at night, in the rain, and fastest in water. A campfire restores it quickly, a roof keeps the rain off and halves the night chill, and hide armor halves all of it. A fur coat (6 hides, 2 leather, 4 fiber) cuts it by 70%, and is worn over any armor. At zero you start losing health.
 - **Building:** pick a piece from the menu and it follows your aim. Left click places it, R turns it, the mouse wheel changes piece, and right click stops. Start with a floor; walls snap to its edges and roofs sit on the walls. Aim at a piece and press X to take it apart for half the materials.
@@ -227,7 +227,7 @@ Aim at a wild animal and press **E** to feed it. Deer and boars eat berries; wol
 
 - An animal that is eating does not bite or run, so keep the food coming. It takes about three seconds to finish each meal.
 - Deer bolt from anyone moving at walking speed. Hold **Ctrl** to sneak up on them.
-- A tame animal follows its owner and shows their name. Press **E** on your own animal to make it stay or follow again.
+- A tame animal follows its owner and shows their name. Press **E** on your own animal to make it stay or follow again. One told to stay guards that spot: it fights only what comes within 7 m of it, and walks back there afterwards.
 - Tame boars and wolves attack wild boars and wolves that come close, and their owner gets the meat. The body is left for anyone to skin.
 - Tame animals cannot be hurt by players. If their owner leaves the game they turn wild again.
 
@@ -464,7 +464,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--time=HOUR` | Start at a given hour (0 to 24) |
 | `--screenshot=PATH` | Save a screenshot and quit (`--delay=SECONDS` to wait first) |
 | `--test-survival` | Self-test: craft everything, fight a wolf, and build a house |
-| `--test-taming` | Self-test: tame a wolf and check that it follows and stays |
+| `--test-taming` | Self-test: tame a wolf and check that it follows, stays, and goes back to its spot when pushed off it |
 | `--test-fishing` | Self-test: craft a rod, land a fish, and lose one to a wrong key |
 | `--rain` | Start with rain that does not stop |
 | `--server` | Host with nobody playing (use with Godot's `--headless`; `server.cmd` does both) |
@@ -499,6 +499,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
 | `--test-weapons` | Self-test with two players: a sword swings faster than an axe, an axe is harder on a guard, a spear reaches further and can be thrown and taken back, a raised guard is seen, and clean blows stagger |
+| `--test-torch` | Self-test: a wolf leaves a lit torch alone, the torch burns out, and then the wolf attacks |
 | `--test-blows` | Self-test: a boar draws back before it strikes, misses a player who steps away, and flinches when hit |
 | `--test-realwar` | Self-test with two players for a war by the real clock: notice, war hours, mending, upkeep, and a truce, with the clock moved on by the test |
 | `--test-worlds` | Self-test at the menu: what the list given by `--list` shows, and that the list refuses what it should |

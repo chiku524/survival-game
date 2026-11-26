@@ -27,6 +27,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_weapons()
 	elif on["blows"]:
 		_test_blows()
+	elif on["torch"]:
+		_test_torch()
 	elif on["seen"]:
 		_test_seen(shot_path)
 	elif on["far"]:
@@ -257,6 +259,12 @@ func _test_taming() -> void:
 	player.global_position.y = terrain.height_at(player.global_position.x, player.global_position.z) + 0.6
 	await get_tree().create_timer(3.0).timeout
 	print("TEST follow: gap_after_follow=%.1f health_after_walk=%.0f staying=%s moved_while_staying=%.1f" % [follow_gap, health_after_walk, wolf.staying, wolf.global_position.distance_to(wolf_at)])
+	# Pushed off its spot, it goes back there.
+	var spot: Vector3 = wolf.stay_at
+	wolf.global_position += _test_inland(wolf.global_position, 12.0)
+	var pushed: float = wolf.global_position.distance_to(spot)
+	await get_tree().create_timer(4.0).timeout
+	print("TEST stays put: pushed=%.0f back_gap=%.1f" % [pushed, wolf.global_position.distance_to(spot)])
 	request_command(wolf.index)
 	await get_tree().create_timer(2.5).timeout
 	player.look_at_point(wolf.global_position + Vector3(0.0, 0.7, 0.0))
@@ -1101,6 +1109,49 @@ func _test_blows() -> void:
 	request_attack(boar.index)
 	await get_tree().create_timer(0.05).timeout
 	print("TEST flinches: reeling=%s health=%.0f of %.0f" % [boar.reel > 0.0, boar.health, boar.max_health()])
+	get_tree().quit()
+
+
+## `--test-torch`: a wolf leaves a player with a lit torch alone, the torch
+## burns down, and once it is out the wolf attacks.
+func _test_torch() -> void:
+	await get_tree().create_timer(2.0).timeout
+	request("test_set", {"Torch": 1})
+	await get_tree().create_timer(0.3).timeout
+	while player.held != "Torch":
+		player.cycle_held(1)
+	# The weakest wolf, and of those the loneliest.
+	var wolf = null
+	var fewest := 999
+	for c in creatures:
+		if c.kind == CreatureScript.Kind.WOLF and c.is_alive():
+			var pack: int = c.tier * 100
+			for other in creatures:
+				if other != c and other.kind != CreatureScript.Kind.DEER and other.is_alive() and other.global_position.distance_to(c.global_position) < 40.0:
+					pack += 1
+			if pack < fewest:
+				fewest = pack
+				wolf = c
+	var beside := func() -> void:
+		player.global_position = wolf.global_position + Vector3(1.3, 0.4, 0.0)
+		player.velocity = Vector3.ZERO
+	var began: float = player.health
+	for i in 8:
+		beside.call()
+		await get_tree().create_timer(0.5).timeout
+	print("TEST torch lit beside a wolf: lit=%s health_change=%.0f seconds_left=%s of %d" % [torch_lit(1), player.health - began, player.wear.get("Torch", Items.max_uses("Torch")), Items.max_uses("Torch")])
+	# Nearly burned down: it goes out, and the wolf comes on.
+	request("test_wear", {"Torch": 2})
+	var out := func() -> bool: return player.count("Torch") == 0
+	await _test_until(out)
+	print("TEST torch out: torches=%d held='%s' message='%s'" % [player.count("Torch"), player.held, player.message])
+	began = player.health
+	for i in 10:
+		beside.call()
+		await get_tree().create_timer(0.5).timeout
+		if player.health < began - 1.0:
+			break
+	print("TEST wolf in the dark: health_change=%.0f message='%s'" % [player.health - began, player.message])
 	get_tree().quit()
 
 
