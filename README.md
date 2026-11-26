@@ -48,7 +48,7 @@ Press **Tab** for the craft and build menu.
 ![Craft and build menu](docs/crafting.png)
 
 - **Materials:** trees give wood, rocks give stone, and bushes give berries and fiber. Animals give raw meat when they fall, and the body lies where it fell for a while: aim at it and press E to skin it for its hide. Two hides tan into one leather at a tanning rack (Tab, Build), and leather makes leather armor and a pack that lets you carry 40 more. A knife (1 wood, 2 stone, 1 fiber) gets one more hide from every body.
-- **Tools:** the axe and pickaxe double what you gather. The spear has the longest reach, and from copper up a sword hits harder still but reaches no further than an axe; without either you fight with the axe or your fists. The game shows and uses whatever suits the job unless you turn the mouse wheel, which goes round everything you can hold: swords, spears, axes, pickaxes, the bow, and the torch. A blow is then struck with what you hold (a pickaxe, bow or torch is worth no more than fists), a click with the bow in hand looses an arrow, and trees and rocks are still worked with the right tool whatever you hold. One stop on the wheel hands the choice back to the game.
+- **Tools:** the axe and pickaxe double what you gather. Each weapon has its own job in a fight (see the next point); without one you fight with your fists. The game shows and uses whatever suits the job unless you turn the mouse wheel, which goes round everything you can hold: swords, spears, axes, pickaxes, the bow, and the torch. A blow is then struck with what you hold (a pickaxe, bow or torch is worth no more than fists), a click with the bow in hand looses an arrow, and trees and rocks are still worked with the right tool whatever you hold. One stop on the wheel hands the choice back to the game.
 - **Animals:** deer run away. Boars charge when you get close and can be outrun. Wolves are faster than you can walk, so fight, sprint, or get to a fire. Killed animals return elsewhere after a few minutes.
 - **Food:** cook raw meat and fish at a campfire (E), then eat with F. Cooked meat fills the most, then cooked fish, then berries. Stew (1 cooked meat and 3 berries, made in the menu beside a campfire) fills more than anything and quenches thirst too. Raw meat dries on a tanning rack into dried meat, which weighs next to nothing.
 - **Water:** drink at any water's edge with E. With a waterskin (2 leather, 2 fiber) the same drink fills it, and pressing E away from water, aimed at nothing, drinks from it.
@@ -99,6 +99,18 @@ Every blow is decided by the server, which knows where everyone is, what they ca
 - **Swings and stamina:** a swing costs 10 stamina and a bow shot 14. Sprinting spends the same stamina, so arriving out of breath matters. With too little you cannot swing.
 - **Blocking:** hold the **right mouse button**. A blow or bite from the front does 30% of its harm and costs you stamina instead; with none left your guard breaks. You walk slowly and cannot swing while blocking, and stamina does not come back.
 - **Bows:** craft a Bow and Arrows (five at a time), and press **Q** to loose one where you are looking, up to 45 m. Arrows fly straight and work on animals too.
+- **Weapons:** each kind is good at one thing.
+
+  | | Time between blows | Breath a blow takes | Reach | What it is for |
+  |---|---|---|---|---|
+  | Sword (copper up) | 0.35 s | 8 | 3.5 m | The fastest, and the hardest hitting |
+  | Spear | 0.55 s | 10 | 4.8 m | Reaches furthest, and can be thrown |
+  | Axe | 0.7 s | 14 | 3.5 m | Wears down a raised guard, and breaks buildings in a war |
+  | Fists | 0.45 s | 10 | 3.5 m | |
+
+  **Throwing a spear:** Q throws the spear in your hand up to 20 m. It lands a quarter harder than a thrust, takes three uses out of the spear, and then lies where it fell for five minutes; walk to it and press E to take it back. Anyone else can take it too. If you also carry a bow and arrows, Q looses an arrow unless you chose the spear with the mouse wheel.
+
+  **An axe against a guard:** a blocked axe blow lets twice as much through as any other, costs the one blocking three times the breath, and wears their shield three times as fast.
 - **Armor:** copper, iron, cobalt and star armor take 50%, 58%, 66% and 74% off blows and bites, against 40% for hide and 45% for leather. Only the best piece you carry counts, and of the armors hide and leather are the warmest. A wooden shield (8 wood, 2 leather, 4 fiber) makes a raised guard stop 85% of a blow instead of 70%.
 - **Against players** weapons do 60% of what they do to animals. A player killed by another drops a bag like anyone else.
 
@@ -414,7 +426,7 @@ Names are matched without regard to capitals, and may have spaces in them.
 | C | Your civilization |
 | N | Map |
 | Right mouse (hold) | Block |
-| Q | Loose an arrow |
+| Q | Loose an arrow, or throw the spear in your hand |
 | M | Sound off / on |
 | V | First or third person |
 
@@ -485,6 +497,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-saving` | Self-test: only the parts of the world that changed are written, and backups are made. Run again with `--test-saving-again` on the same `--save` to see that the world comes back as it was left |
 | `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
+| `--test-weapons` | Self-test with two players: a sword swings faster than an axe, an axe is harder on a guard, a spear reaches further and can be thrown and taken back |
 | `--test-realwar` | Self-test with two players for a war by the real clock: notice, war hours, mending, upkeep, and a truce, with the clock moved on by the test |
 | `--test-worlds` | Self-test at the menu: what the list given by `--list` shows, and that the list refuses what it should |
 | `--test-admin` | Self-test for a server's window: an announcement, a kick, a ban and its lifting, a new password, and the log. Needs `--save=PATH`, the server's |

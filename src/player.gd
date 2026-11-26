@@ -459,22 +459,34 @@ func _block(on: bool) -> void:
 	world.request("block", on)
 
 
-## Q: loose an arrow the way you are looking.
+## Q: loose an arrow the way you are looking, or throw the spear in hand.
+## With both a bow and a spear, the spear is thrown only if it was chosen
+## with the wheel.
 func _shoot() -> void:
-	if count("Bow") == 0 or count("Arrow") == 0:
+	var spear: bool = hand_item != "" and Items.ITEMS.get(hand_item, {}).get("tool", "") == "spear"
+	if spear and (held == hand_item or count("Bow") == 0 or count("Arrow") == 0):
+		if swing_timer <= 0.0 and not blocking:
+			_swing()
+			swing_timer = Balance.THROW_SECONDS
+			world.request("throw", _loose_dir(Balance.THROW_RANGE))
+	elif count("Bow") == 0 or count("Arrow") == 0:
 		show_message("You need a bow and arrows (Tab to craft them)")
 	elif swing_timer <= 0.0 and not blocking:
 		_swing()
 		swing_timer = 0.9
-		# The arrow leaves from the chest, not from the camera, so send it
-		# at whatever the crosshair is on.
-		var dir: Vector3 = -camera.global_transform.basis.z
-		var chest: Vector3 = global_position + Vector3(0.0, 1.55, 0.0)
-		var hit: Dictionary = _aim(45.0)
-		var mark: Vector3 = hit["position"] if not hit.is_empty() else _eye() + dir * 45.0
-		if chest.distance_to(mark) > 2.5:
-			dir = (mark - chest).normalized()
-		world.request("shoot", dir)
+		world.request("shoot", _loose_dir(45.0))
+
+
+## Which way to loose something. It leaves from the chest, not from the
+## camera, so it is sent at whatever the crosshair is on.
+func _loose_dir(reach: float) -> Vector3:
+	var dir: Vector3 = -camera.global_transform.basis.z
+	var chest: Vector3 = global_position + Vector3(0.0, 1.55, 0.0)
+	var hit: Dictionary = _aim(reach)
+	var mark: Vector3 = hit["position"] if not hit.is_empty() else _eye() + dir * reach
+	if chest.distance_to(mark) > 2.5:
+		dir = (mark - chest).normalized()
+	return dir
 
 
 # --- Looking and acting -----------------------------------------------------
@@ -586,12 +598,14 @@ func _primary() -> void:
 	if not hit.is_empty() and hit["collider"].has_meta("peer"):
 		if swing_timer <= 0.0 and not blocking:
 			_swing()
+			swing_timer = Items.swing_seconds(Items.striking_info(inventory, held))
 			world.request("hit", hit["collider"].get_meta("peer"))
 		return
 	if not hit.is_empty() and hit["collider"].has_method("creature_name") and hit["collider"].is_alive():
 		if swing_timer > 0.0 or blocking:
 			return
 		_swing()
+		swing_timer = Items.swing_seconds(Items.striking_info(inventory, held))
 		if hit["distance"] <= _weapon_reach() and not hit["collider"].is_tame():
 			world.request_attack(hit["collider"].index)
 		return
@@ -777,7 +791,7 @@ func cycle_held(step: int) -> void:
 	elif held == "Torch":
 		show_message("Holding your torch")
 	else:
-		show_message("Holding your %s" % held.to_lower())
+		show_message("Holding your %s%s" % [held.to_lower(), ": %s throws it" % Settings.key_name("shoot") if Items.ITEMS[held].get("tool", "") == "spear" else ""])
 
 
 ## Show what the player chose to hold, or else the best thing carried:

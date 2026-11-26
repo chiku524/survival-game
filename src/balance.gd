@@ -32,7 +32,7 @@ const PLAYER_SPRINT_SPEED := 7.8
 const PLAYER_SNEAK_SPEED := 1.9
 const JUMP_VELOCITY := 5.5
 const REACH := 3.5
-const SPEAR_REACH := 4.3
+const SPEAR_REACH := 4.8
 ## Landing faster than this (about a 3.4 m drop) hurts.
 const SAFE_FALL_SPEED := 11.0
 const SWING_INTERVAL := 0.45
@@ -54,6 +54,24 @@ const TOOL_USES := [0, 120, 200, 320, 480, 700]
 
 const SWING_STAMINA := 10.0
 const SWING_SECONDS := 0.25
+## Each kind of weapon has its own pace and its own cost in breath. Anything
+## not listed here (fists, a pickaxe) goes by SWING_INTERVAL and SWING_STAMINA.
+const WEAPON_SWING := {"sword": 0.35, "spear": 0.55, "axe": 0.7}
+const WEAPON_STAMINA := {"sword": 8.0, "spear": 10.0, "axe": 14.0}
+## How much sooner than its pace the server lets a blow through, for lag.
+const SWING_SLACK := 0.2
+## A thrown spear: how far it flies, how much harder it lands than a thrust,
+## and how many uses the throw takes out of it.
+const THROW_RANGE := 20.0
+const THROW_FACTOR := 1.25
+const THROW_STAMINA := 16.0
+const THROW_SECONDS := 0.9
+const THROW_WEAR := 3
+## An axe against a raised guard: the guard lets this many times as much
+## through, costs this many times the breath, and the shield wears this fast.
+const AXE_GUARD_FACTOR := 2.0
+const AXE_GUARD_STAMINA := 3.0
+const AXE_SHIELD_WEAR := 3
 const BOW_STAMINA := 14.0
 const BOW_SECONDS := 0.9
 const BOW_DAMAGE := 32.0

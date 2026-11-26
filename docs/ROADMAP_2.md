@@ -203,6 +203,22 @@ The plan above was for each game to send its keys and the server to do the walki
 
 **Done when:** choosing what to carry into a fight is a real decision, and a night away from a fire is a risk you plan for.
 
+**Built so far, each weapon has a job:**
+
+- **Pace and breath.** A sword strikes every 0.35 s for 8 breath, a spear every 0.55 s for 10, an axe every 0.7 s for 14. The server holds each to its pace.
+- **The spear** reaches 4.8 m (it was 4.3) and can be thrown 20 m with Q. A thrown spear lands a quarter harder, loses three uses, and lies where it fell to be picked up.
+- **The axe** against a raised guard lets twice as much through, costs the blocker three times the breath, and wears the shield three times as fast.
+- A test with two players checks all of it.
+
+**Known gaps in these:**
+
+- None of the numbers has been tuned by play. They are first guesses.
+- A thrown spear flies in a straight line and lands at once, like an arrow does today; "arrows fly" below is to change both.
+- A thrown spear looks like an arrow in flight, and lies on the ground as a bag like any other.
+- Its wear stays with the thrower, so someone else who picks it up gets it as new.
+- One that lands in deep water lies on the bottom.
+- Animals do not block, so against them an axe is only slow.
+
 ### 2.4 Home and craft (L)
 
 - **New: an inventory screen** with slots for what you wear, and a row of quick slots on the number keys. Today the inventory is a list of words.

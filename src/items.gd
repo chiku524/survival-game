@@ -52,11 +52,11 @@ const ITEMS := {
 	"Iron Pickaxe": {"tier": 3, "tool": "pick"},
 	"Cobalt Pickaxe": {"tier": 4, "tool": "pick"},
 	"Star Pickaxe": {"tier": 5, "tool": "pick"},
-	"Spear": {"tier": 1, "tool": "spear", "damage": 34.0, "reach": 4.3},
-	"Copper Spear": {"tier": 2, "tool": "spear", "damage": 44.0, "reach": 4.3},
-	"Iron Spear": {"tier": 3, "tool": "spear", "damage": 56.0, "reach": 4.3},
-	"Cobalt Spear": {"tier": 4, "tool": "spear", "damage": 70.0, "reach": 4.3},
-	"Star Spear": {"tier": 5, "tool": "spear", "damage": 88.0, "reach": 4.3},
+	"Spear": {"tier": 1, "tool": "spear", "damage": 34.0, "reach": Balance.SPEAR_REACH},
+	"Copper Spear": {"tier": 2, "tool": "spear", "damage": 44.0, "reach": Balance.SPEAR_REACH},
+	"Iron Spear": {"tier": 3, "tool": "spear", "damage": 56.0, "reach": Balance.SPEAR_REACH},
+	"Cobalt Spear": {"tier": 4, "tool": "spear", "damage": 70.0, "reach": Balance.SPEAR_REACH},
+	"Star Spear": {"tier": 5, "tool": "spear", "damage": 88.0, "reach": Balance.SPEAR_REACH},
 	"Fishing Rod": {"tier": 1, "weight": 1.0},
 	"Hide Armor": {"tier": 1, "armor": 0.6, "insulation": 0.5, "weight": 4.0},
 	"Copper Armor": {"tier": 2, "armor": 0.5, "insulation": 0.8, "weight": 8.0},
@@ -100,9 +100,9 @@ static var RECIPES: Array = _recipes()
 
 static func _recipes() -> Array:
 	var list: Array = [
-		{"item": "Stone Axe", "cost": {"Wood": 3, "Stone": 2, "Fiber": 2}, "once": true, "info": "Twice the wood per swing; hits harder than fists"},
+		{"item": "Stone Axe", "cost": {"Wood": 3, "Stone": 2, "Fiber": 2}, "once": true, "info": "Twice the wood per swing. Slow in a fight, but wears down a raised guard"},
 		{"item": "Stone Pickaxe", "cost": {"Wood": 3, "Stone": 3, "Fiber": 2}, "once": true, "info": "Twice the stone per swing"},
-		{"item": "Spear", "cost": {"Wood": 4, "Stone": 1, "Fiber": 2}, "once": true, "info": "Long reach; hits three times as hard as fists"},
+		{"item": "Spear", "cost": {"Wood": 4, "Stone": 1, "Fiber": 2}, "once": true, "info": "Long reach, and Q throws it up to 20 m; slower than a sword"},
 		{"item": "Fishing Rod", "cost": {"Wood": 3, "Fiber": 3}, "once": true, "info": "Aim at open water and press E to cast"},
 		{"item": "Hide Armor", "cost": {"Hide": 4, "Fiber": 4}, "once": true, "info": "Bites hurt 40% less, and you lose warmth half as fast"},
 		{"item": "Bandage", "cost": {"Fiber": 3}, "once": false, "info": "Press H to heal"},
@@ -117,11 +117,11 @@ static func _recipes() -> Array:
 		var bar: String = BAR[tier]
 		var wood: String = WOOD[tier]
 		list.append({"item": bar, "cost": {ORE[tier]: 2, "Wood": 1}, "once": false, "tier": tier, "station": "furnace", "info": "Smelted from ore"})
-		list.append({"item": metal + " Axe", "cost": {bar: 2, wood: 2, "Fiber": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Twice the %s and below per swing" % wood.to_lower()})
+		list.append({"item": metal + " Axe", "cost": {bar: 2, wood: 2, "Fiber": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Twice the %s and below per swing. Wears down a guard, and breaks buildings in a war" % wood.to_lower()})
 		list.append({"item": metal + " Pickaxe", "cost": {bar: 3, wood: 2, "Fiber": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Twice the %s and below per swing" % ORE[tier].to_lower()})
 		list.append({"item": metal + " Armor", "cost": {bar: 6, "Hide": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Bites and blows hurt %d%% less" % roundi((1.0 - ITEMS[metal + " Armor"]["armor"]) * 100.0)})
-		list.append({"item": metal + " Spear", "cost": {bar: 2, wood: 3, "Fiber": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Hits for %d" % int(ITEMS[metal + " Spear"]["damage"])})
-		list.append({"item": metal + " Sword", "cost": {bar: 4, wood: 1, "Leather": 1}, "once": true, "tier": tier, "station": "workbench", "info": "Hits for %d, but has no more reach than an axe" % int(ITEMS[metal + " Sword"]["damage"])})
+		list.append({"item": metal + " Spear", "cost": {bar: 2, wood: 3, "Fiber": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Hits for %d at long reach; Q throws it" % int(ITEMS[metal + " Spear"]["damage"])})
+		list.append({"item": metal + " Sword", "cost": {bar: 4, wood: 1, "Leather": 1}, "once": true, "tier": tier, "station": "workbench", "info": "Hits for %d and swings fastest, but has no more reach than an axe" % int(ITEMS[metal + " Sword"]["damage"])})
 	# Leather work: its experience goes to Skinning, not Crafting.
 	list.append({"item": "Leather", "cost": {"Hide": 2}, "once": false, "tier": 1, "station": "rack", "skill": "Skinning", "xp": 15.0, "info": "Tanned from hides at a tanning rack"})
 	list.append({"item": "Leather Armor", "cost": {"Leather": 5, "Fiber": 4}, "once": true, "tier": 1, "station": "", "skill": "Skinning", "info": "Bites hurt 45% less; as warm as hide, and lighter"})
@@ -199,6 +199,16 @@ static func striking(inventory: Dictionary, held: String) -> String:
 static func striking_info(inventory: Dictionary, held: String) -> Dictionary:
 	var item: String = striking(inventory, held)
 	return FISTS if item == "" else ITEMS[item]
+
+
+## Seconds between blows with a weapon, given its entry in ITEMS (or FISTS).
+static func swing_seconds(info: Dictionary) -> float:
+	return Balance.WEAPON_SWING.get(info.get("tool", ""), Balance.SWING_INTERVAL)
+
+
+## The breath one blow with it takes.
+static func swing_stamina(info: Dictionary) -> float:
+	return Balance.WEAPON_STAMINA.get(info.get("tool", ""), Balance.SWING_STAMINA)
 
 
 ## The best tool of a kind carried ("axe", "pick", or "spear"), or "".

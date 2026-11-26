@@ -23,6 +23,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_war(shot_path)
 	elif on["realwar"]:
 		_test_realwar()
+	elif on["weapons"]:
+		_test_weapons()
 	elif on["seen"]:
 		_test_seen(shot_path)
 	elif on["far"]:
@@ -1057,6 +1059,108 @@ func _test_war(shot_path: String) -> void:
 
 
 ## Wait until something is so, or ten seconds.
+## `--test-weapons` is run by a host and a client together. The host strikes
+## and the client says what it felt: a sword swings faster than an axe, an
+## axe is harder on a raised guard, a spear reaches where a sword does not,
+## and a thrown spear lands, lies there, and can be taken back.
+func _test_weapons() -> void:
+	while remote_players.is_empty():
+		await get_tree().create_timer(0.2).timeout
+	var began: int = Time.get_ticks_msec()
+	var until := func(t: float) -> void:
+		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
+	var other: int = remote_players.keys()[0]
+	await until.call(1.0)
+	request("test_set", {"Copper Sword": 1, "Copper Spear": 1, "Copper Axe": 1} if is_host else {"Wooden Shield": 1, "Star Armor": 1})
+	request("test_born")
+	var wild: Vector3 = _test_site(towns[0].position, 100.0) + Vector3(0.0, 0.0, 12.0)
+	_test_go(wild + Vector3(-1.2 if is_host else 1.2, 0.0, 0.0))
+	# Five tries at each, faster than an axe or a spear allows.
+	var at := 3.0
+	for weapon in ["Copper Sword", "Copper Axe"]:
+		await until.call(at)
+		if is_host:
+			request("hold", weapon)
+			await get_tree().create_timer(0.2).timeout
+			for i in 5:
+				request("hit", other)
+				await get_tree().create_timer(0.3).timeout
+		await until.call(at + 3.0)
+		if is_host:
+			print("TEST flurry with %s: uses=%s of %d stamina=%.0f" % [weapon, player.wear.get(weapon), Items.max_uses(weapon), player.stamina])
+		at += 5.0
+	await until.call(13.0)
+	if not is_host:
+		print("TEST flurries: health=%.0f" % player.health)
+		player.look_at_point(remote_players[other].global_position + Vector3(0.0, 1.5, 0.0))
+		player._block(true)
+	# One blow of each on a raised guard.
+	at = 14.0
+	for weapon in ["Copper Sword", "Copper Axe"]:
+		await until.call(at)
+		var health: float = player.health
+		var breath: float = player.stamina
+		if is_host:
+			request("hold", weapon)
+		await until.call(at + 0.5)
+		if is_host:
+			request("hit", other)
+		await until.call(at + 1.3)
+		if not is_host:
+			print("TEST guard against %s: health_change=%.1f breath_change=%.0f shield_uses=%s message='%s'" % [weapon, player.health - health, player.stamina - breath, player.wear.get("Wooden Shield"), player.message])
+		at += 2.0
+	await until.call(18.0)
+	if not is_host:
+		player._block(false)
+	else:
+		# Six metres off: too far for a sword, not for a spear.
+		_test_go(wild + Vector3(-4.8, 0.0, 0.0))
+	at = 19.0
+	for weapon in ["Copper Sword", "Copper Spear"]:
+		await until.call(at)
+		var health: float = player.health
+		if is_host:
+			request("hold", weapon)
+		await until.call(at + 0.5)
+		if is_host:
+			request("hit", other)
+		await until.call(at + 1.3)
+		if not is_host:
+			print("TEST at six metres with %s: health_change=%.0f" % [weapon, player.health - health])
+		at += 2.0
+	await until.call(23.0)
+	if is_host:
+		_test_go(wild + Vector3(-10.0, 0.0, 0.0))
+	await until.call(23.6)
+	var before: float = player.health
+	await until.call(24.2)
+	if is_host:
+		var aim: Vector3 = remote_players[other].global_position + Vector3(0.0, 1.0, 0.0) - (player.global_position + Vector3(0.0, 1.55, 0.0))
+		request("throw", aim.normalized())
+	await until.call(25.0)
+	if is_host:
+		print("TEST thrown: spears=%d bags=%d stamina=%.0f" % [player.count("Copper Spear"), bags.size(), player.stamina])
+		if not bags.is_empty():
+			var id: int = bags.keys()[0]
+			_test_go(bags[id].position + Vector3(-1.5, 0.0, 0.0))
+			await get_tree().create_timer(0.6).timeout
+			request("loot", id)
+	else:
+		print("TEST spear thrown at me: health_change=%.0f message='%s' bags=%d" % [player.health - before, player.message, bags.size()])
+	await until.call(26.5)
+	if is_host:
+		print("TEST taken back: spears=%d uses=%s bags=%d" % [player.count("Copper Spear"), player.wear.get("Copper Spear"), bags.size()])
+		# With no spear in hand there is nothing to throw.
+		request("hold", "Copper Sword")
+		await get_tree().create_timer(0.3).timeout
+		request("throw", Vector3(1.0, 0.0, 0.0))
+		await get_tree().create_timer(0.5).timeout
+		print("TEST throw a sword: message='%s' swords=%d" % [player.message, player.count("Copper Sword")])
+	await until.call(28.0)
+	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
+	get_tree().quit()
+
+
 func _test_until(so: Callable) -> void:
 	var began: int = Time.get_ticks_msec()
 	while not so.call() and Time.get_ticks_msec() - began < 10000:

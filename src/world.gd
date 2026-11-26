@@ -299,6 +299,7 @@ func _ready() -> void:
 	var clock_arg := 0
 	var hours_arg := ""
 	var test_realwar := false
+	var test_weapons := false
 	var third_view := false
 	var test_speed := false
 	var test_settings := false
@@ -365,6 +366,8 @@ func _ready() -> void:
 			hours_arg = arg.trim_prefix("--war-hours=")
 		elif arg == "--test-realwar":
 			test_realwar = true
+		elif arg == "--test-weapons":
+			test_weapons = true
 		elif arg.begins_with("--password="):
 			password = arg.trim_prefix("--password=")
 		elif arg == "--test-saving":
@@ -491,7 +494,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -532,7 +535,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -1928,9 +1931,9 @@ func _attack(peer: int, index: int) -> void:
 	var creature = creatures[index]
 	if not creature.is_alive() or creature.is_tame() or not _peer_within(peer, creature.global_position, MAX_ATTACK_DISTANCE):
 		return
-	if not combat.ready(peer, c, CombatScript.SWING_STAMINA, CombatScript.SWING_SECONDS):
-		return
 	var struck_with: Dictionary = Items.striking_info(c["inventory"], c.get("held", ""))
+	if not combat.ready_with(peer, c, struck_with):
+		return
 	_wear(peer, Items.striking(c["inventory"], c.get("held", "")))
 	_push_inventory(peer)
 	_hit_creature(peer, c, creature, struck_with["damage"] * (1.0 + Skills.level_of(c["skills"], "Combat") / 100.0))
@@ -2800,6 +2803,9 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		"shoot":
 			if typeof(arg) == TYPE_VECTOR3:
 				combat.shoot(peer, arg)
+		"throw":
+			if typeof(arg) == TYPE_VECTOR3:
+				combat.throw(peer, arg)
 		"hold":
 			# What the player has chosen to hold; "" lets the game choose.
 			c["held"] = arg if typeof(arg) == TYPE_STRING and Items.has(c["inventory"], arg) else ""
