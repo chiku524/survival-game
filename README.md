@@ -345,6 +345,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-hold` | Self-test: turning the mouse wheel through what is carried, and striking with what is held |
 | `--test-bow` | Self-test: making arrows and shooting a deer |
 | `--test-seen` | Self-test for a host and a client together: each sees what the other holds, their swings, and their torch's light |
+| `--shot-menu=PATH` | Save pictures of the start menu and its settings screen, then quit |
 | `--test-war` | Self-test for a host and a client together: blows, blocking, arrows, where fighting is refused, a declared war, and a town hall broken down |
 | `--test-civs` | Self-test for a host and a client together: inviting, ranks, land that keeps others out, a second town, and an alliance |
 | `--test-death` | Self-test: use a chest, wear out and mend a tool, die, and fetch the bag |

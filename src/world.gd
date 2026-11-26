@@ -3614,20 +3614,17 @@ func _test_settings(shot_path: String) -> void:
 	show_guide = true
 	var guide = hud.get_children().filter(func(n): return n.has_method("_keys"))[0]
 	await get_tree().create_timer(0.3).timeout
-	print("TEST guide: '%s'" % guide.label.text.replace("
-", " / "))
+	print("TEST guide: '%s'" % guide.label.text.replace("\n", " / "))
 	if shot_path != "":
 		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-guide.png"))
 	request("test_set", {"Wood": 5, "Fiber": 3, "Stone": 3})
 	await get_tree().create_timer(0.4).timeout
-	print("TEST guide after gathering: '%s'" % guide.label.text.replace("
-", " / "))
+	print("TEST guide after gathering: '%s'" % guide.label.text.replace("\n", " / "))
 	Settings.bind("use", KEY_G)
 	Settings.bind("take_apart", KEY_E)
 	hud.write_help()
 	print("TEST keys: G is '%s', E is '%s', X is '%s'; prompt='%s'" % [Settings.action_for(KEY_G), Settings.action_for(KEY_E), Settings.action_for(KEY_X), Settings.show("[E] Open chest / [X] Take apart")])
-	print("TEST help: %s" % hud.help.text.split("
-")[2])
+	print("TEST help: %s" % hud.help.text.split("\n")[2])
 	hud.open_panel(hud.settings)
 	hud.settings.open()
 	hud.settings.sliders["fov"].value = 90.0

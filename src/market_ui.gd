@@ -3,6 +3,7 @@ extends Node
 ## what the server last sent and ask it for changes.
 
 const Items := preload("res://src/items.gd")
+const Ui := preload("res://src/ui.gd")
 
 var hud
 var player
@@ -13,11 +14,14 @@ var trade: Control
 var state := {}
 var picked := "Wood"
 var goods: VBoxContainer
+var purse: Label
+var detail_name: Label
 var detail: Label
 var amount_box: SpinBox
 var price_box: SpinBox
 var mine: VBoxContainer
 var waiting: Label
+var collect: Button
 
 var trade_state := {}
 var trade_columns: Array[VBoxContainer] = []
@@ -27,51 +31,73 @@ var confirm: Button
 
 
 func build() -> void:
-	var box: VBoxContainer = _panel("Exchange")
+	var box: VBoxContainer = Ui.window(hud, "Exchange", hud.toggle_menu)
 	exchange = box.get_meta("root")
+	# What is in the purse sits beside the title, where it is always seen.
+	var header: HBoxContainer = box.get_meta("header")
+	purse = Label.new()
+	purse.add_theme_color_override("font_color", Ui.ACCENT)
+	purse.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header.add_child(purse)
+	header.move_child(purse, header.get_child_count() - 2)
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 26)
 	box.add_child(columns)
 
-	goods = _list(hud._column(columns, "Goods"), Vector2(330.0, 470.0))
+	var left: VBoxContainer = Ui.column(columns, "1. Pick the goods")
+	goods = Ui.list(left, Vector2(330.0, 470.0))
 
-	var middle: VBoxContainer = hud._column(columns, "Buy or sell")
-	middle.custom_minimum_size = Vector2(330.0, 0.0)
+	var middle: VBoxContainer = Ui.column(columns, "2. Buy or sell", 330.0)
+	detail_name = Label.new()
+	detail_name.add_theme_font_size_override("font_size", 22)
+	detail_name.add_theme_color_override("font_color", Color.WHITE)
+	middle.add_child(detail_name)
 	detail = Label.new()
+	detail.add_theme_constant_override("line_spacing", 5)
 	middle.add_child(detail)
+	middle.add_child(Ui.rule())
 	amount_box = _number(middle, "How many", 1, 9999)
 	price_box = _number(middle, "Coins each", 1, 100000)
-	_button(middle, "Sell to the town now", _on_town_sell)
-	_button(middle, "Offer to sell at this price", _on_offer.bind("sell"))
-	_button(middle, "Offer to buy at this price", _on_offer.bind("buy"))
-	var note := Label.new()
-	note.text = "An offer is filled at once if someone\nhas a matching one, and otherwise waits,\neven while you are away. Sellers pay a\n5% fee. Tools cannot be sold here."
-	note.modulate = Color(1.0, 1.0, 1.0, 0.6)
-	middle.add_child(note)
+	_wide(middle, "Sell to the town now", _on_town_sell)
+	_wide(middle, "Offer to sell at this price", _on_offer.bind("sell"))
+	_wide(middle, "Offer to buy at this price", _on_offer.bind("buy"))
+	Ui.hint(middle, "An offer is filled at once if someone has a matching one, and otherwise waits, even while you are away. Sellers pay a 5% fee. Tools cannot be sold here.", 330.0)
 
-	var right: VBoxContainer = hud._column(columns, "Your offers")
-	mine = _list(right, Vector2(330.0, 300.0))
+	var right: VBoxContainer = Ui.column(columns, "3. Your offers")
+	mine = Ui.list(right, Vector2(330.0, 330.0))
+	Ui.heading(right, "Waiting for you")
 	waiting = Label.new()
+	waiting.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	waiting.custom_minimum_size = Vector2(330.0, 0.0)
 	right.add_child(waiting)
-	_button(right, "Collect", func(): player.world.request("collect"))
+	collect = Ui.primary(_wide(right, "Collect", func(): player.world.request("collect")))
 
-	box = _panel("Trade")
+	box = Ui.window(hud, "Trade", hud.toggle_menu, "Cancel the trade")
 	trade = box.get_meta("root")
 	columns = HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 26)
 	box.add_child(columns)
-	trade_columns.append(_list(hud._column(columns, "You carry  (click to offer)"), Vector2(300.0, 380.0)))
-	trade_columns.append(_list(hud._column(columns, "You offer  (click to take back)"), Vector2(300.0, 380.0)))
-	var theirs: VBoxContainer = hud._column(columns, "They offer")
+	trade_columns.append(Ui.list(Ui.column(columns, "You carry"), Vector2(310.0, 380.0)))
+	trade_columns.append(Ui.list(Ui.column(columns, "You offer"), Vector2(310.0, 380.0)))
+	var theirs: VBoxContainer = Ui.column(columns, "They offer")
 	their_heading = theirs.get_child(0)
-	trade_columns.append(_list(theirs, Vector2(300.0, 380.0)))
-	trade_status = Label.new()
-	box.add_child(trade_status)
+	trade_columns.append(Ui.list(theirs, Vector2(310.0, 380.0)))
+	box.add_child(Ui.rule())
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", 14)
 	box.add_child(row)
-	confirm = _button(row, "Confirm", func(): player.world.request("trade_ok"))
-	_button(row, "Cancel", func(): hud.toggle_menu())
+	trade_status = Label.new()
+	trade_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	trade_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row.add_child(trade_status)
+	confirm = Button.new()
+	confirm.text = "Confirm the trade"
+	confirm.focus_mode = Control.FOCUS_NONE
+	confirm.custom_minimum_size = Vector2(190.0, 40.0)
+	confirm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	confirm.pressed.connect(func(): player.world.request("trade_ok"))
+	Ui.primary(confirm)
+	row.add_child(confirm)
 
 
 func is_open() -> bool:
@@ -102,42 +128,43 @@ func refresh() -> void:
 		return
 	for old in goods.get_children() + mine.get_children():
 		old.queue_free()
+	purse.text = "%d coins" % player.count("Coins")
 	var book: Dictionary = state.get("book", {})
 	for item in Items.ITEMS:
 		if not Items.tradeable(item):
 			continue
-		var b := Button.new()
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.focus_mode = Control.FOCUS_NONE
+		var b := Ui.card(goods, 0, 36.0)
 		b.toggle_mode = true
 		b.button_pressed = item == picked
 		var last: int = book.get(item, {}).get("last", 0)
-		b.text = "%s   you have %d%s" % [item, player.count(item), "" if last == 0 else "   last %d" % last]
+		var have: int = player.count(item)
+		var note: String = ("you have %d" % have if have > 0 else "") + ("" if last == 0 else "%slast %d" % ["   " if have > 0 else "", last])
+		Ui.write_card(b, item, note, Ui.DIM, [], true)
+		b.tooltip_text = ""
 		b.pressed.connect(_on_pick.bind(item))
-		goods.add_child(b)
 
 	var entry: Dictionary = book.get(picked, {})
-	var lines := PackedStringArray([picked, "The town pays %d each" % Items.value_of(picked)])
+	detail_name.text = picked
+	var lines := PackedStringArray(["You have %d" % player.count(picked), "The town pays %d each" % Items.value_of(picked)])
 	lines.append("Last sold for %s" % (str(entry["last"]) if entry.get("last", 0) > 0 else "-"))
 	lines.append("Cheapest seller: %s" % ("%d each, %d on offer" % entry["sell"] if entry.has("sell") else "nobody"))
 	lines.append("Best buyer: %s" % ("%d each, wants %d" % entry["buy"] if entry.has("buy") else "nobody"))
-	lines.append("You have %d coins" % player.count("Coins"))
 	detail.text = "\n".join(lines)
 
-	for offer in state.get("mine", []):
-		var row := HBoxContainer.new()
-		mine.add_child(row)
-		var label := Label.new()
-		label.text = "%s %d %s at %d" % ["Selling" if offer[1] == "sell" else "Buying", offer[3], offer[2], offer[4]]
-		label.custom_minimum_size = Vector2(240.0, 0.0)
-		row.add_child(label)
-		_button(row, "Cancel", func(): player.world.request("offer_cancel", offer[0]))
+	var offers: Array = state.get("mine", [])
+	for offer in offers:
+		var row := Ui.row(mine, "%s %d %s" % ["Selling" if offer[1] == "sell" else "Buying", offer[3], offer[2]], "at %d coins each" % offer[4])
+		Ui.small(row, "Cancel", func(): player.world.request("offer_cancel", offer[0]))
+	if offers.is_empty():
+		Ui.hint(mine, "  You have no offers waiting.")
 	var parts := PackedStringArray()
 	var box: Dictionary = state.get("collect", {})
 	for item in box:
 		if int(box[item]) > 0:
 			parts.append("%d %s" % [box[item], item])
-	waiting.text = "Waiting for you: %s" % (", ".join(parts) if not parts.is_empty() else "nothing")
+	waiting.text = ", ".join(parts) if not parts.is_empty() else "Nothing yet."
+	waiting.add_theme_color_override("font_color", Ui.TEXT if not parts.is_empty() else Ui.DIM)
+	collect.disabled = parts.is_empty()
 
 
 func _on_pick(item: String) -> void:
@@ -173,78 +200,44 @@ func end_trade() -> void:
 
 func _fill_trade() -> void:
 	var offered: Dictionary = trade_state.get("mine", {})
-	their_heading.text = "%s offers" % trade_state.get("with", "They")
+	var them: String = trade_state.get("with", "They")
+	their_heading.text = ("%s offers" % them).to_upper()
 	var lists := [{}, offered, trade_state.get("theirs", {})]
 	for item in player.inventory:
 		lists[0][item] = player.count(item) - int(offered.get(item, 0))
+	var nothing := ["  You carry nothing to offer.", "  Nothing yet. Offer something from the left.", "  Nothing yet."]
 	for side in 3:
 		for old in trade_columns[side].get_children():
 			old.queue_free()
+		var any := false
 		for item in lists[side]:
 			var amount: int = lists[side][item]
 			if amount <= 0:
 				continue
-			var row := HBoxContainer.new()
-			trade_columns[side].add_child(row)
-			var label := Label.new()
-			label.text = "%s  x%d" % [item, amount]
-			label.custom_minimum_size = Vector2(190.0, 0.0)
-			row.add_child(label)
+			any = true
+			var row := Ui.row(trade_columns[side], "%s   x%d" % [item, amount])
 			if side == 2:
 				continue
 			var way: int = 1 if side == 0 else -1
-			_button(row, "1", func(): player.world.request("trade_add", [item, way]))
-			_button(row, "All", func(): player.world.request("trade_add", [item, way * amount]))
+			Ui.small(row, "Offer" if side == 0 else "Back", func(): player.world.request("trade_add", [item, way]))
+			Ui.small(row, "All", func(): player.world.request("trade_add", [item, way * amount]))
+		if not any:
+			Ui.hint(trade_columns[side], nothing[side])
 	var me: bool = trade_state.get("ok_mine", false)
-	var them: bool = trade_state.get("ok_theirs", false)
-	trade_status.text = "You have %s.   %s has %s.   Changing an offer clears both." % ["confirmed" if me else "not confirmed", trade_state.get("with", "They"), "confirmed" if them else "not confirmed"]
+	var other: bool = trade_state.get("ok_theirs", false)
+	trade_status.text = "You have %s.   %s has %s.\nChanging an offer clears both." % ["confirmed" if me else "not confirmed", them, "confirmed" if other else "not confirmed"]
 	confirm.disabled = me
+	confirm.text = "Waiting for %s" % them if me else "Confirm the trade"
 
 
 # --- Helpers ----------------------------------------------------------------
 
-## A centred dark panel with a title. Returns the box to fill; its "root"
-## meta is the control to show and hide.
-func _panel(title: String) -> VBoxContainer:
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center.visible = false
-	hud.add_child(center)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.07, 0.11, 0.11, 0.93)
-	style.set_corner_radius_all(10)
-	style.set_content_margin_all(22)
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", style)
-	center.add_child(panel)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
-	panel.add_child(box)
-	var heading := Label.new()
-	heading.text = title
-	heading.add_theme_font_size_override("font_size", 28)
-	box.add_child(heading)
-	box.set_meta("root", center)
-	return box
-
-
-func _list(parent: Control, size: Vector2) -> VBoxContainer:
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = size
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	parent.add_child(scroll)
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 4)
-	scroll.add_child(list)
-	return list
-
-
-func _button(parent: Control, text: String, action: Callable) -> Button:
+## A button as wide as the column it is in.
+func _wide(parent: Control, text: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(54.0, 34.0)
+	b.custom_minimum_size = Vector2(0.0, 38.0)
 	b.pressed.connect(action)
 	parent.add_child(b)
 	return b
@@ -255,7 +248,7 @@ func _number(parent: Control, text: String, low: int, high: int) -> SpinBox:
 	parent.add_child(row)
 	var label := Label.new()
 	label.text = text
-	label.custom_minimum_size = Vector2(120.0, 0.0)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(label)
 	var spin := SpinBox.new()
 	spin.min_value = low

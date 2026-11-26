@@ -192,6 +192,7 @@ From a group of friends to a nation.
 - More to make: swords, a knife, a wooden shield, a fur coat, a torch, a waterskin, salve, stew, and dried meat.
 - A third-person view (V), with the player's own body and what they hold shown from behind the shoulder.
 - Other players are seen holding what they hold, swinging it, and lit by their torches.
+- One look for every menu (`src/ui.gd`): the game dims behind a window, each has a title and a Close button, recipes are sorted into kinds with a word on each saying whether it can be made, and the start menu is laid out in steps.
 
 **Still to do:**
 

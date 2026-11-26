@@ -5,6 +5,7 @@ const WorldScript := preload("res://src/world.gd")
 const Sounds := preload("res://src/sounds.gd")
 const Settings := preload("res://src/settings.gd")
 const SettingsUi := preload("res://src/settings_ui.gd")
+const Ui := preload("res://src/ui.gd")
 
 const PORT := 24565
 ## Hosts call out on this port every couple of seconds so that games on the
@@ -40,7 +41,7 @@ var lan_test := -1.0
 func _ready() -> void:
 	# Tests always run with the usual settings, whatever this PC has saved.
 	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--test-") or arg.begins_with("--screenshot="):
+		if arg.begins_with("--test-") or arg.begins_with("--screenshot=") or arg.begins_with("--shot-menu="):
 			Settings.frozen = true
 	Settings.load_file()
 	Settings.apply()
@@ -80,6 +81,8 @@ func _ready() -> void:
 			lan_test = 5.0
 		elif arg.begins_with("--screenshot=") and mode == "":
 			mode = "--solo"
+		elif arg.begins_with("--shot-menu="):
+			_shoot_menu(arg.trim_prefix("--shot-menu="))
 	match mode:
 		"--solo":
 			_start_solo()
@@ -89,6 +92,18 @@ func _ready() -> void:
 			_start_host(true)
 		"--join":
 			_start_join()
+
+
+## `--shot-menu=PATH` saves pictures of the start menu and its settings.
+func _shoot_menu(path: String) -> void:
+	found["192.168.1.20"] = {"name": "Robin", "players": 3, "max": 8, "heard": Time.get_ticks_msec() + 60000}
+	Settings.recent = ["203.0.113.7"]
+	await get_tree().create_timer(2.5).timeout
+	get_viewport().get_texture().get_image().save_png(path)
+	settings.open()
+	await get_tree().create_timer(0.5).timeout
+	get_viewport().get_texture().get_image().save_png(path.replace(".png", "-settings.png"))
+	get_tree().quit()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -155,27 +170,22 @@ func _fill_games() -> void:
 	for address in found:
 		var g: Dictionary = found[address]
 		shown[address] = true
-		games_box.add_child(_join_button("%s's game   %d of %d players   %s" % [g["name"], g["players"], g["max"], address], address))
+		_join_button("%s's game" % g["name"], "%d of %d players   %s" % [g["players"], g["max"], address], "On your network", Ui.GOOD, address)
 	for address in Settings.recent:
 		if not shown.has(address):
-			games_box.add_child(_join_button("Joined before:  %s" % address, address))
-	if games_box.get_child_count() == 0:
-		var none := Label.new()
-		none.text = "No games found on your network yet." if listener != null else "Another game on this PC is already listening for games."
-		none.modulate = Color(1.0, 1.0, 1.0, 0.6)
-		none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		games_box.add_child(none)
+			_join_button(address, "", "Joined before", Ui.DIM, address)
+	if shown.is_empty() and Settings.recent.is_empty():
+		Ui.hint(games_box, "No games found on your network yet." if listener != null else "Another game on this PC is already listening for games.")
 
 
-func _join_button(text: String, address: String) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(0.0, 36.0)
+func _join_button(title: String, under: String, tag: String, tag_color: Color, address: String) -> void:
+	var b := Ui.card(games_box, 1 if under != "" else 0, 54.0 if under != "" else 38.0)
+	Ui.write_card(b, title, tag, tag_color, [under] if under != "" else [], true)
+	b.tooltip_text = "Join %s" % address
 	b.disabled = buttons[0].disabled
 	b.pressed.connect(func():
 		ip_edit.text = address
 		_start_join())
-	return b
 
 
 ## A line typed into a stand-alone server's window.
@@ -330,73 +340,112 @@ func _build_menu() -> void:
 	add_child(layer)
 	menu = Control.new()
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	menu.theme = Ui.theme()
 	layer.add_child(menu)
 
-	var back := ColorRect.new()
-	back.color = Color(0.07, 0.13, 0.13)
+	# Dark at the edges and a little lighter behind the card.
+	var glow := Gradient.new()
+	glow.set_color(0, Color(0.12, 0.2, 0.19))
+	glow.set_color(1, Ui.INK)
+	var picture := GradientTexture2D.new()
+	picture.gradient = glow
+	picture.fill = GradientTexture2D.FILL_RADIAL
+	picture.fill_from = Vector2(0.5, 0.45)
+	picture.fill_to = Vector2(1.05, 0.45)
+	picture.width = 256
+	picture.height = 256
+	var back := TextureRect.new()
+	back.texture = picture
+	back.stretch_mode = TextureRect.STRETCH_SCALE
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	menu.add_child(back)
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	menu.add_child(center)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", Ui.panel_style(34.0))
+	center.add_child(card)
 
 	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(420.0, 0.0)
-	box.add_theme_constant_override("separation", 12)
-	center.add_child(box)
+	box.custom_minimum_size = Vector2(460.0, 0.0)
+	box.add_theme_constant_override("separation", 10)
+	card.add_child(box)
 
 	var title := Label.new()
 	title.text = "Survival Game"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 52)
+	title.add_theme_font_size_override("font_size", 44)
+	title.add_theme_color_override("font_color", Color.WHITE)
 	box.add_child(title)
-
-	var blurb := Label.new()
-	blurb.text = "Gather, explore, and survive. Alone or with friends."
+	var blurb := Ui.hint(box, "Gather, explore, and survive. Alone or with friends.")
 	blurb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	blurb.modulate = Color(1.0, 1.0, 1.0, 0.7)
-	box.add_child(blurb)
-	box.add_child(_spacer(12.0))
+	blurb.add_theme_font_size_override("font_size", 15)
+	box.add_child(_spacer(4.0))
+	box.add_child(Ui.rule())
+	box.add_child(_spacer(2.0))
 
+	Ui.heading(box, "Your name")
 	name_edit = LineEdit.new()
-	name_edit.placeholder_text = "Your name"
+	name_edit.placeholder_text = "What others will see you as"
 	name_edit.max_length = 20
 	box.add_child(name_edit)
+	box.add_child(_spacer(4.0))
 
-	box.add_child(_button("Play solo", _start_solo))
-	box.add_child(_button("Host a game", _start_host))
+	Ui.heading(box, "Start a game")
+	var play := HBoxContainer.new()
+	play.add_theme_constant_override("separation", 10)
+	box.add_child(play)
+	var solo := Ui.primary(_button("Play alone", _start_solo))
+	solo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	play.add_child(solo)
+	var host := _button("Host for friends", _start_host)
+	host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	play.add_child(host)
 	new_box = CheckBox.new()
 	new_box.text = "Start a new world (erases the saved one)"
+	new_box.add_theme_font_size_override("font_size", 14)
 	box.add_child(new_box)
+	box.add_child(_spacer(4.0))
 
+	Ui.heading(box, "Join a friend's game")
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	box.add_child(row)
 	ip_edit = LineEdit.new()
-	ip_edit.placeholder_text = "Host address, e.g. 192.168.1.20"
+	ip_edit.placeholder_text = "Their address, e.g. 192.168.1.20"
 	ip_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(ip_edit)
-	row.add_child(_button("Join", _start_join))
-
-	var heading := Label.new()
-	heading.text = "Games on your network"
-	heading.modulate = Color(1.0, 0.85, 0.5)
-	box.add_child(heading)
+	var join := _button("Join", _start_join)
+	join.custom_minimum_size = Vector2(90.0, 0.0)
+	row.add_child(join)
 	games_box = VBoxContainer.new()
 	games_box.add_theme_constant_override("separation", 6)
 	box.add_child(games_box)
-	box.add_child(_spacer(6.0))
-
-	settings = SettingsUi.new()
-	layer.add_child(settings)
-	box.add_child(_button("Settings", settings.open))
 
 	status = Label.new()
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status.modulate = Color(1.0, 0.85, 0.5)
+	status.add_theme_color_override("font_color", Ui.ACCENT)
 	box.add_child(status)
+
+	box.add_child(Ui.rule())
+	settings = SettingsUi.new()
+	layer.add_child(settings)
+	settings.backdrop.color = Ui.INK
+	var foot := HBoxContainer.new()
+	box.add_child(foot)
+	var gear := Ui.quiet(Button.new())
+	gear.text = "Settings"
+	gear.pressed.connect(settings.open)
+	foot.add_child(gear)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(gap)
+	var leave := Ui.quiet(Button.new())
+	leave.text = "Quit"
+	leave.pressed.connect(func(): get_tree().quit())
+	foot.add_child(leave)
 
 
 func _button(text: String, action: Callable) -> Button:

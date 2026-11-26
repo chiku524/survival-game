@@ -5,6 +5,7 @@ extends PanelContainer
 
 const Settings := preload("res://src/settings.gd")
 const Items := preload("res://src/items.gd")
+const Ui := preload("res://src/ui.gd")
 
 ## What to show, and how to tell it is done.
 const STEPS := [
@@ -21,6 +22,8 @@ const LAST := "That is the basics. [Tab] shows your skills, [N] the map, and [C]
 
 var player
 var label: Label
+var title: Label
+var bar: ProgressBar
 var step := 0
 var last_hunger := 100.0
 var ate := false
@@ -28,18 +31,27 @@ var farewell := 0.0
 
 
 func _ready() -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.07, 0.11, 0.11, 0.8)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(12)
+	var style := Ui.box(Color(Ui.PANEL, 0.86), 10, 16.0, 13.0, Ui.LINE, 1)
 	add_theme_stylebox_override("panel", style)
+	theme = Ui.theme()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	position.x = 24.0
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 7)
+	add_child(box)
+	title = Ui.heading(box, "First steps")
+	bar = ProgressBar.new()
+	bar.custom_minimum_size = Vector2(330.0, 4.0)
+	bar.show_percentage = false
+	bar.max_value = STEPS.size()
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(bar)
 	label = Label.new()
 	label.custom_minimum_size = Vector2(330.0, 0.0)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	add_child(label)
+	box.add_child(label)
 
 
 func _done(what: String) -> bool:
@@ -76,8 +88,12 @@ func _process(delta: float) -> void:
 		step += 1
 		ate = false
 	if step < STEPS.size():
-		label.text = "First steps  (%d of %d)\n%s" % [step + 1, STEPS.size(), _keys(STEPS[step][0])]
+		title.text = "FIRST STEPS   %d OF %d" % [step + 1, STEPS.size()]
+		bar.value = step
+		label.text = _keys(STEPS[step][0])
 		return
+	title.text = "FIRST STEPS   DONE"
+	bar.value = STEPS.size()
 	label.text = _keys(LAST)
 	farewell += delta
 	if farewell > 20.0:

@@ -10,6 +10,10 @@ const CivUi := preload("res://src/civ_ui.gd")
 const Settings := preload("res://src/settings.gd")
 const SettingsUi := preload("res://src/settings_ui.gd")
 const TutorialScript := preload("res://src/tutorial.gd")
+const Ui := preload("res://src/ui.gd")
+
+## The kinds of thing to make, for the row of choices over the list.
+const KINDS := ["All", "Tools", "Weapons", "Wear", "Supplies", "Materials"]
 
 var player
 var bars := {}
@@ -25,6 +29,12 @@ var build_buttons: Array[Button] = []
 var xp_label: Label
 var skill_labels := {}
 var skill_bars := {}
+var skill_rows := {}
+## Which kind of thing the list of recipes is showing.
+var craft_kind := "All"
+var craft_ready: CheckBox
+var craft_none: Label
+var menu_hint: Label
 ## The chest being looked into, or -1.
 var chest_id := -1
 var chest_items := {}
@@ -163,6 +173,8 @@ func write_help() -> void:
 	help.text += "%s: craft, build, skills, settings   %s: eat   %s: bandage   %s: trade\n" % [k.call("menu"), k.call("eat"), k.call("bandage"), k.call("trade")]
 	help.text += "%s: civilization   %s: map   %s: view   %s: sound on/off\n" % [k.call("civ"), k.call("map"), k.call("view"), k.call("mute")]
 	help.text += "Esc: release mouse, then Q: quit to menu"
+	if menu_hint != null:
+		menu_hint.text = "%s beside another player: trade      %s: your civilization      %s: map      Better trees and ore lie further from the middle of the island." % [k.call("trade"), k.call("civ"), k.call("map")]
 
 
 # --- Fishing ----------------------------------------------------------------
@@ -263,10 +275,16 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.button_index != MOUSE_BUTTON_WHEEL_UP and event.button_index != MOUSE_BUTTON_WHEEL_DOWN:
 		return
+	# The first list is the one to scroll when the pointer is on none.
 	var pick: ScrollContainer = null
 	for list in menu.find_children("*", "ScrollContainer", true, false):
-		if list.is_visible_in_tree() and (pick == null or list.get_global_rect().has_point(event.position)):
+		if not list.is_visible_in_tree():
+			continue
+		var under: bool = list.get_global_rect().has_point(event.position)
+		if pick == null or under:
 			pick = list
+		if under:
+			break
 	if pick != null:
 		pick.scroll_vertical += 70 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -70
 	get_viewport().set_input_as_handled()
@@ -317,26 +335,11 @@ func _fill_chest() -> void:
 			if amount <= 0:
 				continue
 			any = true
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 6)
-			column.add_child(row)
-			var label := Label.new()
-			label.text = "%s  x%d" % [item, amount]
-			label.custom_minimum_size = Vector2(230.0, 0.0)
-			row.add_child(label)
-			for all in [false, true]:
-				var move: int = amount if all else 1
-				var b := Button.new()
-				b.text = "All" if all else "1"
-				b.custom_minimum_size = Vector2(54.0, 34.0)
-				b.focus_mode = Control.FOCUS_NONE
-				b.pressed.connect(_on_chest_move.bind(side, item, move))
-				row.add_child(b)
+			var line := Ui.row(column, "%s   x%d" % [item, amount])
+			Ui.small(line, "Store" if side == 0 else "Take", _on_chest_move.bind(side, item, 1))
+			Ui.small(line, "All", _on_chest_move.bind(side, item, amount))
 		if not any:
-			var empty := Label.new()
-			empty.text = "(nothing)"
-			empty.modulate = Color(1.0, 1.0, 1.0, 0.6)
-			column.add_child(empty)
+			Ui.hint(column, "  Nothing here." if side == 1 else "  You carry nothing.")
 
 
 func _on_chest_move(side: int, item: String, amount: int) -> void:
@@ -344,45 +347,15 @@ func _on_chest_move(side: int, item: String, amount: int) -> void:
 
 
 func _build_chest() -> void:
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center.visible = false
-	add_child(center)
-	chest_panel = center
-
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.07, 0.11, 0.11, 0.93)
-	style.set_corner_radius_all(10)
-	style.set_content_margin_all(22)
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", style)
-	center.add_child(panel)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
-	panel.add_child(box)
-	var title := Label.new()
-	title.text = "Chest"
-	title.add_theme_font_size_override("font_size", 28)
-	box.add_child(title)
-	chest_title = title
+	var box := Ui.window(self, "Chest", toggle_menu)
+	chest_panel = box.get_meta("root")
+	chest_title = box.get_meta("title")
 	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 30)
+	columns.add_theme_constant_override("separation", 26)
 	box.add_child(columns)
-	for heading in ["You carry  (click to put in)", "Stored  (click to take out)"]:
-		var side := _column(columns, heading)
-		var scroll := ScrollContainer.new()
-		scroll.custom_minimum_size = Vector2(370.0, 420.0)
-		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		side.add_child(scroll)
-		var list := VBoxContainer.new()
-		list.add_theme_constant_override("separation", 4)
-		scroll.add_child(list)
-		chest_columns.append(list)
-	var hint := Label.new()
-	hint.text = "Tab or Esc closes this. What is stored stays there when you die."
-	hint.modulate = Color(1.0, 1.0, 1.0, 0.65)
-	box.add_child(hint)
+	for heading in ["You carry", "Stored here"]:
+		chest_columns.append(Ui.list(Ui.column(columns, heading), Vector2(390.0, 420.0)))
+	Ui.hint(box, "Store or take one at a time, or all at once. What is stored stays here when you die.")
 
 
 ## Grey out what the player cannot make right now, and say why.
@@ -391,121 +364,141 @@ func refresh_menu() -> void:
 		_fill_chest()
 	market.refresh()
 	civ.refresh()
+	var any := false
 	for i in craft_buttons.size():
 		var recipe: Dictionary = Items.RECIPES[i]
+		var item: String = recipe["item"]
 		var problem: String = player.world.craft_problem(recipe, player.inventory, player.skills, player.global_position)
-		var title: String = recipe["item"] + ("  (owned)" if problem == "Owned" else "")
-		var note: String = recipe["info"] if problem in ["", "Owned", "Not enough materials"] else problem
-		craft_buttons[i].text = "%s\n%s  -  %s" % [title, Items.cost_text(recipe["cost"]), note]
-		craft_buttons[i].disabled = problem != ""
-		# Something owned and worn can be mended for half the materials.
-		if problem == "Owned" and player.condition(recipe["item"]) < 1.0:
-			var mend: String = player.world.repair_problem(recipe, player.inventory, player.wear, player.global_position)
-			craft_buttons[i].text = "%s  (owned, %d%% left)\nRepair: %s%s" % [recipe["item"], ceili(player.condition(recipe["item"]) * 100.0), Items.cost_text(Items.repair_cost(recipe)), "" if mend == "" else "  -  " + mend]
-			craft_buttons[i].disabled = mend != ""
+		var usable: bool = problem == ""
+		var tag := "Can make"
+		var color: Color = Ui.GOOD
+		var cost: String = Items.cost_text(recipe["cost"])
+		if problem == "Owned":
+			tag = "Owned"
+			color = Ui.DIM
+			# Something owned and worn can be mended for half the materials.
+			if player.condition(item) < 1.0:
+				var mend: String = player.world.repair_problem(recipe, player.inventory, player.wear, player.global_position)
+				usable = mend == ""
+				tag = "Owned, %d%% left" % ceili(player.condition(item) * 100.0)
+				color = Ui.WARN
+				cost = "Repair: %s%s" % [Items.cost_text(Items.repair_cost(recipe)), "" if mend == "" else "  -  " + mend]
+		elif problem == "Not enough materials":
+			tag = "Need materials"
+			color = Ui.DIM
+		elif problem != "":
+			tag = problem
+			color = Ui.WARN
+		Ui.write_card(craft_buttons[i], item, tag, color, [cost, recipe["info"]], usable)
+		craft_buttons[i].visible = (craft_kind == "All" or kind_of(item) == craft_kind) and (usable or not craft_ready.button_pressed)
+		any = any or craft_buttons[i].visible
+	craft_none.visible = not any
 	for i in build_buttons.size():
 		var piece: Dictionary = StructureScript.PIECES[StructureScript.ORDER[i]]
-		build_buttons[i].disabled = not Items.can_afford(player.inventory, piece["cost"])
+		var can: bool = Items.can_afford(player.inventory, piece["cost"])
+		Ui.write_card(build_buttons[i], piece["name"], "Can build" if can else "Need materials", Ui.GOOD if can else Ui.DIM, [Items.cost_text(piece["cost"]), piece["info"]], can)
 	for skill in Skills.NAMES:
 		var xp: int = player.skills.get(skill, 0)
-		skill_labels[skill].text = "%s   %d" % [skill, Skills.level(xp)]
+		skill_labels[skill].text = "%d" % Skills.level(xp)
 		skill_bars[skill].value = Skills.progress(xp) * 100.0
-		skill_bars[skill].tooltip_text = "%d xp. %s" % [xp, Skills.INFO[skill]]
+		skill_rows[skill].tooltip_text = "%d xp. %s" % [xp, Skills.INFO[skill]]
+
+
+## Which of the KINDS something made belongs to.
+static func kind_of(item: String) -> String:
+	if item.ends_with("Spear") or item.ends_with("Sword") or item in ["Bow", "Arrow"]:
+		return "Weapons"
+	if item.ends_with("Armor") or item in ["Wooden Shield", "Fur Coat", "Leather Pack"]:
+		return "Wear"
+	if item.ends_with("Axe") or item.ends_with("Pickaxe") or item in ["Fishing Rod", "Knife", "Torch", "Battering Ram"]:
+		return "Tools"
+	if item.ends_with("Bar") or item == "Leather":
+		return "Materials"
+	return "Supplies"
 
 
 func _build_menu() -> void:
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center.visible = false
-	add_child(center)
-	menu = center
-
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.07, 0.11, 0.11, 0.93)
-	style.set_corner_radius_all(10)
-	style.set_content_margin_all(22)
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", style)
-	center.add_child(panel)
-
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 14)
-	panel.add_child(box)
-	var title := Label.new()
-	title.text = "Craft, build, and skills"
-	title.add_theme_font_size_override("font_size", 28)
-	box.add_child(title)
-
-	var columns := HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 22)
-	box.add_child(columns)
-
-	# The list of recipes is long, so it scrolls.
-	var craft_side := _column(columns, "Craft")
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(400.0, 500.0)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	craft_side.add_child(scroll)
-	var craft := VBoxContainer.new()
-	craft.add_theme_constant_override("separation", 6)
-	scroll.add_child(craft)
-	for i in Items.RECIPES.size():
-		var b := _menu_button(craft)
-		b.pressed.connect(_on_craft.bind(i))
-		craft_buttons.append(b)
-
-	var build := _column(columns, "Build")
-	for kind in StructureScript.ORDER:
-		var piece: Dictionary = StructureScript.PIECES[kind]
-		var b := _menu_button(build)
-		b.text = "%s\n%s  -  %s" % [piece["name"], Items.cost_text(piece["cost"]), piece["info"]]
-		b.pressed.connect(_on_build.bind(kind))
-		build_buttons.append(b)
-
-	var learned := _column(columns, "Skills")
-	for skill in Skills.NAMES:
-		skill_labels[skill] = Label.new()
-		learned.add_child(skill_labels[skill])
-		var bar := ProgressBar.new()
-		bar.custom_minimum_size = Vector2(200.0, 10.0)
-		bar.show_percentage = false
-		learned.add_child(bar)
-		skill_bars[skill] = bar
-
-	var hint := Label.new()
-	hint.text = "Tab or Esc closes this. Press T beside another player to trade, C for your civilization, N for the map. Better trees and ore lie further from the middle of the island. Point at a skill's bar for what it does."
-	hint.modulate = Color(1.0, 1.0, 1.0, 0.65)
-	box.add_child(hint)
-	var gear := Button.new()
-	gear.text = "Settings: mouse, sound, view, and keys"
-	gear.focus_mode = Control.FOCUS_NONE
-	gear.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var box := Ui.window(self, "Make and build", toggle_menu)
+	menu = box.get_meta("root")
+	var header: HBoxContainer = box.get_meta("header")
+	var gear := Ui.quiet(Button.new())
+	gear.text = "Settings"
+	gear.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	gear.pressed.connect(func():
 		open_panel(settings)
 		settings.open())
-	box.add_child(gear)
+	header.add_child(gear)
+	header.move_child(gear, header.get_child_count() - 2)
+
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 26)
+	box.add_child(columns)
+
+	# The list of recipes is long, so it is sorted into kinds and scrolls.
+	var craft_side := Ui.column(columns, "Craft", 450.0)
+	var kinds := HBoxContainer.new()
+	kinds.add_theme_constant_override("separation", 6)
+	craft_side.add_child(kinds)
+	var group := ButtonGroup.new()
+	for kind in KINDS:
+		var c := Ui.chip(kinds, kind, group)
+		c.button_pressed = kind == craft_kind
+		c.pressed.connect(func():
+			craft_kind = kind
+			refresh_menu())
+	craft_ready = CheckBox.new()
+	craft_ready.text = "Only what I can make right now"
+	craft_ready.focus_mode = Control.FOCUS_NONE
+	craft_ready.add_theme_font_size_override("font_size", 14)
+	craft_ready.toggled.connect(func(_on: bool): refresh_menu())
+	craft_side.add_child(craft_ready)
+	var craft := Ui.list(craft_side, Vector2(450.0, 430.0))
+	for i in Items.RECIPES.size():
+		var b := Ui.card(craft, 2, 74.0)
+		b.pressed.connect(_on_craft.bind(i))
+		craft_buttons.append(b)
+	craft_none = Ui.hint(craft, "  Nothing of this kind can be made right now.")
+
+	var build_side := Ui.column(columns, "Build", 390.0)
+	Ui.hint(build_side, "Pick a piece, then click the ground to place it.")
+	var build := Ui.list(build_side, Vector2(390.0, 477.0))
+	for kind in StructureScript.ORDER:
+		var b := Ui.card(build, 2, 74.0)
+		b.pressed.connect(_on_build.bind(kind))
+		build_buttons.append(b)
+
+	var learned := Ui.column(columns, "Skills", 220.0)
+	Ui.hint(learned, "Point at a skill for what it does.")
+	for skill in Skills.NAMES:
+		var line := VBoxContainer.new()
+		line.mouse_filter = Control.MOUSE_FILTER_STOP
+		line.add_theme_constant_override("separation", 3)
+		learned.add_child(line)
+		var top := HBoxContainer.new()
+		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line.add_child(top)
+		var skill_name := Label.new()
+		skill_name.text = skill
+		skill_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(skill_name)
+		skill_labels[skill] = Label.new()
+		skill_labels[skill].add_theme_color_override("font_color", Ui.ACCENT)
+		top.add_child(skill_labels[skill])
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(220.0, 6.0)
+		bar.show_percentage = false
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line.add_child(bar)
+		skill_bars[skill] = bar
+		skill_rows[skill] = line
+
+	box.add_child(Ui.rule())
+	menu_hint = Ui.hint(box, "")
+	write_help()
 
 
 func _column(parent: Control, heading: String) -> VBoxContainer:
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 6)
-	parent.add_child(col)
-	var label := Label.new()
-	label.text = heading
-	label.add_theme_font_size_override("font_size", 20)
-	label.modulate = Color(1.0, 0.85, 0.5)
-	col.add_child(label)
-	return col
-
-
-func _menu_button(parent: Control) -> Button:
-	var b := Button.new()
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(380.0, 54.0)
-	b.focus_mode = Control.FOCUS_NONE
-	parent.add_child(b)
-	return b
+	return Ui.column(parent, heading)
 
 
 func _on_craft(index: int) -> void:

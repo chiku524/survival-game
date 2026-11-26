@@ -5,6 +5,7 @@ extends Node
 const Items := preload("res://src/items.gd")
 const Civs := preload("res://src/civs.gd")
 const TownScript := preload("res://src/town.gd")
+const Ui := preload("res://src/ui.gd")
 
 const MAP_PIXELS := 620.0
 
@@ -18,6 +19,10 @@ var map_view: MapView
 var state := {"id": 0, "invites": [], "free": [], "asks": []}
 var heading: Label
 var info: Label
+var standing: Label
+var people_heading: Label
+var guests_heading: Label
+var gifts_side: Control
 var name_box: LineEdit
 var leader_tools: Control
 var leave: Button
@@ -28,72 +33,93 @@ var others: VBoxContainer
 
 
 func build() -> void:
-	var box: VBoxContainer = hud.market._panel("Civilization")
+	var box: VBoxContainer = Ui.window(hud, "Civilization", hud.toggle_menu)
 	panel = box.get_meta("root")
-	heading = box.get_child(0)
+	heading = box.get_meta("title")
+	# Your rank sits beside the name.
+	var header: HBoxContainer = box.get_meta("header")
+	standing = Label.new()
+	standing.add_theme_color_override("font_color", Ui.ACCENT)
+	standing.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header.add_child(standing)
+	header.move_child(standing, 1)
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 26)
 	box.add_child(columns)
 
-	var left: VBoxContainer = hud._column(columns, "Standing")
-	left.custom_minimum_size = Vector2(330.0, 0.0)
+	var left: VBoxContainer = Ui.column(columns, "Standing", 330.0)
 	info = Label.new()
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.custom_minimum_size = Vector2(330.0, 0.0)
+	info.add_theme_constant_override("line_spacing", 5)
 	left.add_child(info)
 	leader_tools = VBoxContainer.new()
+	leader_tools.add_theme_constant_override("separation", 8)
 	left.add_child(leader_tools)
+	leader_tools.add_child(Ui.rule())
+	Ui.heading(leader_tools, "Name and color")
 	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
 	leader_tools.add_child(row)
 	name_box = LineEdit.new()
 	name_box.max_length = 24
 	name_box.placeholder_text = "A new name"
-	name_box.custom_minimum_size = Vector2(220.0, 0.0)
+	name_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(name_box)
-	hud.market._button(row, "Rename", func(): player.world.request("civ_name", name_box.text))
+	Ui.small(row, "Rename", func(): player.world.request("civ_name", name_box.text)).custom_minimum_size = Vector2(80.0, 36.0)
 	row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
 	leader_tools.add_child(row)
 	for i in Civs.COLORS.size():
-		var swatch: Button = hud.market._button(row, "", func(): player.world.request("civ_color", i))
-		swatch.custom_minimum_size = Vector2(34.0, 34.0)
-		var style := StyleBoxFlat.new()
-		style.bg_color = Civs.COLORS[i]
-		style.set_corner_radius_all(4)
-		for part in ["normal", "hover", "pressed"]:
-			swatch.add_theme_stylebox_override(part, style)
-	leave = hud.market._button(left, "Leave this civilization", func(): player.world.request("civ_leave"))
+		var swatch: Button = Ui.small(row, "", func(): player.world.request("civ_color", i))
+		swatch.custom_minimum_size = Vector2(32.0, 32.0)
+		swatch.add_theme_stylebox_override("normal", Ui.box(Civs.COLORS[i], 16, 0.0, 0.0))
+		swatch.add_theme_stylebox_override("hover", Ui.box(Civs.COLORS[i].lightened(0.2), 16, 0.0, 0.0, Color.WHITE, 2))
+		swatch.add_theme_stylebox_override("pressed", Ui.box(Civs.COLORS[i], 16, 0.0, 0.0, Color.WHITE, 2))
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(gap)
+	leave = Ui.quiet(Button.new())
+	leave.text = "Leave this civilization"
+	leave.add_theme_color_override("font_color", Ui.BAD)
+	leave.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	leave.pressed.connect(func(): player.world.request("civ_leave"))
+	left.add_child(leave)
 
-	var middle: VBoxContainer = hud._column(columns, "Members")
-	people = hud.market._list(middle, Vector2(400.0, 260.0))
-	var label := Label.new()
-	label.text = "Players you can invite"
-	label.modulate = Color(1.0, 0.85, 0.5)
-	middle.add_child(label)
-	guests = hud.market._list(middle, Vector2(400.0, 150.0))
+	var middle: VBoxContainer = Ui.column(columns, "Members")
+	people_heading = middle.get_child(0)
+	people = Ui.list(middle, Vector2(400.0, 250.0))
+	guests_heading = Ui.heading(middle, "Players you can invite")
+	guests = Ui.list(middle, Vector2(400.0, 150.0))
 
-	var right: VBoxContainer = hud._column(columns, "Give to the treasury")
-	gifts = hud.market._list(right, Vector2(360.0, 210.0))
-	label = Label.new()
-	label.text = "Other civilizations"
-	label.modulate = Color(1.0, 0.85, 0.5)
-	right.add_child(label)
-	others = hud.market._list(right, Vector2(360.0, 200.0))
+	var right: VBoxContainer = Ui.column(columns, "Give to the treasury")
+	gifts_side = right
+	gifts = Ui.list(right, Vector2(370.0, 200.0))
+	Ui.heading(right, "Other civilizations")
+	others = Ui.list(right, Vector2(370.0, 200.0))
 
-	var hint := Label.new()
-	hint.text = "C or Esc closes this. N shows the map. Coins you give pay the upkeep; goods are used up. Both raise the level. War costs 100 coins and begins a day after it is declared."
-	hint.modulate = Color(1.0, 1.0, 1.0, 0.65)
-	box.add_child(hint)
+	box.add_child(Ui.rule())
+	Ui.hint(box, "Coins you give pay the upkeep; goods are used up. Both raise the level. War costs 100 coins and begins a day after it is declared.")
 
-	box = hud.market._panel("Map")
+	box = Ui.window(hud, "Map", hud.toggle_menu)
 	map_panel = box.get_meta("root")
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", Ui.box(Ui.SUNK, 9, 5.0, 5.0, Ui.LINE, 1))
+	box.add_child(frame)
 	map_view = MapView.new()
 	map_view.ui = self
 	map_view.custom_minimum_size = Vector2(MAP_PIXELS, MAP_PIXELS)
-	box.add_child(map_view)
-	hint = Label.new()
-	hint.text = "North is up. Gold squares are market towns; rings are claimed land. N or Esc closes this."
-	hint.modulate = Color(1.0, 1.0, 1.0, 0.65)
-	box.add_child(hint)
+	frame.add_child(map_view)
+	var key := HBoxContainer.new()
+	key.add_theme_constant_override("separation", 18)
+	box.add_child(key)
+	for entry in [[Color.WHITE, "You"], [Color(1.0, 0.85, 0.3), "Market town"], [Ui.DIM, "Rings: claimed land"]]:
+		var mark := Label.new()
+		mark.text = entry[1]
+		mark.add_theme_font_size_override("font_size", 14)
+		mark.add_theme_color_override("font_color", entry[0])
+		key.add_child(mark)
+	Ui.hint(key, "North is up.")
 
 
 func close() -> void:
@@ -128,23 +154,28 @@ func refresh() -> void:
 	var rank: int = state.get("rank", -1) if member else -1
 	leader_tools.visible = rank == 2
 	leave.visible = member
+	people_heading.text = "MEMBERS" if member else "INVITATIONS"
+	guests_heading.get_parent().get_child(guests_heading.get_index() + 1).visible = rank >= 1
+	guests_heading.visible = rank >= 1
 
 	if not member:
 		heading.text = "Civilization"
-		info.text = "You belong to no civilization.\n\nTo found one, build a Town Hall (Tab, then Build) on open ground well away from a market town and from anyone else's land. Or ask the leader or an officer of one to invite you."
+		standing.text = ""
+		info.text = "You belong to no civilization.\n\nTo found one, build a Town Hall (Tab, then Build) on open ground well away from a market town and from anyone else's land.\n\nOr ask the leader or an officer of one to invite you."
 		for invite in state["invites"]:
-			var row := HBoxContainer.new()
-			people.add_child(row)
-			_text(row, "%s invites you" % invite[1], 250.0)
-			hud.market._button(row, "Join", func(): world.request("civ_join", invite[0]))
+			var row := Ui.row(people, invite[1], "invites you to join")
+			Ui.small(row, "Join", func(): world.request("civ_join", invite[0]))
+		if state["invites"].is_empty():
+			Ui.hint(people, "  Nobody has invited you yet.")
+		Ui.hint(gifts, "  You have no treasury to give to.")
 	else:
 		heading.text = mine["name"]
+		standing.text = "%s  -  level %d" % [Civs.RANKS[rank], state["level"]]
 		var lines := PackedStringArray()
-		lines.append("You are its %s." % Civs.RANKS[rank].to_lower())
 		if state["next"] > 0:
-			lines.append("Level %d   (%d of %d points to level %d)" % [state["level"], state["points"], state["next"], state["level"] + 1])
+			lines.append("%d of %d points to level %d" % [state["points"], state["next"], state["level"] + 1])
 		else:
-			lines.append("Level %d, the highest" % state["level"])
+			lines.append("At the highest level")
 		lines.append("Members: %d of %d" % [state["members"].size(), state["limit"]])
 		lines.append("Outposts: %d of %d" % [state["outposts"], state["level"]])
 		lines.append("Land reaches %d m from the town hall" % int(Civs.hall_radius(state["level"])))
@@ -157,67 +188,62 @@ func refresh() -> void:
 		info.text = "\n".join(lines)
 
 		for m in state["members"]:
-			var row := HBoxContainer.new()
-			people.add_child(row)
-			_text(row, "%s%s\n%s%s" % [m[1], "  (you)" if m[4] else "", Civs.RANKS[m[2]], "" if m[3] else ", away"], 190.0)
+			var row := Ui.row(people, "%s%s" % [m[1], "  (you)" if m[4] else ""], "%s%s" % [Civs.RANKS[m[2]], "" if m[3] else ", away"])
 			if m[4]:
 				continue
 			if rank == 2:
 				if m[2] == 0:
-					hud.market._button(row, "Officer", func(): world.request("civ_rank", [m[0], 1]))
+					Ui.small(row, "Make officer", func(): world.request("civ_rank", [m[0], 1]))
 				else:
-					hud.market._button(row, "Member", func(): world.request("civ_rank", [m[0], 0]))
-					hud.market._button(row, "Leader", func(): world.request("civ_rank", [m[0], 2]))
+					Ui.small(row, "Make member", func(): world.request("civ_rank", [m[0], 0]))
+					Ui.small(row, "Make leader", func(): world.request("civ_rank", [m[0], 2]))
 			if rank >= 1 and m[2] < rank:
-				hud.market._button(row, "Remove", func(): world.request("civ_kick", m[0]))
+				Ui.small(row, "Remove", func(): world.request("civ_kick", m[0])).add_theme_color_override("font_color", Ui.BAD)
 		if rank >= 1:
 			for free in state["free"]:
-				var row := HBoxContainer.new()
-				guests.add_child(row)
-				_text(row, free[1], 250.0)
-				hud.market._button(row, "Invite", func(): world.request("civ_invite", free[0]))
+				var row := Ui.row(guests, free[1])
+				Ui.small(row, "Invite", func(): world.request("civ_invite", free[0]))
+			if state["free"].is_empty():
+				Ui.hint(guests, "  Nobody here is without a civilization.")
 
+		var any := false
 		for item in player.inventory:
 			var have: int = player.count(item)
 			if have <= 0 or (item != "Coins" and not Items.tradeable(item)):
 				continue
-			var row := HBoxContainer.new()
-			gifts.add_child(row)
-			_text(row, "%s  x%d" % [item, have], 170.0)
+			any = true
+			var row := Ui.row(gifts, "%s   x%d" % [item, have])
 			for amount in [1, 10]:
-				hud.market._button(row, str(amount), func(): world.request("civ_give", [item, amount]))
-			hud.market._button(row, "All", func(): world.request("civ_give", [item, have]))
+				Ui.small(row, str(amount), func(): world.request("civ_give", [item, amount]))
+			Ui.small(row, "All", func(): world.request("civ_give", [item, have]))
+		if not any:
+			Ui.hint(gifts, "  You carry nothing to give.")
 
 	var asked := {}
 	for ask in state["asks"]:
 		asked[ask[0]] = ask[1]
+	var shown := 0
 	for civ in world.civ_public["civs"]:
 		if civ["id"] == state["id"]:
 			continue
+		shown += 1
 		var now: String = world.civ_public["rel"].get(Civs.pair(civ["id"], state["id"]), "neutral") if member else "neutral"
-		var row := HBoxContainer.new()
-		others.add_child(row)
 		var note: String = world.relation_text(civ["id"], state["id"]) if member else "neutral"
 		if asked.has(civ["id"]):
 			note += ", offers %s" % ("an alliance" if asked[civ["id"]] == "ally" else "peace")
-		_text(row, "%s\nlevel %d, %s" % [civ["name"], civ["level"], note], 190.0)
+		var row := Ui.row(others, civ["name"], "level %d, %s" % [civ["level"], note])
 		if rank < 2:
 			continue
 		if now == "neutral":
-			hud.market._button(row, "Ally", func(): world.request("civ_rel", [civ["id"], "ally"]))
+			Ui.small(row, "Ally", func(): world.request("civ_rel", [civ["id"], "ally"]))
 		if now != "war":
-			hud.market._button(row, "War", func(): world.request("civ_rel", [civ["id"], "war"]))
+			Ui.small(row, "War", func(): world.request("civ_rel", [civ["id"], "war"])).add_theme_color_override("font_color", Ui.BAD)
 		if now != "neutral":
-			hud.market._button(row, "Peace" if now == "war" else "End", func(): world.request("civ_rel", [civ["id"], "neutral"]))
+			Ui.small(row, "Peace" if now == "war" else "End", func(): world.request("civ_rel", [civ["id"], "neutral"]))
 		if now == "war":
-			hud.market._button(row, "Yield", func(): world.request("civ_rel", [civ["id"], "surrender"]))
-
-
-func _text(parent: Control, text: String, width: float) -> void:
-	var label := Label.new()
-	label.text = text
-	label.custom_minimum_size = Vector2(width, 0.0)
-	parent.add_child(label)
+			Ui.small(row, "Yield", func(): world.request("civ_rel", [civ["id"], "surrender"]))
+	if shown == 0:
+		Ui.hint(others, "  There are no others yet.")
 
 
 ## The island from above, with towns, claimed land, and where you are.
