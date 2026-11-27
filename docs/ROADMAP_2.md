@@ -488,6 +488,50 @@ The plan above was for each game to send its keys and the server to do the walki
 - The table was not looked at in a screenshot. The sign was, once.
 - Not played by hand.
 
+**Built after that, chests have owners and building in the wilds has a limit:**
+
+- **A chest outside claimed land** opens for whoever built it and for the others of their civilization. Anyone else is told whose it is, and cannot take it apart either, full or empty. Its window is headed "Your chest" or with the builder's name. A chest from a world saved before chests had owners has none and opens for anyone.
+- **A limit in the wilds.** One player can have 60 pieces standing outside claimed land, and 2 more for each Building level after the first (80 at level 11). Everything built counts but town halls and outposts. Taking a piece apart makes room. The last ten, five, three, two, one, and none are told as they are built. Land a civilization claims does not count, so founding one lifts the limit there.
+- The count is made by the server when a piece is placed, by going through every building. Nothing new is saved or sent, so the network version is still 8.
+- A new test, `--test-wilds`, checks both: the chest's builder, a stranger, and a member of the builder's civilization; and with room for two pieces, that a third is refused, and that taking one apart lets one more be built. There are 44 tests.
+
+**Known gaps in these:**
+
+- **Everything else in the wilds can still be taken apart by anyone**, who gets the materials. Only chests are protected. A hut in the wilds is safe only as long as nobody wants its wood. Whether that is right is a question of what the wilds are for; it does keep an abandoned camp from standing for ever.
+- **A player cannot see how much room they have left** until the last ten pieces. Nothing on the build menu says, because a game is not told who built what.
+- **Nothing makes room by itself.** Pieces of a player who never comes back count against nobody else, but they stand for ever unless somebody takes them apart. Weather does not bring them down.
+- A piece counts against whoever built it, even after the land under it is claimed by somebody else's civilization and then let go.
+- The count goes through every building in the world each time a piece is placed. That is quick for thousands and was not timed for hundreds of thousands.
+- A chest in the wilds cannot be broken open in a war. War reaches buildings only on the enemy's land.
+- The two players in the test are one player with the chest's builder changed under it, as in the door and sign tests; no second game took part.
+- The numbers 60 and 2 are guesses. A plain house is about 25 pieces.
+- Not played by hand.
+
+**Built after that, rods in every tier, and tools and armor at the exchange:**
+
+- **Metal armor was already there** in all four metals. Nothing was added to it.
+- **Rods.** A copper, iron, cobalt, and star rod, each made at a workbench from one bar, three of the tier's wood, and three fiber. A rod holds the fish of its tier and below: the best fish hooked is the lesser of what Fishing allows and what the best rod carried holds. A rod lasts half as many casts as a tool of its tier lasts swings: 60, 100, 160, 240, 350. The best rod carried is the one used and the one that wears.
+- **This makes the plain rod worse than it was.** Before, Fishing level alone decided the fish. A player with Fishing 15 or more and only a plain rod now lands plain fish until they make a better rod.
+- **The exchange** takes offers to sell and to buy anything that wears out: tools, weapons, armor, shields, rods, coats, torches. Only an unused one can be offered; the server refuses when the one sold would have to be the worn one. The town still buys none of them.
+- **Two of one thing.** Buying something already carried leaves two with one count of wear between them. When that runs out one breaks and the other is new. Before this, the break emptied the slot, which could not matter when nobody could carry two.
+- Nothing new is sent between games, so the network version is still 8.
+- The fishing test checks that at Fishing level 35 a plain rod lands tier 1, with a copper rod tier 2, and with a star rod tier 3, and the casts each lasts. The market test checks an unused stone axe is taken as an offer, a worn one is refused with the reason, and that of two axes one breaks and the other is left unworn.
+
+**Known gaps in these:**
+
+- **No fish was landed with a metal rod.** The test asks the server what the best fish would be; it does not cast one. The catch in the test is still made with the plain rod.
+- **The new rods were not looked at**, in the hand or as icons. They are the plain rod with a metal reel and tip in the tier's colour.
+- **The exchange's list is long and has no sorting.** It is every item in the game in one column, now with about forty more. The window was looked at in one screenshot, which showed the top of the list and the new note under the buttons; a tool was not picked in it.
+- **Nobody is told why a better rod matters** when they hook nothing better; only the recipe says what a rod holds.
+- An offer for a tool sells one at a time unless the seller carries several unused, and making a second needs the first gone, since a tool is made only by someone who has none. Ten offers at a time is the limit.
+- Mending to sell costs half the materials, so a tool used once is dear to sell. Wear does not lower a price; a worn thing just cannot be sold.
+- Two of one thing in a chest or a trade still share one count of wear. How trading by hand treats worn things was not looked at.
+- A buyer cannot see what a tool or a suit of armor does from the exchange window.
+- Prices for these were not thought about: the window starts from the town's price for the tier, which is far below what the materials cost.
+- Not played by hand.
+
+**With that, every item of 2.4 is built.** Whether it is done by its own measure, that a player's house says something about how long they have played, needs somebody to play it.
+
 ### 2.5 A world worth walking (L)
 
 - **New: places to find.** Ruins, caves, wrecks, and old camps set by the world's seed, each with something worth the walk.

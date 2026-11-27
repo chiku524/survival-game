@@ -508,7 +508,7 @@ static func kind_of(item: String) -> String:
 		return "Weapons"
 	if item.ends_with("Armor") or item in ["Wooden Shield", "Fur Coat", "Leather Pack"]:
 		return "Wear"
-	if item.ends_with("Axe") or item.ends_with("Pickaxe") or item in ["Fishing Rod", "Knife", "Torch", "Battering Ram"]:
+	if item.ends_with("Axe") or item.ends_with("Pickaxe") or item.ends_with(" Rod") or item in ["Knife", "Torch", "Battering Ram"]:
 		return "Tools"
 	if item.ends_with("Bar") or item == "Leather":
 		return "Materials"

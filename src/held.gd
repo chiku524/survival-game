@@ -15,8 +15,12 @@ static func make(want: String) -> Node3D:
 	var wood: Material = Mat.timber()
 	var tier: int = Items.ITEMS[want]["tier"]
 	var head_mat: Material = Mat.make(HEAD_COLOR[tier], 0.8 if tier == 1 else 0.35)
-	if want == "Fishing Rod":
+	if Items.ITEMS[want].has("rod"):
 		Mat.add_mesh(tool, Mat.limb(), wood, Vector3(0.0, 0.85, 0.0), Vector3(0.022, 1.7, 0.022))
+		if tier > 1:
+			# A metal reel by the grip and a metal tip.
+			Mat.add_mesh(tool, Mat.limb(), head_mat, Vector3(0.03, 0.34, 0.0), Vector3(0.05, 0.09, 0.05))
+			Mat.add_mesh(tool, Mat.limb(), head_mat, Vector3(0.0, 1.62, 0.0), Vector3(0.028, 0.16, 0.028))
 		var tip := Node3D.new()
 		tip.name = "Tip"
 		tip.position.y = 1.7

@@ -47,6 +47,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_farm(shot_path)
 	elif on["meals"]:
 		_test_meals(shot_path)
+	elif on["wilds"]:
+		_test_wilds()
 	elif on["house"]:
 		_test_house(shot_path)
 	elif on["seen"]:
@@ -312,6 +314,18 @@ func _test_fishing() -> void:
 		if Items.RECIPES[i]["item"] == "Fishing Rod":
 			player.craft(i)
 	await get_tree().create_timer(0.3).timeout
+	# A practised angler lands no better fish than the rod will hold.
+	request("test_xp", {"Fishing": Skills.xp_for(35)})
+	await get_tree().create_timer(0.3).timeout
+	var angler: Dictionary = _char(1)
+	var plain: int = fish_top(angler)
+	angler["inventory"]["Copper Rod"] = 1
+	var copper: String = "%s tier %d" % [Items.best_rod(angler["inventory"]), fish_top(angler)]
+	angler["inventory"]["Star Rod"] = 1
+	var star: String = "%s tier %d" % [Items.best_rod(angler["inventory"]), fish_top(angler)]
+	angler["inventory"].erase("Copper Rod")
+	angler["inventory"].erase("Star Rod")
+	print("TEST rods: Fishing level %d: a plain rod lands tier %d, %s, %s; uses %d, %d, %d" % [Skills.level_of(player.skills, "Fishing"), plain, copper, star, Items.max_uses("Fishing Rod"), Items.max_uses("Copper Rod"), Items.max_uses("Star Rod")])
 
 	# Walk outwards from the start until there is water, then step back.
 	var water := Vector3.ZERO
@@ -390,6 +404,22 @@ func _test_market(shot_path: String) -> void:
 	request("offer_cancel", hud.market.state["mine"][0][0])
 	await get_tree().create_timer(0.4).timeout
 	print("TEST cancelled: inventory=%s offers=%d" % [player.inventory, hud.market.state["mine"].size()])
+	# A tool can be offered unused, and not worn. Two carried: when the worn
+	# one breaks the other is new.
+	request("offer", ["sell", "Stone Axe", 1, 40])
+	await get_tree().create_timer(0.4).timeout
+	var unused: String = "axes=%d offers=%d" % [player.count("Stone Axe"), hud.market.state["mine"].size()]
+	for offer in hud.market.state["mine"]:
+		if offer[2] == "Stone Axe":
+			request("offer_cancel", offer[0])
+	await get_tree().create_timer(0.4).timeout
+	request("test_wear", {"Stone Axe": 1})
+	request("offer", ["sell", "Stone Axe", 1, 40])
+	await get_tree().create_timer(0.4).timeout
+	var worn: String = "axes=%d offers=%d message='%s'" % [player.count("Stone Axe"), hud.market.state["mine"].size(), player.message]
+	_char(1)["inventory"]["Stone Axe"] = 2
+	_wear(1, "Stone Axe")
+	print("TEST gear: unused: %s; worn: %s; two, and one breaks: axes=%d worn=%s" % [unused, worn, int(_char(1)["inventory"]["Stone Axe"]), _char(1)["wear"].has("Stone Axe")])
 	hud.toggle_menu()
 
 	player.global_position = town.bank.global_position + Vector3(0.0, 0.6, -3.0)
@@ -2557,6 +2587,68 @@ func _test_grown() -> Array:
 		if plot.planted:
 			return [plot.growth, plot]
 	return [0.0, null]
+
+
+## `--test-wilds`: a chest outside claimed land opens only for whoever built
+## it, and one player can only build so much out there.
+func _test_wilds() -> void:
+	await get_tree().create_timer(2.0).timeout
+	var camp: Vector3 = _test_camp()
+	var me: String = peer_key[1]
+	player.global_position = camp + Vector3(0.0, 0.6, 3.0)
+	request("test_set", {"Wood": 60})
+	await get_tree().create_timer(0.4).timeout
+	request_place("chest", camp, 0.0)
+	await get_tree().create_timer(0.4).timeout
+	var chest = structures.values().filter(func(piece): return piece.kind == "chest")[0]
+	request("chest_open", chest.id)
+	request("chest_put", [chest.id, "Wood", 5])
+	await get_tree().create_timer(0.4).timeout
+	var mine: String = "title='%s' holds=%s" % [hud.chest_title.text, chest.items]
+	hud.close_menu()
+	# The same chest, built by somebody else.
+	characters["someone else"] = {"name": "Brannoch", "civ": 0}
+	chest.owner_key = "someone else"
+	request("chest_open", chest.id)
+	request("chest_take", [chest.id, "Wood", 5])
+	await get_tree().create_timer(0.4).timeout
+	var kept_out: String = "open=%s holds=%s message='%s'" % [hud.chest_panel.visible, chest.items, player.message]
+	chest.items = {}
+	request_remove(chest.id)
+	await get_tree().create_timer(0.4).timeout
+	print("TEST chest owner: mine: %s; another's: %s; taking it apart empty: there=%s message='%s'" % [mine, kept_out, structures.has(chest.id), player.message])
+	# Somebody of the same civilization may open it.
+	characters["someone else"]["civ"] = 7
+	_char(1)["civ"] = 7
+	request("chest_open", chest.id)
+	await get_tree().create_timer(0.4).timeout
+	print("TEST chest shared: open=%s title='%s'" % [hud.chest_panel.visible, hud.chest_title.text])
+	hud.close_menu()
+	_char(1)["civ"] = 0
+	characters.erase("someone else")
+	chest.owner_key = me
+	# Room for two more pieces, and no more.
+	var allowed: int = wild_limit(_char(1))
+	wild_room = wild_built(me) + 2
+	var said: Array = []
+	for i in 3:
+		var at := Vector3(camp.x + 3.0 + i * 1.5, 0.0, camp.z - 4.0)
+		request_place("sign", Vector3(at.x, terrain.height_at(at.x, at.z), at.z), 0.0)
+		await get_tree().create_timer(0.3).timeout
+		said.append(player.message)
+	var signs: Array = structures.values().filter(func(piece): return piece.kind == "sign")
+	var stood: int = signs.size()
+	var free: Vector3 = signs[0].position
+	request_remove(signs[0].id)
+	await get_tree().create_timer(0.3).timeout
+	request_place("sign", free, 0.0)
+	await get_tree().create_timer(0.3).timeout
+	var again: int = structures.values().filter(func(piece): return piece.kind == "sign").size()
+	wild_room = Balance.WILD_PIECES
+	request("test_xp", {"Building": Skills.xp_for(11)})
+	await get_tree().create_timer(0.3).timeout
+	print("TEST wild limit: at level 1 %d; with room for two: signs=%d %s; one taken apart and built again: signs=%d built=%d; at level %d %d" % [allowed, stood, said, again, wild_built(me), Skills.level_of(player.skills, "Building"), wild_limit(_char(1))])
+	get_tree().quit()
 
 
 ## `--test-meals`: the dishes are cooked at a fire, each helps in its own way

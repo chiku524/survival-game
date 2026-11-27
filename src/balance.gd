@@ -245,6 +245,10 @@ const TABLE_FOOD := 1.25
 const TABLE_MEAL := 1.25
 ## The most letters a sign holds.
 const SIGN_LETTERS := 24
+## How many pieces one player can have standing outside claimed land, and how
+## many more each Building level after the first allows.
+const WILD_PIECES := 60
+const WILD_PIECES_PER_LEVEL := 2
 ## The skill level that opens each tier of resource (index 0 is unused).
 const TIER_LEVEL := [1, 1, 15, 35, 55, 75]
 ## How much more experience a higher tier is worth.

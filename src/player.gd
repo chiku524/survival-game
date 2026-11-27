@@ -942,7 +942,7 @@ func _update_hand() -> void:
 			break
 		want = Items.best_tool(inventory, kind)
 	if fishing != Fishing.NONE:
-		want = "Fishing Rod"
+		want = Items.best_rod(inventory)
 	if want == hand_item:
 		return
 	hand_item = want
@@ -957,7 +957,7 @@ func _update_hand() -> void:
 		return
 	var tool: Node3D = Held.make(want)
 	hand.add_child(tool)
-	if want == "Fishing Rod":
+	if Items.ITEMS[want].has("rod"):
 		# Held out to the right, leaning forward over the water.
 		tool.position = Vector3(0.12, 0.0, -0.2)
 		tool.rotation = Vector3(-0.8, 0.0, -0.35)
@@ -1102,7 +1102,7 @@ func corrected(at: Vector3) -> void:
 ## The patch of open water under the crosshair, or null if there is none in
 ## reach or the player has no rod.
 func _cast_point() -> Variant:
-	if count("Fishing Rod") <= 0 or fishing != Fishing.NONE or build_kind != "":
+	if Items.best_rod(inventory) == "" or fishing != Fishing.NONE or build_kind != "":
 		return null
 	var from: Vector3 = _eye()
 	var dir: Vector3 = -camera.global_transform.basis.z

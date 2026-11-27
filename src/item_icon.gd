@@ -47,6 +47,8 @@ static func look(item: String) -> Array:
 	if item.ends_with("Fish") or item.ends_with("Trout") or item.ends_with("Pike") or item.ends_with("Sturgeon") or item.ends_with("Deepfin"):
 		var raw: Color = [Color.WHITE, Color(0.6, 0.7, 0.78), Color(0.55, 0.72, 0.6), Color(0.5, 0.62, 0.5), Color(0.6, 0.6, 0.7), Color(0.45, 0.6, 0.9)][tier]
 		return ["fish", raw if info.has("cooks_to") else Color(0.8, 0.56, 0.28).lerp(raw, 0.2), DARK]
+	if info.has("rod"):
+		return ["rod", HANDLE, BONE if tier == 1 else METAL[tier]]
 	match item:
 		"Bow":
 			return ["bow", HANDLE, BONE]
@@ -54,8 +56,6 @@ static func look(item: String) -> Array:
 			return ["arrow", METAL[1], BONE]
 		"Torch":
 			return ["torch", Color(1.0, 0.55, 0.15), Color(1.0, 0.86, 0.4)]
-		"Fishing Rod":
-			return ["rod", HANDLE, BONE]
 		"Battering Ram":
 			return ["ram", WOODS[2], METAL[2]]
 		"Berries":

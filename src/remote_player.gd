@@ -164,7 +164,7 @@ func hold(item: String) -> void:
 		tool.rotation.x = -0.9
 	elif item == "Torch":
 		tool.rotation.x = -1.25
-	elif item == "Fishing Rod":
+	elif item.ends_with(" Rod"):
 		tool.rotation.x = -1.6
 	elif item.ends_with("Spear"):
 		tool.rotation.x = -1.95

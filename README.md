@@ -21,7 +21,7 @@ Playable prototype, built with [Godot 4](https://godotengine.org/) (made on 4.7)
 - Health, hunger, thirst, stamina, and warmth; sprinting burns food and water faster, long falls hurt, and cold nights, rain, and water chill you
 - Gathering wood, stone, berries, and fiber; used-up trees, rocks, and bushes grow back over time
 - Eleven skills that level up as you use them and are never lost, and five tiers of trees, ore, fish, and tools that they open up
-- Crafting: axes, pickaxes, and spears in stone and four metals, swords in the four metals, plus a fishing rod, hide and leather armor, a fur coat, a shield, a knife, a torch, a waterskin, a leather pack, bandages, salve, stew, and dried meat
+- Crafting: axes, pickaxes, and spears in stone and four metals, swords in the four metals, fishing rods in wood and the four metals, plus hide and leather armor, a fur coat, a shield, a knife, a torch, a waterskin, a leather pack, bandages, salve, stew, and dried meat
 - A view through the eyes or from behind the shoulder: press V to change
 - Fishing: cast into open water, then press a random run of keys before the time runs out
 - Building: floors, walls of wood or stone, windows, doors that open and lock, stairs, a second storey, and roofs that snap together into houses, plus campfires, beds, furnaces, workbenches, and chests
@@ -126,7 +126,8 @@ There are nine market towns, each a ring of lanterns around a tall banner. New c
 
 ![The exchange](docs/exchange.png)
 
-- **The exchange:** press **E** at the stall. Pick an item, set how many and a price, and offer to sell or to buy. If someone has a matching offer the deal is done at once, at the price of the offer that was waiting; otherwise yours waits, even while you are away, and is filled when someone matches it. Goods or coins you are owed wait at any exchange for you to collect. Sellers pay a 5% fee. You can have ten offers at a time, and tools and armor cannot be sold there.
+- **The exchange:** press **E** at the stall. Pick an item, set how many and a price, and offer to sell or to buy. If someone has a matching offer the deal is done at once, at the price of the offer that was waiting; otherwise yours waits, even while you are away, and is filled when someone matches it. Goods or coins you are owed wait at any exchange for you to collect. Sellers pay a 5% fee. You can have ten offers at a time.
+- **Tools, weapons, and armor at the exchange:** anything that wears out can be offered to other players, but only unused. One that has been used has to be mended first. The town itself does not buy them. If you buy one of something you already carry, the worn one breaks first and the other is then new.
 - **Hand to hand:** stand beside another player and both press **T**. Each puts goods or coins into the deal, and it happens only when both have confirmed; changing an offer clears both confirmations. This works anywhere and includes tools, with their wear.
 
 ### Civilizations
@@ -191,7 +192,9 @@ War between civilizations:
 ![A chest beside what you carry](docs/chest.png)
 
 - **Dying:** you keep your skills, your tools, and your armor, and wake at your bed or the starting shore. Everything else you carried is left in a bag where you fell. The bag lasts five minutes and anyone can pick it up.
-- **Chests:** build a chest and press **E** on it to move things in and out. What is in a chest stays there when you die. A chest holds 300 weight and cannot be taken apart until it is empty. For now anyone can open any chest.
+- **Chests:** build a chest and press **E** on it to move things in and out. What is in a chest stays there when you die. A chest holds 300 weight and cannot be taken apart until it is empty.
+- **Whose chest:** a chest outside claimed land opens only for whoever built it and for the others of their civilization. Nobody else can open it or take it apart. On a civilization's land a chest is for its members.
+- **Building in the wilds:** one player can have 60 pieces standing outside claimed land, and 2 more for each Building level after the first. Taking a piece apart makes room for another, and a message counts down the last few. There is no limit on a civilization's own land.
 - **Weight:** everything has a weight, shown under your inventory. Carry more than 80 and you slow to a trudge and cannot sprint.
 - **Wear:** tools, the fishing rod, and armor wear out with use and then break. A stone tool lasts 120 swings and a star one 700; the inventory shows what is left once something is worn. Open the menu to repair anything worn for half its materials, at a workbench for metal tools.
 - **Night:** it is dark from about seven in the evening to five in the morning, dark enough that away from a fire, a town's lanterns, or a torch you see little but shapes.
@@ -295,7 +298,8 @@ There are five tiers of material:
 - **Where:** each tier belongs to a region; see Regions above. Better trees have differently coloured leaves, and ore shows as coloured nuggets in the rock.
 - **What you need:** the skill level, and an axe or pickaxe at most one tier below. A stone axe chops hardwood; a copper axe chops redwood. A tool of the same tier or better doubles what you get.
 - **Metal tools:** build a **furnace** to smelt two ore and one wood into a bar, and a **workbench** to make an axe, pickaxe, or spear from bars and that tier's wood. You must be standing close to them.
-- **Fish:** half the time you hook the best fish your Fishing level allows. Better fish ask for more keys with less time for each.
+- **Fish:** half the time you hook the best fish your Fishing level allows and your rod will hold. Better fish ask for more keys with less time for each.
+- **Rods:** the plain fishing rod holds only the plainest fish. A copper, iron, cobalt, or star rod, made at a workbench from one bar, three of that tier's wood, and three fiber, holds the fish of its tier and below, and lasts longer: 60 casts for the plain rod, 100 for copper, up to 350 for star.
 
 ### Fishing
 
@@ -570,7 +574,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--screenshot=PATH` | Save a screenshot and quit (`--delay=SECONDS` to wait first) |
 | `--test-survival` | Self-test: craft everything, fight a wolf, and build a house |
 | `--test-taming` | Self-test: tame a wolf and check that it follows, stays, and goes back to its spot when pushed off it |
-| `--test-fishing` | Self-test: craft a rod, land a fish, and lose one to a wrong key |
+| `--test-fishing` | Self-test: craft a rod, land a fish, and lose one to a wrong key; at Fishing level 35 a plain rod still lands only the plainest fish, a copper rod the second kind, and a star rod the third |
 | `--rain` | Start with rain that does not stop |
 | `--server` | Host with nobody playing (use with Godot's `--headless`; `server.cmd` does both) |
 | `--new-world` | Erase the saved world and start again |
@@ -588,7 +592,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--no-accounts` | With `--server`: keep no accounts, and know players by their PC's id |
 | `--region=N` | With `--screenshot`: stand in region 1 to 5 |
 | `--look=deer` | With `--screenshot`: stand beside the first deer, boar, or wolf, which holds still for it. Add `--walking` to see it stride |
-| `--test-market` | Self-test: the safe zone, selling to the town, offers, and the bank |
+| `--test-market` | Self-test: the safe zone, selling to the town, offers, and the bank; an unused axe can be offered and a worn one cannot; and of two axes only the worn one breaks |
 | `--test-trade` | Self-test for a host and a client together: an exchange deal and a hand-to-hand trade |
 | `--test-civ` | Self-test: founding a civilization, giving, an outpost, upkeep, and taking the hall down |
 | `--max-players=N` | With `--host` or `--server`: how many can play, from 2 to 500 (8 if not given) |
@@ -630,6 +634,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-war` | Self-test for a host and a client together: blows, blocking, arrows, where fighting is refused, a declared war, and a town hall broken down |
 | `--test-civs` | Self-test for a host and a client together: inviting, ranks, land that keeps others out, a second town, and an alliance |
 | `--test-death` | Self-test: use a chest, wear out and mend a tool, die, and fetch the bag |
+| `--test-wilds` | Self-test: a chest in the wilds opens for its builder and their civilization and for nobody else, who cannot take it apart either; and with room for two more pieces a third is refused until one is taken apart |
 | `--test-skills` | Self-test: check that better trees and ore are locked, then smelt a bar and make a copper axe |
 | `--test-cheat` | Self-test: ask the server for things the character cannot pay for |
 | `--allow-test-requests` | On a server: let joining games run the self-tests against it |

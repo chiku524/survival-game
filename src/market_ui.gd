@@ -61,7 +61,7 @@ func build() -> void:
 	_wide(middle, "Sell to the town now", _on_town_sell)
 	_wide(middle, "Offer to sell at this price", _on_offer.bind("sell"))
 	_wide(middle, "Offer to buy at this price", _on_offer.bind("buy"))
-	Ui.hint(middle, "An offer is filled at once if someone has a matching one, and otherwise waits, even while you are away. Sellers pay a 5% fee. Tools cannot be sold here.", 330.0)
+	Ui.hint(middle, "An offer is filled at once if someone has a matching one, and otherwise waits, even while you are away. Sellers pay a 5% fee. Tools, weapons, and armor can be offered only unused, and the town does not buy them.", 330.0)
 
 	var right: VBoxContainer = Ui.column(columns, "3. Your offers")
 	mine = Ui.list(right, Vector2(330.0, 330.0))
@@ -131,7 +131,7 @@ func refresh() -> void:
 	purse.text = "%d coins" % player.count("Coins")
 	var book: Dictionary = state.get("book", {})
 	for item in Items.ITEMS:
-		if not Items.tradeable(item):
+		if not Items.on_exchange(item):
 			continue
 		var b := Ui.card(goods, 0, 36.0)
 		b.toggle_mode = true
@@ -145,7 +145,7 @@ func refresh() -> void:
 
 	var entry: Dictionary = book.get(picked, {})
 	detail_name.text = picked
-	var lines := PackedStringArray(["You have %d" % player.count(picked), "The town pays %d each" % Items.value_of(picked)])
+	var lines := PackedStringArray(["You have %d" % player.count(picked), "The town pays %d each" % Items.value_of(picked) if Items.tradeable(picked) else "The town does not buy these"])
 	lines.append("Last sold for %s" % (str(entry["last"]) if entry.get("last", 0) > 0 else "-"))
 	lines.append("Cheapest seller: %s" % ("%d each, %d on offer" % entry["sell"] if entry.has("sell") else "nobody"))
 	lines.append("Best buyer: %s" % ("%d each, wants %d" % entry["buy"] if entry.has("buy") else "nobody"))

@@ -113,6 +113,8 @@ var time_of_day := 8.0
 var day := 1
 ## The day the weathering on show was reckoned for.
 var weather_day := -1
+## How many pieces a player may build outside claimed land at Building level 1.
+var wild_room: int = Balance.WILD_PIECES
 var spawn := Vector3.ZERO
 var terrain
 var player
@@ -321,6 +323,7 @@ func _ready() -> void:
 	var test_pack := false
 	var test_farm := false
 	var test_meals := false
+	var test_wilds := false
 	var test_house := false
 	var third_view := false
 	var test_speed := false
@@ -412,6 +415,8 @@ func _ready() -> void:
 			test_farm = true
 		elif arg == "--test-meals":
 			test_meals = true
+		elif arg == "--test-wilds":
+			test_wilds = true
 		elif arg == "--test-house":
 			test_house = true
 		elif arg.begins_with("--password="):
@@ -543,7 +548,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -584,7 +589,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -2344,6 +2349,30 @@ func _notice(peer: int, text: String) -> void:
 		cl_notice.rpc_id(peer, text)
 
 
+## Server: how many pieces a player may have standing outside claimed land.
+func wild_limit(c: Dictionary) -> int:
+	return wild_room + Balance.WILD_PIECES_PER_LEVEL * (Skills.level_of(c["skills"], "Building") - 1)
+
+
+## Server: how many pieces a player has standing outside claimed land.
+func wild_built(key: String) -> int:
+	var count := 0
+	for node in structures.values():
+		if node.owner_key == key and node.kind != "townhall" and node.kind != "outpost" and claim_at(node.position).is_empty():
+			count += 1
+	return count
+
+
+## Server: whether a chest outside claimed land opens for this player: for
+## whoever built it and for the others of their civilization. A chest from
+## before chests had owners opens for anyone.
+func _chest_opens(node, key: String, c: Dictionary) -> bool:
+	if node.owner_key == "" or node.owner_key == key:
+		return true
+	var theirs: int = int(characters.get(node.owner_key, {}).get("civ", 0))
+	return theirs != 0 and theirs == int(c["civ"])
+
+
 ## Check a build request and, if it fits and is paid for, build it for everyone.
 func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 	var c = _char(peer)
@@ -2360,6 +2389,11 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 		problem = "Only officers can build an outpost"
 	if Skills.level_of(c["skills"], "Building") < StructureScript.level_for(kind):
 		problem = "You need Building level %d for this" % StructureScript.level_for(kind)
+	# Outside claimed land one player can only build so much.
+	var wild: bool = kind != "townhall" and kind != "outpost" and claim_at(pos).is_empty()
+	var room: int = wild_limit(c) - wild_built(peer_key[peer]) if wild else 0
+	if problem == "" and wild and room <= 0:
+		problem = "You have built your %d pieces in the wilds. Take some apart, or build on a civilization's land" % wild_limit(c)
 	if problem != "":
 		_notice(peer, problem)
 		return
@@ -2385,6 +2419,8 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 	if kind == "bed":
 		c["spawn"] = pos + Vector3(0.0, 0.8, 0.0)
 		_notice(peer, "You will wake up here from now on")
+	elif wild and room - 1 in [0, 1, 2, 3, 5, 10]:
+		_notice(peer, "That is the last piece you can build in the wilds" if room == 1 else "You can build %d more piece%s in the wilds" % [room - 1, "" if room == 2 else "s"])
 
 
 ## Server: a player writes on a sign. Only whoever put it up can, or on a
@@ -2596,6 +2632,10 @@ func _remove(peer: int, id: int) -> void:
 	if not _peer_within(peer, node.position, MAX_BUILD_DISTANCE + 3.0):
 		return
 	var problem: String = civ.remove_problem(peer, _char(peer), node)
+	# Somebody else's chest in the wilds stays where it is, full or empty.
+	if problem == "" and node.kind == "chest" and claim_at(node.position).is_empty() and not _chest_opens(node, peer_key[peer], _char(peer)):
+		_notice(peer, "This chest belongs to %s" % _owner_name(node.owner_key))
+		return
 	if problem != "":
 		# In a war, what cannot be taken apart can be broken down.
 		var blow: String = combat.siege(peer, _char(peer), node)
@@ -2650,7 +2690,8 @@ func _wear(peer: int, item: String) -> void:
 	if left > 0:
 		c["wear"][item] = left
 		return
-	c["inventory"][item] = 0
+	# One breaks. Any other carried is a new one.
+	c["inventory"][item] = int(c["inventory"][item]) - 1
 	c["wear"].erase(item)
 	_notice(peer, "Your torch has burned out" if item == "Torch" else "Your %s broke" % item.to_lower())
 
@@ -2885,7 +2926,15 @@ func _container(peer: int, id: int) -> Variant:
 	if not land.is_empty() and land["id"] != c["civ"]:
 		_notice(peer, "This chest belongs to %s" % land["name"])
 		return null
-	return {"items": structures[id].items, "wear": structures[id].wear, "limit": CHEST_LIMIT, "title": "Chest" if land.is_empty() else "Chest of %s" % land["name"]}
+	# Anywhere else it is for whoever built it, and their civilization.
+	var chest = structures[id]
+	var title: String = "Chest of %s" % land["name"] if not land.is_empty() else "Chest"
+	if land.is_empty() and chest.owner_key != "":
+		if not _chest_opens(chest, peer_key[peer], c):
+			_notice(peer, "This chest belongs to %s" % _owner_name(chest.owner_key))
+			return null
+		title = "Your chest" if chest.owner_key == peer_key[peer] else "%s's chest" % _owner_name(chest.owner_key)
+	return {"items": chest.items, "wear": chest.wear, "limit": CHEST_LIMIT, "title": title}
 
 
 ## Server: send a player what is in a chest or bank box they are using.
@@ -2934,7 +2983,7 @@ func _post_offer(peer: int, kind: String, item: String, amount: int, price: int)
 	var c = _char(peer)
 	var inv: Dictionary = c["inventory"]
 	var key: String = peer_key[peer]
-	if kind not in ["sell", "buy"] or not Items.tradeable(item) or amount < 1 or amount > 9999 or price < 1 or price > 100000:
+	if kind not in ["sell", "buy"] or not Items.on_exchange(item) or amount < 1 or amount > 9999 or price < 1 or price > 100000:
 		return
 	var mine: int = 0
 	for offer in offers.values():
@@ -2945,6 +2994,10 @@ func _post_offer(peer: int, kind: String, item: String, amount: int, price: int)
 		return
 	if kind == "sell" and int(inv.get(item, 0)) < amount:
 		_notice(peer, "You do not have that many")
+		return
+	# Something that wears out is sold only unused: the worn one stays.
+	if kind == "sell" and c["wear"].has(item) and int(inv.get(item, 0)) - amount < 1:
+		_notice(peer, "Only an unused one can be sold here. Mend it first")
 		return
 	if kind == "buy" and int(inv.get("Coins", 0)) < amount * price:
 		_notice(peer, "You do not have enough coins")
@@ -3334,13 +3387,15 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			if allow_tests and typeof(arg) == TYPE_BOOL:
 				strict_moves = arg
 		"cast":
-			var ok: bool = typeof(arg) == TYPE_VECTOR3 and Items.has(inv, "Fishing Rod")
+			var rod: String = Items.best_rod(inv)
+			var ok: bool = typeof(arg) == TYPE_VECTOR3 and rod != ""
 			ok = ok and pos.distance_to(arg) < PlayerScript.CAST_REACH + 4.0 and terrain.height_at(arg.x, arg.z) < terrain.water_level - 0.3
 			if ok:
-				_wear(peer, "Fishing Rod")
+				# Half the time the best fish this angler and this rod can land,
+				# else a lesser one.
+				var top: int = fish_top(c)
+				_wear(peer, rod)
 				_push_inventory(peer)
-				# Half the time the best fish this angler can land, else a lesser one.
-				var top: int = Skills.tier_for(Skills.level_of(c["skills"], "Fishing"))
 				var tier: int = top if live_rng.randf() < 0.5 else live_rng.randi_range(1, top)
 				fishers[peer] = {"bite_in": live_rng.randf_range(2.5, 7.0), "keys": "", "time_left": 0.0, "tier": tier}
 			else:
@@ -3446,6 +3501,13 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		_:
 			if action.begins_with("civ_"):
 				civ.handle(peer, c, action, arg)
+
+
+## Server: the best kind of fish a player can land: what their Fishing
+## allows and their best rod holds, whichever is less.
+func fish_top(c: Dictionary) -> int:
+	var rod: String = Items.best_rod(c["inventory"])
+	return mini(Skills.tier_for(Skills.level_of(c["skills"], "Fishing")), Items.ITEMS[rod]["tier"] if rod != "" else 1)
 
 
 ## Fish bite when the server says so, and it picks the keys.
