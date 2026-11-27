@@ -30,6 +30,8 @@ var swings := 0
 var swing_time := 0.0
 ## Seconds the guard is still shown raised; kept up by being told again.
 var guard_time := 0.0
+## Seconds left of drawing back to strike.
+var wind_time := 0.0
 ## How far forward the arm that holds something is carried.
 var carry := 0.5
 ## When the server last said where this player is.
@@ -185,7 +187,13 @@ func guard() -> void:
 
 func swing() -> void:
 	swing_time = 0.3
+	wind_time = 0.0
 	swings += 1
+
+
+## Draw the arm back for a blow that is about to come.
+func wind(seconds: float) -> void:
+	wind_time = seconds + 0.1
 
 
 ## Move the limbs of the player's own body, which is carried by the player.
@@ -242,9 +250,13 @@ func _stride(delta: float) -> void:
 			arm = carry + arm * 0.3
 		if i == 1 and swing_time > 0.0:
 			arm = 1.9 if swing_time > 0.17 else 0.2
+		elif i == 1 and wind_time > 0.0:
+			# Up and back, over the shoulder.
+			arm = 2.9
 		if i == 0 and guard_time > 0.0:
 			# The other arm is held up across the body.
 			arm = 1.4
-		arms[i].rotation.x = lerp_angle(arms[i].rotation.x, arm, (26.0 if swing_time > 0.0 else 12.0) * delta)
+		arms[i].rotation.x = lerp_angle(arms[i].rotation.x, arm, (26.0 if swing_time > 0.0 or wind_time > 0.0 else 12.0) * delta)
 	swing_time = maxf(swing_time - delta, 0.0)
+	wind_time = maxf(wind_time - delta, 0.0)
 	guard_time = maxf(guard_time - delta, 0.0)

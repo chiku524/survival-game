@@ -39,6 +39,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_hunt()
 	elif on["warpets"]:
 		_test_warpets()
+	elif on["windup"]:
+		_test_windup()
 	elif on["seen"]:
 		_test_seen(shot_path)
 	elif on["far"]:
@@ -1210,6 +1212,88 @@ func _test_animals() -> void:
 	get_tree().quit()
 
 
+## `--test-windup` is run by a host and a client together. The host's axe is
+## drawn back before it lands, and the client sees that before it is hurt.
+## Stepping away while it is drawn back, the client is not hit. Struck with a
+## sword while drawing the axe back, the host's blow never comes.
+func _test_windup() -> void:
+	while remote_players.is_empty():
+		await get_tree().create_timer(0.2).timeout
+	if is_host:
+		await get_tree().create_timer(1.0).timeout
+		_notice(remote_players.keys()[0], "begin")
+	else:
+		while player.message != "begin":
+			await get_tree().process_frame
+	var began: int = Time.get_ticks_msec()
+	var clock := func() -> float: return (Time.get_ticks_msec() - began) / 1000.0
+	var until := func(t: float) -> void:
+		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
+	var other: int = remote_players.keys()[0]
+	request("test_set", {"Copper Sword": 1, "Copper Axe": 1})
+	request("test_born")
+	var wild: Vector3 = _test_site(towns[0].position, 100.0) + Vector3(0.0, 0.0, 12.0)
+	_test_go(wild + Vector3(-1.2 if is_host else 1.2, 0.0, 0.0))
+	await until.call(3.0)
+	request("hold", "Copper Axe" if is_host else "Copper Sword")
+	# The harm done to the other since `mark`, as the host knows it.
+	var mark: float = 0.0
+	var harm := func(since: float) -> float: return since - _char(other)["health"]
+
+	# One blow, watched.
+	await until.call(4.0)
+	if is_host:
+		mark = _char(other)["health"]
+		request("hit", other)
+		var at_once: float = harm.call(mark)
+		await get_tree().create_timer(0.25).timeout
+		var early: float = harm.call(mark)
+		await get_tree().create_timer(0.45).timeout
+		print("TEST drawn back: harm at_once=%.0f after_a_quarter_second=%.0f after_it_landed=%.0f" % [at_once, early, harm.call(mark)])
+	else:
+		var was: float = player.health
+		var seen := false
+		var in_time := false
+		while clock.call() < 5.0:
+			if remote_players[other].wind_time > 0.0 and not seen:
+				seen = true
+				in_time = player.health > was - 1.0
+			await get_tree().process_frame
+		print("TEST seen: drawn_back=%s before_the_blow=%s health_change=%.0f" % [seen, in_time, player.health - was])
+
+	# The client steps away as soon as it sees the axe go back.
+	await until.call(6.0)
+	if is_host:
+		mark = _char(other)["health"]
+		request("hit", other)
+		await until.call(7.0)
+		print("TEST stepped away: harm=%.0f" % harm.call(mark))
+	else:
+		while clock.call() < 7.0:
+			if remote_players[other].wind_time > 0.0:
+				_test_go(wild + Vector3(9.0, 0.0, 0.0))
+				break
+			await get_tree().process_frame
+		await until.call(7.2)
+		_test_go(wild + Vector3(1.2, 0.0, 0.0))
+
+	# The client's sword lands while the host's axe is still drawn back.
+	await until.call(8.5)
+	var mine: float = player.health
+	if is_host:
+		mark = _char(other)["health"]
+		request("hit", other)
+	else:
+		await get_tree().create_timer(0.05).timeout
+		request("hit", other)
+	await until.call(9.6)
+	if is_host:
+		print("TEST cut short: my_health_change=%.0f harm=%.0f blows_waiting=%d" % [player.health - mine, harm.call(mark), combat.blows.size()])
+	await until.call(10.0)
+	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
+	get_tree().quit()
+
+
 ## `--test-warpets` is run by a host and a client together. The host has a
 ## tame boar. Before there is a war it leaves the client alone and the client
 ## cannot hurt it. Once their civilizations are at war it goes for the
@@ -1589,8 +1673,8 @@ func _test_weapons() -> void:
 	if not is_host:
 		player._block(false)
 	else:
-		# Six metres off: too far for a sword, not for a spear.
-		_test_go(wild + Vector3(-4.8, 0.0, 0.0))
+		# Five and a half metres off: too far for a sword, not for a spear.
+		_test_go(wild + Vector3(-4.3, 0.0, 0.0))
 	at = 19.0
 	for weapon in ["Copper Sword", "Copper Spear"]:
 		await until.call(at)
@@ -1603,7 +1687,7 @@ func _test_weapons() -> void:
 			request("hit", other)
 		await until.call(at + 1.3)
 		if not is_host:
-			print("TEST at six metres with %s: health_change=%.0f" % [weapon, player.health - health])
+			print("TEST at five and a half metres with %s: health_change=%.0f" % [weapon, player.health - health])
 		at += 2.0
 	await until.call(23.0)
 	if is_host:

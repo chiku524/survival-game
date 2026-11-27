@@ -611,9 +611,10 @@ func _primary() -> void:
 		return
 	if not hit.is_empty() and hit["collider"].has_meta("peer"):
 		if swing_timer <= 0.0 and not blocking:
-			_swing()
-			swing_timer = Items.swing_seconds(Items.striking_info(inventory, held))
+			var with: Dictionary = Items.striking_info(inventory, held)
+			swing_timer = Items.swing_seconds(with)
 			world.request("hit", hit["collider"].get_meta("peer"))
+			_wind_up(Items.windup_seconds(with))
 		return
 	if not hit.is_empty() and hit["collider"].has_method("creature_name") and hit["collider"].is_alive():
 		if swing_timer > 0.0 or blocking:
@@ -863,11 +864,27 @@ func _update_hand() -> void:
 		child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
+## A blow at another player: the hand is drawn back for as long as the
+## server waits, and then the blow is shown. The server tells the others.
+func _wind_up(seconds: float) -> void:
+	figure.wind(seconds)
+	var t := create_tween()
+	if hand_item.ends_with("Spear"):
+		t.tween_property(hand, "position:z", HAND_REST.z + 0.18, seconds)
+	else:
+		t.tween_property(hand, "rotation:x", 0.45, seconds)
+	t.tween_callback(_show_swing)
+
+
 func _swing() -> void:
 	swing_timer = SWING_INTERVAL
+	world.request("swing")
+	_show_swing()
+
+
+func _show_swing() -> void:
 	Sounds.play(self, "swing", -11.0)
 	figure.swing()
-	world.request("swing")
 	var t := create_tween()
 	if hand_item.ends_with("Spear"):
 		t.tween_property(hand, "position:z", HAND_REST.z - 0.45, 0.08)

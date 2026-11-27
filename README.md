@@ -102,6 +102,7 @@ Every blow is decided by the server, which knows where everyone is, what they ca
 - **Swings and stamina:** a swing costs 10 stamina and a bow shot 14. Sprinting spends the same stamina, so arriving out of breath matters. With too little you cannot swing.
 - **Blocking:** hold the **right mouse button**. A blow or bite from the front does 30% of its harm and costs you stamina instead; with none left your guard breaks. You walk slowly and cannot swing while blocking, and stamina does not come back. Other players see your arm raised.
 - **Reading a blow:** a boar or wolf draws back for a little under half a second before it strikes. Step out of its reach in that time and it misses. An animal that is hit flinches and stands still for a moment. A blow, arrow, or spear from another player that you do not block staggers you: for 0.4 seconds you cannot strike and move at less than half speed.
+- **A player's blow is drawn back too.** A blow at another player lands a moment after the click: 0.2 s with a sword, 0.3 s with a spear, 0.45 s with an axe, a quarter of a second with fists. The other player sees the arm go up and back over the shoulder for that time, which is when to raise a guard or step away: it lands only on someone still within reach. And a blow that staggers you while yours is drawn back stops yours from coming, so a sword gets in ahead of an axe. Blows at animals, trees, and buildings land at once, as before.
 - **Bows:** craft a Bow and Arrows (five at a time), and press **Q** to loose one where you are looking. An arrow takes time to arrive and drops as it flies: about 30 cm at 15 m and over a metre at 30 m, so aim above a far mark and ahead of a moving one. Arrows work on animals too.
 - **Weapons:** each kind is good at one thing.
 
@@ -547,6 +548,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
 | `--test-weapons` | Self-test with two players: a sword swings faster than an axe, an axe is harder on a guard, a spear reaches further and can be thrown and taken back, a raised guard is seen, and clean blows stagger |
+| `--test-windup` | Self-test for two games: an axe blow is seen drawn back before it lands, stepping away in that time avoids it, and a sword landing first stops it |
 | `--test-warpets` | Self-test for two games: a tame boar leaves the other player alone and cannot be hurt until their civilizations are at war; then it attacks them and they kill it |
 | `--test-hunt` | Self-test for two games: one player alone, in front of Old Tusk, loses ground to its mending; with a second striking from behind it dies, and both have a tusk |
 | `--test-beasts` | Self-test: each great beast is in its own region away from the towns, Old Tusk strikes, turns three quarters of a blow from in front and none from behind, mends, and leaves a tusk that a knife is made of |

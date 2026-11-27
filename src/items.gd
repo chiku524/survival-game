@@ -217,6 +217,11 @@ static func swing_seconds(info: Dictionary) -> float:
 	return Balance.WEAPON_SWING.get(info.get("tool", ""), Balance.SWING_INTERVAL)
 
 
+## Seconds a blow with it at another player is drawn back before it lands.
+static func windup_seconds(info: Dictionary) -> float:
+	return Balance.WEAPON_WINDUP.get(info.get("tool", ""), Balance.WINDUP)
+
+
 ## The breath one blow with it takes.
 static func swing_stamina(info: Dictionary) -> float:
 	return Balance.WEAPON_STAMINA.get(info.get("tool", ""), Balance.SWING_STAMINA)

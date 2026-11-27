@@ -230,7 +230,7 @@ The plan above was for each game to send its keys and the server to do the walki
 **Known gaps in these:**
 
 - None of it has been seen by eye. The drawing back is the animal's body sliding back a little, and the guard is one arm lifted; whether either reads well in play is not known.
-- Players do not wind up: a player's blow still lands the moment it is struck.
+- Players did not wind up when this was written; they do now, see "players wind up" further down.
 - Animals' bites do not stagger, so that a pack cannot hold a player still.
 - A sword's pace is close to the flinch, so a sword can keep a lone animal from moving much, though it still strikes.
 
@@ -312,6 +312,23 @@ The plan above was for each game to send its keys and the server to do the walki
 - An animal whose owner has left the game takes no part and cannot be touched, even in a war on its owner's own land. That keeps it safe, and also means it does not guard a town while its owner sleeps.
 - A game only knows which civilization a tame animal's owner is in while that owner is playing, which is why the rule stops when they leave.
 - The great beasts are not fought by tame animals: they still will not go near one.
+
+**Built after that, players wind up:**
+
+- **A blow at another player is drawn back before it lands**: 0.2 s for a sword, 0.3 s for a spear, 0.45 s for an axe, 0.25 s for fists. The server holds the blow for that long and then lands it only if the other is still within the weapon's reach and 1.2 m.
+- **The others see it.** The arm goes up and back over the shoulder for that time, on every game near enough to see the player.
+- **A stagger stops a blow that is drawn back.** So the faster weapon wins an even exchange: a sword that starts 0.05 s after an axe lands first and the axe never comes.
+- A test with two games checks all three: nothing landed at once or after a quarter of a second and the axe's 14 landed after; the other player saw the arm go back before being hurt; stepping 9 m away on seeing it, they were not hurt; and struck by their sword, the first player took 31 and did none. Four runs agreed.
+- Everything listed for 2.3 is now built.
+
+**Known gaps in these:**
+
+- **Not seen by eye.** The pose is one arm turned further back than a swing; whether 0.2 s of it can be read at all, and whether 0.45 s is enough to act on, is not known. I did not take a picture of it.
+- In the test the player who stepped away did so by being moved 9 m in an instant. Whether anyone can walk out of reach in 0.45 s has not been tried; at walking speed that is about 2 m.
+- The click now feels a little late to the one striking. That has not been felt by hand either.
+- Blows at animals, trees, and buildings are as they were, so fighting an animal and fighting a player now feel different.
+- Arrows and thrown spears are not drawn back: their time in the air is their warning.
+- **The "done when" for 2.3 has not been judged**: "choosing what to carry into a fight is a real decision, and a night away from a fire is a risk you plan for" is a thing only play can say.
 
 ### 2.4 Home and craft (L)
 

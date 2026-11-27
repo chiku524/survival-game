@@ -194,6 +194,10 @@ func cl_swing(_id: int) -> void:
 	pass
 
 
+func cl_windup(_id: int, _seconds: float) -> void:
+	pass
+
+
 func cl_resource_update(_id: int, _stock: int) -> void:
 	pass
 

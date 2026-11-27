@@ -312,6 +312,7 @@ func _ready() -> void:
 	var test_beasts := false
 	var test_hunt := false
 	var test_warpets := false
+	var test_windup := false
 	var third_view := false
 	var test_speed := false
 	var test_settings := false
@@ -394,6 +395,8 @@ func _ready() -> void:
 			test_hunt = true
 		elif arg == "--test-warpets":
 			test_warpets = true
+		elif arg == "--test-windup":
+			test_windup = true
 		elif arg.begins_with("--password="):
 			password = arg.trim_prefix("--password=")
 		elif arg == "--test-saving":
@@ -523,7 +526,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -564,7 +567,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -1683,6 +1686,13 @@ func cl_shown(id: int, item: String) -> void:
 		remote_players[id].hold(item)
 
 
+## A player near this game's own has drawn back to strike at another.
+@rpc("authority", "call_remote", "reliable")
+func cl_windup(id: int, seconds: float) -> void:
+	if remote_players.has(id):
+		remote_players[id].wind(seconds)
+
+
 ## A player near this game's own has struck at something.
 @rpc("authority", "call_remote", "reliable")
 func cl_swing(id: int) -> void:
@@ -1855,6 +1865,20 @@ func _tell_guards(delta: float) -> void:
 				cl_guard(peer)
 			else:
 				cl_guard.rpc_id(id, peer)
+
+
+## Server: tell the games near a player that they have drawn back to strike.
+func tell_windup(peer: int, seconds: float) -> void:
+	var at = player_position(peer)
+	if at == null:
+		return
+	for id in _peers_near(at, EVENT_VIEW):
+		if id == peer:
+			continue
+		if _is_local(id):
+			cl_windup(peer, seconds)
+		else:
+			cl_windup.rpc_id(id, peer, seconds)
 
 
 ## Server: tell the games near a place that a player there has swung.

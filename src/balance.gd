@@ -62,6 +62,13 @@ const SWING_SECONDS := 0.25
 ## not listed here (fists, a pickaxe) goes by SWING_INTERVAL and SWING_STAMINA.
 const WEAPON_SWING := {"sword": 0.35, "spear": 0.55, "axe": 0.7}
 const WEAPON_STAMINA := {"sword": 8.0, "spear": 10.0, "axe": 14.0}
+## A blow at another player is drawn back for this long before it lands, by
+## the kind of weapon; anything else (fists, a pickaxe) takes WINDUP. It
+## lands only if the one struck at is then no further off than the weapon's
+## reach and WINDUP_SLACK.
+const WEAPON_WINDUP := {"sword": 0.2, "spear": 0.3, "axe": 0.45}
+const WINDUP := 0.25
+const WINDUP_SLACK := 1.2
 ## How much sooner than its pace the server lets a blow through, for lag.
 const SWING_SLACK := 0.2
 ## A thrown spear: how far it flies, how much harder it lands than a thrust,

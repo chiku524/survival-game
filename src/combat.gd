@@ -29,6 +29,9 @@ var mend_day := 0
 ## item, told}.
 var shots: Array = []
 var next_shot := 1
+## Blows at players that are drawn back and have not landed yet, each
+## {peer, target, at, weapon, damage}.
+var blows: Array = []
 
 
 ## True if this character can swing now; takes the stamina if so.
@@ -88,6 +91,8 @@ func hurt(id: int, amount: float, text: String, from: Variant, breaking: bool = 
 	stagger = stagger and not blocked
 	if stagger:
 		c["next_swing"] = maxi(c["next_swing"], Time.get_ticks_msec() + int(Balance.STAGGER_SECONDS * 1000.0))
+		# And a blow they were drawing back never comes.
+		blows = blows.filter(func(blow: Dictionary) -> bool: return blow["peer"] != id)
 	if world._is_local(id):
 		world.player.hurt(text, blocked, stagger)
 	else:
@@ -148,7 +153,30 @@ func hit(peer: int, target: int) -> void:
 		return
 	world._wear(peer, Items.striking(c["inventory"], c.get("held", "")))
 	world._push_inventory(peer)
-	_strike(peer, target, weapon["damage"] * (1.0 + Skills.level_of(c["skills"], "Combat") / 100.0), "%s hits you" % c["name"], weapon.get("tool", "") == "axe")
+	# It is drawn back first, for the other to see, and lands a moment later.
+	var wait: float = Items.windup_seconds(weapon)
+	blows.append({"peer": peer, "target": target, "at": Time.get_ticks_msec() + int(wait * 1000.0), "weapon": weapon, "damage": weapon["damage"] * (1.0 + Skills.level_of(c["skills"], "Combat") / 100.0)})
+	world.tell_windup(peer, wait)
+
+
+## Land the blows whose time has come, on whoever is still within reach.
+func _land_blows() -> void:
+	var now: int = Time.get_ticks_msec()
+	for blow in blows.duplicate():
+		if now < blow["at"]:
+			continue
+		blows.erase(blow)
+		var peer: int = blow["peer"]
+		var target: int = blow["target"]
+		var c = world._char(peer)
+		var a = world.player_position(peer)
+		var b = world.player_position(target)
+		if c == null or a == null or b == null or world._char(target) == null:
+			continue
+		world._tell_swing(peer)
+		if a.distance_to(b) > blow["weapon"]["reach"] + Balance.WINDUP_SLACK or fight_problem(peer, target) != "":
+			continue
+		_strike(peer, target, blow["damage"], "%s hits you" % c["name"], blow["weapon"].get("tool", "") == "axe")
 
 
 ## Loose an arrow the way the player is looking. The server follows its path.
@@ -225,6 +253,8 @@ func _loose(peer: int, c: Dictionary, dir: Vector3, speed: float, base: float, t
 
 ## Move everything in the air on by one step, and land what has hit.
 func step(delta: float) -> void:
+	if not blows.is_empty():
+		_land_blows()
 	if shots.is_empty():
 		return
 	var space: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
