@@ -68,6 +68,12 @@ static func look(item: String) -> Array:
 			return ["meat", Color(0.42, 0.22, 0.16), BONE]
 		"Stew":
 			return ["bowl", WOODS[1], Color(0.84, 0.5, 0.22)]
+		"Fish Broth":
+			return ["bowl", WOODS[1], Color(0.62, 0.78, 0.82)]
+		"Baked Squash":
+			return ["squash", Color(0.74, 0.4, 0.14), Color(0.3, 0.22, 0.14)]
+		"Hearty Roast":
+			return ["roast", Color(0.56, 0.3, 0.16), Color(0.94, 0.56, 0.15)]
 		"Bandage":
 			return ["bandage", Color(0.92, 0.9, 0.84), Color(0.7, 0.68, 0.62)]
 		"Salve":
@@ -185,6 +191,12 @@ static func draw(c: CanvasItem, item: String, r: Rect2) -> void:
 			_dot(c, r, 0.42, 0.58, 0.26, a)
 			_dot(c, r, 0.56, 0.46, 0.2, a)
 			_dot(c, r, 0.38, 0.54, 0.09, a.lightened(0.25))
+		"roast":
+			_poly(c, r, [0.1, 0.62, 0.9, 0.62, 0.78, 0.8, 0.22, 0.8], WOODS[1])
+			_dot(c, r, 0.4, 0.5, 0.2, a)
+			_dot(c, r, 0.55, 0.46, 0.17, a)
+			_dot(c, r, 0.36, 0.45, 0.06, a.lightened(0.25))
+			_dot(c, r, 0.74, 0.54, 0.1, b)
 		"fish":
 			_poly(c, r, [0.1, 0.5, 0.28, 0.34, 0.54, 0.32, 0.72, 0.47, 0.92, 0.32, 0.92, 0.68, 0.72, 0.53, 0.54, 0.68, 0.28, 0.66], a)
 			_poly(c, r, [0.1, 0.5, 0.28, 0.34, 0.54, 0.32, 0.72, 0.47, 0.4, 0.46], a.lightened(0.2))

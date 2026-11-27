@@ -318,6 +318,7 @@ func _ready() -> void:
 	var test_windup := false
 	var test_pack := false
 	var test_farm := false
+	var test_meals := false
 	var third_view := false
 	var test_speed := false
 	var test_settings := false
@@ -406,6 +407,8 @@ func _ready() -> void:
 			test_pack = true
 		elif arg == "--test-farm":
 			test_farm = true
+		elif arg == "--test-meals":
+			test_meals = true
 		elif arg.begins_with("--password="):
 			password = arg.trim_prefix("--password=")
 		elif arg == "--test-saving":
@@ -535,7 +538,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -576,7 +579,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -1410,6 +1413,8 @@ func _admit(id: int, clean: String, key: String) -> void:
 	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "shown": shown, "built": built, "tamed": tamed, "rain": raining, "you": you, "civs": civ.public()})
 	for plot in plots.values():
 		cl_plot.rpc_id(id, plot.id, plot.planted, plot.growth, plot.wet > 0.0)
+	if c.get("meal", "") != "":
+		cl_meal.rpc_id(id, c["meal"], c["meal_left"])
 	cl_player_joined.rpc(id, clean)
 	civ.push()
 	c["address"] = admin.address_of(id)
@@ -1523,7 +1528,7 @@ func _judge_move(id: int, pos: Vector3) -> bool:
 		m["spent"] = 0.0
 	var top: float = PlayerScript.SPRINT_SPEED if m["spent"] < 1.0 else WINDED_SPEED
 	var wading: bool = pos.y < terrain.water_level - 0.5
-	var heavy: bool = Items.weight(c["inventory"]) > Items.carry_limit(c["inventory"])
+	var heavy: bool = Items.weight(c["inventory"]) > Items.carry_limit(c["inventory"], c.get("meal", ""))
 	if wading or heavy or c["blocking"]:
 		top = PlayerScript.WALK_SPEED * (0.55 if wading else 1.0) * (0.45 if heavy else 1.0) * (0.5 if c["blocking"] else 1.0)
 	# Distance is allowed as time goes by, with a little saved up, so that
@@ -2528,10 +2533,17 @@ func _tick_characters(delta: float) -> void:
 		c["thirst"] = maxf(c["thirst"] - Balance.THIRST_PER_SECOND * effort * delta, 0.0)
 		_tick_warmth(peer, c, pos, delta)
 		# Sprinting spends stamina; a raised guard keeps it from coming back.
+		var legs: bool = c.get("meal", "") == "stamina"
 		if speed > 6.0:
-			c["stamina"] = maxf(c["stamina"] - Balance.SPRINT_STAMINA * delta, 0.0)
+			c["stamina"] = maxf(c["stamina"] - Balance.SPRINT_STAMINA * (Balance.MEAL_SPRINT if legs else 1.0) * delta, 0.0)
 		elif not c["blocking"]:
-			c["stamina"] = minf(c["stamina"] + Balance.STAMINA_BACK * delta, 100.0)
+			c["stamina"] = minf(c["stamina"] + Balance.STAMINA_BACK * (Balance.MEAL_STAMINA_BACK if legs else 1.0) * delta, 100.0)
+		# The good of a meal wears off.
+		if c.get("meal", "") != "":
+			c["meal_left"] = float(c.get("meal_left", 0.0)) - delta
+			if c["meal_left"] <= 0.0:
+				_set_meal(peer, c, "", 0.0)
+				_notice(peer, "The good of your meal has worn off")
 		if c["hunger"] <= 0.0 or c["thirst"] <= 0.0:
 			c["health"] -= Balance.STARVING_DAMAGE * delta
 		elif c["hunger"] > Balance.HEALING_NEEDS_FOOD and c["thirst"] > Balance.HEALING_NEEDS_FOOD and c["warmth"] > Balance.HEALING_NEEDS_WARMTH:
@@ -2570,6 +2582,8 @@ func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float) -> void:
 	var harsh: float = REGION_COLD[terrain.region_at(pos.x, pos.z)]
 	cold += harsh * (Balance.SHELTER_FROM_REGION if c["sheltered"] else 1.0)
 	cold *= Items.protection(c["inventory"], "insulation")
+	if c.get("meal", "") == "warm":
+		cold *= Balance.MEAL_WARM
 
 	var before: float = c["warmth"]
 	if near_fire(pos, Balance.FIRE_REACH):
@@ -2584,11 +2598,29 @@ func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float) -> void:
 		_notice(peer, "You are freezing")
 
 
+## Server: a meal begins to help, or stops. The player's own game is told,
+## since it shows the meal and reckons its own load and breath.
+func _set_meal(peer: int, c: Dictionary, kind: String, seconds: float) -> void:
+	c["meal"] = kind
+	c["meal_left"] = seconds
+	if _is_local(peer):
+		player.set_meal(kind, seconds)
+	elif peer in multiplayer.get_peers():
+		cl_meal.rpc_id(peer, kind, seconds)
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_meal(kind: String, seconds: float) -> void:
+	player.set_meal(kind, seconds)
+
+
 ## A character has died. They keep their skills, tools, and gear, and wake at
 ## their bed or starting point; everything else they carried is left in a
 ## bag where they fell.
 func _kill(peer: int, reason: String) -> void:
 	var c: Dictionary = _char(peer)
+	if c.get("meal", "") != "":
+		_set_meal(peer, c, "", 0.0)
 	var dropped := {}
 	for item in c["inventory"].keys():
 		if Items.has(c["inventory"], item) and not Items.kept_on_death(item):
@@ -3023,7 +3055,11 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			c["hunger"] = minf(c["hunger"] + info["food"], 100.0)
 			c["thirst"] = minf(c["thirst"] + info.get("water", 0.0), 100.0)
 			_push_inventory(peer)
-			_notice(peer, "You eat %s" % ("a berry" if food == "Berries" else food.to_lower()))
+			if info.has("meal"):
+				_set_meal(peer, c, info["meal"], info["meal_seconds"])
+				_notice(peer, "You eat %s: for %d minutes %s" % [food.to_lower(), roundi(info["meal_seconds"] / 60.0), Items.meal_words(info["meal"])])
+			else:
+				_notice(peer, "You eat %s" % ("a berry" if food == "Berries" else food.to_lower()))
 		"drink":
 			if pos.y < terrain.water_level + 1.0:
 				c["thirst"] = minf(c["thirst"] + 25.0, 100.0)

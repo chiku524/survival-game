@@ -72,6 +72,10 @@ var region_timer := 0.0
 var town := ""
 ## Stamina only affects movement, so each game keeps its own.
 var stamina := 100.0
+## The dish that is helping for a while ("warm", "stamina", "carry", or ""),
+## and the seconds of it left.
+var meal := ""
+var meal_left := 0.0
 
 ## Shown under the crosshair by the HUD.
 var prompt := ""
@@ -385,7 +389,18 @@ func count(item: String) -> int:
 
 ## True when carrying too much to do more than trudge.
 func overloaded() -> bool:
-	return carried_weight > Items.carry_limit(inventory)
+	return carried_weight > carry_limit()
+
+
+## How much can be carried before the load slows this player.
+func carry_limit() -> float:
+	return Items.carry_limit(inventory, meal)
+
+
+## The server's word on the meal that is helping, or "" when it has worn off.
+func set_meal(kind: String, seconds: float) -> void:
+	meal = kind
+	meal_left = seconds
 
 
 ## How worn something is, from 1 (new) down to 0. Things that do not wear
@@ -1017,10 +1032,12 @@ func _footstep(volume: float) -> void:
 
 
 func _update_needs(delta: float, sprinting: bool) -> void:
+	var legs: bool = meal == "stamina"
 	if sprinting:
-		stamina = maxf(stamina - 18.0 * delta, 0.0)
+		stamina = maxf(stamina - Balance.SPRINT_STAMINA * (Balance.MEAL_SPRINT if legs else 1.0) * delta, 0.0)
 	else:
-		stamina = minf(stamina + 12.0 * delta, 100.0)
+		stamina = minf(stamina + Balance.STAMINA_BACK * (Balance.MEAL_STAMINA_BACK if legs else 1.0) * delta, 100.0)
+	meal_left = maxf(meal_left - delta, 0.0)
 
 
 func _keep_in_bounds() -> void:

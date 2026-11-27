@@ -24,6 +24,7 @@ var bars := {}
 var clock_label: Label
 var place_label: Label
 var weight_label: Label
+var meal_label: Label
 var weight_bar: ProgressBar
 var weight_fill: Array[StyleBoxFlat] = []
 var prompt_label: Label
@@ -121,6 +122,9 @@ func _ready() -> void:
 	_bar(stats, "Thirst", Color(0.25, 0.6, 0.92))
 	_bar(stats, "Stamina", Color(0.45, 0.8, 0.35))
 	_bar(stats, "Warmth", Color(0.96, 0.47, 0.2))
+	meal_label = Ui.hint(stats, "")
+	meal_label.add_theme_color_override("font_color", Ui.GOOD)
+	meal_label.visible = false
 
 	_build_quick(root)
 	_build_fishing()
@@ -179,7 +183,10 @@ func _process(_delta: float) -> void:
 		var item: String = Settings.quick[i]
 		quick_slots[i].put(item, player.count(item), player.condition(item), item != "" and item == player.hand_item)
 	quick_row.visible = not menu_open
-	var limit: float = Items.carry_limit(player.inventory)
+	var limit: float = player.carry_limit()
+	meal_label.visible = player.meal != ""
+	if meal_label.visible:
+		meal_label.text = "Meal: %s  %d:%02d" % [Items.meal_words(player.meal), int(player.meal_left) / 60, int(player.meal_left) % 60]
 	var heavy: bool = player.overloaded()
 	weight_bar.value = clampf(player.carried_weight / limit, 0.0, 1.0) * 100.0
 	weight_bar.add_theme_stylebox_override("fill", weight_fill[1 if heavy else 0])
@@ -774,6 +781,8 @@ func describe(item: String) -> String:
 		lines.append("A blow does %d, from %s m." % [info["damage"], String.num(info.get("reach", 3.5), 1)])
 	if info.has("food"):
 		lines.append("Eating one: +%d hunger%s." % [info["food"], ", +%d thirst" % info["water"] if info.has("water") else ""])
+	if info.has("meal"):
+		lines.append("For %d minutes after, %s." % [roundi(info["meal_seconds"] / 60.0), Items.meal_words(info["meal"])])
 	if info.has("cooks_to"):
 		lines.append("Needs cooking at a campfire.")
 	if info.has("heals"):

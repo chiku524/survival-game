@@ -59,6 +59,18 @@ const CROP_SEEDS := 2
 ## A bush gives a seed at every so many pickings.
 const SEED_EVERY := 3
 
+# --- Meals -------------------------------------------------------------------
+
+## A dish helps for a while after it is eaten, one dish at a time.
+## A warming dish: what the cold is multiplied by.
+const MEAL_WARM := 0.5
+## A dish for the legs: how much faster breath comes back, and what a
+## sprint's cost is multiplied by.
+const MEAL_STAMINA_BACK := 1.5
+const MEAL_SPRINT := 0.7
+## A dish for the back: how much more can be carried.
+const MEAL_CARRY := 25.0
+
 # --- Carrying, tools, and prices ---------------------------------------------
 
 ## Fighting with nothing in hand.

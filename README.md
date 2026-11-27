@@ -63,6 +63,16 @@ Press **Tab** for the craft and build menu.
 
   ![A ripe plot beside a bare one, after rain](docs/farm.png)
 
+- **Dishes:** four things cooked in the menu beside a campfire help for a while after they are eaten, and the corner of the screen says which and for how long. Only one helps at a time: a second dish takes the place of the first, and dying ends it.
+
+  | Dish | Made of | Fills | For a while after |
+  |---|---|---|---|
+  | Stew | 1 cooked meat, 3 berries | 70, and 20 thirst | 5 minutes: the cold bites half as hard |
+  | Fish broth | 1 cooked fish, 2 berries | 45, and 35 thirst | 3 minutes 20: the cold bites half as hard |
+  | Baked squash | 1 squash, 2 berries | 50, and 10 thirst | 5 minutes: breath comes back half as fast again, and a sprint costs 30% less |
+  | Hearty roast | 2 cooked meat, 1 squash | 80 | 5 minutes: carry 25 more |
+
+  F eats plain food and leaves the dishes alone while there is any plain food left. Eat a dish when you want it from a number key, or by right-clicking it on the screen of what you carry.
 - **Water:** drink at any water's edge with E. With a waterskin (2 leather, 2 fiber) the same drink fills it, and pressing E away from water, aimed at nothing, drinks from it.
 - **Light:** a torch (2 wood, 2 fiber) lights the ground around you while it is the thing you hold. It burns for ten minutes in the hand and is then gone; put away, it does not burn. While it is lit, wolves and shadowcats will not come at you unless you have hurt them. Boars take no notice of it, and with a torch in your hand you strike only with your fists.
 - **Wounds:** H uses a bandage or a salve (3 berries, 2 fiber). A salve heals twice as much, and is kept for wounds a bandage would not cover.
@@ -481,7 +491,7 @@ Names are matched without regard to capitals, and may have spaces in them.
 | Tab | Craft, build, and skills menu |
 | I | What you carry |
 | 1 to 8 | Hold, eat, or use what is on that key |
-| F | Eat (cooked meat first, then berries) |
+| F | Eat the most filling plain food; dishes are kept until nothing else is left |
 | H | Use a bandage |
 | T | Trade with the player beside you |
 | C | Your civilization |
@@ -559,6 +569,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
 | `--test-weapons` | Self-test with two players: a sword swings faster than an axe, an axe is harder on a guard, a spear reaches further and can be thrown and taken back, a raised guard is seen, and clean blows stagger |
+| `--test-meals` | Self-test: the four dishes are cooked only at a fire, the eat key leaves them alone, stew halves the cold, baked squash brings breath back faster, a hearty roast lets you carry more, and the help wears off and ends on dying |
 | `--test-farm` | Self-test: a bush gives a seed at the third picking, and a plot is planted, grows slowly dry and faster watered or rained on, and is harvested |
 | `--test-pack` | Self-test: tools go on the number keys by themselves, a key holds and puts away, a key eats or uses the very thing on it, and the screen of what is carried shows every thing and what is in use |
 | `--test-windup` | Self-test for two games: an axe blow is seen drawn back before it lands, stepping away in that time avoids it, and a sword landing first stops it |

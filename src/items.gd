@@ -22,6 +22,8 @@ const FISH := ["", "Raw Fish", "Raw Trout", "Raw Pike", "Raw Sturgeon", "Raw Dee
 ##   block          what a blow caught on a raised guard is multiplied by, again
 ##   skinning       hides more from every body skinned
 ##   weight         how heavy one is, where `weight_of` cannot work it out
+##   meal           a dish: how it helps for a while ("warm", "stamina", "carry")
+##   meal_seconds   and for how long
 const ITEMS := {
 	"Wood": {"tier": 1}, "Hardwood": {"tier": 2}, "Redwood": {"tier": 3}, "Ironwood": {"tier": 4}, "Elderwood": {"tier": 5},
 	"Stone": {"tier": 1, "weight": 1.5}, "Copper Ore": {"tier": 2}, "Iron Ore": {"tier": 3}, "Cobalt Ore": {"tier": 4}, "Star Ore": {"tier": 5},
@@ -80,7 +82,10 @@ const ITEMS := {
 	"Torch": {"tier": 1, "weight": 1.0},
 	"Waterskin": {"tier": 1, "weight": 0.5},
 	"Full Waterskin": {"tier": 1, "drink": 60.0, "weight": 1.5},
-	"Stew": {"tier": 1, "food": 70.0, "water": 20.0, "weight": 1.0},
+	"Stew": {"tier": 1, "food": 70.0, "water": 20.0, "weight": 1.0, "meal": "warm", "meal_seconds": 300.0},
+	"Fish Broth": {"tier": 1, "food": 45.0, "water": 35.0, "weight": 1.0, "meal": "warm", "meal_seconds": 200.0},
+	"Baked Squash": {"tier": 1, "food": 50.0, "water": 10.0, "weight": 1.0, "meal": "stamina", "meal_seconds": 300.0},
+	"Hearty Roast": {"tier": 1, "food": 80.0, "weight": 1.5, "meal": "carry", "meal_seconds": 300.0},
 	"Dried Meat": {"tier": 1, "food": 30.0, "weight": 0.2},
 	"Salve": {"tier": 1, "heals": 70.0, "weight": 0.3},
 	"Seeds": {"tier": 1, "weight": 0.05},
@@ -141,7 +146,10 @@ static func _recipes() -> Array:
 	list.append({"item": "Knife", "cost": {"Wood": 1, "Stone": 2, "Fiber": 1}, "once": true, "tier": 1, "station": "", "info": "One more hide from every body you skin"})
 	list.append({"item": "Torch", "cost": {"Wood": 2, "Fiber": 2}, "once": true, "tier": 1, "station": "", "info": "Turn the mouse wheel to hold it. It lights the night and keeps wolves off, and burns for ten minutes"})
 	list.append({"item": "Salve", "cost": {"Berries": 3, "Fiber": 2}, "once": false, "tier": 1, "station": "", "info": "Press H to heal. Twice as good as a bandage"})
-	list.append({"item": "Stew", "cost": {"Cooked Meat": 1, "Berries": 3}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 10.0, "info": "Cooked at a campfire. The most filling food, and it quenches thirst"})
+	list.append({"item": "Stew", "cost": {"Cooked Meat": 1, "Berries": 3}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 10.0, "info": "Cooked at a campfire. Filling, quenches thirst, and for five minutes the cold bites half as hard"})
+	list.append({"item": "Fish Broth", "cost": {"Cooked Fish": 1, "Berries": 2}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 10.0, "info": "Cooked at a campfire. Quenches thirst, and the cold bites half as hard for a while, though not as long as after stew"})
+	list.append({"item": "Baked Squash", "cost": {"Squash": 1, "Berries": 2}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 10.0, "info": "Cooked at a campfire. For five minutes your breath comes back half as fast again and a sprint costs less"})
+	list.append({"item": "Hearty Roast", "cost": {"Cooked Meat": 2, "Squash": 1}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 16.0, "info": "Cooked at a campfire. For five minutes you can carry 25 more"})
 	list.append({"item": "Dried Meat", "cost": {"Raw Meat": 1}, "once": false, "tier": 1, "station": "rack", "skill": "Cooking", "xp": 6.0, "info": "Dried on a tanning rack. Light food for a journey"})
 	list.append({"item": "Battering Ram", "cost": {"Hardwood": 20, "Copper Bar": 4, "Fiber": 10}, "once": true, "tier": 2, "station": "workbench", "info": "Breaks buildings in a war; very heavy. Press X at an enemy building"})
 	list.append({"item": "Tusk Knife", "cost": {"Great Tusk": 1, "Hardwood": 2, "Leather": 1}, "once": true, "tier": 2, "station": "", "info": "Three more hides from every body you skin. Made from the tusk of Old Tusk"})
@@ -246,16 +254,31 @@ static func tool_tier(inventory: Dictionary, kind: String) -> int:
 	return 0 if best == "" else ITEMS[best]["tier"]
 
 
-## The most filling thing carried that can be eaten as it is, or "".
+## The most filling plain food carried that can be eaten as it is, or "".
+## A dish is kept for when it is wanted: it is picked only when nothing
+## plain is left.
 static func best_food(inventory: Dictionary) -> String:
 	var best := ""
 	var most := 0.0
 	for item in inventory:
-		var filling: float = ITEMS.get(item, {}).get("food", 0.0)
-		if has(inventory, item) and filling > most:
+		var info: Dictionary = ITEMS.get(item, {})
+		var filling: float = info.get("food", 0.0) - (1000.0 if info.has("meal") else 0.0)
+		if has(inventory, item) and info.has("food") and (best == "" or filling > most):
 			most = filling
 			best = item
 	return best
+
+
+## What a dish does, in a few words: "warm", "stamina", or "carry".
+static func meal_words(kind: String) -> String:
+	match kind:
+		"warm":
+			return "the cold bites half as hard"
+		"stamina":
+			return "your breath comes back faster"
+		"carry":
+			return "you can carry %d more" % Balance.MEAL_CARRY
+	return ""
 
 
 ## True if anything carried needs cooking.
@@ -372,8 +395,14 @@ static func best_armor(inventory: Dictionary) -> String:
 	return best
 
 
-## How much can be carried before the load slows a player: more with a pack.
-static func carry_limit(inventory: Dictionary) -> float:
+## How much can be carried before the load slows a player: more with a
+## pack, and more after the right meal.
+static func carry_limit(inventory: Dictionary, meal: String = "") -> float:
+	var extra: float = Balance.MEAL_CARRY if meal == "carry" else 0.0
+	return extra + _carry_limit(inventory)
+
+
+static func _carry_limit(inventory: Dictionary) -> float:
 	var extra := 0.0
 	for item in inventory:
 		if has(inventory, item):

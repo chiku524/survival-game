@@ -45,6 +45,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_pack(shot_path)
 	elif on["farm"]:
 		_test_farm(shot_path)
+	elif on["meals"]:
+		_test_meals(shot_path)
 	elif on["seen"]:
 		_test_seen(shot_path)
 	elif on["far"]:
@@ -2392,7 +2394,7 @@ func _test_pack(shot_path: String) -> void:
 	var after_key := [player.count("Berries"), player.count("Stew")]
 	player._eat()
 	await get_tree().create_timer(0.4).timeout
-	print("TEST eating: key 7 left berries=%d stew=%d, the eat key left berries=%d stew=%d" % [after_key[0], after_key[1], player.count("Berries"), player.count("Stew")])
+	print("TEST eating: key 7 left berries=%d stew=%d, the eat key left berries=%d stew=%d pike=%d" % [after_key[0], after_key[1], player.count("Berries"), player.count("Stew"), player.count("Cooked Pike")])
 	# Badly hurt, the bandage key uses the bandage, not the salve that would be picked.
 	_char(1)["health"] = 30.0
 	await get_tree().create_timer(0.6).timeout
@@ -2529,3 +2531,78 @@ func _test_grown() -> Array:
 		if plot.planted:
 			return [plot.growth, plot]
 	return [0.0, null]
+
+
+## `--test-meals`: the dishes are cooked at a fire, each helps in its own way
+## for a while, one at a time, and the eat key leaves them alone.
+func _test_meals(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var camp: Vector3 = _test_camp()
+	player.global_position = camp + Vector3(0.0, 0.6, 3.0)
+	request("test_set", {"Wood": 5, "Stone": 3, "Cooked Meat": 3, "Cooked Fish": 1, "Squash": 2, "Berries": 8})
+	await get_tree().create_timer(0.4).timeout
+	var made: Array = []
+	var try_all := func() -> void:
+		for i in Items.RECIPES.size():
+			if Items.RECIPES[i]["item"] in ["Stew", "Fish Broth", "Baked Squash", "Hearty Roast"]:
+				player.craft(i)
+	try_all.call()
+	await get_tree().create_timer(0.4).timeout
+	var without_fire: int = player.count("Stew") + player.count("Fish Broth") + player.count("Baked Squash") + player.count("Hearty Roast")
+	request_place("campfire", camp, 0.0)
+	await get_tree().create_timer(0.4).timeout
+	try_all.call()
+	await get_tree().create_timer(0.5).timeout
+	for dish in ["Stew", "Fish Broth", "Baked Squash", "Hearty Roast"]:
+		made.append(player.count(dish))
+	print("TEST cooked: without a fire %d; at one %s; left meat=%d squash=%d berries=%d" % [without_fire, made, player.count("Cooked Meat"), player.count("Squash"), player.count("Berries")])
+	# The eat key takes plain food and leaves the dishes.
+	player._eat()
+	await get_tree().create_timer(0.4).timeout
+	print("TEST eat key: berries=%d dishes=%d meal='%s'" % [player.count("Berries"), player.count("Stew") + player.count("Fish Broth") + player.count("Baked Squash") + player.count("Hearty Roast"), player.meal])
+	# Away from the fire, at night: how fast the cold comes with and without stew.
+	var c: Dictionary = _char(1)
+	var out: Vector3 = _test_dry(camp, 40.0)
+	out.y = terrain.height_at(out.x, out.z) + 0.6
+	player.global_position = out
+	request("test_time", 1.0)
+	await get_tree().create_timer(0.5).timeout
+	c["warmth"] = 100.0
+	_tick_warmth(1, c, out, 10.0)
+	var cold_plain: float = 100.0 - c["warmth"]
+	player.use_item("Stew")
+	await get_tree().create_timer(0.4).timeout
+	c["warmth"] = 100.0
+	_tick_warmth(1, c, out, 10.0)
+	print("TEST stew: meal='%s' left=%d message='%s' cold in ten seconds %.1f, with stew %.1f" % [player.meal, roundi(player.meal_left), player.message, cold_plain, 100.0 - c["warmth"]])
+	if shot_path != "":
+		request("test_time", 12.0)
+		await get_tree().create_timer(0.6).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path)
+	# Breath: two seconds of standing, with stew and then with baked squash.
+	c["stamina"] = 0.0
+	await get_tree().create_timer(2.0).timeout
+	var back_plain: float = c["stamina"]
+	player.use_item("Baked Squash")
+	await get_tree().create_timer(0.4).timeout
+	c["stamina"] = 0.0
+	await get_tree().create_timer(2.0).timeout
+	print("TEST baked squash: meal='%s' breath back in two seconds %.0f, before it %.0f, times %.2f" % [player.meal, c["stamina"], back_plain, c["stamina"] / maxf(back_plain, 0.1)])
+	# Carrying.
+	var limit_before: float = player.carry_limit()
+	player.use_item("Hearty Roast")
+	await get_tree().create_timer(0.4).timeout
+	print("TEST hearty roast: meal='%s' carry %d, before it %d; the server agrees=%s" % [player.meal, int(player.carry_limit()), int(limit_before), Items.carry_limit(c["inventory"], c["meal"]) == player.carry_limit()])
+	# It wears off.
+	c["meal_left"] = 0.5
+	await get_tree().create_timer(1.2).timeout
+	print("TEST worn off: meal='%s' carry %d message='%s'" % [player.meal, int(player.carry_limit()), player.message])
+	# And dying ends it.
+	player.use_item("Fish Broth")
+	await get_tree().create_timer(0.4).timeout
+	var before_death: String = player.meal
+	c["health"] = 0.5
+	c["hunger"] = 0.0
+	await get_tree().create_timer(1.5).timeout
+	print("TEST died: meal before='%s' after='%s'" % [before_death, player.meal])
+	get_tree().quit()

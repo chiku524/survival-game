@@ -386,6 +386,24 @@ The plan above was for each game to send its keys and the server to do the walki
 - The going-round is a sidestep, not a path: an animal behind a long wall will try one side and then the other and may still not get round. It was checked only by the taming test passing; I did not watch one do it.
 - Not played by hand: the plot was planted and tended through the same requests the E key sends, not by aiming at it.
 
+**Built after that, cooking with a purpose:**
+
+- **Three new dishes and a use for stew.** Fish broth, baked squash, and hearty roast are cooked in the menu beside a campfire, as stew is. Squash from a garden goes into two of them.
+- **A meal helps for a while.** Stew and fish broth halve the cold (5 minutes, and 3 minutes 20). Baked squash brings breath back half as fast again and takes 30% off the cost of a sprint, for 5 minutes. A hearty roast lets you carry 25 more for 5 minutes. One at a time: a second dish replaces the first, and dying ends it.
+- **The server keeps it** with the character, so it is saved and still running after leaving and coming back, and it is the server that says when it has worn off. The player's own game is told, because it shows the meal and reckons its own load and breath.
+- **It shows**: a line under the bars says what the meal is doing and counts down.
+- **The eat key leaves dishes alone** while any plain food is carried, so a stew is not spent by accident. This changes what F does: it used to eat the most filling thing of any kind.
+- A test checks that nothing is cooked without a fire and all four are at one, that F eats a berry and leaves four dishes, that the cold in ten seconds of night is 4.0 and with stew 2.0, that breath back in two seconds is 24 and with baked squash 36, that the limit goes from 80 to 105 with a roast and the server agrees, and that it wears off and ends on dying.
+
+**Known gaps in these:**
+
+- **The numbers are guesses.** Whether five minutes is long enough to plan a trip round, or whether 25 more to carry is worth two cooked meat and a squash, is a thing only play can say.
+- Fish broth takes only the plain cooked fish, not trout or anything better, so better fish have no dish.
+- Nothing stacks and nothing is stronger for a better cook: the Cooking skill still only gives the odd extra portion at the fire.
+- When a carrying meal wears off with a full load, you are slowed at once, with one line of warning at that moment and none before.
+- With only dishes left, F eats one of them, the most filling first.
+- Not played by hand, and the line on screen was looked at in one screenshot.
+
 ### 2.5 A world worth walking (L)
 
 - **New: places to find.** Ruins, caves, wrecks, and old camps set by the world's seed, each with something worth the walk.
