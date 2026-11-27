@@ -83,6 +83,8 @@ const ITEMS := {
 	"Stew": {"tier": 1, "food": 70.0, "water": 20.0, "weight": 1.0},
 	"Dried Meat": {"tier": 1, "food": 30.0, "weight": 0.2},
 	"Salve": {"tier": 1, "heals": 70.0, "weight": 0.3},
+	"Seeds": {"tier": 1, "weight": 0.05},
+	"Squash": {"tier": 1, "food": 35.0, "water": 10.0, "weight": 1.0},
 	# What the great beasts leave, and what is made of it.
 	"Great Tusk": {"tier": 2, "weight": 3.0}, "Red Pelt": {"tier": 3, "weight": 4.0},
 	"Great Horn": {"tier": 4, "weight": 3.0}, "Pale Fang": {"tier": 5, "weight": 1.0},

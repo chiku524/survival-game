@@ -43,6 +43,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_windup()
 	elif on["pack"]:
 		_test_pack(shot_path)
+	elif on["farm"]:
+		_test_farm(shot_path)
 	elif on["seen"]:
 		_test_seen(shot_path)
 	elif on["far"]:
@@ -277,10 +279,17 @@ func _test_taming() -> void:
 	player.global_position.y = terrain.height_at(player.global_position.x, player.global_position.z) + 0.6
 	await get_tree().create_timer(3.0).timeout
 	print("TEST follow: gap_after_follow=%.1f health_after_walk=%.0f staying=%s moved_while_staying=%.1f" % [follow_gap, health_after_walk, wolf.staying, wolf.global_position.distance_to(wolf_at)])
-	# Pushed off its spot, it goes back there.
+	# Pushed off its spot, it goes back there. The wild pack is put down
+	# first: one of them near the spot is a thing it would guard against
+	# before it went back.
 	var spot: Vector3 = wolf.stay_at
+	for c in creatures:
+		if not c.is_tame() and not c.kind in CreatureScript.PREY and c.is_alive() and c.global_position.distance_to(spot) < 60.0:
+			c.take_damage(100000.0)
 	_char(1)["health"] = 100.0
 	wolf.global_position += _test_inland(wolf.global_position, 12.0)
+	# Onto the ground there, not into the side of a hill.
+	wolf.global_position.y = terrain.height_at(wolf.global_position.x, wolf.global_position.z) + 0.6
 	var pushed: float = wolf.global_position.distance_to(spot)
 	await get_tree().create_timer(4.0).timeout
 	print("TEST stays put: pushed=%.0f back_gap=%.1f" % [pushed, wolf.global_position.distance_to(spot)])
@@ -735,6 +744,8 @@ func _test_saving(stage: int) -> void:
 	if stage == 2:
 		var note: Dictionary = FileAccess.open(note_path, FileAccess.READ).get_var()
 		var chest = structures.values().filter(func(piece): return piece.kind == "chest")
+		var plot = plots.values()[0] if plots.size() == 1 else null
+		print("TEST plot loaded: %s" % ["planted=%s growth=%.2f wet=%.0f stage=%d" % [plot.planted, plot.growth, plot.wet, plot.crop_shown] if plot != null else "none"])
 		print("TEST loaded: structures=%s inventory=%s stock=%s day_time=%s chest=%s place=%s backups=%d" % [
 			structures.size() == note["structures"], player.inventory == note["inventory"], stock_of(tree) == note["stock"],
 			absf(time_of_day - note["time"]) < 0.5, not chest.is_empty() and chest[0].items == note["chest"],
@@ -742,11 +753,16 @@ func _test_saving(stage: int) -> void:
 		get_tree().quit()
 		return
 
-	request("test_set", {"Wood": 40, "Stone": 9})
+	request("test_set", {"Wood": 40, "Stone": 9, "Fiber": 2, "Seeds": 1})
 	await _test_swing(tree, 1)
 	player.global_position = camp + Vector3(0.0, 0.6, 4.0)
 	await get_tree().create_timer(0.5).timeout
 	request_place("chest", camp, 0.0)
+	request_place("plot", camp + Vector3(-5.0, 0.0, 0.0), 0.0)
+	await get_tree().create_timer(0.3).timeout
+	request("plot", plots.keys()[0])
+	plots.values()[0].growth = 0.5
+	plots.values()[0].wet = 100.0
 	request_place("floor", camp + Vector3(6.0, 0.3, 0.0), 0.0)
 	await get_tree().create_timer(0.5).timeout
 	var chest = structures.values().filter(func(piece): return piece.kind == "chest")[0]
@@ -2435,3 +2451,81 @@ func _test_pack(shot_path: String) -> void:
 	await get_tree().create_timer(0.4).timeout
 	print("TEST replaced: key1 was '%s', now '%s'; held='%s'" % [faded, Settings.quick[0], player.held])
 	get_tree().quit()
+
+
+## `--test-farm`: seeds from bushes, a plot planted, watered, rained on, and
+## harvested.
+func _test_farm(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	request("test_set", {"Wood": 8, "Fiber": 4, "Full Waterskin": 1})
+	var bush: Dictionary = field.nearest(towns[0].position, ResourceScript.Kind.BUSH, 1)
+	# A bush is bare after one picking, so it is filled again each time.
+	var two := 0
+	for i in 3:
+		await _test_swing(bush, 1)
+		_set_stock(bush["id"], 1)
+		if i == 1:
+			two = player.count("Seeds")
+	print("TEST seeds: after two pickings %d, after three %d" % [two, player.count("Seeds")])
+	var camp: Vector3 = _test_camp() + Vector3(-9.0, 0.0, -9.0)
+	camp.y = terrain.height_at(camp.x, camp.z)
+	player.global_position = camp + Vector3(0.0, 0.6, 3.0)
+	await get_tree().create_timer(0.5).timeout
+	request_place("plot", camp, 0.0)
+	var beside: Vector3 = camp + Vector3(3.0, 0.0, 0.0)
+	beside.y = terrain.height_at(beside.x, beside.z)
+	request_place("plot", beside, 0.0)
+	await get_tree().create_timer(0.4).timeout
+	var plot = plots.values()[0]
+	var bare = plots.values()[1]
+	print("TEST built: plots=%d wood_left=%d prompt='%s'" % [plots.size(), player.count("Wood"), plot.prompt_text()])
+	request("plot", bare.id)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST planted: planted=%s seeds=%d prompt='%s'" % [bare.planted, player.count("Seeds"), bare.prompt_text()])
+	request("plot", plot.id)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST no seeds: planted=%s message='%s'" % [plot.planted, player.message])
+	# Half a day dry, then watered for half a day.
+	request("test_grow", DAY_LENGTH * 0.5)
+	await get_tree().create_timer(0.2).timeout
+	var grown: Array = _test_grown()
+	var dry: float = grown[0]
+	request("plot", grown[1].id)
+	await get_tree().create_timer(0.3).timeout
+	var tended = grown[1]
+	print("TEST dry half day: growth=%.2f stage=%d; watered: wet=%s full=%d empty=%d prompt='%s'" % [dry, tended.crop_shown, tended.wet > 0.0, player.count("Full Waterskin"), player.count("Waterskin"), tended.prompt_text()])
+	request("test_grow", DAY_LENGTH * 0.5)
+	await get_tree().create_timer(0.2).timeout
+	print("TEST wet half day: growth=%.2f stage=%d" % [tended.growth, tended.crop_shown])
+	if shot_path != "":
+		player.global_position = tended.position + Vector3(-1.5, 1.6, -3.0)
+		player.look_at_point(tended.position + Vector3(-1.5, 0.0, 0.0))
+		await get_tree().create_timer(0.6).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-growing.png"))
+	# A day and a half more: the water runs out after half a day of it.
+	request("test_grow", DAY_LENGTH * 1.5)
+	await get_tree().create_timer(0.2).timeout
+	var before_rain: float = tended.growth
+	raining = true
+	request("test_grow", DAY_LENGTH * 0.5)
+	await get_tree().create_timer(0.2).timeout
+	print("TEST then a day and a half: growth=%.2f wet=%s; half a day of rain: growth=%.2f wet=%s stage=%d prompt='%s'" % [before_rain, false, tended.growth, tended.wet > 0.0, tended.crop_shown, tended.prompt_text()])
+	raining = false
+	if shot_path != "":
+		await get_tree().create_timer(0.6).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path)
+	request("plot", tended.id)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST harvest: squash=%d seeds=%d planted=%s message='%s'" % [player.count("Squash"), player.count("Seeds"), tended.planted, player.message])
+	player._eat()
+	await get_tree().create_timer(0.3).timeout
+	print("TEST eaten: squash=%d" % player.count("Squash"))
+	get_tree().quit()
+
+
+## The plot with something planted, and how far it has grown.
+func _test_grown() -> Array:
+	for plot in plots.values():
+		if plot.planted:
+			return [plot.growth, plot]
+	return [0.0, null]

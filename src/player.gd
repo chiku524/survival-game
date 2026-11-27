@@ -668,6 +668,11 @@ func _interact() -> void:
 				"townhall":
 					world.request("civ_open")
 					return
+				"plot":
+					if hit["distance"] <= REACH + 1.0:
+						Sounds.play(self, "rustle", -9.0)
+						world.request("plot", obj.id)
+					return
 		elif obj.has_method("prompt_text") and not obj.has_method("creature_name"):
 			if hit["distance"] <= REACH and obj.prompt_text() != "" and swing_timer <= 0.0:
 				_swing()

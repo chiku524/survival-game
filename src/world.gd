@@ -198,6 +198,9 @@ var saving
 var admin
 ## Server: seconds this world has been running, over all its sessions.
 var age := 0.0
+## The garden plots, by structure id.
+var plots := {}
+var crop_wait := 0.0
 ## A world that never stops keeps its wars, truces, and upkeep by the real
 ## clock, where the server is: a game day lasts eight minutes, and nobody
 ## should lose a town while asleep. Otherwise they go by the game's days.
@@ -314,6 +317,7 @@ func _ready() -> void:
 	var test_warpets := false
 	var test_windup := false
 	var test_pack := false
+	var test_farm := false
 	var third_view := false
 	var test_speed := false
 	var test_settings := false
@@ -400,6 +404,8 @@ func _ready() -> void:
 			test_windup = true
 		elif arg == "--test-pack":
 			test_pack = true
+		elif arg == "--test-farm":
+			test_farm = true
 		elif arg.begins_with("--password="):
 			password = arg.trim_prefix("--password=")
 		elif arg == "--test-saving":
@@ -529,7 +535,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -570,7 +576,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -1243,6 +1249,8 @@ func _add_structure(id: int, kind: String, pos: Vector3, yaw: float, owner_id: i
 	structures[id] = node
 	if kind == "campfire":
 		fires[id] = pos
+	if kind == "plot":
+		plots[id] = node
 	if StructureScript.PIECES[kind]["grid"]:
 		occupied[_slot_key(kind, pos)] = id
 
@@ -1400,6 +1408,8 @@ func _admit(id: int, clean: String, key: String) -> void:
 		dropped.append([bag.id, bag.position, bag.label])
 	var you := {"inventory": c["inventory"], "wear": c["wear"], "bags": dropped, "skills": c["skills"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
 	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "shown": shown, "built": built, "tamed": tamed, "rain": raining, "you": you, "civs": civ.public()})
+	for plot in plots.values():
+		cl_plot.rpc_id(id, plot.id, plot.planted, plot.growth, plot.wet > 0.0)
 	cl_player_joined.rpc(id, clean)
 	civ.push()
 	c["address"] = admin.address_of(id)
@@ -1931,6 +1941,7 @@ func cl_structure_remove(id: int) -> void:
 		occupied.erase(_slot_key(node.kind, node.position))
 		structures.erase(id)
 		fires.erase(id)
+		plots.erase(id)
 		Sounds.play_at(self, node.position + Vector3(0.0, 1.0, 0.0), "place", -5.0, 1.35)
 		node.queue_free()
 
@@ -2116,6 +2127,10 @@ func _harvest(peer: int, id: int) -> void:
 	if kind == ResourceScript.Kind.BUSH:
 		gained["Berries"] += lvl / 20
 		gained["Fiber"] = 2
+		# Now and then there is a seed worth keeping.
+		c["foraged"] = int(c.get("foraged", 0)) + 1
+		if c["foraged"] % Balance.SEED_EVERY == 0:
+			gained["Seeds"] = 1
 	_grant_all(peer, gained)
 	_xp(peer, skill, ResourceScript.BASE_XP[kind] * Skills.TIER_XP[tier])
 
@@ -2279,6 +2294,71 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 	if kind == "bed":
 		c["spawn"] = pos + Vector3(0.0, 0.8, 0.0)
 		_notice(peer, "You will wake up here from now on")
+
+
+## Server: time passes for every plot. Rain waters them all; wet soil dries.
+func _grow_crops(step: float) -> void:
+	for plot in plots.values():
+		var stage: int = plot.crop_stage()
+		var was_wet: bool = plot.wet > 0.0
+		if raining:
+			plot.wet = maxf(plot.wet, Balance.CROP_RAIN_WET + step)
+		var wet_time: float = minf(plot.wet, step)
+		plot.wet = maxf(plot.wet - step, 0.0)
+		if plot.planted and plot.growth < 1.0:
+			plot.growth = minf(plot.growth + (wet_time + (step - wet_time) * Balance.CROP_DRY) / Balance.CROP_SECONDS, 1.0)
+		if plot.crop_stage() != stage or (plot.wet > 0.0) != was_wet:
+			_tell_plot(plot)
+
+
+func _tell_plot(plot) -> void:
+	plot.show_crop()
+	cl_plot.rpc(plot.id, plot.planted, plot.growth, plot.wet > 0.0)
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_plot(id: int, planted: bool, growth: float, wet: bool) -> void:
+	if plots.has(id):
+		plots[id].planted = planted
+		plots[id].growth = growth
+		plots[id].wet = 1.0 if wet else 0.0
+		plots[id].show_crop()
+
+
+## Server: a player presses E on a plot: plant it, water it, or harvest it,
+## whichever it needs.
+func _tend(peer: int, c: Dictionary, plot) -> void:
+	var inv: Dictionary = c["inventory"]
+	var land: Dictionary = claim_at(plot.position)
+	if not land.is_empty() and land["id"] != c["civ"]:
+		_notice(peer, "This plot belongs to %s" % land["name"])
+		return
+	if not plot.planted:
+		if not Items.has(inv, "Seeds"):
+			_notice(peer, "You need seeds: a bush gives one at every third picking")
+			return
+		inv["Seeds"] -= 1
+		plot.planted = true
+		plot.growth = 0.0
+		_push_inventory(peer)
+		_notice(peer, "You plant the seeds. Water them, or wait for rain" if plot.wet <= 0.0 else "You plant the seeds in wet earth")
+		_xp(peer, "Foraging", 5.0)
+	elif plot.growth >= 1.0:
+		plot.planted = false
+		plot.growth = 0.0
+		_grant_all(peer, {"Squash": Balance.CROP_YIELD, "Seeds": Balance.CROP_SEEDS})
+		_xp(peer, "Foraging", 20.0)
+	elif plot.wet <= 0.0 and Items.has(inv, "Full Waterskin"):
+		inv["Full Waterskin"] -= 1
+		inv["Waterskin"] = int(inv.get("Waterskin", 0)) + 1
+		plot.wet = Balance.CROP_WET_SECONDS
+		_push_inventory(peer)
+		_notice(peer, "You water the plot: it will stay wet for a day")
+	else:
+		var grown: int = floori(plot.growth * 100.0)
+		_notice(peer, "%d%% grown, and watered" % grown if plot.wet > 0.0 else "%d%% grown. The soil is dry: fill a waterskin to water it" % grown)
+		return
+	_tell_plot(plot)
 
 
 ## Take a piece apart and return half of what it cost.
@@ -3019,6 +3099,13 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			if big:
 				_notice(peer, "A big one!  +2 %s" % fish)
 			_xp(peer, "Fishing", 6.0 * f["keys"].length() * Skills.TIER_XP[f["tier"]])
+		"plot":
+			if typeof(arg) == TYPE_INT and plots.has(arg) and pos.distance_to(plots[arg].position) < 8.0:
+				_tend(peer, c, plots[arg])
+		"test_grow":
+			# Command-line tests only: let so many seconds pass for the plots.
+			if allow_tests and typeof(arg) in [TYPE_FLOAT, TYPE_INT]:
+				_grow_crops(float(arg))
 		"test_set":
 			# Command-line tests only: start with a given backpack.
 			if allow_tests and typeof(arg) == TYPE_DICTIONARY:
@@ -3151,6 +3238,10 @@ func save_world() -> void:
 
 func _server_tick(delta: float) -> void:
 	age += delta
+	crop_wait += delta
+	if crop_wait >= 1.0:
+		_grow_crops(crop_wait)
+		crop_wait = 0.0
 	regrow_wait -= delta
 	if regrow_wait <= 0.0:
 		regrow_wait = 1.0

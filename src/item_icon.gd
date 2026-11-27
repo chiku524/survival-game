@@ -76,6 +76,10 @@ static func look(item: String) -> Array:
 			return ["skin", LEATHER, LEATHER]
 		"Full Waterskin":
 			return ["skin", LEATHER, Color(0.35, 0.65, 0.95)]
+		"Seeds":
+			return ["seeds", Color(0.86, 0.78, 0.55), Color(0.6, 0.5, 0.3)]
+		"Squash":
+			return ["squash", Color(0.93, 0.56, 0.16), Color(0.35, 0.55, 0.25)]
 		"Fiber":
 			return ["fiber", Color(0.5, 0.72, 0.36), Color(0.8, 0.74, 0.5)]
 		"Hide":
@@ -212,6 +216,15 @@ static func draw(c: CanvasItem, item: String, r: Rect2) -> void:
 			for at in [Vector2(0.38, 0.64), Vector2(0.62, 0.58), Vector2(0.5, 0.4)]:
 				_dot(c, r, at.x, at.y, 0.16, b)
 				_dot(c, r, at.x, at.y, 0.12, a)
+		"seeds":
+			for at in [Vector2(0.34, 0.4), Vector2(0.6, 0.34), Vector2(0.44, 0.64), Vector2(0.68, 0.6), Vector2(0.26, 0.66)]:
+				_poly(c, r, [at.x - 0.09, at.y, at.x, at.y - 0.07, at.x + 0.09, at.y, at.x, at.y + 0.07], a)
+				_dot(c, r, at.x + 0.03, at.y, 0.02, b)
+		"squash":
+			_line(c, r, 0.5, 0.34, 0.56, 0.16, 0.07, b)
+			for x in [0.3, 0.7, 0.5]:
+				_dot(c, r, x, 0.58, 0.22, a.darkened(0.12) if x != 0.5 else a)
+			_dot(c, r, 0.44, 0.5, 0.06, a.lightened(0.35))
 		"tusk":
 			_poly(c, r, [0.18, 0.8, 0.36, 0.88, 0.62, 0.68, 0.8, 0.38, 0.86, 0.1, 0.66, 0.36, 0.42, 0.6], a)
 			_poly(c, r, [0.18, 0.8, 0.36, 0.88, 0.42, 0.74, 0.3, 0.68], a.darkened(0.25))

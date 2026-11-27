@@ -198,6 +198,10 @@ func cl_windup(_id: int, _seconds: float) -> void:
 	pass
 
 
+func cl_plot(_id: int, _planted: bool, _growth: float, _wet: bool) -> void:
+	pass
+
+
 func cl_resource_update(_id: int, _stock: int) -> void:
 	pass
 

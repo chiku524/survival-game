@@ -363,6 +363,29 @@ The plan above was for each game to send its keys and the server to do the walki
 - The pictures were looked at in one screenshot at one size. Some are hard to tell apart at the size of the row in play: hide, leather, and pelt differ only by colour, and so do the three meats.
 - The screen was not used by hand: clicking, right-clicking, and the wheel over the list were not tried, only the functions behind them and key presses fed in by the test.
 
+**Built after that, farming:**
+
+- **Seeds from foraging.** Every third picking of a bush gives a seed.
+- **Garden plots**, a new piece to build (4 wood, 2 fiber). E plants a seed, waters from a full waterskin, or harvests, whichever the plot needs; the prompt says which.
+- **Growth over days, and water.** Squash is ripe after two days of wet soil. Dry soil grows it at 0.4 of that speed, so five days. A watering lasts a day; rain wets every plot and the soil stays wet two minutes after it stops.
+- **It shows.** The crop has four sizes, the last with orange squash on it, and wet earth is darker than dry. Every game near or far is told when a plot changes.
+- **A ripe plot gives 4 squash and 2 seeds**, so a garden can grow. Squash is a new food: 35 hunger and 10 thirst, eaten as it is.
+- Plots are saved with what is growing in them, and the saving test now checks one comes back half grown.
+- A test checks the seed at the third picking, planting, a refusal with no seeds, 0.10 grown after half a day dry, 0.35 after half a day watered, the water running out, rain finishing it, and the harvest.
+
+**Fixed on the way: animals go round what is in their way.** An animal ran straight at where it was going, and one with a tree or rock in the way ran on the spot for good. That was why the taming test failed about one run in three: the tame wolf told to stay was sometimes put behind something. An animal that gets nowhere for a third of a second now turns aside for a moment and goes on. The taming test then passed 8 runs of 8. This changes wild animals too: a wolf is no longer shaken off by putting a tree between you.
+
+**Known gaps in these:**
+
+- **One crop.** There is nothing to choose between, and squash is not yet used in any dish. Cooking with a purpose is the next item and is where more crops belong.
+- **Growth goes on with nobody near and nothing eats or tramples a crop.** A ripe plot waits for ever, and outside claimed land anyone can harvest anyone's plot.
+- A roof over a plot does not keep the rain off it.
+- Watering needs a waterskin even with the sea a step away.
+- There is no farming skill: planting and harvesting train Foraging.
+- A plot can be built anywhere a piece can, on sand or rock or right on top of a bush, and it sinks into sloping ground on one side.
+- The going-round is a sidestep, not a path: an animal behind a long wall will try one side and then the other and may still not get round. It was checked only by the taming test passing; I did not watch one do it.
+- Not played by hand: the plot was planted and tended through the same requests the E key sends, not by aiming at it.
+
 ### 2.5 A world worth walking (L)
 
 - **New: places to find.** Ruins, caves, wrecks, and old camps set by the world's seed, each with something worth the walk.

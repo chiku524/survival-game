@@ -43,6 +43,22 @@ const SWING_INTERVAL := 0.45
 const FISH_BASE_SECONDS := 1.5
 const FISH_SECONDS_PER_KEY := 0.8
 
+# --- Farming -----------------------------------------------------------------
+
+## Seconds a watered crop takes from seed to ripe: two days.
+const CROP_SECONDS := DAY_LENGTH * 2.0
+## How fast a dry crop grows beside a watered one.
+const CROP_DRY := 0.4
+## Seconds one watering lasts: a day.
+const CROP_WET_SECONDS := DAY_LENGTH
+## Seconds a plot stays wet after the rain stops.
+const CROP_RAIN_WET := 120.0
+## What a ripe plot gives.
+const CROP_YIELD := 4
+const CROP_SEEDS := 2
+## A bush gives a seed at every so many pickings.
+const SEED_EVERY := 3
+
 # --- Carrying, tools, and prices ---------------------------------------------
 
 ## Fighting with nothing in hand.

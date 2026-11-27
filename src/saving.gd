@@ -207,7 +207,11 @@ func _make(part: String) -> Variant:
 		var built: Array = []
 		for node in built_now.get(area, []):
 			if is_instance_valid(node) and world.structures.get(node.id) == node:
-				built.append([node.id, node.kind, node.position, node.rotation.y, node.owner_key, node.items, node.wear, node.civ, node.health])
+				var entry: Array = [node.id, node.kind, node.position, node.rotation.y, node.owner_key, node.items, node.wear, node.civ, node.health]
+				if node.kind == "plot":
+					# Rounded, so that a growing plot is not written every round.
+					entry.append([node.planted, roundi(node.growth * 50.0) / 50.0, ceili(node.wet / 60.0) * 60.0])
+				built.append(entry)
 		return built if not built.is_empty() else null
 	var stocks := {}
 	var regrow := {}
@@ -437,6 +441,11 @@ func _apply(head: Dictionary, characters: Dictionary, built: Array, stocks: Dict
 		node.wear = entry[6]
 		node.civ = entry[7]
 		node.health = entry[8]
+		if entry.size() > 9:
+			node.planted = entry[9][0]
+			node.growth = entry[9][1]
+			node.wet = entry[9][2]
+			node.show_crop()
 	world.next_structure_id = head["next_structure_id"]
 	world.offers = head.get("offers", {})
 	world.next_offer_id = head.get("next_offer_id", 1)

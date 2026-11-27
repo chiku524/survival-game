@@ -13,7 +13,7 @@ const SKIRT := 1.5
 ## so that the server can ask whether a player stepped through one.
 const ENCLOSING := ["floor", "wall", "doorway", "roof", "townhall", "outpost"]
 
-const ORDER := ["floor", "wall", "doorway", "roof", "campfire", "bed", "workbench", "furnace", "rack", "chest", "townhall", "outpost"]
+const ORDER := ["floor", "wall", "doorway", "roof", "campfire", "bed", "workbench", "furnace", "rack", "plot", "chest", "townhall", "outpost"]
 const PIECES := {
 	"floor": {"health": 300, "name": "Floor", "cost": {"Wood": 4}, "grid": true, "info": "A level wooden floor on posts"},
 	"wall": {"health": 400, "name": "Wall", "cost": {"Wood": 4}, "grid": true, "info": "Snaps to the nearest edge of a floor square"},
@@ -24,6 +24,7 @@ const PIECES := {
 	"workbench": {"name": "Workbench", "cost": {"Wood": 8, "Stone": 2}, "grid": false, "info": "Stand close to craft metal tools"},
 	"chest": {"health": 200, "name": "Chest", "cost": {"Wood": 10}, "grid": false, "info": "Keeps things safe when you die"},
 	"rack": {"name": "Tanning Rack", "cost": {"Wood": 6, "Fiber": 4}, "grid": false, "info": "Stand close to tan hides into leather"},
+	"plot": {"name": "Garden Plot", "cost": {"Wood": 4, "Fiber": 2}, "grid": false, "info": "Plant seeds from bushes; squash grows in two days if watered"},
 	"furnace": {"name": "Furnace", "cost": {"Stone": 12, "Wood": 2}, "grid": false, "info": "Stand close to smelt ore into bars"},
 	"townhall": {"health": 2500, "name": "Town Hall", "cost": {"Wood": 40, "Stone": 30}, "grid": false, "info": "Founds a civilization and claims the land around it"},
 	"outpost": {"health": 800, "name": "Outpost", "cost": {"Wood": 20, "Stone": 10}, "grid": false, "info": "Claims more land beside your civilization's own"},
@@ -49,6 +50,15 @@ var ghost: Material = null
 var flame: Node3D
 var light: OmniLight3D
 var flicker := 0.0
+## A garden plot: whether something is planted, how far it has grown (0 to
+## 1), and how many seconds of water are left in the soil. Clients know only
+## whether it is wet: 1 or 0.
+var planted := false
+var growth := 0.0
+var wet := 0.0
+var soil: StandardMaterial3D
+var crop: Node3D
+var crop_shown := -1
 
 
 func max_health() -> float:
@@ -131,6 +141,18 @@ func setup(k: String, ghost_material: Material = null) -> void:
 			for x in [-0.62, 0.62]:
 				for y in [0.5, 1.66]:
 					_box(Vector3(0.2, 0.025, 0.025), Vector3(x * 1.15, y, 0.0), _m(Mat.make(Color(0.75, 0.68, 0.52), 0.9)), false)
+		"plot":
+			# A bed of earth edged with logs. The earth reaches down, to sit
+			# on sloping ground.
+			if ghost == null:
+				soil = StandardMaterial3D.new()
+				soil.roughness = 1.0
+			_box(Vector3(2.0, 0.7, 2.0), Vector3(0.0, -0.2, 0.0), _m(soil))
+			for side in [-1.0, 1.0]:
+				_box(Vector3(2.3, 0.24, 0.16), Vector3(0.0, 0.14, side * 1.07), beam, false)
+				_box(Vector3(0.16, 0.24, 2.3), Vector3(side * 1.07, 0.14, 0.0), beam, false)
+			if ghost == null:
+				show_crop()
 		"furnace":
 			var stone: Material = _m(Mat.masonry(Color(0.44, 0.43, 0.42)))
 			_box(Vector3(1.2, 1.3, 1.2), Vector3(0.0, 0.65, 0.0), stone)
@@ -191,6 +213,44 @@ func set_banner(color: Color, title: String) -> void:
 		name_label.text = title
 
 
+## How a plot looks: 0 bare, 1 to 3 growing, 4 ripe.
+func crop_stage() -> int:
+	if not planted:
+		return 0
+	return 4 if growth >= 1.0 else 1 + mini(int(growth * 3.0), 2)
+
+
+## Show the plot as it is now: dark earth when wet, and the crop at its size.
+func show_crop() -> void:
+	if soil == null:
+		return
+	soil.albedo_color = Color(0.19, 0.13, 0.09) if wet > 0.0 else Color(0.38, 0.27, 0.17)
+	var stage: int = crop_stage()
+	if stage == crop_shown:
+		return
+	crop_shown = stage
+	if crop != null:
+		crop.queue_free()
+		crop = null
+	if stage == 0:
+		return
+	crop = Node3D.new()
+	add_child(crop)
+	var leaf: Material = Mat.make(Color(0.27, 0.52, 0.2), 0.9)
+	var dark: Material = Mat.make(Color(0.2, 0.42, 0.17), 0.9)
+	var across: float = [0.0, 0.14, 0.3, 0.44, 0.5][stage]
+	for x in [-0.5, 0.5]:
+		for z in [-0.5, 0.5]:
+			# A low mound of leaves, with broad flat ones spreading as it grows.
+			Mat.add_mesh(crop, Mat.sphere(), leaf, Vector3(x, 0.15 + across * 0.25, z), Vector3(across, across * 0.6, across))
+			if stage >= 2:
+				for turn in 3:
+					var a: float = turn * TAU / 3.0 + x + z * 2.0
+					Mat.add_mesh(crop, Mat.sphere(), dark if turn == 1 else leaf, Vector3(x + cos(a) * across * 0.7, 0.17 + turn * 0.03, z + sin(a) * across * 0.7), Vector3(across * 0.9, 0.05, across * 0.6), Vector3(0.0, -a, 0.0))
+			if stage == 4:
+				Mat.add_mesh(crop, Mat.sphere(), Mat.make(Color(0.94, 0.56, 0.15), 0.6), Vector3(x * 1.5, 0.3, z * 0.55), Vector3(0.36, 0.28, 0.36))
+
+
 func _ready() -> void:
 	# Only a burning campfire needs updating every frame.
 	set_process(flame != null)
@@ -216,6 +276,12 @@ func prompt_text() -> String:
 			return "Tanning rack: stand here and press Tab to tan hides"
 		"townhall":
 			return "[E] Civilization"
+		"plot":
+			if not planted:
+				return "[E] Plant seeds"
+			if growth >= 1.0:
+				return "[E] Harvest the squash"
+			return "Growing, watered" if wet > 0.0 else "[E] Water it  (growing slowly: the soil is dry)"
 	return ""
 
 

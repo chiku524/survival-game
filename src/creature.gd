@@ -120,6 +120,11 @@ var tail: Node3D
 var idle_time := 0.0
 ## Standing still to be looked at, for screenshots.
 var posed := false
+## Seconds it has been trying to move and getting nowhere, seconds left of
+## going round what is in the way, and which side it goes round by.
+var held_up := 0.0
+var dodge := 0.0
+var dodge_side := 1.0
 var phase := 0.0
 var last_gait: int = Gait.IDLE
 ## Seconds until this animal next makes a noise of its own accord.
@@ -420,7 +425,22 @@ func _simulate(delta: float) -> void:
 				move_and_collide(Vector3(velocity.x, 0.0, velocity.z) * step)
 		else:
 			velocity.y = 0.0
+			# Held up by a tree or a rock, it goes round: off to one side for
+			# a moment, then on its way again.
+			if dodge > 0.0:
+				dodge -= step
+				velocity = velocity.rotated(Vector3.UP, dodge_side * 1.25)
+			var before: Vector3 = global_position
+			var wanted: float = Vector2(velocity.x, velocity.z).length() * step
 			move_and_slide()
+			if wanted > 0.01 and Vector2(global_position.x - before.x, global_position.z - before.z).length() < wanted * 0.25:
+				held_up += step
+				if held_up > 0.35 and dodge <= 0.0:
+					dodge = 0.9
+					dodge_side = -dodge_side
+					held_up = 0.0
+			else:
+				held_up = 0.0
 		global_position.y = terrain.height_at(global_position.x, global_position.z)
 		return
 	_lie_dead(delta)
