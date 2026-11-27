@@ -24,7 +24,7 @@ Playable prototype, built with [Godot 4](https://godotengine.org/) (made on 4.7)
 - Crafting: axes, pickaxes, and spears in stone and four metals, swords in the four metals, plus a fishing rod, hide and leather armor, a fur coat, a shield, a knife, a torch, a waterskin, a leather pack, bandages, salve, stew, and dried meat
 - A view through the eyes or from behind the shoulder: press V to change
 - Fishing: cast into open water, then press a random run of keys before the time runs out
-- Building: floors, walls, doorways, and roofs that snap together into houses, plus campfires, beds, furnaces, workbenches, and chests
+- Building: floors, walls of wood or stone, windows, doors that open and lock, stairs, a second storey, and roofs that snap together into houses, plus campfires, beds, furnaces, workbenches, and chests
 - Fighting decided by the server: stamina, blocking, bows, armor tiers, and rules for who may fight where
 - Wars between civilizations: a day's notice, buildings broken in war hours, and town halls that fall
 - Civilizations: a town hall, claimed land, ranks, a treasury, levels, upkeep, alliances, and a map
@@ -78,6 +78,25 @@ Press **Tab** for the craft and build menu.
 - **Wounds:** H uses a bandage or a salve (3 berries, 2 fiber). A salve heals twice as much, and is kept for wounds a bandage would not cover.
 - **Warmth:** it drops at night, in the rain, and fastest in water. A campfire restores it quickly, a roof keeps the rain off and halves the night chill, and hide armor halves all of it. A fur coat (6 hides, 2 leather, 4 fiber) cuts it by 70%, and is worn over any armor. At zero you start losing health.
 - **Building:** pick a piece from the menu and it follows your aim. Left click places it, R turns it, the mouse wheel changes piece, and right click stops. Start with a floor; walls snap to its edges and roofs sit on the walls. Aim at a piece and press X to take it apart for half the materials.
+
+  | Piece | Made of | Takes in a war |
+  |---|---|---|
+  | Wall | 4 wood | 400 |
+  | Doorway | 3 wood | 350 |
+  | Window | 3 wood | 300 |
+  | Door | 4 wood, 2 fiber | 300 |
+  | Stairs | 6 wood | 300 |
+  | Stone wall | 8 stone | 1,200 |
+  | Stone doorway | 6 stone | 1,000 |
+  | Iron door | 3 iron bars, 2 wood | 1,500 |
+
+  - **Doors** hang in a doorway, one to a doorway, wood or stone. E opens and shuts one. Aim at it and press R to lock or unlock it: a locked door opens only for whoever built it, or on a civilization's land for its members. A doorway cannot be taken apart while its door is in it.
+  - **Windows** are a wall with an opening at eye height.
+  - **Stairs** fill one square and rise to the floor above; R turns them to face any of four ways. Where the ground is lower than the house they run on down to meet it.
+  - **The floor above:** aim high on a wall, from inside the room, and a floor goes on above it. It needs a wall under one of its edges or another upper floor beside it, and it cannot go over the square the stairs come up through. Aim at the upper floor to stand walls on it, and aim at the top of those for the roof. There is one storey above the ground and no more.
+
+  ![A stone room with a window, stairs up the side, and a wooden room above](docs/stone-house.png)
+
 - **Bed:** placing a bed makes it the place you wake up after dying.
 
 ### Market towns and trade
@@ -569,6 +588,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
 | `--test-weapons` | Self-test with two players: a sword swings faster than an axe, an axe is harder on a guard, a spear reaches further and can be thrown and taken back, a raised guard is seen, and clean blows stagger |
+| `--test-house` | Self-test: a stone wall, a window, and a stone doorway go on a floor; a door fits only in a doorway and only one to a doorway; a floor is laid above the room, but not with nothing under it and not over the stairs; a wall and roof go up there; the player walks up the stairs; the door opens, shuts, and locks, and stays shut to anyone else; and the doorway cannot be taken out from round its door |
 | `--test-meals` | Self-test: the four dishes are cooked only at a fire, the eat key leaves them alone, stew halves the cold, baked squash brings breath back faster, a hearty roast lets you carry more, and the help wears off and ends on dying |
 | `--test-farm` | Self-test: a bush gives a seed at the third picking, and a plot is planted, grows slowly dry and faster watered or rained on, and is harvested |
 | `--test-pack` | Self-test: tools go on the number keys by themselves, a key holds and puts away, a key eats or uses the very thing on it, and the screen of what is carried shows every thing and what is in use |

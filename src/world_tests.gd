@@ -47,6 +47,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_farm(shot_path)
 	elif on["meals"]:
 		_test_meals(shot_path)
+	elif on["house"]:
+		_test_house(shot_path)
 	elif on["seen"]:
 		_test_seen(shot_path)
 	elif on["far"]:
@@ -746,6 +748,9 @@ func _test_saving(stage: int) -> void:
 	if stage == 2:
 		var note: Dictionary = FileAccess.open(note_path, FileAccess.READ).get_var()
 		var chest = structures.values().filter(func(piece): return piece.kind == "chest")
+		for piece in structures.values():
+			if piece.kind == "door":
+				print("TEST door loaded: open=%s locked=%s swung=%s" % [piece.open, piece.locked, piece.leaf.rotation.y > 1.0])
 		var plot = plots.values()[0] if plots.size() == 1 else null
 		print("TEST plot loaded: %s" % ["planted=%s growth=%.2f wet=%.0f stage=%d" % [plot.planted, plot.growth, plot.wet, plot.crop_shown] if plot != null else "none"])
 		print("TEST loaded: structures=%s inventory=%s stock=%s day_time=%s chest=%s place=%s backups=%d" % [
@@ -755,7 +760,7 @@ func _test_saving(stage: int) -> void:
 		get_tree().quit()
 		return
 
-	request("test_set", {"Wood": 40, "Stone": 9, "Fiber": 2, "Seeds": 1})
+	request("test_set", {"Wood": 40, "Stone": 9, "Fiber": 4, "Seeds": 1})
 	await _test_swing(tree, 1)
 	player.global_position = camp + Vector3(0.0, 0.6, 4.0)
 	await get_tree().create_timer(0.5).timeout
@@ -763,6 +768,13 @@ func _test_saving(stage: int) -> void:
 	request_place("plot", camp + Vector3(-5.0, 0.0, 0.0), 0.0)
 	await get_tree().create_timer(0.3).timeout
 	request("plot", plots.keys()[0])
+	request_place("doorway", camp + Vector3(6.0, 0.3, -1.5), 0.0)
+	request_place("door", camp + Vector3(6.0, 0.3, -1.5), 0.0)
+	await get_tree().create_timer(0.3).timeout
+	for piece in structures.values():
+		if piece.kind == "door":
+			piece.open = true
+			piece.locked = true
 	plots.values()[0].growth = 0.5
 	plots.values()[0].wet = 100.0
 	request_place("floor", camp + Vector3(6.0, 0.3, 0.0), 0.0)
@@ -784,7 +796,13 @@ func _test_saving(stage: int) -> void:
 	# A backup in the ordinary way: at the end of a round, a few files a step.
 	saving.round_wait = 0.0
 	saving.backup_wait = 0.0
-	await get_tree().create_timer(2.5).timeout
+	for wait in 30:
+		await get_tree().create_timer(0.2).timeout
+		if saving.backups_made >= 1 and saving.copying.is_empty():
+			break
+	# Copies are named by the second they are made in, so the one made on the
+	# spot below has to fall in a later second.
+	await get_tree().create_timer(1.2).timeout
 	var in_turn: String = "%d of %d files" % [DirAccess.get_files_at(saving._backup_folder().path_join(DirAccess.get_directories_at(saving._backup_folder())[0])).size(), DirAccess.get_files_at(saving.folder).size()] if saving.backups_made == 1 and saving.copying.is_empty() else "not made"
 	# And one made on the spot.
 	saving.backup_now()
@@ -2605,4 +2623,112 @@ func _test_meals(shot_path: String) -> void:
 	c["hunger"] = 0.0
 	await get_tree().create_timer(1.5).timeout
 	print("TEST died: meal before='%s' after='%s'" % [before_death, player.meal])
+	get_tree().quit()
+
+
+## `--test-house`: stone walls, a window, a door that opens and locks,
+## stairs, and a floor above.
+func _test_house(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var g: float = StructureScript.GRID
+	# The most level spot near the camp: the foot of the stairs has to be
+	# on the ground.
+	var camp: Vector3 = _test_camp()
+	var flattest: float = INF
+	for dx in range(-18, 19, 3):
+		for dz in range(-18, 19, 3):
+			var at: Vector3 = _test_camp() + Vector3(dx, 0.0, dz)
+			var low: float = INF
+			var top: float = -INF
+			for step in [Vector3.ZERO, Vector3(0.0, 0.0, 3.0), Vector3(0.0, 0.0, 6.0), Vector3(1.5, 0.0, 0.0), Vector3(-1.5, 0.0, 0.0), Vector3(0.0, 0.0, -3.0)]:
+				var h: float = terrain.height_at(at.x + step.x, at.z + step.z)
+				low = minf(low, h)
+				top = maxf(top, h)
+			if top - low < flattest and low > 1.8 and town_at(at, 14.0) == "":
+				flattest = top - low
+				camp = at
+	camp.y = terrain.height_at(camp.x, camp.z)
+	player.global_position = camp + Vector3(0.0, 0.8, 6.0)
+	request("test_set", {"Wood": 60, "Stone": 40, "Fiber": 10, "Iron Bar": 3})
+	await get_tree().create_timer(0.4).timeout
+	var west := Vector3(-1.0, 0.0, 0.0)
+	var first: Dictionary = snap_piece("floor", camp, Vector3(0.0, 0.0, -1.0), false, Vector3.UP, 0.0, 0)
+	var p: Vector3 = first["pos"]
+	request_place("floor", p, 0.0)
+	# A stone wall aimed at the floor near its west edge.
+	var wall: Dictionary = snap_piece("stonewall", p + Vector3(-1.3, 0.0, 0.1), west, true, Vector3.UP, 0.0, 0)
+	request_place("stonewall", wall["pos"], wall["yaw"])
+	request_place("window", p + Vector3(g * 0.5, 0.0, 0.0), PI * 0.5)
+	request_place("stonedoorway", p + Vector3(0.0, 0.0, -g * 0.5), 0.0)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST walls: stone wall on the west edge=%s ok=%s; pieces=%d; health wood %d stone %d iron door %d" % [wall["pos"].is_equal_approx(p + Vector3(-g * 0.5, 0.0, 0.0)), wall["ok"], structures.size(), StructureScript.PIECES["wall"]["health"], StructureScript.PIECES["stonewall"]["health"], StructureScript.PIECES["irondoor"]["health"]])
+	# A door only where there is a doorway, and one to a doorway.
+	var in_wall: String = fit_problem("door", wall["pos"], wall["yaw"])
+	request_place("door", wall["pos"], wall["yaw"])
+	request_place("door", p + Vector3(0.0, 0.0, -g * 0.5), 0.0)
+	request_place("irondoor", p + Vector3(0.0, 0.0, -g * 0.5), 0.0)
+	await get_tree().create_timer(0.3).timeout
+	var doors: Array = structures.values().filter(func(piece): return piece.kind in StructureScript.DOORS)
+	print("TEST door fits: in a wall: %s; doors=%d iron_bars_left=%d" % [in_wall, doors.size(), player.count("Iron Bar")])
+	var door = doors[0]
+	# The floor above: aimed high at the inside of the west wall.
+	var above: Dictionary = snap_piece("floor", p + Vector3(-1.4, 2.5, 0.0), west, true, Vector3(1.0, 0.0, 0.0), 0.0, 0)
+	var nowhere: Dictionary = snap_piece("floor", p + Vector3(6.0, 2.5, 0.0), Vector3(1.0, 0.0, 0.0), true, Vector3(-1.0, 0.0, 0.0), 0.0, 0)
+	request_place("floor", above["pos"], 0.0)
+	request_place("stairs", p + Vector3(0.0, 0.0, g), 0.0)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST floor above: over the room=%s up=%.1f ok=%s; with nothing under it ok=%s: %s; over the stairs: %s" % [Vector2(above["pos"].x - p.x, above["pos"].z - p.z).length() < 0.01, above["pos"].y - p.y, above["ok"], nowhere["ok"], nowhere["why"], fit_problem("floor", p + Vector3(0.0, StructureScript.STOREY, g), 0.0)])
+	# A wall up there, aimed at the upper floor, and a roof over it.
+	var high: Dictionary = snap_piece("wall", p + Vector3(-1.2, 3.0, 0.1), west, true, Vector3.UP, 0.0, 0)
+	request_place("wall", high["pos"], high["yaw"])
+	request_place("roof", p + Vector3(0.0, StructureScript.STOREY, 0.0), 0.0)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST wall above: up=%.1f ok=%s level_still=%s pieces=%d" % [high["pos"].y - p.y, high["ok"], is_equal_approx(build_level(p + Vector3(0.3, 0.0, 0.3)), p.y), structures.size()])
+	# Walk up the stairs.
+	player.global_position = p + Vector3(0.0, 0.4, g + 2.6)
+	player.velocity = Vector3.ZERO
+	player.look_at_point(player.global_position + Vector3(0.0, 1.6, -6.0))
+	await get_tree().create_timer(0.5).timeout
+	var foot: float = player.global_position.y
+	player.driven = {"move": Vector2(0.0, -1.0), "sprint": false, "jump": false}
+	await get_tree().create_timer(1.6).timeout
+	player.driven = {}
+	await get_tree().create_timer(0.5).timeout
+	print("TEST stairs: climbed=%.1f over_the_room=%s on_floor=%s" % [player.global_position.y - foot, absf(player.global_position.z - p.z) < g * 0.5 and absf(player.global_position.x - p.x) < g * 0.5, player.is_on_floor()])
+	# The door.
+	player.global_position = p + Vector3(0.0, 0.4, -4.0)
+	await get_tree().create_timer(0.4).timeout
+	var shut_at: Vector3 = door.leaf_shape.position
+	request("door", door.id)
+	await get_tree().create_timer(0.3).timeout
+	var opened: String = "open=%s moved=%.1f prompt=%s" % [door.open, door.leaf_shape.position.distance_to(shut_at), door.prompt_text()]
+	if shot_path != "":
+		player.global_position = p + Vector3(-4.0, 3.6, -6.5)
+		player.look_at_point(p + Vector3(0.0, 2.6, 0.5))
+		await get_tree().create_timer(0.6).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path)
+		player.global_position = p + Vector3(6.0, 3.6, 8.5)
+		player.look_at_point(p + Vector3(0.0, 2.4, 1.0))
+		await get_tree().create_timer(0.6).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-back.png"))
+		player.global_position = p + Vector3(0.0, 0.4, -4.0)
+		await get_tree().create_timer(0.3).timeout
+	request("door", door.id)
+	request("door_lock", door.id)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST door: %s; then shut and locked: open=%s locked=%s message=%s" % [opened, door.open, door.locked, player.message])
+	# To anyone but its builder it is locked, and stays so.
+	door.owner_key = "someone else"
+	request("door", door.id)
+	await get_tree().create_timer(0.3).timeout
+	var refused: String = player.message
+	request("door_lock", door.id)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST stranger: open=%s: %s; locked=%s: %s" % [door.open, refused, door.locked, player.message])
+	# A doorway cannot be taken from round its door.
+	door.owner_key = peer_key[1]
+	var frame = structures[occupied[_slot_key("wall", door.position)]]
+	request_remove(frame.id)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST doorway: still_there=%s message=%s" % [structures.has(frame.id), player.message])
 	get_tree().quit()

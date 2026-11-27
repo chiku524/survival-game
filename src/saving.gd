@@ -208,6 +208,8 @@ func _make(part: String) -> Variant:
 		for node in built_now.get(area, []):
 			if is_instance_valid(node) and world.structures.get(node.id) == node:
 				var entry: Array = [node.id, node.kind, node.position, node.rotation.y, node.owner_key, node.items, node.wear, node.civ, node.health]
+				if node.kind in ["door", "irondoor"]:
+					entry.append([node.open, node.locked])
 				if node.kind == "plot":
 					# Rounded, so that a growing plot is not written every round.
 					entry.append([node.planted, roundi(node.growth * 50.0) / 50.0, ceili(node.wet / 60.0) * 60.0])
@@ -441,7 +443,11 @@ func _apply(head: Dictionary, characters: Dictionary, built: Array, stocks: Dict
 		node.wear = entry[6]
 		node.civ = entry[7]
 		node.health = entry[8]
-		if entry.size() > 9:
+		if entry.size() > 9 and node.kind in ["door", "irondoor"]:
+			node.open = entry[9][0]
+			node.locked = entry[9][1]
+			node.show_door()
+		elif entry.size() > 9:
 			node.planted = entry[9][0]
 			node.growth = entry[9][1]
 			node.wet = entry[9][2]

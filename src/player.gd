@@ -250,6 +250,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					_bandage()
 			"turn":
 				build_turn += 1
+				# Not building, the same key locks the door aimed at.
+				var aimed: Dictionary = _aim(AIM_REACH) if captured and build_kind == "" else {}
+				if not aimed.is_empty() and aimed["collider"].has_method("structure_kind") and aimed["collider"].structure_kind() in StructureScript.DOORS:
+					world.request("door_lock", aimed["collider"].id)
 			"take_apart":
 				if captured:
 					_demolish()
@@ -682,6 +686,10 @@ func _interact() -> void:
 					return
 				"townhall":
 					world.request("civ_open")
+					return
+				"door", "irondoor":
+					if hit["distance"] <= REACH + 1.0:
+						world.request("door", obj.id)
 					return
 				"plot":
 					if hit["distance"] <= REACH + 1.0:

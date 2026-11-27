@@ -319,6 +319,7 @@ func _ready() -> void:
 	var test_pack := false
 	var test_farm := false
 	var test_meals := false
+	var test_house := false
 	var third_view := false
 	var test_speed := false
 	var test_settings := false
@@ -409,6 +410,8 @@ func _ready() -> void:
 			test_farm = true
 		elif arg == "--test-meals":
 			test_meals = true
+		elif arg == "--test-house":
+			test_house = true
 		elif arg.begins_with("--password="):
 			password = arg.trim_prefix("--password=")
 		elif arg == "--test-saving":
@@ -538,7 +541,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -579,7 +582,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -1186,6 +1189,7 @@ func snap_piece(kind: String, point: Vector3, forward: Vector3, has_hit: bool, n
 	var pos := point
 	var yaw := 0.0
 	var ok := true
+	var why := ""
 	if not StructureScript.PIECES[kind]["grid"]:
 		yaw = player_yaw + turns * PI * 0.5
 		ok = has_hit and normal.y > 0.7
@@ -1194,11 +1198,13 @@ func snap_piece(kind: String, point: Vector3, forward: Vector3, has_hit: bool, n
 	else:
 		var g: float = StructureScript.GRID
 		var flat := Vector3(forward.x, 0.0, forward.z).normalized()
-		var walling: bool = kind == "wall" or kind == "doorway"
+		var walling: bool = kind in StructureScript.WALLS or kind in StructureScript.DOORS
 		# Nudge off the surface so a point on a boundary picks a clear side.
 		var q := point
+		# A floor aimed at the face of a wall goes on the near side of it,
+		# which is how the floor above a room is laid from inside it.
 		if has_hit:
-			q += flat * (-0.1 if walling else 0.3)
+			q += flat * (-0.1 if walling or absf(normal.y) < 0.5 else 0.3)
 		var cx: float = roundf(q.x / g) * g
 		var cz: float = roundf(q.z / g) * g
 		pos = Vector3(cx, 0.0, cz)
@@ -1213,19 +1219,64 @@ func snap_piece(kind: String, point: Vector3, forward: Vector3, has_hit: bool, n
 				pos.z += g * 0.5 * (1.0 if dz >= 0.0 else -1.0)
 		elif kind == "roof":
 			yaw = (turns % 2) * PI * 0.5
-		pos.y = build_level(pos)
+		elif kind == "stairs":
+			yaw = turns * PI * 0.5
+		# Aiming high, at the top of a wall or at the floor above, builds on
+		# the storey above.
+		var base: float = build_level(pos)
+		var up: float = point.y - base if has_hit else 0.0
+		var storey: int = 1 if up > {"floor": 2.0, "roof": 3.6}.get(kind, 2.6) else 0
+		# Standing upstairs and aiming out past the edge still builds up there.
+		if not has_hit and player.global_position.y - base > 2.0:
+			storey = 1
+		pos.y = base + storey * StructureScript.STOREY
 		ok = terrain.height_at(pos.x, pos.z) > terrain.water_level + 0.2 and not occupied.has(_slot_key(kind, pos))
-	var why: String = site_problem(kind, pos, my_civ())
+		if ok:
+			why = fit_problem(kind, pos, yaw)
+			ok = why == ""
+	if why == "":
+		why = site_problem(kind, pos, my_civ())
 	if pos.distance_to(player.global_position) > MAX_BUILD_DISTANCE or why != "":
 		ok = false
 	return {"pos": pos, "yaw": yaw, "ok": ok, "why": why}
 
 
-## Floor height for a new house piece: level with the nearest piece already
-## standing, or just above the ground for the first one.
+## What stops a house piece fitting where it would snap to, or "". A door
+## needs a doorway; a floor above the ground needs a wall under one of its
+## edges or a floor beside it, and not stairs coming up through it; a wall
+## up there needs a floor beside it or a wall below.
+func fit_problem(kind: String, pos: Vector3, yaw: float) -> String:
+	var g: float = StructureScript.GRID
+	var below: Vector3 = pos - Vector3(0.0, StructureScript.STOREY, 0.0)
+	if kind in StructureScript.DOORS:
+		var frame: int = occupied.get(_slot_key("wall", pos), -1)
+		if not structures.has(frame) or not structures[frame].kind in StructureScript.DOORWAYS:
+			return "A door hangs in a doorway"
+		return ""
+	var upper: bool = absf(pos.y - build_level(pos)) > 1.0
+	if not upper:
+		return ""
+	if kind == "floor":
+		if occupied.has(_slot_key("stairs", below)):
+			return "The stairs come up here"
+		for side in [Vector3(g * 0.5, 0.0, 0.0), Vector3(-g * 0.5, 0.0, 0.0), Vector3(0.0, 0.0, g * 0.5), Vector3(0.0, 0.0, -g * 0.5)]:
+			if occupied.has(_slot_key("wall", below + side)) or occupied.has(_slot_key("floor", pos + side * 2.0)):
+				return ""
+		return "A floor up there needs a wall under it or a floor beside it"
+	if kind in StructureScript.WALLS:
+		var across: Vector3 = Vector3(g * 0.5, 0.0, 0.0) if absf(yaw) > 0.1 else Vector3(0.0, 0.0, g * 0.5)
+		if occupied.has(_slot_key("wall", below)) or occupied.has(_slot_key("floor", pos + across)) or occupied.has(_slot_key("floor", pos - across)):
+			return ""
+		return "A wall up there needs a floor beside it or a wall below"
+	return ""
+
+
+## Floor height for a new house piece: level with the first floor of the
+## nearest house, or just above the ground for the first piece.
 func build_level(pos: Vector3) -> float:
 	var best: float = 6.5
 	var level: float = ceilf((terrain.height_at(pos.x, pos.z) + 0.1) / 0.25) * 0.25
+	var found := false
 	for node in structures.values():
 		if not StructureScript.PIECES[node.kind]["grid"]:
 			continue
@@ -1233,11 +1284,21 @@ func build_level(pos: Vector3) -> float:
 		if d < best:
 			best = d
 			level = node.position.y
+			found = true
+	if found:
+		# The nearest piece may be upstairs: the house's first floor is the
+		# lowest piece near it that is a whole number of storeys below.
+		for node in structures.values():
+			if not StructureScript.PIECES[node.kind]["grid"] or Vector2(node.position.x - pos.x, node.position.z - pos.z).length() > best + 4.5:
+				continue
+			var down: float = (level - node.position.y) / StructureScript.STOREY
+			if down > 0.5 and absf(down - roundf(down)) < 0.01:
+				level = node.position.y
 	return level
 
 
 func _slot_key(kind: String, pos: Vector3) -> String:
-	var group: String = "w" if kind == "doorway" else kind.substr(0, 1)
+	var group: String = StructureScript.slot_group(kind)
 	return "%s:%d:%d:%d" % [group, roundi(pos.x * 2.0), roundi(pos.y * 4.0), roundi(pos.z * 2.0)]
 
 
@@ -1415,6 +1476,9 @@ func _admit(id: int, clean: String, key: String) -> void:
 		cl_plot.rpc_id(id, plot.id, plot.planted, plot.growth, plot.wet > 0.0)
 	if c.get("meal", "") != "":
 		cl_meal.rpc_id(id, c["meal"], c["meal_left"])
+	for node in structures.values():
+		if node.open or node.locked:
+			cl_door.rpc_id(id, node.id, node.open, node.locked)
 	cl_player_joined.rpc(id, clean)
 	civ.push()
 	c["address"] = admin.address_of(id)
@@ -2276,6 +2340,8 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 	if taken or not _peer_within(peer, pos, MAX_BUILD_DISTANCE + 3.0):
 		return
 	var problem: String = site_problem(kind, pos, c["civ"])
+	if problem == "" and kind in StructureScript.DOORS:
+		problem = fit_problem(kind, pos, yaw)
 	if problem == "" and kind == "outpost" and civ.rank(peer) < 1:
 		problem = "Only officers can build an outpost"
 	if problem != "":
@@ -2299,6 +2365,37 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 	if kind == "bed":
 		c["spawn"] = pos + Vector3(0.0, 0.8, 0.0)
 		_notice(peer, "You will wake up here from now on")
+
+
+## Server: a player opens or shuts a door, or locks it. A locked door opens
+## only for whoever built it, or on a civilization's land for its members.
+func _use_door(peer: int, c: Dictionary, door, lock: bool) -> void:
+	var mine: bool = door.owner_key == peer_key[peer]
+	var land: Dictionary = claim_at(door.position)
+	if not land.is_empty():
+		mine = land["id"] == c["civ"]
+	if lock:
+		if not mine:
+			_notice(peer, "Only %s can lock this door" % ("the people of %s" % land["name"] if not land.is_empty() else "whoever built it"))
+			return
+		door.locked = not door.locked
+		_notice(peer, "Locked: it opens only for %s" % ("your civilization" if not land.is_empty() else "you") if door.locked else "Unlocked: anyone can open it")
+	else:
+		if door.locked and not mine:
+			_notice(peer, "The door is locked")
+			return
+		door.open = not door.open
+	door.show_door()
+	cl_door.rpc(door.id, door.open, door.locked)
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_door(id: int, open: bool, locked: bool) -> void:
+	if structures.has(id):
+		structures[id].open = open
+		structures[id].locked = locked
+		structures[id].show_door()
+		Sounds.play_at(self, structures[id].position + Vector3(0.0, 1.0, 0.0), "place", -8.0, 1.5)
 
 
 ## Server: time passes for every plot. Rain waters them all; wet soil dries.
@@ -2382,6 +2479,9 @@ func _remove(peer: int, id: int) -> void:
 		return
 	if Items.weight(node.items) > 0.0:
 		_notice(peer, "Empty the chest first")
+		return
+	if node.kind in StructureScript.DOORWAYS and occupied.has(_slot_key("door", node.position)):
+		_notice(peer, "Take the door out first")
 		return
 	var cost: Dictionary = StructureScript.PIECES[node.kind]["cost"]
 	var gone: Array = [node.kind, node.civ, node.position]
@@ -3135,6 +3235,9 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			if big:
 				_notice(peer, "A big one!  +2 %s" % fish)
 			_xp(peer, "Fishing", 6.0 * f["keys"].length() * Skills.TIER_XP[f["tier"]])
+		"door", "door_lock":
+			if typeof(arg) == TYPE_INT and structures.has(arg) and structures[arg].kind in StructureScript.DOORS and pos.distance_to(structures[arg].position) < 8.0:
+				_use_door(peer, c, structures[arg], action == "door_lock")
 		"plot":
 			if typeof(arg) == TYPE_INT and plots.has(arg) and pos.distance_to(plots[arg].position) < 8.0:
 				_tend(peer, c, plots[arg])

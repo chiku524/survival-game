@@ -11,14 +11,31 @@ const WALL_HEIGHT := 2.8
 const SKIRT := 1.5
 ## The pieces that shut a place in. They are on a layer of their own as well,
 ## so that the server can ask whether a player stepped through one.
-const ENCLOSING := ["floor", "wall", "doorway", "roof", "townhall", "outpost"]
+const ENCLOSING := ["floor", "wall", "doorway", "roof", "townhall", "outpost", "window", "stonewall", "stonedoorway", "door", "irondoor", "stairs"]
+## Everything that stands on the edge of a square, and so shares its place.
+const WALLS := ["wall", "doorway", "window", "stonewall", "stonedoorway"]
+const DOORWAYS := ["doorway", "stonedoorway"]
+## What hangs in a doorway.
+const DOORS := ["door", "irondoor"]
+## From one floor up to the next.
+const STOREY := 3.0
+## How many floors up a house may go above its first.
+const MAX_STOREY := 1
+## How far the foot of a flight of stairs runs on below its floor.
+const FOOT := 1.6
 
-const ORDER := ["floor", "wall", "doorway", "roof", "campfire", "bed", "workbench", "furnace", "rack", "plot", "chest", "townhall", "outpost"]
+const ORDER := ["floor", "wall", "window", "doorway", "door", "stairs", "roof", "stonewall", "stonedoorway", "irondoor", "campfire", "bed", "workbench", "furnace", "rack", "plot", "chest", "townhall", "outpost"]
 const PIECES := {
 	"floor": {"health": 300, "name": "Floor", "cost": {"Wood": 4}, "grid": true, "info": "A level wooden floor on posts"},
 	"wall": {"health": 400, "name": "Wall", "cost": {"Wood": 4}, "grid": true, "info": "Snaps to the nearest edge of a floor square"},
 	"doorway": {"health": 350, "name": "Doorway", "cost": {"Wood": 3}, "grid": true, "info": "A wall with an opening to walk through"},
 	"roof": {"health": 250, "name": "Roof", "cost": {"Wood": 3, "Fiber": 2}, "grid": true, "info": "Sits on top of the walls; R turns the ridge"},
+	"window": {"health": 300, "name": "Window", "cost": {"Wood": 3}, "grid": true, "info": "A wall with an opening to see and shoot through"},
+	"door": {"health": 300, "name": "Door", "cost": {"Wood": 4, "Fiber": 2}, "grid": true, "info": "Hangs in a doorway. E opens and shuts it; R locks it"},
+	"stairs": {"health": 300, "name": "Stairs", "cost": {"Wood": 6}, "grid": true, "info": "Up to a second floor; R turns them. Aim high at a wall to lay the floor above"},
+	"stonewall": {"health": 1200, "name": "Stone Wall", "cost": {"Stone": 8}, "grid": true, "info": "Three times as hard to break down as a wooden wall"},
+	"stonedoorway": {"health": 1000, "name": "Stone Doorway", "cost": {"Stone": 6}, "grid": true, "info": "A stone wall with an opening for a door"},
+	"irondoor": {"health": 1500, "name": "Iron Door", "cost": {"Iron Bar": 3, "Wood": 2}, "grid": true, "info": "Hangs in a doorway and locks like a wooden door; five times as hard to break"},
 	"campfire": {"name": "Campfire", "cost": {"Wood": 5, "Stone": 3}, "grid": false, "info": "Cooks meat, lights the night, keeps predators away"},
 	"bed": {"name": "Bed", "cost": {"Wood": 6, "Fiber": 4, "Hide": 2}, "grid": false, "info": "You wake up here instead of where you started"},
 	"workbench": {"name": "Workbench", "cost": {"Wood": 8, "Stone": 2}, "grid": false, "info": "Stand close to craft metal tools"},
@@ -57,6 +74,11 @@ var planted := false
 var growth := 0.0
 var wet := 0.0
 var soil: StandardMaterial3D
+## A door: whether it stands open, and whether it is locked to strangers.
+var open := false
+var locked := false
+var leaf: Node3D
+var leaf_shape: CollisionShape3D
 var crop: Node3D
 var crop_shown := -1
 
@@ -94,6 +116,64 @@ func setup(k: String, ghost_material: Material = null) -> void:
 			_box(Vector3(1.2, 0.7, 0.2), Vector3(0.0, WALL_HEIGHT - 0.35, 0.0), wood)
 			_box(Vector3(1.2, SKIRT, 0.2), Vector3(0.0, -SKIRT * 0.5, 0.0), wood)
 			_box(Vector3(GRID + 0.1, 0.18, 0.3), Vector3(0.0, WALL_HEIGHT - 0.09, 0.0), beam, false)
+		"window":
+			# Solid below and above, with posts at the sides of the opening.
+			_box(Vector3(GRID, 1.0 + SKIRT, 0.2), Vector3(0.0, (1.0 - SKIRT) * 0.5, 0.0), wood)
+			_box(Vector3(GRID, WALL_HEIGHT - 2.1, 0.2), Vector3(0.0, (WALL_HEIGHT + 2.1) * 0.5, 0.0), wood)
+			for side in [-1.0, 1.0]:
+				_box(Vector3(0.9, 1.1, 0.2), Vector3(side * 1.05, 1.55, 0.0), wood)
+			_box(Vector3(1.3, 0.08, 0.3), Vector3(0.0, 1.02, 0.0), beam, false)
+			_box(Vector3(GRID + 0.1, 0.18, 0.3), Vector3(0.0, WALL_HEIGHT - 0.09, 0.0), beam, false)
+		"stonewall":
+			_box(Vector3(GRID, wall_h, 0.34), Vector3(0.0, wall_y, 0.0), _m(Mat.masonry()))
+			_box(Vector3(GRID + 0.1, 0.2, 0.44), Vector3(0.0, WALL_HEIGHT - 0.1, 0.0), _m(Mat.masonry(Color(0.42, 0.41, 0.4))), false)
+		"stonedoorway":
+			var rock: Material = _m(Mat.masonry())
+			for side in [-1.0, 1.0]:
+				_box(Vector3(0.9, wall_h, 0.34), Vector3(side * 1.05, wall_y, 0.0), rock)
+			_box(Vector3(1.2, 0.7, 0.34), Vector3(0.0, WALL_HEIGHT - 0.35, 0.0), rock)
+			_box(Vector3(1.2, SKIRT, 0.34), Vector3(0.0, -SKIRT * 0.5, 0.0), rock)
+			_box(Vector3(GRID + 0.1, 0.2, 0.44), Vector3(0.0, WALL_HEIGHT - 0.1, 0.0), _m(Mat.masonry(Color(0.42, 0.41, 0.4))), false)
+		"door", "irondoor":
+			# The leaf hangs from one side of the opening and swings about it.
+			var iron: bool = kind == "irondoor"
+			var skin: Material = _m(Mat.make(Color(0.4, 0.42, 0.46), 0.45) if iron else Mat.timber(Color(0.5, 0.34, 0.2)))
+			leaf = Node3D.new()
+			leaf.position = Vector3(-0.6, 0.0, 0.0)
+			add_child(leaf)
+			Mat.add_mesh(leaf, Mat.box(Vector3(1.16, 2.06, 0.1)), skin, Vector3(0.6, 1.05, 0.0))
+			for y in [0.45, 1.65]:
+				Mat.add_mesh(leaf, Mat.box(Vector3(1.18, 0.1, 0.13)), _m(Mat.make(Color(0.25, 0.25, 0.27), 0.5)) if iron else beam, Vector3(0.6, y, 0.0))
+			Mat.add_mesh(leaf, Mat.box(Vector3(0.07, 0.07, 0.24)), _m(Mat.make(Color(0.75, 0.7, 0.5), 0.4)), Vector3(1.04, 1.05, 0.0))
+			if ghost == null:
+				leaf_shape = CollisionShape3D.new()
+				var slab := BoxShape3D.new()
+				slab.size = Vector3(1.16, 2.06, 0.14)
+				leaf_shape.shape = slab
+				add_child(leaf_shape)
+				show_door()
+		"stairs":
+			# They rise towards -Z, from the floor to the floor above. The
+			# steps are for looking at; what is walked on is a ramp, which
+			# starts a little before the first step so that it is not too steep.
+			for i in 10:
+				_box(Vector3(2.6, (i + 1) * 0.3, 0.3), Vector3(0.0, (i + 1) * 0.15, 1.35 - i * 0.3), wood, false)
+			# Steps below the floor, which show only where the ground falls away.
+			for i in 4:
+				_box(Vector3(2.6, 0.3, 0.3), Vector3(0.0, -0.15 - (i + 1) * 0.27, 1.65 + i * 0.3), wood, false)
+			for side in [-1.0, 1.0]:
+				_box(Vector3(0.12, 0.2, 4.3), Vector3(side * 1.36, 1.75, 0.0), beam, false).rotation.x = atan2(STOREY, 3.0)
+			if ghost == null:
+				var ramp := CollisionShape3D.new()
+				var plank := BoxShape3D.new()
+				# It runs on down past the floor, as walls do, to meet ground
+				# that is lower than the house.
+				var slope: float = atan2(STOREY, 3.4)
+				plank.size = Vector3(2.6, 0.2, Vector2(3.4, STOREY).length() + FOOT)
+				ramp.shape = plank
+				ramp.rotation.x = slope
+				ramp.position = Vector3(0.0, STOREY * 0.5 - 0.1, 0.2) + Vector3(0.0, -sin(slope), cos(slope)) * FOOT * 0.5
+				add_child(ramp)
 		"roof":
 			# The ridge runs along Z; the overhang is on the two sloping sides.
 			var prism := PrismMesh.new()
@@ -251,6 +331,28 @@ func show_crop() -> void:
 				Mat.add_mesh(crop, Mat.sphere(), Mat.make(Color(0.94, 0.56, 0.15), 0.6), Vector3(x * 1.5, 0.3, z * 0.55), Vector3(0.36, 0.28, 0.36))
 
 
+## Swing the leaf of a door to where it now stands, and what stops a walker
+## with it.
+func show_door() -> void:
+	if leaf == null:
+		return
+	var swing: float = 1.45 if open else 0.0
+	leaf.rotation.y = swing
+	if leaf_shape != null:
+		leaf_shape.position = Vector3(-0.6, 1.05, 0.0) + Vector3(0.6, 0.0, 0.0).rotated(Vector3.UP, swing)
+		leaf_shape.rotation.y = swing
+
+
+## The place a kind of piece takes on the grid: pieces of one group cannot
+## share a spot.
+static func slot_group(kind: String) -> String:
+	if kind in WALLS:
+		return "w"
+	if kind in DOORS:
+		return "d"
+	return "t" if kind == "stairs" else kind.substr(0, 1)
+
+
 func _ready() -> void:
 	# Only a burning campfire needs updating every frame.
 	set_process(flame != null)
@@ -276,6 +378,8 @@ func prompt_text() -> String:
 			return "Tanning rack: stand here and press Tab to tan hides"
 		"townhall":
 			return "[E] Civilization"
+		"door", "irondoor":
+			return "%s   [R] %s" % ["[E] Shut the door" if open else ("[E] Open the door (locked)" if locked else "[E] Open the door"), "Unlock" if locked else "Lock"]
 		"plot":
 			if not planted:
 				return "[E] Plant seeds"
@@ -296,8 +400,8 @@ func _m(material: Material) -> Material:
 	return ghost if ghost != null else material
 
 
-func _box(size: Vector3, pos: Vector3, material: Material, solid: bool = true) -> void:
-	Mat.add_mesh(self, Mat.box(size), material, pos)
+func _box(size: Vector3, pos: Vector3, material: Material, solid: bool = true) -> MeshInstance3D:
+	var made: MeshInstance3D = Mat.add_mesh(self, Mat.box(size), material, pos)
 	if solid and ghost == null:
 		var shape := CollisionShape3D.new()
 		var box := BoxShape3D.new()
@@ -305,6 +409,7 @@ func _box(size: Vector3, pos: Vector3, material: Material, solid: bool = true) -
 		shape.shape = box
 		shape.position = pos
 		add_child(shape)
+	return made
 
 
 func _build_campfire() -> void:

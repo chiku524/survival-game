@@ -404,6 +404,30 @@ The plan above was for each game to send its keys and the server to do the walki
 - With only dishes left, F eats one of them, the most filling first.
 - Not played by hand, and the line on screen was looked at in one screenshot.
 
+**Built after that, stone and metal building:**
+
+- **Stone walls and stone doorways.** A stone wall is 8 stone and takes 1,200 in a war against a wooden wall's 400; a stone doorway is 6 stone and takes 1,000. They go where wooden ones go and join to them.
+- **Windows**: a wooden wall with an opening at eye height (3 wood).
+- **Doors that open and lock.** A wooden door (4 wood, 2 fiber) or an iron one (3 iron bars, 2 wood, takes 1,500) hangs in a doorway. E opens and shuts it and R, aimed at it, locks it. A locked door opens only for its builder, or on a civilization's land for its members. The leaf swings and is solid where it stands, open or shut. Whether a door is open and locked is saved.
+- **Stairs** (6 wood) fill one square and can face four ways. What is walked on is a ramp under the steps; it runs on 1.6 metres past the floor so that it meets ground lower than the house.
+- **A second storey.** Aiming high on a wall lays a floor above the room; walls stand on that floor and a roof on those. A floor up there needs a wall under an edge or an upper floor beside it, and the square the stairs come up through is kept open.
+- The network version is now 6, so older games cannot join newer ones.
+- A test builds a stone room with a window, a doorway, a door, stairs, a floor above, a wall and a roof up there; checks what is refused; walks the player up the stairs (3.3 metres up, ending over the room); and opens, shuts, and locks the door. The saving test now checks a door comes back open and locked.
+
+**Known gaps in these:**
+
+- **Nothing holds anything up.** The rule about what an upper floor or wall needs is checked when it is placed, and only by the game placing it. Take the walls out from under a floor afterwards and it stays in the air. The server checks that a door has a doorway but does not check the rule for upper floors and walls, so a tampered game could place them anywhere within reach.
+- **The lock was tested by changing who the door belongs to**, not by a second player trying it, and the civilization case was not tested at all.
+- **The stairs were first unclimbable** on any ground lower than the floor, which is nearly all ground: the ramp stopped at floor level and its end was a step too high. They now run down further, and the test walks up them, but on the most level ground it can find, 0.2 metres below the floor. A flight on a real slope was not tried, and ground more than about a metre below the floor will still leave a step.
+- Stairs are steep, 41 degrees, close to the steepest slope a player can walk up. Whether they feel right is not known.
+- The stairs' ramp sticks out about a metre and a half beyond its square at the foot, buried in level ground. A wall placed across the foot of the stairs is not refused.
+- Whether an arrow passes through a window's opening, and what animals do at an open or shut door, were not tested. An open door's leaf is solid and may get in the way in a narrow room.
+- There are no stone floors, stone stairs, or stone windows, and wood cannot yet be changed to stone in place; that is a later item.
+- Only one storey above the ground.
+- R locks a door only when no piece is being placed, since R also turns pieces.
+- **Two backups made in the same second share one folder**, because copies are named by the second. This was found when the saving test, a little longer now, began to fail one run in three. The test now waits for a later second; the game itself is unchanged, so a backup made on the spot within a second of a timed one still lands in the same folder.
+- Not played by hand. The house was looked at in two screenshots, from the front and the back.
+
 ### 2.5 A world worth walking (L)
 
 - **New: places to find.** Ruins, caves, wrecks, and old camps set by the world's seed, each with something worth the walk.
