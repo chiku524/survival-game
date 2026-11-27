@@ -2752,8 +2752,49 @@ func _test_house(shot_path: String) -> void:
 	request_remove(frame.id)
 	await get_tree().create_timer(0.3).timeout
 	print("TEST doorway: still_there=%s message=%s" % [structures.has(frame.id), player.message])
-	# A practised builder gets more back from taking a piece apart.
+	# Ten days on, wood has weathered a quarter and stone a twentieth.
+	var upper = structures[occupied[_slot_key("wall", high["pos"])]]
+	var stone = structures[occupied[_slot_key("wall", wall["pos"])]]
+	day += 10
+	await get_tree().create_timer(0.3).timeout
 	var wood: int = player.count("Wood")
+	var before: String = "wood wall %.2f sound %d of %d costs %s stains %d; stone wall %.2f" % [upper.weathered(cal_day()), upper.sound(cal_day()), upper.max_health(), Items.cost_text(upper.mend_cost(cal_day())), upper.marks.filter(func(mark): return mark.visible).size(), stone.weathered(cal_day())]
+	request("mend", upper.id)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST weather: after 10 days %s; mended: %.2f wood_spent=%d stains %d message=%s" % [before, upper.weathered(cal_day()), wood - player.count("Wood"), upper.marks.filter(func(mark): return mark.visible).size(), player.message])
+	# Thirty more: the door is as weathered as wood gets. Mended, it can be
+	# rebuilt in iron where it hangs, and it stays locked.
+	day += 30
+	await get_tree().create_timer(0.3).timeout
+	var worst: String = "door %.2f stains %d costs %s" % [door.weathered(cal_day()), door.marks.filter(func(mark): return mark.visible).size(), Items.cost_text(door.mend_cost(cal_day()))]
+	var hung: Vector3 = door.position
+	if shot_path != "":
+		player.global_position = p + Vector3(-3.0, 1.0, -5.5)
+		player.look_at_point(p + Vector3(-0.3, 1.5, -1.5))
+		await get_tree().create_timer(0.6).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-worn.png"))
+		player.global_position = p + Vector3(6.0, 3.6, 8.5)
+		player.look_at_point(p + Vector3(0.0, 2.4, 1.0))
+		await get_tree().create_timer(0.6).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-worn-back.png"))
+		player.global_position = p + Vector3(0.0, 0.4, -4.0)
+		await get_tree().create_timer(0.3).timeout
+	request("mend", door.id)
+	await get_tree().create_timer(0.3).timeout
+	var bars: int = player.count("Iron Bar")
+	wood = player.count("Wood")
+	request("mend", door.id)
+	await get_tree().create_timer(0.3).timeout
+	var iron = structures[occupied[_slot_key("door", hung)]]
+	print("TEST rebuilt: after 40 days %s; then it is %s locked=%s mine=%s iron_spent=%d wood_change=%d weathered=%.2f doors=%d" % [worst, iron.kind, iron.locked, iron.owner_key == peer_key[1], bars - player.count("Iron Bar"), player.count("Wood") - wood, iron.weathered(cal_day()), structures.values().filter(func(piece): return piece.kind in StructureScript.DOORS).size()])
+	request("mend", stone.id)
+	await get_tree().create_timer(0.3).timeout
+	var stone_said: String = player.message
+	request("mend", iron.id)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST nothing to do: stone wall after 40 days %.2f: %s; the new iron door: %s" % [stone.weathered(cal_day()), stone_said, player.message])
+	# A practised builder gets more back from taking a piece apart.
+	wood = player.count("Wood")
 	request_remove(occupied[_slot_key("wall", high["pos"])])
 	await get_tree().create_timer(0.3).timeout
 	var skilled: int = player.count("Wood") - wood

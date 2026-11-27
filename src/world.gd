@@ -111,6 +111,8 @@ var host_address := ""
 
 var time_of_day := 8.0
 var day := 1
+## The day the weathering on show was reckoned for.
+var weather_day := -1
 var spawn := Vector3.ZERO
 var terrain
 var player
@@ -618,6 +620,11 @@ func _process(delta: float) -> void:
 		time_of_day -= 24.0
 		day += 1
 	rain_amount = move_toward(rain_amount, 1.0 if raining else 0.0, delta / 12.0)
+	# A new day, or pieces newly here: show how weathered each one is.
+	if weather_day != cal_day() and not dedicated:
+		weather_day = cal_day()
+		for node in structures.values():
+			node.show_wear(weather_day)
 	# A server with nobody at it has no sky, rain, or display to keep up.
 	if not dedicated:
 		rain.emitting = rain_amount > 0.03
@@ -1313,6 +1320,8 @@ func _add_structure(id: int, kind: String, pos: Vector3, yaw: float, owner_id: i
 	node.position = pos
 	node.rotation.y = yaw
 	structures[id] = node
+	node.since = cal_day()
+	weather_day = -1
 	if kind == "campfire":
 		fires[id] = pos
 	if kind == "plot":
@@ -1464,7 +1473,7 @@ func _admit(id: int, clean: String, key: String) -> void:
 
 	var built: Array = []
 	for node in structures.values():
-		built.append([node.id, node.kind, node.position, node.rotation.y, node.owner_id, node.health])
+		built.append([node.id, node.kind, node.position, node.rotation.y, node.owner_id, node.health, node.since])
 	var tamed: Array = []
 	for animal in creatures:
 		if animal.is_tame():
@@ -1502,6 +1511,7 @@ func cl_world_state(state: Dictionary) -> void:
 	for entry in state["built"]:
 		_add_structure(entry[0], entry[1], entry[2], entry[3], entry[4])
 		structures[entry[0]].health = entry[5]
+		structures[entry[0]].since = entry[6]
 	for entry in state["tamed"]:
 		cl_creature_owner(entry[0], entry[1], entry[2], entry[3])
 	cl_civs(state["civs"])
@@ -2375,6 +2385,85 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 		_notice(peer, "You will wake up here from now on")
 
 
+## Server: a player mends a weathered piece, or, if it is sound and made of
+## wood, rebuilds it where it stands as the stone or iron piece.
+func _mend(peer: int, c: Dictionary, node) -> void:
+	var today: int = cal_day()
+	var inv: Dictionary = c["inventory"]
+	if node.weathered(today) >= Balance.WEATHER_MEND_FROM:
+		var needs: Dictionary = node.mend_cost(today)
+		if not Items.can_afford(inv, needs):
+			_notice(peer, "Mending this needs %s" % Items.cost_text(needs))
+			return
+		Items.pay(inv, needs)
+		_push_inventory(peer)
+		var spent := 0
+		for item in needs:
+			spent += int(needs[item])
+		cl_mended.rpc(node.id, today)
+		_xp(peer, "Building", spent * Balance.BUILD_XP_EACH)
+		_notice(peer, "Mended: it is as good as new")
+		return
+	var into: String = StructureScript.REBUILT.get(node.kind, "")
+	if into == "":
+		_notice(peer, "There is nothing to mend" if StructureScript.PIECES[node.kind].has("health") else "This does not weather")
+		return
+	var problem: String = civ.remove_problem(peer, c, node)
+	if problem == "" and Skills.level_of(c["skills"], "Building") < StructureScript.level_for(into):
+		problem = "You need Building level %d for this" % StructureScript.level_for(into)
+	var piece: Dictionary = StructureScript.PIECES[into]
+	if problem == "" and not Items.can_afford(inv, piece["cost"]):
+		problem = "Rebuilding this as %s %s needs %s" % ["an" if into == "irondoor" else "a", piece["name"].to_lower(), Items.cost_text(piece["cost"])]
+	if problem != "":
+		_notice(peer, problem)
+		return
+	Items.pay(inv, piece["cost"])
+	# The old piece comes back as if it had been taken apart, and the new
+	# one keeps its builder, its lock, and any blows it has taken.
+	var kept: Array = [node.position, node.rotation.y, node.owner_key, node.civ, node.open, node.locked, minf(node.health / node.max_health(), 1.0)]
+	var back: Dictionary = _back_from(c, node.kind)
+	cl_structure_remove.rpc(node.id)
+	cl_structure_add.rpc(next_structure_id, into, kept[0], kept[1], peer)
+	var built = structures[next_structure_id]
+	next_structure_id += 1
+	built.owner_key = kept[2]
+	built.civ = kept[3]
+	if into in StructureScript.DOORS:
+		built.open = kept[4]
+		built.locked = kept[5]
+		built.show_door()
+		cl_door.rpc(built.id, built.open, built.locked)
+	if kept[6] < 1.0:
+		cl_structure_hit.rpc(built.id, built.max_health() * kept[6])
+	var went_in := 0
+	for item in piece["cost"]:
+		went_in += int(piece["cost"][item])
+	_xp(peer, "Building", maxf(Balance.BUILD_XP_LEAST, went_in * Balance.BUILD_XP_EACH))
+	_grant_all(peer, back)
+	if back.is_empty():
+		_push_inventory(peer)
+
+
+## What taking a piece of this kind apart gives this character back.
+func _back_from(c: Dictionary, kind: String) -> Dictionary:
+	var skilled: bool = Skills.level_of(c["skills"], "Building") >= Balance.BUILD_BACK_LEVEL
+	var share: float = Balance.BUILD_BACK_SKILLED if skilled else Balance.BUILD_BACK
+	var cost: Dictionary = StructureScript.PIECES[kind]["cost"]
+	var back := {}
+	for item in cost:
+		if floori(int(cost[item]) * share) > 0:
+			back[item] = floori(int(cost[item]) * share)
+	return back
+
+
+@rpc("authority", "call_local", "reliable")
+func cl_mended(id: int, on_day: int) -> void:
+	if structures.has(id):
+		structures[id].since = on_day
+		structures[id].show_wear(cal_day())
+		Sounds.play_at(self, structures[id].position + Vector3(0.0, 1.0, 0.0), "place", -5.0, 1.2)
+
+
 ## Server: a player opens or shuts a door, or locks it. A locked door opens
 ## only for whoever built it, or on a civilization's land for its members.
 func _use_door(peer: int, c: Dictionary, door, lock: bool) -> void:
@@ -2492,17 +2581,10 @@ func _remove(peer: int, id: int) -> void:
 	if node.kind in StructureScript.DOORWAYS and occupied.has(_slot_key("door", node.position)):
 		_notice(peer, "Take the door out first")
 		return
-	var cost: Dictionary = StructureScript.PIECES[node.kind]["cost"]
 	var gone: Array = [node.kind, node.civ, node.position]
 	cl_structure_remove.rpc(id)
 	civ.removed(gone[0], gone[1], gone[2])
-	var skilled: bool = Skills.level_of(_char(peer)["skills"], "Building") >= Balance.BUILD_BACK_LEVEL
-	var share: float = Balance.BUILD_BACK_SKILLED if skilled else Balance.BUILD_BACK
-	var back := {}
-	for item in cost:
-		if floori(int(cost[item]) * share) > 0:
-			back[item] = floori(int(cost[item]) * share)
-	_grant_all(peer, back)
+	_grant_all(peer, _back_from(_char(peer), gone[0]))
 
 
 func _grant(peer: int, item: String, amount: int) -> void:
@@ -3246,6 +3328,9 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			if big:
 				_notice(peer, "A big one!  +2 %s" % fish)
 			_xp(peer, "Fishing", 6.0 * f["keys"].length() * Skills.TIER_XP[f["tier"]])
+		"mend":
+			if typeof(arg) == TYPE_INT and structures.has(arg) and pos.distance_to(structures[arg].position) < MAX_BUILD_DISTANCE + 3.0:
+				_mend(peer, c, structures[arg])
 		"door", "door_lock":
 			if typeof(arg) == TYPE_INT and structures.has(arg) and structures[arg].kind in StructureScript.DOORS and pos.distance_to(structures[arg].position) < 8.0:
 				_use_door(peer, c, structures[arg], action == "door_lock")

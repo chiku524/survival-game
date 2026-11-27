@@ -4,6 +4,7 @@ extends StaticBody3D
 
 const Mat := preload("res://src/materials.gd")
 const Sounds := preload("res://src/sounds.gd")
+const Balance := preload("res://src/balance.gd")
 
 const GRID := 3.0
 const WALL_HEIGHT := 2.8
@@ -21,6 +22,10 @@ const DOORS := ["door", "irondoor"]
 const STOREY := 3.0
 ## How many floors up a house may go above its first.
 const MAX_STOREY := 1
+## Pieces that weather slowly.
+const LASTING := ["stonewall", "stonedoorway", "irondoor"]
+## What a wooden piece becomes when it is rebuilt where it stands.
+const REBUILT := {"wall": "stonewall", "doorway": "stonedoorway", "door": "irondoor"}
 ## How far the foot of a flight of stairs runs on below its floor.
 const FOOT := 1.6
 
@@ -57,6 +62,10 @@ var items := {}
 var wear := {}
 ## How much more breaking this can take in a war.
 var health := 150.0
+## The day this was built or last mended: weathering is reckoned from it.
+var since := 0
+## The stains shown on it when it is weathered.
+var marks: Array = []
 ## Server: the civilization a town hall or outpost belongs to, or 0.
 var civ := 0
 ## The flag of a town hall or outpost, in its civilization's colour.
@@ -341,6 +350,74 @@ func show_door() -> void:
 	if leaf_shape != null:
 		leaf_shape.position = Vector3(-0.6, 1.05, 0.0) + Vector3(0.6, 0.0, 0.0).rotated(Vector3.UP, swing)
 		leaf_shape.rotation.y = swing
+
+
+## How weathered this is on a given day, from 0 to `WEATHER_MOST`. It is
+## reckoned from the day the piece was built or last mended, so nothing has
+## to be sent or saved as the days pass. Halls and outposts are kept up by
+## their civilization and do not weather.
+func weathered(today: int) -> float:
+	if not PIECES[kind].has("health") or kind in ["townhall", "outpost"]:
+		return 0.0
+	var days: float = Balance.WEATHER_STONE_DAYS if kind in LASTING else Balance.WEATHER_WOOD_DAYS
+	return clampf((today - since) / days, 0.0, 1.0) * Balance.WEATHER_MOST
+
+
+## What it can take in a war, weathered as it is.
+func sound(today: int) -> float:
+	return max_health() * (1.0 - weathered(today))
+
+
+## What mending it would take: its cost, by how weathered it is.
+func mend_cost(today: int) -> Dictionary:
+	var out := {}
+	for item in PIECES[kind]["cost"]:
+		out[item] = ceili(int(PIECES[kind]["cost"][item]) * weathered(today))
+	return out
+
+
+## Stains on a weathered house piece: a few at a quarter of the way, more
+## at the worst.
+func show_wear(today: int) -> void:
+	var w: float = weathered(today) / Balance.WEATHER_MOST
+	var stage: int = 0 if w < 0.3 else (1 if w < 0.7 else 2)
+	if stage == 0 and marks.is_empty():
+		return
+	if marks.is_empty():
+		_make_marks()
+	for i in marks.size():
+		marks[i].visible = i < stage * 5
+
+
+func _make_marks() -> void:
+	var stain := Mat.make(Color(0.29, 0.36, 0.2), 1.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = id * 7919 + 13
+	var thick: float = 0.38 if kind in ["stonewall", "stonedoorway"] else 0.24
+	for i in 10:
+		var size := Vector3(rng.randf_range(0.15, 0.5), rng.randf_range(0.12, 0.4), thick - 0.02)
+		var at := Vector3.ZERO
+		var onto: Node3D = self
+		if kind in DOORS:
+			onto = leaf
+			size.z = 0.12
+			at = Vector3(rng.randf_range(0.3, 0.85), rng.randf_range(0.3, 1.8), 0.0)
+		elif kind in DOORWAYS:
+			at = Vector3(rng.randf_range(0.85, 1.15) * (1.0 if i % 2 == 0 else -1.0), rng.randf_range(0.3, 2.4), 0.0)
+			size.x = minf(size.x, 0.5)
+		elif kind == "window":
+			at = Vector3(rng.randf_range(-1.1, 1.1), rng.randf_range(0.2, 0.7), 0.0)
+			size.y = minf(size.y, 0.4)
+		elif kind in WALLS:
+			at = Vector3(rng.randf_range(-1.1, 1.1), rng.randf_range(0.3, 2.4), 0.0)
+		elif kind == "floor":
+			size = Vector3(size.x, 0.03, size.y)
+			at = Vector3(rng.randf_range(-1.1, 1.1), 0.0, rng.randf_range(-1.1, 1.1))
+		else:
+			return
+		var mark: MeshInstance3D = Mat.add_mesh(onto, Mat.box(size), stain, at)
+		mark.visible = false
+		marks.append(mark)
 
 
 ## The Building level a kind of piece needs.

@@ -331,7 +331,8 @@ func siege(peer: int, c: Dictionary, node) -> String:
 		world._wear(peer, axe if axe != "" else Items.weapon_name(c["inventory"]))
 	world._push_inventory(peer)
 	world._xp(peer, "Combat", 4.0)
-	var left: float = node.health - damage
+	# A weathered piece is only as strong as the weather has left it.
+	var left: float = minf(node.health, node.sound(world.cal_day())) - damage
 	if left > 0.0:
 		world.cl_structure_hit.rpc(node.id, left)
 		return "hit"

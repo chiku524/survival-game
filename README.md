@@ -99,6 +99,12 @@ Press **Tab** for the craft and build menu.
 
   ![A stone room with a window, stairs up the side, and a wooden room above](docs/stone-house.png)
 
+  - **Weather:** house pieces and chests weather as the days pass, and moss shows on walls, doors, and floors that have. Wood is as weathered as it gets after 20 days and stone or iron after 100. A fully weathered piece is half as strong in a war. Nothing ever falls down from weather alone. Town halls and outposts do not weather.
+  - **Mending:** aim at a weathered piece and press **B**. It costs the piece's materials in proportion: a wooden wall ten days old takes 1 wood, and one left for twenty days or more takes 2. The prompt says what it will take.
+  - **Rebuilding in stone:** aim at a sound wooden wall, doorway, or door and press **B** to rebuild it where it stands as a stone wall, a stone doorway, or an iron door. It costs the new piece and gives back what taking the old one apart would. It needs the Building level of the new piece. The door keeps its lock and its builder.
+
+  ![A house forty days old: moss on the stone and the door, and the prompt to mend it](docs/weathered.png)
+
 - **Bed:** placing a bed makes it the place you wake up after dying.
 
 ### Market towns and trade
@@ -524,6 +530,7 @@ Names are matched without regard to capitals, and may have spaces in them.
 
 Every key except Esc and the mouse buttons can be changed in Settings.
 | R / mouse wheel / right click | While building: turn, change piece, stop |
+| B | Mend the weathered piece you aim at, or rebuild a sound wooden one in stone |
 | Mouse wheel | Otherwise: change what you hold. With the menu open it scrolls the list |
 | X | Take apart the piece you are aiming at |
 | Esc | Open the menu (controls, settings, leave, quit), or close whatever is open |
@@ -590,7 +597,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
 | `--test-weapons` | Self-test with two players: a sword swings faster than an axe, an axe is harder on a guard, a spear reaches further and can be thrown and taken back, a raised guard is seen, and clean blows stagger |
-| `--test-house` | Self-test: a stone wall, a window, and a stone doorway go on a floor; a door fits only in a doorway and only one to a doorway; a floor is laid above the room, but not with nothing under it and not over the stairs; a wall and roof go up there; the player walks up the stairs; the door opens, shuts, and locks, and stays shut to anyone else; the doorway cannot be taken out from round its door; a new builder is refused stone until Building 8; and a practised one gets three of a wall's four wood back |
+| `--test-house` | Self-test: a stone wall, a window, and a stone doorway go on a floor; a door fits only in a doorway and only one to a doorway; a floor is laid above the room, but not with nothing under it and not over the stairs; a wall and roof go up there; the player walks up the stairs; the door opens, shuts, and locks, and stays shut to anyone else; the doorway cannot be taken out from round its door; a new builder is refused stone until Building 8; a practised one gets three of a wall's four wood back; and a wall weathers over ten days, is mended for 1 wood, and a door forty days old is mended and then rebuilt in iron still locked |
 | `--test-meals` | Self-test: the four dishes are cooked only at a fire, the eat key leaves them alone, stew halves the cold, baked squash brings breath back faster, a hearty roast lets you carry more, and the help wears off and ends on dying |
 | `--test-farm` | Self-test: a bush gives a seed at the third picking, and a plot is planted, grows slowly dry and faster watered or rained on, and is harvested |
 | `--test-pack` | Self-test: tools go on the number keys by themselves, a key holds and puts away, a key eats or uses the very thing on it, and the screen of what is carried shows every thing and what is in use |

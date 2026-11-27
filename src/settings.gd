@@ -8,12 +8,12 @@ const ACTIONS := [
 	["forward", "Move forward", KEY_W], ["back", "Move back", KEY_S], ["left", "Move left", KEY_A], ["right", "Move right", KEY_D],
 	["jump", "Jump", KEY_SPACE], ["sprint", "Sprint", KEY_SHIFT], ["sneak", "Sneak", KEY_CTRL],
 	["use", "Use, gather, feed, fish, drink", KEY_E], ["eat", "Eat", KEY_F], ["bandage", "Use a bandage", KEY_H],
-	["shoot", "Loose an arrow or throw a spear", KEY_Q], ["take_apart", "Take apart or break down", KEY_X], ["turn", "Turn the piece being built", KEY_R],
+	["shoot", "Loose an arrow or throw a spear", KEY_Q], ["take_apart", "Take apart or break down", KEY_X], ["turn", "Turn the piece being built", KEY_R], ["mend", "Mend a building, or rebuild it in stone", KEY_B],
 	["trade", "Trade with a player", KEY_T], ["menu", "Craft, build, skills", KEY_TAB], ["inventory", "What you carry", KEY_I], ["civ", "Civilization", KEY_C],
 	["map", "Map", KEY_N], ["mute", "Sound on or off", KEY_M], ["view", "First or third person", KEY_V],
 ]
 ## The letters written in prompts, and the action each stands for.
-const PROMPT_KEYS := {"E": "use", "X": "take_apart", "T": "trade", "R": "turn", "Q": "shoot", "F": "eat", "H": "bandage", "C": "civ", "N": "map"}
+const PROMPT_KEYS := {"E": "use", "X": "take_apart", "T": "trade", "R": "turn", "B": "mend", "Q": "shoot", "F": "eat", "H": "bandage", "C": "civ", "N": "map"}
 
 static var sensitivity := 1.0
 static var volume := 1.0

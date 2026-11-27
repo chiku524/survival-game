@@ -257,6 +257,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			"take_apart":
 				if captured:
 					_demolish()
+			"mend":
+				var worn: Dictionary = _aim(AIM_REACH) if captured and build_kind == "" else {}
+				if not worn.is_empty() and worn["collider"].has_method("structure_kind"):
+					world.request("mend", worn["collider"].id)
 			"trade":
 				if captured:
 					world.request("trade_ask")
@@ -614,8 +618,15 @@ func _update_prompt() -> void:
 			var land: Dictionary = world.claim_at(obj.global_position)
 			var mine: bool = land.is_empty() or land["id"] == world.my_civ()
 			prompt = (text + "\n" if text != "" else "") + ("[X] Take apart" if mine else "%s   [X] Break it down, in a war" % land["name"])
-			if obj.health < obj.max_health():
-				prompt += "   (%d%% sound)" % ceili(obj.health / obj.max_health() * 100.0)
+			var today: int = world.cal_day()
+			var whole: float = minf(obj.health, obj.sound(today))
+			if whole < obj.max_health():
+				prompt += "   (%d%% sound)" % ceili(whole / obj.max_health() * 100.0)
+			var into: String = StructureScript.REBUILT.get(obj.structure_kind(), "")
+			if obj.weathered(today) >= Balance.WEATHER_MEND_FROM:
+				prompt += "\n[B] Mend the weathering (%s)" % Items.cost_text(obj.mend_cost(today))
+			elif into != "" and mine and Skills.level_of(skills, "Building") >= StructureScript.level_for(into):
+				prompt += "\n[B] Rebuild as %s %s (%s)" % ["an" if into == "irondoor" else "a", StructureScript.PIECES[into]["name"].to_lower(), Items.cost_text(StructureScript.PIECES[into]["cost"])]
 			return
 		if obj.has_method("prompt_text") and dist <= REACH and obj.prompt_text() != "":
 			prompt = obj.prompt_text()

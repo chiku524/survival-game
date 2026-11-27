@@ -210,9 +210,12 @@ func _make(part: String) -> Variant:
 				var entry: Array = [node.id, node.kind, node.position, node.rotation.y, node.owner_key, node.items, node.wear, node.civ, node.health]
 				if node.kind in ["door", "irondoor"]:
 					entry.append([node.open, node.locked])
-				if node.kind == "plot":
+				elif node.kind == "plot":
 					# Rounded, so that a growing plot is not written every round.
 					entry.append([node.planted, roundi(node.growth * 50.0) / 50.0, ceili(node.wet / 60.0) * 60.0])
+				else:
+					entry.append(null)
+				entry.append(node.since)
 				built.append(entry)
 		return built if not built.is_empty() else null
 	var stocks := {}
@@ -443,11 +446,13 @@ func _apply(head: Dictionary, characters: Dictionary, built: Array, stocks: Dict
 		node.wear = entry[6]
 		node.civ = entry[7]
 		node.health = entry[8]
-		if entry.size() > 9 and node.kind in ["door", "irondoor"]:
+		# A world saved before pieces weathered: they are sound today.
+		node.since = entry[10] if entry.size() > 10 else world.cal_day()
+		if entry.size() > 9 and entry[9] != null and node.kind in ["door", "irondoor"]:
 			node.open = entry[9][0]
 			node.locked = entry[9][1]
 			node.show_door()
-		elif entry.size() > 9:
+		elif entry.size() > 9 and entry[9] != null:
 			node.planted = entry[9][0]
 			node.growth = entry[9][1]
 			node.wet = entry[9][2]

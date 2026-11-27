@@ -206,6 +206,10 @@ func cl_meal(_kind: String, _seconds: float) -> void:
 	pass
 
 
+func cl_mended(_id: int, _day: int) -> void:
+	pass
+
+
 func cl_door(_id: int, _open: bool, _locked: bool) -> void:
 	pass
 

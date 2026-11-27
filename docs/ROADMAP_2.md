@@ -446,6 +446,30 @@ The plan above was for each game to send its keys and the server to do the walki
 - Nothing is announced when a level opens a piece, beyond the usual level-up line.
 - Not played by hand.
 
+**Built after that, buildings wear and are mended, and wood is rebuilt as stone in place:**
+
+- **Weather.** House pieces and chests weather by the day: wood reaches its worst after 20 days, stone and iron after 100. The worst is half strength in a war. It is reckoned from the day a piece was built or last mended, so the server does no work and sends nothing as days pass; each game works it out from the day.
+- **It shows.** Moss patches appear on walls, doorways, windows, doors, and floors: some from three tenths of the way, more from seven tenths. Aiming at a piece says how sound it is and what mending takes.
+- **Mending** with B costs the piece's materials by how weathered it is, rounded up, and trains Building.
+- **Rebuilding in place.** B on a sound wooden wall, doorway, or door makes it a stone wall, stone doorway, or iron door. It costs the new piece, gives back the take-apart share of the old, needs the new piece's Building level and the right to take the old one apart. A door keeps its lock, whether it is open, and whose it is. A piece with blows on it keeps the same share of them.
+- **In a war**, a piece is only as strong as weather has left it.
+- Saved with each piece. A world saved before this has every piece sound on the day it is loaded. The network version is 7.
+- The test checks a wooden wall is a quarter weathered after 10 days (sound 300 of 400) and a stone wall a twentieth, that mending takes 1 wood and clears the moss, that a door after 40 days is at the worst and costs 2 wood and 1 fiber, and that mended and rebuilt it is an iron door, still locked and still its builder's, for 3 iron bars.
+
+**Known gaps in these:**
+
+- **Weather does not hurt a house enough to matter outside a war.** A weathered wall keeps the rain off and animals out as well as a new one. It is a look and a weakness in a siege, and nothing else. Making neglected huts fall down, which is what would clear a crowded map, was left out on purpose: losing a house while away is harsh, and the limit on building in the wilds is a later item.
+- **The strength in a war was not tested**, only the number the blow is reckoned from. The war tests still pass but none of them has a weathered piece.
+- **Mending is one piece at a time.** A big house is a lot of pressing B. A civilization's upkeep does not mend its buildings.
+- Roofs, stairs, and chests weather and can be mended, but show no moss. Campfires, beds, benches, furnaces, racks, and plots do not weather.
+- A roof does not shelter what is under it from weather, and rain does not hasten it.
+- The moss is flat blocks of one colour. It was looked at in two screenshots at the worst stage; the lighter stage was counted by the test and not looked at.
+- Floors, roofs, windows, and stairs have no stone kind to be rebuilt as.
+- Rebuilding gives the piece a new number, so anything that remembered the old one would lose it; nothing does today.
+- Days are the calendar wars go by: game days on a hosted game, real days on a dedicated server. Twenty real days for wood may be too slow to notice there and twenty game days too fast on a hosted game.
+- B is a new key. The settings test passed with it but rebinding it was not tried.
+- Not played by hand.
+
 ### 2.5 A world worth walking (L)
 
 - **New: places to find.** Ruins, caves, wrecks, and old camps set by the world's seed, each with something worth the walk.
