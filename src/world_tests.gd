@@ -35,6 +35,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_animals()
 	elif on["beasts"]:
 		_test_beasts()
+	elif on["hunt"]:
+		_test_hunt()
 	elif on["seen"]:
 		_test_seen(shot_path)
 	elif on["far"]:
@@ -271,6 +273,7 @@ func _test_taming() -> void:
 	print("TEST follow: gap_after_follow=%.1f health_after_walk=%.0f staying=%s moved_while_staying=%.1f" % [follow_gap, health_after_walk, wolf.staying, wolf.global_position.distance_to(wolf_at)])
 	# Pushed off its spot, it goes back there.
 	var spot: Vector3 = wolf.stay_at
+	_char(1)["health"] = 100.0
 	wolf.global_position += _test_inland(wolf.global_position, 12.0)
 	var pushed: float = wolf.global_position.distance_to(spot)
 	await get_tree().create_timer(4.0).timeout
@@ -1205,6 +1208,62 @@ func _test_animals() -> void:
 	get_tree().quit()
 
 
+## `--test-hunt` is run by a host and a client together, against Old Tusk
+## with a sixth of its health. For eight seconds the host strikes it alone,
+## from in front, and it gains on them. Then the client strikes from behind
+## while the host holds its eye, and it dies; both have a tusk.
+func _test_hunt() -> void:
+	while remote_players.is_empty():
+		await get_tree().create_timer(0.2).timeout
+	# Both keep time from the same moment, which the host names.
+	if is_host:
+		await get_tree().create_timer(1.0).timeout
+		_notice(remote_players.keys()[0], "begin")
+	else:
+		while player.message != "begin":
+			await get_tree().process_frame
+	var began: int = Time.get_ticks_msec()
+	var clock := func() -> float: return (Time.get_ticks_msec() - began) / 1000.0
+	var tusk = null
+	for c in creatures:
+		if c.kind == CreatureScript.Kind.TUSK:
+			tusk = c
+	request("test_set", {"Copper Sword": 1, "Star Armor": 1})
+	_test_go(tusk.lair + Vector3(2.0 if is_host else -14.0, 0.0, 0.0))
+	await get_tree().create_timer(3.0 - clock.call()).timeout
+	if is_host:
+		tusk.health = 1000.0
+		tusk.harm.clear()
+	var turned := false
+	var told_alone := false
+	# Stand so far to one side of it, moving only when it has moved.
+	var stand := func(aside: float) -> void:
+		var want: Vector3 = tusk.global_position + Vector3(aside, 0.0, 0.0)
+		if Vector2(want.x - player.global_position.x, want.z - player.global_position.z).length() > 0.5:
+			_test_go(want)
+	while clock.call() < 80.0 and tusk.is_alive():
+		if is_host:
+			_char(1)["health"] = 100.0
+			stand.call(2.0)
+			request_attack(tusk.index)
+			if clock.call() >= 11.0 and not told_alone:
+				told_alone = true
+				print("TEST alone: from 1000 to %.0f in eight seconds, facing=%s" % [tusk.health, tusk.facing(player.global_position)])
+		elif clock.call() >= 11.0 and not tusk.lost:
+			stand.call(-3.6)
+			request_attack(tusk.index)
+			turned = turned or player.message.begins_with("Its hide")
+		await get_tree().create_timer(0.7).timeout
+	var took: float = clock.call() - 11.0
+	await get_tree().create_timer(1.0).timeout
+	if is_host:
+		print("TEST together: dead=%s seconds=%.0f tusks=%d message='%s'" % [not tusk.is_alive(), took, player.count("Great Tusk"), player.message])
+	else:
+		print("TEST helper: tusks=%d turned=%s message='%s'" % [player.count("Great Tusk"), turned, player.message])
+	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
+	get_tree().quit()
+
+
 ## `--test-beasts`: each great beast is at a lair in its own region, away from
 ## the towns. Old Tusk hits whoever is in reach, its hide turns three quarters
 ## of a blow from in front and none of one from behind, it mends, and when it
@@ -1314,6 +1373,7 @@ func _test_night() -> void:
 	var bitten := func() -> bool: return player.health < began - 1.0
 	await _test_until(bitten)
 	print("TEST hunted in the dark: health_change=%.0f message='%s'" % [player.health - began, player.message])
+	print("cat: gap=%.1f gait=%d awake=%s far=%s alert=%.1f hour=%.1f night=%s town='%s' fire=%s torch=%s at=%s player=%s near=%s" % [cat.global_position.distance_to(player.global_position), cat.gait, cat.awake, cat.far, cat.alert, time_of_day, is_night(), town_at(player.global_position), near_fire(player.global_position, 6.5), torch_lit(1), cat.global_position, player.global_position, nearest_player(cat.global_position)])
 	request_feed(cat.index)
 	await get_tree().create_timer(0.3).timeout
 	print("TEST fed: message='%s' meat=%d tame=%s" % [player.message, player.count("Raw Meat"), cat.is_tame()])

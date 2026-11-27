@@ -289,7 +289,7 @@ The plan above was for each game to send its keys and the server to do the walki
 
 **Known gaps in these:**
 
-- **No fight with two players has been run, by test or by hand.** The test strikes from in front for real, and asks the beast directly what a blow from behind would be worth. That two players can in fact get one of them behind it and bring it down has not been shown.
+- **A fight with two players has been run by a test, not by hand.** Two games, each player with a copper sword and striking every 0.7 s, against Old Tusk cut to 1,000 health. Alone and in front, the first lost ground: it went from 1,000 to about 1,210 in eight seconds. With the second behind it, the 1,210 were gone in 24 seconds, both had a tusk, and both were told. Five runs gave the same figures. At that rate the whole 6,000 would take the two about two minutes. In the test the players are put in their places and kept there; whether people can hold those places against a beast that turns has not been tried.
 - Every number is a first guess. Whether two are enough or it takes four, and whether a strong player from a further region can do it alone, is not known. The arithmetic says a player with the best sword can out-hit Old Tusk's mending from in front; that is left as it is.
 - A lair is found only by coming on its stones, hearing the beast from within about 130 m, or being told. Nothing on the screen points to one.
 - A beast that walks into its own stones stops against them, and one drawn to the edge of its 40 m simply turns for home with its back to whoever drew it there, which may make it too easy to hit and run.
