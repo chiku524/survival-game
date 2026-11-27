@@ -29,7 +29,7 @@ const REBUILT := {"wall": "stonewall", "doorway": "stonedoorway", "door": "irond
 ## How far the foot of a flight of stairs runs on below its floor.
 const FOOT := 1.6
 
-const ORDER := ["floor", "wall", "window", "doorway", "door", "stairs", "roof", "stonewall", "stonedoorway", "irondoor", "campfire", "bed", "workbench", "furnace", "rack", "plot", "chest", "townhall", "outpost"]
+const ORDER := ["floor", "wall", "window", "doorway", "door", "stairs", "roof", "stonewall", "stonedoorway", "irondoor", "campfire", "bed", "workbench", "furnace", "rack", "plot", "chest", "table", "sign", "townhall", "outpost"]
 const PIECES := {
 	"floor": {"health": 300, "name": "Floor", "cost": {"Wood": 4}, "grid": true, "info": "A level wooden floor on posts"},
 	"wall": {"health": 400, "name": "Wall", "cost": {"Wood": 4}, "grid": true, "info": "Snaps to the nearest edge of a floor square"},
@@ -45,6 +45,8 @@ const PIECES := {
 	"bed": {"name": "Bed", "cost": {"Wood": 6, "Fiber": 4, "Hide": 2}, "grid": false, "info": "You wake up here instead of where you started"},
 	"workbench": {"name": "Workbench", "cost": {"Wood": 8, "Stone": 2}, "grid": false, "info": "Stand close to craft metal tools"},
 	"chest": {"health": 200, "name": "Chest", "cost": {"Wood": 10}, "grid": false, "info": "Keeps things safe when you die"},
+	"table": {"name": "Table", "cost": {"Wood": 8}, "grid": false, "info": "Food eaten beside it fills a quarter more, and a dish helps a quarter longer"},
+	"sign": {"name": "Sign", "cost": {"Wood": 2}, "grid": false, "info": "A board on a post. Press E to write on it"},
 	"rack": {"name": "Tanning Rack", "cost": {"Wood": 6, "Fiber": 4}, "grid": false, "info": "Stand close to tan hides into leather"},
 	"plot": {"name": "Garden Plot", "cost": {"Wood": 4, "Fiber": 2}, "grid": false, "info": "Plant seeds from bushes; squash grows in two days if watered"},
 	"furnace": {"name": "Furnace", "cost": {"Stone": 12, "Wood": 2}, "grid": false, "info": "Stand close to smelt ore into bars"},
@@ -62,6 +64,9 @@ var items := {}
 var wear := {}
 ## How much more breaking this can take in a war.
 var health := 150.0
+## What is written on a sign, and the two faces it is written on.
+var text := ""
+var faces: Array = []
 ## The day this was built or last mended: weathering is reckoned from it.
 var since := 0
 ## The stains shown on it when it is weathered.
@@ -210,6 +215,30 @@ func setup(k: String, ghost_material: Material = null) -> void:
 			_box(Vector3(1.0, 0.55, 0.6), Vector3(0.0, 0.275, 0.0), wood)
 			_box(Vector3(1.06, 0.16, 0.66), Vector3(0.0, 0.63, 0.0), beam)
 			_box(Vector3(0.14, 0.2, 0.05), Vector3(0.0, 0.5, -0.32), _m(Mat.make(Color(0.6, 0.6, 0.62), 0.4)), false)
+		"table":
+			_box(Vector3(1.8, 0.1, 1.0), Vector3(0.0, 0.8, 0.0), wood)
+			for x in [-1.0, 1.0]:
+				for z in [-1.0, 1.0]:
+					_box(Vector3(0.11, 0.75, 0.11), Vector3(x * 0.8, 0.375, z * 0.4), beam, false)
+			# A bowl and a board left on it.
+			_box(Vector3(0.26, 0.09, 0.26), Vector3(-0.4, 0.9, 0.1), _m(Mat.make(Color(0.5, 0.36, 0.22), 0.8)), false)
+			_box(Vector3(0.45, 0.03, 0.3), Vector3(0.4, 0.865, -0.1), beam, false)
+		"sign":
+			_box(Vector3(0.1, 1.12, 0.1), Vector3(0.0, 0.56, 0.0), beam)
+			_box(Vector3(1.1, 0.5, 0.06), Vector3(0.0, 1.35, 0.0), wood, false)
+			if ghost == null:
+				for side in [1.0, -1.0]:
+					var face := Label3D.new()
+					face.position = Vector3(0.0, 1.35, 0.045 * side)
+					face.rotation.y = 0.0 if side > 0.0 else PI
+					face.pixel_size = 0.004
+					face.font_size = 30
+					face.outline_size = 0
+					face.modulate = Color(0.12, 0.09, 0.07)
+					face.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					face.width = 250.0
+					add_child(face)
+					faces.append(face)
 		"workbench":
 			_box(Vector3(1.7, 0.12, 0.85), Vector3(0.0, 0.9, 0.0), wood)
 			_box(Vector3(1.5, 0.08, 0.7), Vector3(0.0, 0.3, 0.0), wood)
@@ -342,6 +371,11 @@ func show_crop() -> void:
 
 ## Swing the leaf of a door to where it now stands, and what stops a walker
 ## with it.
+func show_text() -> void:
+	for face in faces:
+		face.text = text
+
+
 func show_door() -> void:
 	if leaf == null:
 		return
@@ -452,6 +486,10 @@ func prompt_text() -> String:
 			return "[E] Wake up here from now on"
 		"chest":
 			return "[E] Open chest"
+		"table":
+			return "Table: food eaten here fills a quarter more"
+		"sign":
+			return "[E] Write on the sign"
 		"workbench":
 			return "Workbench: stand here and press Tab to craft metal tools"
 		"furnace":

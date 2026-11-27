@@ -751,6 +751,9 @@ func _test_saving(stage: int) -> void:
 		for piece in structures.values():
 			if piece.kind == "door":
 				print("TEST door loaded: open=%s locked=%s swung=%s" % [piece.open, piece.locked, piece.leaf.rotation.y > 1.0])
+		for piece in structures.values():
+			if piece.kind == "sign":
+				print("TEST sign loaded: '%s' shown='%s'" % [piece.text, piece.faces[0].text])
 		var plot = plots.values()[0] if plots.size() == 1 else null
 		print("TEST plot loaded: %s" % ["planted=%s growth=%.2f wet=%.0f stage=%d" % [plot.planted, plot.growth, plot.wet, plot.crop_shown] if plot != null else "none"])
 		print("TEST loaded: structures=%s inventory=%s stock=%s day_time=%s chest=%s place=%s backups=%d" % [
@@ -772,10 +775,14 @@ func _test_saving(stage: int) -> void:
 	request_place("doorway", camp + Vector3(6.0, 0.3, -1.5), 0.0)
 	request_place("door", camp + Vector3(6.0, 0.3, -1.5), 0.0)
 	await get_tree().create_timer(0.3).timeout
+	request_place("sign", camp + Vector3(-5.0, 0.0, 3.0), 0.0)
+	await get_tree().create_timer(0.3).timeout
 	for piece in structures.values():
 		if piece.kind == "door":
 			piece.open = true
 			piece.locked = true
+		if piece.kind == "sign":
+			request("sign", [piece.id, "Seeds"])
 	plots.values()[0].growth = 0.5
 	plots.values()[0].wet = 100.0
 	request_place("floor", camp + Vector3(6.0, 0.3, 0.0), 0.0)
@@ -2616,6 +2623,23 @@ func _test_meals(shot_path: String) -> void:
 	c["meal_left"] = 0.5
 	await get_tree().create_timer(1.2).timeout
 	print("TEST worn off: meal='%s' carry %d message='%s'" % [player.meal, int(player.carry_limit()), player.message])
+	# A table: plain food fills a quarter more beside it, and a dish helps
+	# a quarter longer.
+	request("test_set", {"Wood": 8, "Cooked Meat": 2, "Stew": 1, "Fish Broth": 1})
+	await get_tree().create_timer(0.3).timeout
+	c["hunger"] = 10.0
+	request("eat", "Cooked Meat")
+	await get_tree().create_timer(0.3).timeout
+	var filled: int = roundi(c["hunger"] - 10.0)
+	request_place("table", Vector3(out.x + 2.0, terrain.height_at(out.x + 2.0, out.z), out.z), 0.0)
+	await get_tree().create_timer(0.3).timeout
+	c["hunger"] = 10.0
+	request("eat", "Cooked Meat")
+	await get_tree().create_timer(0.3).timeout
+	var at_table: String = "%d message='%s'" % [roundi(c["hunger"] - 10.0), player.message]
+	player.use_item("Stew")
+	await get_tree().create_timer(0.3).timeout
+	print("TEST table: built=%s; cooked meat fills %d, at a table %s; stew there lasts %d: '%s'" % [near_structure("table", out, 5.0), filled, at_table, roundi(player.meal_left), player.message])
 	# And dying ends it.
 	player.use_item("Fish Broth")
 	await get_tree().create_timer(0.4).timeout
@@ -2804,5 +2828,22 @@ func _test_house(shot_path: String) -> void:
 	wood = player.count("Wood")
 	request_remove(occupied[_slot_key("floor", above["pos"])])
 	await get_tree().create_timer(0.3).timeout
-	print("TEST taking apart: a stone wall gave %d; wood back from a wall at level %d: %d; from a floor at level %d: %d" % [stone_xp, was, skilled, Skills.level_of(player.skills, "Building"), player.count("Wood") - wood])
+	var floor_back: int = player.count("Wood") - wood
+	# A sign: its builder writes on it, a stranger cannot.
+	request_place("sign", Vector3(p.x + 3.0, terrain.height_at(p.x + 3.0, p.z - 5.0), p.z - 5.0), 0.0)
+	await get_tree().create_timer(0.3).timeout
+	var board = structures.values().filter(func(piece): return piece.kind == "sign")[0]
+	request("sign", [board.id, "  Tools and\tnails, the long box by the door  "])
+	await get_tree().create_timer(0.3).timeout
+	var written: String = board.text
+	board.owner_key = "someone else"
+	request("sign", [board.id, "Mine now"])
+	await get_tree().create_timer(0.3).timeout
+	print("TEST sign: text='%s' shown='%s' letters=%d prompt=%s; a stranger: text='%s' message=%s" % [written, board.faces[1].text, written.length(), board.prompt_text(), board.text, player.message])
+	if shot_path != "":
+		player.global_position = board.position + Vector3(0.6, 0.6, -2.4)
+		player.look_at_point(board.position + Vector3(0.0, 1.3, 0.0))
+		await get_tree().create_timer(0.6).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-sign.png"))
+	print("TEST taking apart: a stone wall gave %d; wood back from a wall at level %d: %d; from a floor at level %d: %d" % [stone_xp, was, skilled, Skills.level_of(player.skills, "Building"), floor_back])
 	get_tree().quit()

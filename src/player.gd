@@ -695,6 +695,10 @@ func _interact() -> void:
 				"bed":
 					world.request("bed", obj.id)
 					return
+				"sign":
+					if hit["distance"] <= REACH + 1.0:
+						hud.open_sign(obj.id, obj.text)
+					return
 				"townhall":
 					world.request("civ_open")
 					return

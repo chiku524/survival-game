@@ -470,6 +470,24 @@ The plan above was for each game to send its keys and the server to do the walki
 - B is a new key. The settings test passed with it but rebinding it was not tried.
 - Not played by hand.
 
+**Built after that, furniture with a use:**
+
+- **A table to eat better at** (8 wood). Food eaten within five metres fills a quarter more, and a dish helps a quarter longer. The message says "at the table" so it is plain when it counted.
+- **Signs** (2 wood): a board on a post with up to 24 letters, written from a small box that E opens. The server takes the writing only from whoever put the sign up, or from members on a civilization's land, turns anything that is not print into a space, and cuts it to length. The writing is saved, shown on both faces, and sent to players as they join. The network version is 8.
+- **A rack to dry on** was half there already: the tanning rack dried meat. It now dries fish as well.
+- The meals test checks cooked meat fills 40 away from a table and 50 beside one, and that a stew there lasts 375 seconds. The house test writes too long a line with a tab in it on a sign, checks it comes out as 24 clean letters on the board, and that a stranger cannot change it. The saving test checks a sign's writing comes back.
+
+**Known gaps in these:**
+
+- **The box for writing on a sign was never opened**, by me or by a test. The tests send the same request it sends. Whether typing in it leaks key presses to the game was not seen; the civilization name box, built the same way, was the model.
+- **Nothing checks what is written.** Any words can go on a sign for everyone to read. A game with strangers in it needs a filter, a way to report a sign, or a way for an admin to wipe one. Today the only remedy is to take the sign apart, by whoever the rules for taking apart allow.
+- A sign does not belong to a chest. It labels one only by standing next to it.
+- A table works through walls and floors, and for everyone, whoever built it: five metres is a plain distance. There is nothing to sit on and nobody sits.
+- Drying is at once, like tanning, not over time, and dried fish is made only from the plainest fish. It was not tested beyond the game starting with the recipe in it.
+- Tables and signs do not weather.
+- The table was not looked at in a screenshot. The sign was, once.
+- Not played by hand.
+
 ### 2.5 A world worth walking (L)
 
 - **New: places to find.** Ruins, caves, wrecks, and old camps set by the world's seed, each with something worth the walk.

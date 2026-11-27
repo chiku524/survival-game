@@ -64,6 +64,8 @@ static func look(item: String) -> Array:
 			return ["meat", Color(0.82, 0.3, 0.3), BONE]
 		"Cooked Meat":
 			return ["meat", Color(0.6, 0.36, 0.2), BONE]
+		"Dried Fish":
+			return ["fish", Color(0.5, 0.42, 0.34), BONE]
 		"Dried Meat":
 			return ["meat", Color(0.42, 0.22, 0.16), BONE]
 		"Stew":

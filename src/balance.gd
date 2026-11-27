@@ -238,6 +238,13 @@ const WEATHER_WOOD_DAYS := 20.0
 const WEATHER_STONE_DAYS := 100.0
 const WEATHER_MOST := 0.5
 const WEATHER_MEND_FROM := 0.05
+## A table: how close counts as eating at it, how much more food fills
+## there, and how much longer a dish helps.
+const TABLE_REACH := 5.0
+const TABLE_FOOD := 1.25
+const TABLE_MEAL := 1.25
+## The most letters a sign holds.
+const SIGN_LETTERS := 24
 ## The skill level that opens each tier of resource (index 0 is unused).
 const TIER_LEVEL := [1, 1, 15, 35, 55, 75]
 ## How much more experience a higher tier is worth.

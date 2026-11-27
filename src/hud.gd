@@ -5,6 +5,7 @@ extends CanvasLayer
 const Items := preload("res://src/items.gd")
 const StructureScript := preload("res://src/structure.gd")
 const Skills := preload("res://src/skills.gd")
+const Balance := preload("res://src/balance.gd")
 const MarketScript := preload("res://src/market_ui.gd")
 const CivUi := preload("res://src/civ_ui.gd")
 const Settings := preload("res://src/settings.gd")
@@ -48,6 +49,10 @@ var craft_none: Label
 var menu_hint: Label
 ## The chest being looked into, or -1.
 var chest_id := -1
+## The box for writing on a sign, and the sign being written on.
+var sign_panel: Control
+var sign_box: LineEdit
+var sign_id := -1
 var chest_items := {}
 var chest_panel: Control
 var chest_columns: Array[VBoxContainer] = []
@@ -131,6 +136,7 @@ func _ready() -> void:
 	_build_pause()
 	_build_menu()
 	_build_pack()
+	_build_sign()
 	_build_chest()
 	market = MarketScript.new()
 	market.hud = self
@@ -379,6 +385,7 @@ func close_menu() -> void:
 	help_panel.visible = false
 	chest_panel.visible = false
 	pack_panel.visible = false
+	sign_panel.visible = false
 	chest_id = -1
 	market.close()
 	civ.close()
@@ -622,6 +629,35 @@ func _build_quick(root: Control) -> void:
 		slot.key = str(i + 1)
 		quick_row.add_child(slot)
 		quick_slots.append(slot)
+
+
+## The box for writing on a sign.
+func _build_sign() -> void:
+	var box := Ui.window(self, "Write on the sign", toggle_menu)
+	sign_panel = box.get_meta("root")
+	Ui.hint(box, "Up to %d letters. Leave it empty to wipe the sign." % Balance.SIGN_LETTERS)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	box.add_child(row)
+	sign_box = LineEdit.new()
+	sign_box.max_length = Balance.SIGN_LETTERS
+	sign_box.custom_minimum_size = Vector2(360.0, 40.0)
+	sign_box.text_submitted.connect(func(_text): _write_sign())
+	row.add_child(sign_box)
+	Ui.small(row, "Write", _write_sign).custom_minimum_size = Vector2(90.0, 40.0)
+
+
+func open_sign(id: int, text: String) -> void:
+	open_panel(sign_panel)
+	sign_id = id
+	sign_box.text = text
+	sign_box.grab_focus()
+	sign_box.caret_column = text.length()
+
+
+func _write_sign() -> void:
+	player.world.request("sign", [sign_id, sign_box.text])
+	toggle_menu()
 
 
 func toggle_pack() -> void:

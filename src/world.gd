@@ -1490,6 +1490,8 @@ func _admit(id: int, clean: String, key: String) -> void:
 	for node in structures.values():
 		if node.open or node.locked:
 			cl_door.rpc_id(id, node.id, node.open, node.locked)
+		if node.text != "":
+			cl_sign.rpc_id(id, node.id, node.text)
 	cl_player_joined.rpc(id, clean)
 	civ.push()
 	c["address"] = admin.address_of(id)
@@ -2385,6 +2387,31 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 		_notice(peer, "You will wake up here from now on")
 
 
+## Server: a player writes on a sign. Only whoever put it up can, or on a
+## civilization's land its members.
+func _write_sign(peer: int, c: Dictionary, node, wanted: String) -> void:
+	var mine: bool = node.owner_key == peer_key[peer]
+	var land: Dictionary = claim_at(node.position)
+	if not land.is_empty():
+		mine = land["id"] == c["civ"]
+	if not mine:
+		_notice(peer, "Only %s can write on this sign" % ("the people of %s" % land["name"] if not land.is_empty() else "whoever put it up"))
+		return
+	# Letters only: anything that is not print becomes a space.
+	var clean := ""
+	for i in mini(wanted.length(), 200):
+		clean += wanted[i] if wanted.unicode_at(i) >= 32 and wanted.unicode_at(i) != 127 else " "
+	clean = clean.strip_edges().left(Balance.SIGN_LETTERS).strip_edges()
+	cl_sign.rpc(node.id, clean)
+
+
+@rpc("authority", "call_local", "reliable")
+func cl_sign(id: int, text: String) -> void:
+	if structures.has(id):
+		structures[id].text = text
+		structures[id].show_text()
+
+
 ## Server: a player mends a weathered piece, or, if it is sound and made of
 ## wood, rebuilds it where it stands as the stone or iron piece.
 func _mend(peer: int, c: Dictionary, node) -> void:
@@ -3244,15 +3271,19 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				_notice(peer, "Raw food needs cooking at a campfire" if Items.has_raw(inv) else "Nothing to eat")
 				return
 			var info: Dictionary = Items.ITEMS[food]
+			# Eaten at a table, food fills more and a dish helps for longer.
+			var seated: bool = near_structure("table", pos, Balance.TABLE_REACH)
+			var where: String = " at the table" if seated else ""
 			inv[food] -= 1
-			c["hunger"] = minf(c["hunger"] + info["food"], 100.0)
-			c["thirst"] = minf(c["thirst"] + info.get("water", 0.0), 100.0)
+			c["hunger"] = minf(c["hunger"] + info["food"] * (Balance.TABLE_FOOD if seated else 1.0), 100.0)
+			c["thirst"] = minf(c["thirst"] + info.get("water", 0.0) * (Balance.TABLE_FOOD if seated else 1.0), 100.0)
 			_push_inventory(peer)
 			if info.has("meal"):
-				_set_meal(peer, c, info["meal"], info["meal_seconds"])
-				_notice(peer, "You eat %s: for %d minutes %s" % [food.to_lower(), roundi(info["meal_seconds"] / 60.0), Items.meal_words(info["meal"])])
+				var lasts: float = info["meal_seconds"] * (Balance.TABLE_MEAL if seated else 1.0)
+				_set_meal(peer, c, info["meal"], lasts)
+				_notice(peer, "You eat %s%s: for %s minutes %s" % [food.to_lower(), where, String.num(lasts / 60.0, 1).trim_suffix(".0"), Items.meal_words(info["meal"])])
 			else:
-				_notice(peer, "You eat %s" % ("a berry" if food == "Berries" else food.to_lower()))
+				_notice(peer, "You eat %s%s" % ["a berry" if food == "Berries" else food.to_lower(), where])
 		"drink":
 			if pos.y < terrain.water_level + 1.0:
 				c["thirst"] = minf(c["thirst"] + 25.0, 100.0)
@@ -3328,6 +3359,9 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			if big:
 				_notice(peer, "A big one!  +2 %s" % fish)
 			_xp(peer, "Fishing", 6.0 * f["keys"].length() * Skills.TIER_XP[f["tier"]])
+		"sign":
+			if typeof(arg) == TYPE_ARRAY and arg.size() == 2 and typeof(arg[0]) == TYPE_INT and typeof(arg[1]) == TYPE_STRING and structures.has(arg[0]) and structures[arg[0]].kind == "sign" and pos.distance_to(structures[arg[0]].position) < 8.0:
+				_write_sign(peer, c, structures[arg[0]], arg[1])
 		"mend":
 			if typeof(arg) == TYPE_INT and structures.has(arg) and pos.distance_to(structures[arg].position) < MAX_BUILD_DISTANCE + 3.0:
 				_mend(peer, c, structures[arg])

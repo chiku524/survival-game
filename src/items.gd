@@ -87,6 +87,7 @@ const ITEMS := {
 	"Baked Squash": {"tier": 1, "food": 50.0, "water": 10.0, "weight": 1.0, "meal": "stamina", "meal_seconds": 300.0},
 	"Hearty Roast": {"tier": 1, "food": 80.0, "weight": 1.5, "meal": "carry", "meal_seconds": 300.0},
 	"Dried Meat": {"tier": 1, "food": 30.0, "weight": 0.2},
+	"Dried Fish": {"tier": 1, "food": 22.0, "weight": 0.2},
 	"Salve": {"tier": 1, "heals": 70.0, "weight": 0.3},
 	"Seeds": {"tier": 1, "weight": 0.05},
 	"Squash": {"tier": 1, "food": 35.0, "water": 10.0, "weight": 1.0},
@@ -150,6 +151,7 @@ static func _recipes() -> Array:
 	list.append({"item": "Fish Broth", "cost": {"Cooked Fish": 1, "Berries": 2}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 10.0, "info": "Cooked at a campfire. Quenches thirst, and the cold bites half as hard for a while, though not as long as after stew"})
 	list.append({"item": "Baked Squash", "cost": {"Squash": 1, "Berries": 2}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 10.0, "info": "Cooked at a campfire. For five minutes your breath comes back half as fast again and a sprint costs less"})
 	list.append({"item": "Hearty Roast", "cost": {"Cooked Meat": 2, "Squash": 1}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 16.0, "info": "Cooked at a campfire. For five minutes you can carry 25 more"})
+	list.append({"item": "Dried Fish", "cost": {"Raw Fish": 1}, "once": false, "tier": 1, "station": "rack", "skill": "Cooking", "xp": 6.0, "info": "Dried on a tanning rack. Light food for a journey"})
 	list.append({"item": "Dried Meat", "cost": {"Raw Meat": 1}, "once": false, "tier": 1, "station": "rack", "skill": "Cooking", "xp": 6.0, "info": "Dried on a tanning rack. Light food for a journey"})
 	list.append({"item": "Battering Ram", "cost": {"Hardwood": 20, "Copper Bar": 4, "Fiber": 10}, "once": true, "tier": 2, "station": "workbench", "info": "Breaks buildings in a war; very heavy. Press X at an enemy building"})
 	list.append({"item": "Tusk Knife", "cost": {"Great Tusk": 1, "Hardwood": 2, "Leather": 1}, "once": true, "tier": 2, "station": "", "info": "Three more hides from every body you skin. Made from the tusk of Old Tusk"})
