@@ -344,6 +344,25 @@ The plan above was for each game to send its keys and the server to do the walki
 
 **Done when:** a player's house says something about how long they have played.
 
+**Built so far, the inventory screen:**
+
+- **A screen of what is carried** (I): every thing is a square with a picture, a count, and a bar for wear, in a steady order: what can be held, gear, food, dressings, raw food, materials. Choosing one says what it does.
+- **Pictures without image files.** Each of the 79 things is drawn from a few flat shapes and coloured by what it is made of, so a copper axe and a star axe differ by their metal.
+- **Six squares for what is in use**: hand, armor, warmth, shield, pack, knife.
+- **Eight number keys**, shown along the foot of the screen in play. Tools and weapons take the first free key as they are made or found. A key holds what is on it, and pressed again puts it away. Food and dressings can be put on keys, and a key then eats or uses that very thing: the server now takes the name of the food or dressing asked for.
+- The list of words in the corner is gone; the corner keeps the weight.
+- A test checks the keys filling, holding and putting away, eating berries from a key while the eat key still picks stew, a bandage from a key where the game would have picked the salve, the screen showing 31 of 31 things, what is in use, real key presses for I and the numbers, and a lost sword's key going to the next one made.
+
+**Known gaps in these:**
+
+- **Nothing is worn by choice.** The squares show what the game is already using, the best of each kind. Carrying two armors to choose between is not a thing yet, and there is nothing to drag onto a square.
+- **No dragging at all.** Things go on keys by choosing and pressing or clicking. Nothing can be dropped on the ground or thrown away from the screen.
+- **The keys are kept on the PC, not with the character**, so they are the same in every world and do not follow an account to another PC.
+- The number keys themselves cannot be changed in Settings, though a number given to another action there is left to that action.
+- With all eight keys taken by things still carried, a new tool goes on none and nothing says so.
+- The pictures were looked at in one screenshot at one size. Some are hard to tell apart at the size of the row in play: hide, leather, and pelt differ only by colour, and so do the three meats.
+- The screen was not used by hand: clicking, right-clicking, and the wheel over the list were not tried, only the functions behind them and key presses fed in by the test.
+
 ### 2.5 A world worth walking (L)
 
 - **New: places to find.** Ruins, caves, wrecks, and old camps set by the world's seed, each with something worth the walk.

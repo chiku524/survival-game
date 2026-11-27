@@ -50,6 +50,11 @@ Press **Tab** for the craft and build menu.
 
 ![Craft and build menu](docs/crafting.png)
 
+- **What you carry:** press **I** for a screen of everything you carry, each thing a small picture with how many there are and how worn it is. On its left are six squares for what is in use: the thing in your hand, your armor, what keeps you warm, your shield, your pack, and your knife. Nothing is put on or taken off: of each kind, the best you carry is the one in use, as before. Click a thing to read what it does; right-click it to hold, eat, or use it.
+
+  ![Everything carried, what is in use, and the number keys](docs/inventory.png)
+
+- **Number keys:** keys 1 to 8 are shown along the foot of the screen. A tool or weapon you make or pick up goes on the first free key by itself. Pressing its key holds it, and pressing again hands the choice back to the game. Food and dressings can go on keys too: choose one on the screen and press the key, or click the key's square. That key then eats or uses that very thing, where F and H pick for you. Right-click a key's square to clear it. Something that has run out stays on its key, faded, until something new needs the room. The keys are remembered on this PC.
 - **Materials:** trees give wood, rocks give stone, and bushes give berries and fiber. Animals give raw meat when they fall, and the body lies where it fell for a while: aim at it and press E to skin it for its hide. Two hides tan into one leather at a tanning rack (Tab, Build), and leather makes leather armor and a pack that lets you carry 40 more. A knife (1 wood, 2 stone, 1 fiber) gets one more hide from every body.
 - **Tools:** the axe and pickaxe double what you gather. Each weapon has its own job in a fight (see the next point); without one you fight with your fists. The game shows and uses whatever suits the job unless you turn the mouse wheel, which goes round everything you can hold: swords, spears, axes, pickaxes, the bow, and the torch. A blow is then struck with what you hold (a pickaxe, bow or torch is worth no more than fists), a click with the bow in hand looses an arrow, and trees and rocks are still worked with the right tool whatever you hold. One stop on the wheel hands the choice back to the game.
 - **Animals:** deer run away. Boars charge when you get close and can be outrun. Wolves are faster than you can walk, so fight, sprint, or get to a fire. Killed animals return elsewhere after a few minutes.
@@ -470,6 +475,8 @@ Names are matched without regard to capitals, and may have spaces in them.
 | Left click | Attack an animal, gather, or place a piece |
 | E | Gather, cook at a campfire, feed or command an animal, cast a fishing line, or drink at the water's edge |
 | Tab | Craft, build, and skills menu |
+| I | What you carry |
+| 1 to 8 | Hold, eat, or use what is on that key |
 | F | Eat (cooked meat first, then berries) |
 | H | Use a bandage |
 | T | Trade with the player beside you |
@@ -496,7 +503,7 @@ shaders/   ground, water, grass, leaves, clouds, and smoke
 src/       game scripts
 ```
 
-The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Items and recipes are in `src/items.gd`, skills and the level curve in `src/skills.gd`, building pieces in `src/structure.gd`, settings in `src/settings.gd`, civilizations in `src/civs.gd`, fighting in `src/combat.gd`, and animals in `src/creature.gd`. The look shared by every menu is in `src/ui.gd`.
+The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Items and recipes are in `src/items.gd`, skills and the level curve in `src/skills.gd`, building pieces in `src/structure.gd`, settings in `src/settings.gd`, civilizations in `src/civs.gd`, fighting in `src/combat.gd`, and animals in `src/creature.gd`. The look shared by every menu is in `src/ui.gd`. The pictures of things carried are drawn from shapes in `src/item_icon.gd`, and `src/item_slot.gd` is one square of them.
 
 The numbers that set how the game plays (how fast hunger falls, how hard a wolf bites, what war costs) are gathered in `src/balance.gd`. The self-tests are in `src/world_tests.gd`, which is only loaded when a test is asked for. The stand-in players are `src/stand_in.gd`, and `src/crowd.gd` makes a crowd of them. `src/terrain.gd` is the shape of the land and makes its ground a piece at a time; `src/field.gd` says what grows on each piece. `src/saving.gd` keeps the world on disk and `src/accounts.gd` is names and passwords, `src/admin.gd` is what whoever runs a world can type, and the log, and `src/listing.gd` keeps the list of worlds.
 
@@ -548,6 +555,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
 | `--test-weapons` | Self-test with two players: a sword swings faster than an axe, an axe is harder on a guard, a spear reaches further and can be thrown and taken back, a raised guard is seen, and clean blows stagger |
+| `--test-pack` | Self-test: tools go on the number keys by themselves, a key holds and puts away, a key eats or uses the very thing on it, and the screen of what is carried shows every thing and what is in use |
 | `--test-windup` | Self-test for two games: an axe blow is seen drawn back before it lands, stepping away in that time avoids it, and a sword landing first stops it |
 | `--test-warpets` | Self-test for two games: a tame boar leaves the other player alone and cannot be hurt until their civilizations are at war; then it attacks them and they kill it |
 | `--test-hunt` | Self-test for two games: one player alone, in front of Old Tusk, loses ground to its mending; with a second striking from behind it dies, and both have a tusk |

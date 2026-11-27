@@ -9,7 +9,7 @@ const ACTIONS := [
 	["jump", "Jump", KEY_SPACE], ["sprint", "Sprint", KEY_SHIFT], ["sneak", "Sneak", KEY_CTRL],
 	["use", "Use, gather, feed, fish, drink", KEY_E], ["eat", "Eat", KEY_F], ["bandage", "Use a bandage", KEY_H],
 	["shoot", "Loose an arrow or throw a spear", KEY_Q], ["take_apart", "Take apart or break down", KEY_X], ["turn", "Turn the piece being built", KEY_R],
-	["trade", "Trade with a player", KEY_T], ["menu", "Craft, build, skills", KEY_TAB], ["civ", "Civilization", KEY_C],
+	["trade", "Trade with a player", KEY_T], ["menu", "Craft, build, skills", KEY_TAB], ["inventory", "What you carry", KEY_I], ["civ", "Civilization", KEY_C],
 	["map", "Map", KEY_N], ["mute", "Sound on or off", KEY_M], ["view", "First or third person", KEY_V],
 ]
 ## The letters written in prompts, and the action each stands for.
@@ -24,6 +24,8 @@ static var tutorial := true
 static var third := false
 static var keys := {}
 static var recent: Array = []
+## What is on the number keys, 1 to 8: the name of a thing, or "".
+static var quick: Array = ["", "", "", "", "", "", "", ""]
 ## Set when tests run, so a tester's own settings change nothing.
 static var frozen := false
 
@@ -52,6 +54,10 @@ static func load_file() -> void:
 	tutorial = config.get_value("play", "tutorial", true)
 	third = config.get_value("play", "third", false)
 	recent = config.get_value("play", "recent", [])
+	var saved = config.get_value("play", "quick", [])
+	if typeof(saved) == TYPE_ARRAY:
+		for i in mini(saved.size(), quick.size()):
+			quick[i] = saved[i] if typeof(saved[i]) == TYPE_STRING else ""
 	for action in ACTIONS:
 		keys[action[0]] = int(config.get_value("keys", action[0], action[2]))
 
@@ -67,6 +73,7 @@ static func save_file() -> void:
 	config.set_value("play", "tutorial", tutorial)
 	config.set_value("play", "third", third)
 	config.set_value("play", "recent", recent)
+	config.set_value("play", "quick", quick)
 	for action in keys:
 		config.set_value("keys", action, keys[action])
 	config.save(PATH)

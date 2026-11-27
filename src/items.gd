@@ -300,6 +300,66 @@ static func carried_with(inventory: Dictionary, field: String) -> String:
 	return ""
 
 
+## The thing carried with the lowest value of a field (or the highest), or
+## "": the coat that is keeping the cold out, the shield that is raised.
+static func best_with(inventory: Dictionary, field: String, lowest: bool = true) -> String:
+	var best := ""
+	for item in inventory:
+		var info: Dictionary = ITEMS.get(item, {})
+		if not has(inventory, item) or not info.has(field):
+			continue
+		if best == "" or (info[field] < ITEMS[best][field]) == lowest and info[field] != ITEMS[best][field]:
+			best = item
+	return best
+
+
+## What using a thing straight from the inventory does: "Hold", "Eat",
+## "Use", "Drink", or "" for something that is only carried.
+static func use_word(item: String) -> String:
+	var info: Dictionary = ITEMS.get(item, {})
+	if info.has("tool") or item in ["Bow", "Torch"]:
+		return "Hold"
+	if info.has("food"):
+		return "Eat"
+	if info.has("heals"):
+		return "Use"
+	if info.has("drink"):
+		return "Drink"
+	return ""
+
+
+## Everything carried, in a steady order for the inventory screen: what is
+## held, what is worn, food, dressings, raw food, then materials.
+static func sorted(inventory: Dictionary) -> Array:
+	var first: Array = holdable(inventory)
+	var out: Array = []
+	for item in inventory:
+		if has(inventory, item) and not item in first:
+			out.append(item)
+	var rank := func(item: String) -> int:
+		var info: Dictionary = ITEMS.get(item, {})
+		if use_word(item) == "Hold":
+			return 0
+		if max_uses(item) > 0 or item == "Arrow":
+			return 1
+		if info.has("food"):
+			return 2
+		if info.has("heals") or info.has("drink") or item == "Waterskin":
+			return 3
+		if info.has("cooks_to"):
+			return 4
+		return 5
+	out.sort_custom(func(a: String, b: String) -> bool:
+		var ra: int = rank.call(a)
+		var rb: int = rank.call(b)
+		if ra != rb:
+			return ra < rb
+		var ta: int = ITEMS.get(a, {}).get("tier", 1)
+		var tb: int = ITEMS.get(b, {}).get("tier", 1)
+		return ta > tb if ta != tb else a < b)
+	return first + out
+
+
 ## The armor that is taking the blows: the most protective carried, or "".
 static func best_armor(inventory: Dictionary) -> String:
 	var best := ""

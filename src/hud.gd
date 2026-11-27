@@ -11,6 +11,7 @@ const Settings := preload("res://src/settings.gd")
 const SettingsUi := preload("res://src/settings_ui.gd")
 const TutorialScript := preload("res://src/tutorial.gd")
 const Ui := preload("res://src/ui.gd")
+const SlotScript := preload("res://src/item_slot.gd")
 
 ## The kinds of thing to make, for the row of choices over the list.
 const KINDS := ["All", "Tools", "Weapons", "Wear", "Supplies", "Materials"]
@@ -22,7 +23,6 @@ var player
 var bars := {}
 var clock_label: Label
 var place_label: Label
-var inv_label: Label
 var weight_label: Label
 var weight_bar: ProgressBar
 var weight_fill: Array[StyleBoxFlat] = []
@@ -92,9 +92,6 @@ func _ready() -> void:
 	var pack := _card(root, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_BEGIN)
 	pack.custom_minimum_size = Vector2(200.0, 0.0)
 	Ui.heading(pack, "Carrying")
-	inv_label = Label.new()
-	inv_label.add_theme_font_size_override("font_size", 15)
-	pack.add_child(inv_label)
 	weight_bar = ProgressBar.new()
 	weight_bar.custom_minimum_size = Vector2(200.0, 5.0)
 	weight_bar.show_percentage = false
@@ -125,9 +122,11 @@ func _ready() -> void:
 	_bar(stats, "Stamina", Color(0.45, 0.8, 0.35))
 	_bar(stats, "Warmth", Color(0.96, 0.47, 0.2))
 
+	_build_quick(root)
 	_build_fishing()
 	_build_pause()
 	_build_menu()
+	_build_pack()
 	_build_chest()
 	market = MarketScript.new()
 	market.hud = self
@@ -176,21 +175,19 @@ func _process(_delta: float) -> void:
 		else:
 			xp_label.text = "%s %d   +%d xp   %d to level %d" % [player.xp_skill, lvl, player.xp_gain, Skills.xp_for(lvl + 1) - xp, lvl + 1]
 
-	var lines := PackedStringArray()
-	for item in player.inventory:
-		if int(player.inventory[item]) > 0:
-			# Worn tools show how much life they have left.
-			var worn: String = "  (%d%%)" % ceili(player.condition(item) * 100.0) if player.condition(item) < 1.0 else ""
-			lines.append("%s  x%d%s" % [item, player.inventory[item], worn])
-	if lines.is_empty():
-		lines.append("Nothing yet")
-	inv_label.text = "\n".join(lines)
+	for i in quick_slots.size():
+		var item: String = Settings.quick[i]
+		quick_slots[i].put(item, player.count(item), player.condition(item), item != "" and item == player.hand_item)
+	quick_row.visible = not menu_open
 	var limit: float = Items.carry_limit(player.inventory)
 	var heavy: bool = player.overloaded()
 	weight_bar.value = clampf(player.carried_weight / limit, 0.0, 1.0) * 100.0
 	weight_bar.add_theme_stylebox_override("fill", weight_fill[1 if heavy else 0])
 	weight_label.text = "Weight  %d / %d%s" % [roundi(player.carried_weight), int(limit), "   too heavy" if heavy else ""]
 	weight_label.add_theme_color_override("font_color", Ui.BAD if heavy else Ui.DIM)
+	if pack_panel.visible:
+		pack_weight.text = weight_label.text
+		pack_weight.add_theme_color_override("font_color", Ui.BAD if heavy else Ui.DIM)
 
 
 func set_clock(day: int, time_of_day: float, status: String) -> void:
@@ -205,12 +202,13 @@ func set_clock(day: int, time_of_day: float, status: String) -> void:
 ## and the whole list on the Controls screen.
 func write_help() -> void:
 	var k := func(action: String) -> String: return Settings.key_name(action)
-	tip.text = "%s  make and build      Esc  menu and controls" % k.call("menu")
+	tip.text = "%s  make and build      %s  what you carry      Esc  menu and controls" % [k.call("menu"), k.call("inventory")]
 	help.text = "%s %s %s %s move   %s sprint   %s sneak   %s jump\n" % [k.call("forward"), k.call("left"), k.call("back"), k.call("right"), k.call("sprint"), k.call("sneak"), k.call("jump")]
 	help.text += "Click: attack / gather   Right click: block   %s: shoot, or throw a spear\n" % k.call("shoot")
 	help.text += "%s: use / feed / fish / drink   %s: take apart\n" % [k.call("use"), k.call("take_apart")]
 	help.text += "%s: craft, build, skills, settings   %s: eat   %s: bandage   %s: trade\n" % [k.call("menu"), k.call("eat"), k.call("bandage"), k.call("trade")]
 	help.text += "%s: civilization   %s: map   %s: view   %s: sound on/off\n" % [k.call("civ"), k.call("map"), k.call("view"), k.call("mute")]
+	help.text += "%s: what you carry   1 to 8: hold, eat, or use what is on that key\n" % k.call("inventory")
 	help.text += "Mouse wheel: change what you hold, or the piece being built\n"
 	help.text += "Esc: this menu, or close whatever is open"
 	if menu_hint != null:
@@ -373,6 +371,7 @@ func close_menu() -> void:
 	pause_panel.visible = false
 	help_panel.visible = false
 	chest_panel.visible = false
+	pack_panel.visible = false
 	chest_id = -1
 	market.close()
 	civ.close()
@@ -441,6 +440,8 @@ func _build_chest() -> void:
 func refresh_menu() -> void:
 	if chest_panel.visible:
 		_fill_chest()
+	if pack_panel.visible:
+		_fill_pack()
 	market.refresh()
 	civ.refresh()
 	var any := false
@@ -574,6 +575,229 @@ func _build_menu() -> void:
 	box.add_child(Ui.rule())
 	menu_hint = Ui.hint(box, "")
 	write_help()
+
+
+# --- What you carry ---------------------------------------------------------
+
+## The squares for what is in use, by the field of an item that puts it there.
+const WORN := [["Hand", "hand"], ["Armor", "armor"], ["Warmth", "insulation"], ["Shield", "block"], ["Pack", "carry"], ["Knife", "skinning"]]
+
+var quick_row: HBoxContainer
+var quick_slots: Array = []
+var pack_panel: Control
+var pack_grid: GridContainer
+var pack_slots: Array = []
+var pack_worn := {}
+var pack_keys: Array = []
+var pack_none: Label
+var pack_weight: Label
+## The thing chosen on the screen, or "".
+var pack_item := ""
+var pack_name: Label
+var pack_about: Label
+var pack_use: Button
+
+
+## The row of number keys at the foot of the screen.
+func _build_quick(root: Control) -> void:
+	quick_row = HBoxContainer.new()
+	quick_row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	quick_row.size_flags_vertical = Control.SIZE_SHRINK_END
+	quick_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	quick_row.add_theme_constant_override("separation", 6)
+	root.add_child(quick_row)
+	for i in Settings.quick.size():
+		var slot = SlotScript.new(50.0, false)
+		slot.key = str(i + 1)
+		quick_row.add_child(slot)
+		quick_slots.append(slot)
+
+
+func toggle_pack() -> void:
+	if pack_panel.visible:
+		toggle_menu()
+	else:
+		open_panel(pack_panel)
+		_fill_pack()
+
+
+func _build_pack() -> void:
+	var box := Ui.window(self, "What you carry", toggle_menu)
+	pack_panel = box.get_meta("root")
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 26)
+	box.add_child(columns)
+
+	var worn := Ui.column(columns, "In use", 148.0)
+	var worn_grid := GridContainer.new()
+	worn_grid.columns = 2
+	worn_grid.add_theme_constant_override("h_separation", 8)
+	worn_grid.add_theme_constant_override("v_separation", 6)
+	worn.add_child(worn_grid)
+	for pair in WORN:
+		var cell := VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 1)
+		worn_grid.add_child(cell)
+		var slot = SlotScript.new(70.0)
+		slot.caption = "none"
+		slot.chosen.connect(func(_button: int):
+			if slot.item != "":
+				pack_pick(slot.item))
+		cell.add_child(slot)
+		Ui.hint(cell, pair[0]).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pack_worn[pair[1]] = slot
+	Ui.hint(worn, "Of each kind, the best you carry is the one in use.", 148.0)
+
+	var carried := Ui.column(columns, "Carried")
+	var rows := Ui.list(carried, Vector2(8.0 * 64.0 + 7.0 * 6.0 + 12.0, 286.0))
+	pack_grid = GridContainer.new()
+	pack_grid.columns = 8
+	pack_grid.add_theme_constant_override("h_separation", 6)
+	pack_grid.add_theme_constant_override("v_separation", 6)
+	rows.add_child(pack_grid)
+	pack_none = Ui.hint(rows, "  You carry nothing yet.")
+	pack_weight = Ui.hint(carried, "")
+
+	var about := Ui.column(columns, "Chosen", 250.0)
+	pack_name = Label.new()
+	pack_name.add_theme_font_size_override("font_size", 20)
+	pack_name.add_theme_color_override("font_color", Color.WHITE)
+	about.add_child(pack_name)
+	pack_about = Ui.hint(about, "", 250.0)
+	pack_about.add_theme_constant_override("line_spacing", 5)
+	pack_use = Ui.primary(Button.new())
+	pack_use.focus_mode = Control.FOCUS_NONE
+	pack_use.custom_minimum_size = Vector2(0.0, 40.0)
+	pack_use.pressed.connect(func():
+		player.use_item(pack_item)
+		_fill_pack())
+	about.add_child(pack_use)
+
+	box.add_child(Ui.rule())
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 6)
+	box.add_child(foot)
+	var keys_title := Ui.heading(foot, "Number keys")
+	keys_title.custom_minimum_size = Vector2(168.0, 0.0)
+	for i in Settings.quick.size():
+		var slot = SlotScript.new(64.0)
+		slot.key = str(i + 1)
+		slot.chosen.connect(_on_pack_key.bind(i))
+		foot.add_child(slot)
+		pack_keys.append(slot)
+	Ui.hint(box, "Click a thing to choose it; right-click it to hold, eat, or use it. With a thing chosen, press 1 to 8 or click a key to put it there.\nRight-click a key to clear it. Tools you make or pick up go on the first free key by themselves.")
+
+
+## Choose a thing on the screen, to read about it or put it on a key.
+func pack_pick(item: String) -> void:
+	pack_item = item
+	_fill_pack()
+
+
+## Put the chosen thing on a number key.
+func pack_key(index: int) -> void:
+	if pack_item == "":
+		player.show_message("Choose something first, then press the key to put it on")
+		return
+	if Items.use_word(pack_item) == "":
+		player.show_message("%s is only carried: it cannot go on a key" % pack_item)
+		return
+	# A thing is on one key at a time.
+	for i in Settings.quick.size():
+		if Settings.quick[i] == pack_item:
+			Settings.quick[i] = ""
+	Settings.quick[index] = pack_item
+	Settings.save_file()
+	_fill_pack()
+
+
+func _on_pack_key(button: int, index: int) -> void:
+	if button == MOUSE_BUTTON_RIGHT:
+		Settings.quick[index] = ""
+		Settings.save_file()
+		_fill_pack()
+	elif pack_item != "" and pack_item != Settings.quick[index]:
+		pack_key(index)
+	elif Settings.quick[index] != "" and player.count(Settings.quick[index]) > 0:
+		pack_pick(Settings.quick[index])
+
+
+## What each square for things in use is showing now.
+func in_use() -> Dictionary:
+	var inv: Dictionary = player.inventory
+	return {
+		"hand": player.hand_item, "armor": Items.best_armor(inv), "insulation": Items.best_with(inv, "insulation"),
+		"block": Items.best_with(inv, "block"), "carry": Items.best_with(inv, "carry", false), "skinning": Items.best_with(inv, "skinning", false),
+	}
+
+
+func _fill_pack() -> void:
+	var items: Array = Items.sorted(player.inventory)
+	if pack_item != "" and player.count(pack_item) == 0:
+		pack_item = ""
+	while pack_slots.size() < items.size():
+		var slot = SlotScript.new(64.0)
+		slot.chosen.connect(func(button: int):
+			pack_pick(slot.item)
+			if button == MOUSE_BUTTON_RIGHT:
+				player.use_item(slot.item))
+		pack_grid.add_child(slot)
+		pack_slots.append(slot)
+	for i in pack_slots.size():
+		pack_slots[i].visible = i < items.size()
+		if i < items.size():
+			pack_slots[i].put(items[i], player.count(items[i]), player.condition(items[i]), items[i] == pack_item)
+	pack_none.visible = items.is_empty()
+	var using: Dictionary = in_use()
+	for field in pack_worn:
+		var item: String = using[field]
+		pack_worn[field].put(item, player.count(item), player.condition(item), item != "" and item == pack_item)
+	for i in pack_keys.size():
+		var item: String = Settings.quick[i]
+		pack_keys[i].put(item, player.count(item), player.condition(item), item != "" and item == pack_item)
+	pack_name.text = pack_item if pack_item != "" else "Nothing chosen"
+	pack_about.text = describe(pack_item) if pack_item != "" else "Click a thing to see what it is and what it does."
+	var word: String = Items.use_word(pack_item)
+	pack_use.visible = word != ""
+	pack_use.text = "Put away" if word == "Hold" and player.held == pack_item else word
+
+
+## A few lines about one thing carried.
+func describe(item: String) -> String:
+	var info: Dictionary = Items.ITEMS.get(item, {})
+	var lines := PackedStringArray()
+	var amount: int = player.count(item)
+	lines.append("You carry %d, weighing %s." % [amount, String.num(Items.weight_of(item) * amount, 1)])
+	if player.condition(item) < 1.0:
+		lines.append("%d%% of its life is left." % ceili(player.condition(item) * 100.0))
+	if info.has("damage"):
+		lines.append("A blow does %d, from %s m." % [info["damage"], String.num(info.get("reach", 3.5), 1)])
+	if info.has("food"):
+		lines.append("Eating one: +%d hunger%s." % [info["food"], ", +%d thirst" % info["water"] if info.has("water") else ""])
+	if info.has("cooks_to"):
+		lines.append("Needs cooking at a campfire.")
+	if info.has("heals"):
+		lines.append("Using one: +%d health." % info["heals"])
+	if info.has("drink"):
+		lines.append("Drinking: +%d thirst." % info["drink"])
+	if info.has("armor"):
+		lines.append("Wearing it, blows do %d%% of their harm." % roundi(info["armor"] * 100.0))
+	if info.has("insulation"):
+		lines.append("Wearing it, the cold bites %d%% as hard." % roundi(info["insulation"] * 100.0))
+	if info.has("block"):
+		lines.append("Raised, a blow it catches does %d%% of what a bare guard lets through." % roundi(info["block"] * 100.0))
+	if info.has("carry"):
+		lines.append("Lets you carry %d more." % info["carry"])
+	if info.has("skinning"):
+		lines.append("+%d hides from each body skinned." % info["skinning"])
+	for recipe in Items.RECIPES:
+		if recipe["item"] == item:
+			lines.append(recipe["info"])
+			break
+	var on_key: int = Settings.quick.find(item)
+	if on_key >= 0:
+		lines.append("On key %d." % (on_key + 1))
+	return "\n".join(lines)
 
 
 func _column(parent: Control, heading: String) -> VBoxContainer:

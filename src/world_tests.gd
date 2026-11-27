@@ -41,6 +41,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_warpets()
 	elif on["windup"]:
 		_test_windup()
+	elif on["pack"]:
+		_test_pack(shot_path)
 	elif on["seen"]:
 		_test_seen(shot_path)
 	elif on["far"]:
@@ -2340,3 +2342,96 @@ func _test_swing(node: Dictionary, times: int) -> void:
 	for i in times:
 		request_harvest(node["id"])
 		await get_tree().create_timer(0.25).timeout
+
+
+## `--test-pack`: the number keys and the screen of what is carried.
+func _test_pack(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	player.use_quick(0)
+	print("TEST empty key: held='%s' message='%s'" % [player.held, player.message])
+	var kit := {"Wood": 40, "Stone": 12, "Copper Ore": 6, "Iron Bar": 3, "Fiber": 9, "Hide": 4, "Leather": 2, "Coins": 150, "Berries": 8, "Stew": 2, "Cooked Meat": 3, "Raw Meat": 2, "Raw Trout": 1, "Cooked Pike": 1, "Bandage": 2, "Salve": 1, "Full Waterskin": 1, "Copper Sword": 1, "Spear": 1, "Stone Axe": 1, "Iron Pickaxe": 1, "Bow": 1, "Arrow": 20, "Torch": 1, "Iron Armor": 1, "Fur Coat": 1, "Wooden Shield": 1, "Leather Pack": 1, "Knife": 1, "Fishing Rod": 1, "Great Tusk": 1}
+	request("test_set", kit)
+	await get_tree().create_timer(0.4).timeout
+	print("TEST keys filled: %s" % [Settings.quick])
+	# A key holds what is on it, and pressed again puts it away.
+	player.use_quick(2)
+	await get_tree().create_timer(0.3).timeout
+	var first: String = player.held
+	var shown: String = player.hand_item
+	player.use_quick(2)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST key 3: held='%s' shows '%s', pressed again held='%s' shows '%s'" % [first, shown, player.held, player.hand_item])
+	# Food goes on a key from the screen; wood cannot.
+	hud.toggle_pack()
+	hud.pack_pick("Berries")
+	hud.pack_key(6)
+	hud.pack_pick("Wood")
+	hud.pack_key(7)
+	print("TEST put on keys: key7='%s' key8='%s' message='%s'" % [Settings.quick[6], Settings.quick[7], player.message])
+	hud.pack_pick("Bandage")
+	hud.pack_key(7)
+	hud.toggle_pack()
+	player.use_quick(6)
+	await get_tree().create_timer(0.4).timeout
+	var after_key := [player.count("Berries"), player.count("Stew")]
+	player._eat()
+	await get_tree().create_timer(0.4).timeout
+	print("TEST eating: key 7 left berries=%d stew=%d, the eat key left berries=%d stew=%d" % [after_key[0], after_key[1], player.count("Berries"), player.count("Stew")])
+	# Badly hurt, the bandage key uses the bandage, not the salve that would be picked.
+	_char(1)["health"] = 30.0
+	await get_tree().create_timer(0.6).timeout
+	player.use_quick(7)
+	await get_tree().create_timer(0.6).timeout
+	print("TEST dressing: health=%d bandages=%d salve=%d" % [roundi(player.health), player.count("Bandage"), player.count("Salve")])
+	# The screen itself.
+	hud.toggle_pack()
+	hud.pack_pick("Copper Sword")
+	var squares := 0
+	for slot in hud.pack_slots:
+		if slot.visible:
+			squares += 1
+	print("TEST screen: open=%s squares=%d of %d things, first='%s' last='%s'" % [hud.pack_panel.visible, squares, Items.sorted(player.inventory).size(), hud.pack_slots[0].item, hud.pack_slots[squares - 1].item])
+	print("TEST in use: %s" % [hud.in_use()])
+	print("TEST chosen: name='%s' button='%s' about=%s" % [hud.pack_name.text, hud.pack_use.text, hud.pack_about.text.split("
+")])
+	if shot_path != "":
+		await get_tree().create_timer(0.5).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path)
+	# Real key presses, which a test otherwise ignores.
+	var press := func(code: int) -> void:
+		var event := InputEventKey.new()
+		event.physical_keycode = code
+		event.keycode = code
+		event.pressed = true
+		Settings.frozen = false
+		player._unhandled_input(event)
+		Settings.frozen = true
+	hud.pack_pick("Salve")
+	press.call(KEY_6)
+	var on_six: String = Settings.quick[5]
+	press.call(KEY_I)
+	var shut: bool = not hud.pack_panel.visible and not hud.menu_open
+	press.call(KEY_I)
+	var reopened: bool = hud.pack_panel.visible
+	press.call(KEY_I)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var caught: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	press.call(KEY_1)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	print("TEST keys pressed: key6='%s' closed=%s reopened=%s mouse_caught=%s held='%s'" % [on_six, shut, reopened, caught, player.held])
+	if shot_path != "":
+		player.look_at_point(player.global_position + Vector3(4.0, 1.4, 4.0))
+		await get_tree().create_timer(0.6).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-bar.png"))
+	# The sword is lost and a better one made: it takes the dead key.
+	hud.pack_pick("Torch")
+	hud.pack_key(7)
+	kit["Copper Sword"] = 0
+	request("test_set", kit)
+	await get_tree().create_timer(0.4).timeout
+	var faded: String = "%s x%d" % [Settings.quick[0], player.count(Settings.quick[0])]
+	kit["Iron Sword"] = 1
+	request("test_set", kit)
+	await get_tree().create_timer(0.4).timeout
+	print("TEST replaced: key1 was '%s', now '%s'; held='%s'" % [faded, Settings.quick[0], player.held])
+	get_tree().quit()

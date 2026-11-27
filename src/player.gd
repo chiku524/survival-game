@@ -221,10 +221,20 @@ func _unhandled_input(event: InputEvent) -> void:
 				stop_building()
 			else:
 				hud.open_panel(hud.pause_panel)
+				return
+		# The number keys, unless the player has given one to something else.
+		var number: int = event.physical_keycode - KEY_1
+		if number >= 0 and number < Settings.quick.size() and Settings.action_for(event.physical_keycode) == "":
+			if hud.pack_panel.visible:
+				hud.pack_key(number)
+			elif captured:
+				use_quick(number)
 			return
 		match Settings.action_for(event.physical_keycode):
 			"menu":
 				hud.toggle_menu()
+			"inventory":
+				hud.toggle_pack()
 			"use":
 				if captured:
 					_interact()
@@ -397,6 +407,7 @@ func set_inventory(items: Dictionary, gained: Dictionary, uses: Dictionary = {})
 		if message_time > 1.9 and message.begins_with("+"):
 			text = message + ",  " + text
 		show_message(text)
+	_fill_quick()
 	_update_hand()
 	if hud != null and hud.menu_open:
 		hud.refresh_menu()
@@ -799,7 +810,12 @@ func cycle_held(step: int) -> void:
 	if choices.size() == 1:
 		show_message("You have nothing to hold yet")
 		return
-	held = choices[posmod(choices.find(held) + step, choices.size())]
+	hold(choices[posmod(choices.find(held) + step, choices.size())])
+
+
+## Choose what to hold; "" leaves the game to pick whatever suits the job.
+func hold(item: String) -> void:
+	held = item
 	world.request("hold", held)
 	_update_hand()
 	if held == "":
@@ -810,6 +826,58 @@ func cycle_held(step: int) -> void:
 		show_message("Holding your torch")
 	else:
 		show_message("Holding your %s%s" % [held.to_lower(), ": %s throws it" % Settings.key_name("shoot") if Items.ITEMS[held].get("tool", "") == "spear" else ""])
+
+
+## Press a number key: hold, eat, or use whatever is on it.
+func use_quick(index: int) -> void:
+	var item: String = Settings.quick[index]
+	if item == "":
+		show_message("Nothing is on key %d. Open what you carry (%s) to put something there" % [index + 1, Settings.key_name("inventory")])
+	else:
+		use_item(item)
+
+
+## Use one thing straight from what is carried: hold a tool (or put it away
+## if it is the one held), eat that food, use that dressing.
+func use_item(item: String) -> void:
+	if count(item) == 0:
+		show_message("You have no %s" % item.to_lower())
+		return
+	match Items.use_word(item):
+		"Hold":
+			hold("" if held == item else item)
+		"Eat":
+			Sounds.play(self, "eat", -8.0)
+			world.request("eat", item)
+		"Use":
+			if health < 100.0:
+				Sounds.play(self, "rustle", -10.0)
+			world.request("bandage", item)
+		"Drink":
+			world.request("drink")
+		_:
+			show_message("%s is only carried" % item)
+
+
+## Anything that can be held and is on no number key yet goes on the first
+## free one, or takes the place of something that has run out.
+func _fill_quick() -> void:
+	var changed := false
+	for item in Items.holdable(inventory):
+		if item in Settings.quick:
+			continue
+		var at: int = Settings.quick.find("")
+		if at < 0:
+			for i in Settings.quick.size():
+				if count(Settings.quick[i]) == 0:
+					at = i
+					break
+		if at < 0:
+			break
+		Settings.quick[at] = item
+		changed = true
+	if changed:
+		Settings.save_file()
 
 
 ## Show what the player chose to hold, or else the best thing carried:
