@@ -138,6 +138,9 @@ const CREATURE_STRIKE_SLACK := 0.5
 const CREATURE_REEL := 0.25
 ## A tame animal told to stay fights only what comes this close to its spot.
 const STAY_GUARD := 7.0
+## How near one of its owner's enemies must come, in a war, for a tame
+## animal that is following to go for them.
+const PET_WAR_SIGHT := 9.0
 ## Seconds a torch burns while it is the thing in the hand.
 const TORCH_SECONDS := 600
 const CREATURE_RESPAWN_SECONDS := 150.0

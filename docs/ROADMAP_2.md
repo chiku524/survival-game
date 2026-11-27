@@ -297,6 +297,22 @@ The plan above was for each game to send its keys and the server to do the walki
 - The Red Mantle, Horn Shield, and Fang Spear are entries in the same tables as the coat, shield, and spears already there, and were not each tried; only the knife was made in the test, and skinning with it was not.
 - No sounds of their own, and none listened to: a growl or grunt pitched low.
 
+**Built after that, tame animals in a war:**
+
+- **A tame boar, wolf, or bear fights its owner's enemies.** Any player of a civilization at war with its owner's who comes within 9 m of it, or within 7 m of the spot it was told to stay at, is run down and bitten, with the same drawing back as a wild animal so the blow can be read.
+- **Those enemies can strike it back**, with a blade, an arrow, or a thrown spear, and the screen offers them the attack. One that is killed is nobody's any more, its owner is told who did it, and its killer has the meat.
+- **Where it does not apply:** outside a war, in a market town, against a newcomer who has fought nobody, and while the owner is out of the game. Then it is as before: tame animals hurt no player and no player hurts them.
+- A test with two games checks it: before the war the boar stood 3 m from the other player for three seconds and did nothing, and their blow at it did nothing; in the war it took about 31 health from them in under six seconds, and they killed it. Four runs agreed.
+
+**Known gaps in these:**
+
+- Tested with one boar against one unarmoured player who stood still. A wolf, a bear, several animals at once, an animal told to stay, arrows at a tame animal, and the newcomer and market-town rules were not each tried.
+- A tame bear is as strong as a wild one, so a few of them may decide a small war. Nothing limits how many animals a player brings.
+- A tame animal does not mend, in a war or out of one, and cannot be fed to heal it.
+- An animal whose owner has left the game takes no part and cannot be touched, even in a war on its owner's own land. That keeps it safe, and also means it does not guard a town while its owner sleeps.
+- A game only knows which civilization a tame animal's owner is in while that owner is playing, which is why the rule stops when they leave.
+- The great beasts are not fought by tame animals: they still will not go near one.
+
 ### 2.4 Home and craft (L)
 
 - **New: an inventory screen** with slots for what you wear, and a row of quick slots on the number keys. Today the inventory is a list of words.

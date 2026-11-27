@@ -489,7 +489,7 @@ func _think(delta: float) -> void:
 		if hunting and kind in LIGHT_SHY and alert <= 0.0 and world.torch_lit(near["id"]):
 			hunting = false
 
-	if not hunting:
+	if not hunting and not tame:
 		wind = 0.0
 	if tame:
 		_tame_brain(delta)
@@ -639,6 +639,12 @@ func _great_think(delta: float) -> void:
 ## Server: what a tame animal does. Guard first, then follow or wait.
 func _tame_brain(delta: float) -> void:
 	if not kind in PREY:
+		# In a war it goes for the nearest of its owner's enemies.
+		var enemy: int = world.nearest_enemy(self, stay_at if staying else global_position, Balance.STAY_GUARD if staying else Balance.PET_WAR_SIGHT)
+		if enemy != 0:
+			_fight_player(enemy, delta)
+			return
+		wind = 0.0
 		# Told to stay, it guards its spot and does not go looking further.
 		var foe = world.nearest_threat(stay_at, Balance.STAY_GUARD) if staying else world.nearest_threat(global_position, 9.0)
 		if foe != null:
@@ -683,6 +689,33 @@ func _tame_brain(delta: float) -> void:
 		gait = Gait.RUN if d > 9.0 else Gait.WALK
 	else:
 		gait = Gait.IDLE
+
+
+## Server: a tame animal closes with one of its owner's enemies, draws back,
+## and strikes, as a wild one would.
+func _fight_player(enemy: int, delta: float) -> void:
+	var to_enemy: Vector3 = world.player_position(enemy) - global_position
+	to_enemy.y = 0.0
+	dir = to_enemy.normalized()
+	if wind > 0.0:
+		gait = Gait.REAR
+		rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 10.0 * delta)
+		wind -= delta
+		if wind <= 0.0:
+			gait = Gait.IDLE
+			_lunge()
+			if to_enemy.length() < reach() + Balance.CREATURE_STRIKE_SLACK:
+				world.combat.hurt(enemy, bite(), "%s's %s attacks you" % [world._owner_name(owner_key), NAME[kind].to_lower()], global_position)
+	elif to_enemy.length() < reach():
+		gait = Gait.IDLE
+		rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 10.0 * delta)
+		if bite_timer <= 0.0:
+			bite_timer = ATTACK_INTERVAL
+			wind = windup()
+			gait = Gait.REAR
+			_rear()
+	else:
+		gait = Gait.RUN
 
 
 ## The thud of a hit and the animal's cry.

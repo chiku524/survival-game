@@ -37,6 +37,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_beasts()
 	elif on["hunt"]:
 		_test_hunt()
+	elif on["warpets"]:
+		_test_warpets()
 	elif on["seen"]:
 		_test_seen(shot_path)
 	elif on["far"]:
@@ -1205,6 +1207,96 @@ func _test_animals() -> void:
 	request_attack(hare.index)
 	await get_tree().create_timer(0.4).timeout
 	print("TEST hare: name='%s' alive=%s inventory=%s" % [hare.creature_name(), hare.is_alive(), player.inventory])
+	get_tree().quit()
+
+
+## `--test-warpets` is run by a host and a client together. The host has a
+## tame boar. Before there is a war it leaves the client alone and the client
+## cannot hurt it. Once their civilizations are at war it goes for the
+## client, and the client kills it.
+func _test_warpets() -> void:
+	while remote_players.is_empty():
+		await get_tree().create_timer(0.2).timeout
+	if is_host:
+		await get_tree().create_timer(1.0).timeout
+		_notice(remote_players.keys()[0], "begin")
+	else:
+		while player.message != "begin":
+			await get_tree().process_frame
+	var began: int = Time.get_ticks_msec()
+	var until := func(t: float) -> void:
+		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
+	var other: int = remote_players.keys()[0]
+	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 300, "Copper Sword": 1})
+	request("test_born")
+	var site: Vector3 = _test_site(towns[0].position, 100.0)
+	var second: Vector3 = _test_site(site, 135.0)
+	var wild: Vector3 = site + Vector3(0.0, 0.0, 12.0)
+	var boar = null
+	if is_host:
+		request("test_time", 13.0)
+		# The taming itself is another test's business.
+		boar = _test_lone(CreatureScript.Kind.BOAR)
+		boar.owner_key = peer_key[1]
+		cl_creature_owner.rpc(boar.index, 1, false, player_names.get(1, "Someone"))
+		boar.owner_key = peer_key[1]
+	_test_go(wild + Vector3(-2.0 if is_host else 2.0, 0.0, 0.0))
+	await until.call(4.0)
+	if not is_host:
+		for c in creatures:
+			if c.is_tame():
+				boar = c
+	var before: float = player.health
+	await until.call(6.0)
+	if not is_host:
+		request_attack(boar.index)
+	await until.call(7.0)
+	if is_host:
+		print("TEST before the war: boar_health=%.0f of %.0f gap_to_other=%.0f" % [boar.health, boar.max_health(), boar.global_position.distance_to(remote_players[other].global_position)])
+		_test_go(site + Vector3(0.0, 0.0, 7.0))
+	else:
+		print("TEST before the war: health_change=%.0f foe=%s label='%s'" % [player.health - before, pet_is_foe(boar), boar.label.text])
+		_test_go(second + Vector3(0.0, 0.0, 7.0))
+	await until.call(8.5)
+	request_place("townhall", site if is_host else second, 0.0)
+	await until.call(9.5)
+	request("civ_give", ["Coins", 200])
+	await until.call(10.5)
+	if is_host:
+		request("test_day", 4)
+	await until.call(11.5)
+	var theirs: int = 0
+	for entry in civ_public["civs"]:
+		if entry["id"] != my_civ():
+			theirs = entry["id"]
+	if not is_host:
+		request("civ_rel", [theirs, "war"])
+	await until.call(12.5)
+	if is_host:
+		request("test_day", 1)
+	await until.call(13.5)
+	_test_go(wild + Vector3(-2.0 if is_host else 2.0, 0.0, 0.0))
+	await until.call(14.5)
+	before = player.health
+	await until.call(20.0)
+	if not is_host:
+		print("TEST in the war: relation='%s' health_change=%.0f message='%s' foe=%s" % [relation_text(theirs, my_civ()), player.health - before, player.message, pet_is_foe(boar)])
+		for i in 6:
+			if boar.is_alive() and not boar.lost:
+				_test_go(boar.global_position + Vector3(1.6, 0.0, 0.0))
+				await get_tree().create_timer(0.15).timeout
+				request_attack(boar.index)
+			await get_tree().create_timer(0.5).timeout
+	var heard := ""
+	while Time.get_ticks_msec() - began < 25000:
+		if player.message.begins_with("Your "):
+			heard = player.message
+		await get_tree().create_timer(0.1).timeout
+	if is_host:
+		print("TEST struck back: boar_alive=%s tame=%s message='%s'" % [boar.is_alive(), boar.is_tame(), heard])
+	else:
+		print("TEST killed: boar_alive=%s tame=%s meat=%d" % [boar.is_alive(), boar.is_tame(), player.count("Raw Meat")])
+	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
 	get_tree().quit()
 
 

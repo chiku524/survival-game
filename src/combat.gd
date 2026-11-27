@@ -262,7 +262,7 @@ func _land(shot: Dictionary, at: Vector3, obj: Object) -> void:
 	if obj == null or c == null:
 		return
 	if obj.has_method("creature_name"):
-		if obj.is_alive() and not obj.is_tame():
+		if obj.is_alive() and (not obj.is_tame() or world._pet_foe(peer, obj)):
 			world._hit_creature(peer, c, obj, shot["damage"])
 		return
 	var target: int = 0

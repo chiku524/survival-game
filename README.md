@@ -276,7 +276,8 @@ Aim at a wild animal and press **E** to feed it. Deer and boars eat berries; wol
 - Deer bolt from anyone moving at walking speed. Hold **Ctrl** to sneak up on them.
 - A tame animal follows its owner and shows their name. Press **E** on your own animal to make it stay or follow again. One told to stay guards that spot: it fights only what comes within 7 m of it, and walks back there afterwards.
 - Tame boars and wolves attack wild boars and wolves that come close, and their owner gets the meat. The body is left for anyone to skin.
-- Tame animals cannot be hurt by players. If their owner leaves the game they turn wild again.
+- **In a war, a tame boar, wolf, or bear fights beside you.** It goes for any player of a civilization yours is at war with who comes within 9 m of it (7 m of its spot, if it was told to stay), draws back, and bites as hard as a wild one. Those enemies can strike it in turn, and one that is killed is nobody's any more: its owner is told who killed it. It does this only while its owner is in the game, never in a market town, and never to a newcomer who has fought nobody.
+- Outside a war, tame animals cannot be hurt by players and hurt no player. An animal whose owner is out of the game is still theirs, and stands where it is until they come back.
 
 ## Running it
 
@@ -546,6 +547,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
 | `--test-weapons` | Self-test with two players: a sword swings faster than an axe, an axe is harder on a guard, a spear reaches further and can be thrown and taken back, a raised guard is seen, and clean blows stagger |
+| `--test-warpets` | Self-test for two games: a tame boar leaves the other player alone and cannot be hurt until their civilizations are at war; then it attacks them and they kill it |
 | `--test-hunt` | Self-test for two games: one player alone, in front of Old Tusk, loses ground to its mending; with a second striking from behind it dies, and both have a tusk |
 | `--test-beasts` | Self-test: each great beast is in its own region away from the towns, Old Tusk strikes, turns three quarters of a blow from in front and none from behind, mends, and leaves a tusk that a knife is made of |
 | `--test-animals` | Self-test: the animals of the regions are all in their own regions, a ram ignores a player who keeps away and butts one who does not, a bear's blow is slow to come, a snowcat hunts at noon, a hare dies to one blow |

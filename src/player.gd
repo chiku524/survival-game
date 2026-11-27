@@ -571,6 +571,8 @@ func _update_prompt() -> void:
 				prompt = "Your %s\n[E] Tell it to %s" % [obj.creature_name().to_lower(), "follow" if obj.staying else "stay"]
 			elif obj.is_tame():
 				prompt = obj.label.text
+				if world.pet_is_foe(obj) and dist <= _weapon_reach() + 1.0:
+					prompt += "   %d / %d\n[Click] Attack" % [ceili(obj.health), int(obj.max_health())]
 			elif dist <= _weapon_reach() + 1.0:
 				prompt = "%s   %d / %d\n[Click] Attack" % [obj.creature_name(), ceili(obj.health), int(obj.max_health())]
 				var food: String = _food_for(obj)
@@ -604,7 +606,7 @@ func _primary() -> void:
 	var hit: Dictionary = _aim(AIM_REACH)
 	# With the bow in hand a click looses an arrow, unless it is aimed at
 	# something to gather or use.
-	if held == "Bow" and (hit.is_empty() or hit["collider"].has_meta("peer") or (hit["collider"].has_method("creature_name") and hit["collider"].is_alive() and not hit["collider"].is_tame())):
+	if held == "Bow" and (hit.is_empty() or hit["collider"].has_meta("peer") or (hit["collider"].has_method("creature_name") and hit["collider"].is_alive() and (not hit["collider"].is_tame() or world.pet_is_foe(hit["collider"])))):
 		_shoot()
 		return
 	if not hit.is_empty() and hit["collider"].has_meta("peer"):
@@ -618,7 +620,7 @@ func _primary() -> void:
 			return
 		_swing()
 		swing_timer = Items.swing_seconds(Items.striking_info(inventory, held))
-		if hit["distance"] <= _weapon_reach() and not hit["collider"].is_tame():
+		if hit["distance"] <= _weapon_reach() and (not hit["collider"].is_tame() or world.pet_is_foe(hit["collider"])):
 			world.request_attack(hit["collider"].index)
 		return
 	_interact()
