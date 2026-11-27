@@ -1236,6 +1236,8 @@ func snap_piece(kind: String, point: Vector3, forward: Vector3, has_hit: bool, n
 			ok = why == ""
 	if why == "":
 		why = site_problem(kind, pos, my_civ())
+	if Skills.level_of(player.skills, "Building") < StructureScript.level_for(kind):
+		why = "You need Building level %d for this" % StructureScript.level_for(kind)
 	if pos.distance_to(player.global_position) > MAX_BUILD_DISTANCE or why != "":
 		ok = false
 	return {"pos": pos, "yaw": yaw, "ok": ok, "why": why}
@@ -2344,6 +2346,8 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 		problem = fit_problem(kind, pos, yaw)
 	if problem == "" and kind == "outpost" and civ.rank(peer) < 1:
 		problem = "Only officers can build an outpost"
+	if Skills.level_of(c["skills"], "Building") < StructureScript.level_for(kind):
+		problem = "You need Building level %d for this" % StructureScript.level_for(kind)
 	if problem != "":
 		_notice(peer, problem)
 		return
@@ -2361,7 +2365,11 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 		built.civ = c["civ"]
 	if kind in ["townhall", "outpost"]:
 		civ.push()
-	_xp(peer, "Building", 10.0)
+	# A piece is worth what went into it.
+	var went_in := 0
+	for item in piece["cost"]:
+		went_in += int(piece["cost"][item])
+	_xp(peer, "Building", maxf(Balance.BUILD_XP_LEAST, went_in * Balance.BUILD_XP_EACH))
 	if kind == "bed":
 		c["spawn"] = pos + Vector3(0.0, 0.8, 0.0)
 		_notice(peer, "You will wake up here from now on")
@@ -2463,7 +2471,8 @@ func _tend(peer: int, c: Dictionary, plot) -> void:
 	_tell_plot(plot)
 
 
-## Take a piece apart and return half of what it cost.
+## Take a piece apart and return half of what it cost, or three quarters to
+## a practised builder.
 func _remove(peer: int, id: int) -> void:
 	if _char(peer) == null or not structures.has(id):
 		return
@@ -2487,10 +2496,12 @@ func _remove(peer: int, id: int) -> void:
 	var gone: Array = [node.kind, node.civ, node.position]
 	cl_structure_remove.rpc(id)
 	civ.removed(gone[0], gone[1], gone[2])
+	var skilled: bool = Skills.level_of(_char(peer)["skills"], "Building") >= Balance.BUILD_BACK_LEVEL
+	var share: float = Balance.BUILD_BACK_SKILLED if skilled else Balance.BUILD_BACK
 	var back := {}
 	for item in cost:
-		if int(cost[item]) / 2 > 0:
-			back[item] = int(cost[item]) / 2
+		if floori(int(cost[item]) * share) > 0:
+			back[item] = floori(int(cost[item]) * share)
 	_grant_all(peer, back)
 
 

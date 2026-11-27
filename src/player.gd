@@ -784,8 +784,14 @@ func stop_building() -> void:
 
 
 func _cycle_piece(step: int) -> void:
+	# The wheel passes over pieces the Building skill has not opened yet.
 	var order: Array = StructureScript.ORDER
-	start_building(order[posmod(order.find(build_kind) + step, order.size())])
+	var at: int = order.find(build_kind)
+	for tries in order.size():
+		at = posmod(at + step, order.size())
+		if Skills.level_of(skills, "Building") >= StructureScript.level_for(order[at]):
+			break
+	start_building(order[at])
 
 
 func _update_ghost() -> void:

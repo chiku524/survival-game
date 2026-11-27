@@ -483,6 +483,10 @@ func refresh_menu() -> void:
 	for i in build_buttons.size():
 		var piece: Dictionary = StructureScript.PIECES[StructureScript.ORDER[i]]
 		var can: bool = Items.can_afford(player.inventory, piece["cost"])
+		var need: int = StructureScript.level_for(StructureScript.ORDER[i])
+		if Skills.level_of(player.skills, "Building") < need:
+			Ui.write_card(build_buttons[i], piece["name"], "Building level %d" % need, Ui.WARN, [Items.cost_text(piece["cost"]), piece["info"]], false)
+			continue
 		Ui.write_card(build_buttons[i], piece["name"], "Can build" if can else "Need materials", Ui.GOOD if can else Ui.DIM, [Items.cost_text(piece["cost"]), piece["info"]], can)
 	for skill in Skills.NAMES:
 		var xp: int = player.skills.get(skill, 0)

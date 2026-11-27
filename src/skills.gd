@@ -22,7 +22,7 @@ const INFO := {
 	"Hunting": "More meat from a kill at 20 and 50",
 	"Cooking": "A growing chance of an extra portion",
 	"Crafting": "Opens better tools at 5, 12, 25, and 40",
-	"Building": "Experience for every piece placed",
+	"Building": "Opens windows and doors at 3, stairs at 5, stone at 8, iron doors at 12. From 10, three quarters back from taking apart",
 	"Taming": "Animals need one meal fewer from 20",
 	"Combat": "1% more damage per level",
 	"Skinning": "Skin dead animals and tan hides; one more hide at 20 and 50",

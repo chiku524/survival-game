@@ -77,18 +77,20 @@ Press **Tab** for the craft and build menu.
 - **Light:** a torch (2 wood, 2 fiber) lights the ground around you while it is the thing you hold. It burns for ten minutes in the hand and is then gone; put away, it does not burn. While it is lit, wolves and shadowcats will not come at you unless you have hurt them. Boars take no notice of it, and with a torch in your hand you strike only with your fists.
 - **Wounds:** H uses a bandage or a salve (3 berries, 2 fiber). A salve heals twice as much, and is kept for wounds a bandage would not cover.
 - **Warmth:** it drops at night, in the rain, and fastest in water. A campfire restores it quickly, a roof keeps the rain off and halves the night chill, and hide armor halves all of it. A fur coat (6 hides, 2 leather, 4 fiber) cuts it by 70%, and is worn over any armor. At zero you start losing health.
-- **Building:** pick a piece from the menu and it follows your aim. Left click places it, R turns it, the mouse wheel changes piece, and right click stops. Start with a floor; walls snap to its edges and roofs sit on the walls. Aim at a piece and press X to take it apart for half the materials.
+- **Building:** pick a piece from the menu and it follows your aim. Left click places it, R turns it, the mouse wheel changes piece, and right click stops. Start with a floor; walls snap to its edges and roofs sit on the walls. Aim at a piece and press X to take it apart for half the materials, or three quarters once your Building skill is 10.
 
-  | Piece | Made of | Takes in a war |
-  |---|---|---|
-  | Wall | 4 wood | 400 |
-  | Doorway | 3 wood | 350 |
-  | Window | 3 wood | 300 |
-  | Door | 4 wood, 2 fiber | 300 |
-  | Stairs | 6 wood | 300 |
-  | Stone wall | 8 stone | 1,200 |
-  | Stone doorway | 6 stone | 1,000 |
-  | Iron door | 3 iron bars, 2 wood | 1,500 |
+  | Piece | Made of | Takes in a war | Building level |
+  |---|---|---|---|
+  | Wall | 4 wood | 400 | 1 |
+  | Doorway | 3 wood | 350 | 1 |
+  | Window | 3 wood | 300 | 3 |
+  | Door | 4 wood, 2 fiber | 300 | 3 |
+  | Stairs | 6 wood | 300 | 5 |
+  | Stone wall | 8 stone | 1,200 | 8 |
+  | Stone doorway | 6 stone | 1,000 | 8 |
+  | Iron door | 3 iron bars, 2 wood | 1,500 | 12 |
+
+  - **The Building skill** opens the pieces in the last column. Every piece placed trains it: 2.5 experience for each wood, stone, or other thing the piece costs, and never less than 10. A first hut of four floors, eight walls, and four roofs is about 170, which is level 3. Level 5 takes 382, level 8 takes 894, and level 12 takes 1,917. A piece not yet opened says the level it needs in the menu, and the mouse wheel passes over it. Everything else in the menu, from campfires to town halls, needs no level.
 
   - **Doors** hang in a doorway, one to a doorway, wood or stone. E opens and shuts one. Aim at it and press R to lock or unlock it: a locked door opens only for whoever built it, or on a civilization's land for its members. A doorway cannot be taken apart while its door is in it.
   - **Windows** are a wall with an opening at eye height.
@@ -260,7 +262,7 @@ Everything you do trains one of eleven skills, each from level 1 to 99. Early le
 | Hunting | Killing animals | More meat from a kill at 20 and 50 |
 | Cooking | Cooking at a campfire | A growing chance of an extra portion |
 | Crafting | Crafting and smelting | Opens better tools at 5, 12, 25, and 40 |
-| Building | Placing pieces | Nothing yet |
+| Building | Placing pieces, more for dearer ones | Windows and doors at 3, stairs at 5, stone walls at 8, iron doors at 12; three quarters back from taking apart at 10 |
 | Taming | Feeding animals | Animals need one meal fewer from 20 |
 | Combat | Hitting animals | 1% more damage per level |
 | Skinning | Skinning bodies, tanning hides, and leather work | One more hide from a body at 20 and 50 |
@@ -588,7 +590,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
 | `--test-weapons` | Self-test with two players: a sword swings faster than an axe, an axe is harder on a guard, a spear reaches further and can be thrown and taken back, a raised guard is seen, and clean blows stagger |
-| `--test-house` | Self-test: a stone wall, a window, and a stone doorway go on a floor; a door fits only in a doorway and only one to a doorway; a floor is laid above the room, but not with nothing under it and not over the stairs; a wall and roof go up there; the player walks up the stairs; the door opens, shuts, and locks, and stays shut to anyone else; and the doorway cannot be taken out from round its door |
+| `--test-house` | Self-test: a stone wall, a window, and a stone doorway go on a floor; a door fits only in a doorway and only one to a doorway; a floor is laid above the room, but not with nothing under it and not over the stairs; a wall and roof go up there; the player walks up the stairs; the door opens, shuts, and locks, and stays shut to anyone else; the doorway cannot be taken out from round its door; a new builder is refused stone until Building 8; and a practised one gets three of a wall's four wood back |
 | `--test-meals` | Self-test: the four dishes are cooked only at a fire, the eat key leaves them alone, stew halves the cold, baked squash brings breath back faster, a hearty roast lets you carry more, and the help wears off and ends on dying |
 | `--test-farm` | Self-test: a bush gives a seed at the third picking, and a plot is planted, grows slowly dry and faster watered or rained on, and is harvested |
 | `--test-pack` | Self-test: tools go on the number keys by themselves, a key holds and puts away, a key eats or uses the very thing on it, and the screen of what is carried shows every thing and what is in use |

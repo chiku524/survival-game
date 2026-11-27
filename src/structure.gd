@@ -30,12 +30,12 @@ const PIECES := {
 	"wall": {"health": 400, "name": "Wall", "cost": {"Wood": 4}, "grid": true, "info": "Snaps to the nearest edge of a floor square"},
 	"doorway": {"health": 350, "name": "Doorway", "cost": {"Wood": 3}, "grid": true, "info": "A wall with an opening to walk through"},
 	"roof": {"health": 250, "name": "Roof", "cost": {"Wood": 3, "Fiber": 2}, "grid": true, "info": "Sits on top of the walls; R turns the ridge"},
-	"window": {"health": 300, "name": "Window", "cost": {"Wood": 3}, "grid": true, "info": "A wall with an opening to see and shoot through"},
-	"door": {"health": 300, "name": "Door", "cost": {"Wood": 4, "Fiber": 2}, "grid": true, "info": "Hangs in a doorway. E opens and shuts it; R locks it"},
-	"stairs": {"health": 300, "name": "Stairs", "cost": {"Wood": 6}, "grid": true, "info": "Up to a second floor; R turns them. Aim high at a wall to lay the floor above"},
-	"stonewall": {"health": 1200, "name": "Stone Wall", "cost": {"Stone": 8}, "grid": true, "info": "Three times as hard to break down as a wooden wall"},
-	"stonedoorway": {"health": 1000, "name": "Stone Doorway", "cost": {"Stone": 6}, "grid": true, "info": "A stone wall with an opening for a door"},
-	"irondoor": {"health": 1500, "name": "Iron Door", "cost": {"Iron Bar": 3, "Wood": 2}, "grid": true, "info": "Hangs in a doorway and locks like a wooden door; five times as hard to break"},
+	"window": {"level": 3, "health": 300, "name": "Window", "cost": {"Wood": 3}, "grid": true, "info": "A wall with an opening to see and shoot through"},
+	"door": {"level": 3, "health": 300, "name": "Door", "cost": {"Wood": 4, "Fiber": 2}, "grid": true, "info": "Hangs in a doorway. E opens and shuts it; R locks it"},
+	"stairs": {"level": 5, "health": 300, "name": "Stairs", "cost": {"Wood": 6}, "grid": true, "info": "Up to a second floor; R turns them. Aim high at a wall to lay the floor above"},
+	"stonewall": {"level": 8, "health": 1200, "name": "Stone Wall", "cost": {"Stone": 8}, "grid": true, "info": "Three times as hard to break down as a wooden wall"},
+	"stonedoorway": {"level": 8, "health": 1000, "name": "Stone Doorway", "cost": {"Stone": 6}, "grid": true, "info": "A stone wall with an opening for a door"},
+	"irondoor": {"level": 12, "health": 1500, "name": "Iron Door", "cost": {"Iron Bar": 3, "Wood": 2}, "grid": true, "info": "Hangs in a doorway and locks like a wooden door; five times as hard to break"},
 	"campfire": {"name": "Campfire", "cost": {"Wood": 5, "Stone": 3}, "grid": false, "info": "Cooks meat, lights the night, keeps predators away"},
 	"bed": {"name": "Bed", "cost": {"Wood": 6, "Fiber": 4, "Hide": 2}, "grid": false, "info": "You wake up here instead of where you started"},
 	"workbench": {"name": "Workbench", "cost": {"Wood": 8, "Stone": 2}, "grid": false, "info": "Stand close to craft metal tools"},
@@ -341,6 +341,11 @@ func show_door() -> void:
 	if leaf_shape != null:
 		leaf_shape.position = Vector3(-0.6, 1.05, 0.0) + Vector3(0.6, 0.0, 0.0).rotated(Vector3.UP, swing)
 		leaf_shape.rotation.y = swing
+
+
+## The Building level a kind of piece needs.
+static func level_for(kind: String) -> int:
+	return int(PIECES[kind].get("level", 1))
 
 
 ## The place a kind of piece takes on the grid: pieces of one group cannot

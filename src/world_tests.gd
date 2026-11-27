@@ -761,6 +761,7 @@ func _test_saving(stage: int) -> void:
 		return
 
 	request("test_set", {"Wood": 40, "Stone": 9, "Fiber": 4, "Seeds": 1})
+	request("test_xp", {"Building": 200})
 	await _test_swing(tree, 1)
 	player.global_position = camp + Vector3(0.0, 0.6, 4.0)
 	await get_tree().create_timer(0.5).timeout
@@ -2655,6 +2656,26 @@ func _test_house(shot_path: String) -> void:
 	var first: Dictionary = snap_piece("floor", camp, Vector3(0.0, 0.0, -1.0), false, Vector3.UP, 0.0, 0)
 	var p: Vector3 = first["pos"]
 	request_place("floor", p, 0.0)
+	await get_tree().create_timer(0.3).timeout
+	# A new builder has wood and nothing else: stone is refused, by the
+	# game and by the server, and the wheel passes over it.
+	var early: Dictionary = snap_piece("stonewall", p + Vector3(-1.3, 0.0, 0.1), west, true, Vector3.UP, 0.0, 0)
+	request_place("stonewall", early["pos"], early["yaw"])
+	player.start_building("wall")
+	player._cycle_piece(1)
+	var wheel: String = player.build_kind
+	player._cycle_piece(1)
+	wheel += ", " + player.build_kind
+	player.stop_building()
+	await get_tree().create_timer(0.3).timeout
+	print("TEST skill: one floor gives %d; stone at level %d: ok=%s pieces=%d message=%s; wheel from wall: %s; levels: window %d door %d stairs %d stone %d iron door %d" % [player.skills.get("Building", 0), Skills.level_of(player.skills, "Building"), early["ok"], structures.size(), player.message, wheel, StructureScript.level_for("window"), StructureScript.level_for("door"), StructureScript.level_for("stairs"), StructureScript.level_for("stonewall"), StructureScript.level_for("irondoor")])
+	request("test_xp", {"Building": 2000})
+	await get_tree().create_timer(0.3).timeout
+	request_place("stonewall", early["pos"], early["yaw"])
+	await get_tree().create_timer(0.3).timeout
+	var stone_xp: int = int(player.skills["Building"]) - 2001
+	request_remove(occupied[_slot_key("wall", early["pos"])])
+	await get_tree().create_timer(0.3).timeout
 	# A stone wall aimed at the floor near its west edge.
 	var wall: Dictionary = snap_piece("stonewall", p + Vector3(-1.3, 0.0, 0.1), west, true, Vector3.UP, 0.0, 0)
 	request_place("stonewall", wall["pos"], wall["yaw"])
@@ -2731,4 +2752,16 @@ func _test_house(shot_path: String) -> void:
 	request_remove(frame.id)
 	await get_tree().create_timer(0.3).timeout
 	print("TEST doorway: still_there=%s message=%s" % [structures.has(frame.id), player.message])
+	# A practised builder gets more back from taking a piece apart.
+	var wood: int = player.count("Wood")
+	request_remove(occupied[_slot_key("wall", high["pos"])])
+	await get_tree().create_timer(0.3).timeout
+	var skilled: int = player.count("Wood") - wood
+	var was: int = Skills.level_of(player.skills, "Building")
+	request("test_xp", {"Building": 0})
+	await get_tree().create_timer(0.3).timeout
+	wood = player.count("Wood")
+	request_remove(occupied[_slot_key("floor", above["pos"])])
+	await get_tree().create_timer(0.3).timeout
+	print("TEST taking apart: a stone wall gave %d; wood back from a wall at level %d: %d; from a floor at level %d: %d" % [stone_xp, was, skilled, Skills.level_of(player.skills, "Building"), player.count("Wood") - wood])
 	get_tree().quit()

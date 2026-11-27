@@ -428,6 +428,24 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Two backups made in the same second share one folder**, because copies are named by the second. This was found when the saving test, a little longer now, began to fail one run in three. The test now waits for a later second; the game itself is unchanged, so a backup made on the spot within a second of a timed one still lands in the same folder.
 - Not played by hand. The house was looked at in two screenshots, from the front and the back.
 
+**Built after that, the Building skill unlocks something:**
+
+- **It opens pieces.** Windows and doors at 3, stairs at 5, stone walls and stone doorways at 8, iron doors at 12. The server refuses a piece above a player's level, the menu shows the level a piece needs, and the mouse wheel passes over pieces not yet opened.
+- **A piece trains as much as went into it**: 2.5 experience for each thing it costs, least 10. A wooden wall still gives 10, a stone wall 20, a town hall 175. It was 10 for everything.
+- **From level 10, taking a piece apart gives back three quarters** of what it cost, not half.
+- The test checks one floor gives 10, a stone wall is refused at level 1 with the reason and gives 20 at level 12, the wheel goes from wall to doorway to roof at level 1, and wood back from a wall is 3 at level 12 and from a floor 2 at level 1.
+
+**Known gaps in these:**
+
+- **The levels are guesses.** Level 3 is one small hut, level 8 about ninety wooden pieces, level 12 about fifty stone ones on top. Whether that is a pleasant climb or a chore is for play to say.
+- **Placing a wall and taking it apart, over and over, trains the skill** for one wood a time at level 10 and two before. This was so already; three quarters back makes it cheaper.
+- **Everyone who built before this starts where their experience puts them.** Building was trained all along at 10 a piece, so a player with a big wooden house already has some levels.
+- Pieces already standing are not affected: a low builder keeps their stone walls, and can take them apart.
+- The second storey itself needs no level, only the stairs to reach it.
+- Three quarters of a small cost rounds down: a window's 3 wood gives 2 back, and a roof's 2 fiber still gives 1.
+- Nothing is announced when a level opens a piece, beyond the usual level-up line.
+- Not played by hand.
+
 ### 2.5 A world worth walking (L)
 
 - **New: places to find.** Ruins, caves, wrecks, and old camps set by the world's seed, each with something worth the walk.

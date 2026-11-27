@@ -222,6 +222,15 @@ const GATHER_XP := [12.0, 12.0, 10.0]
 # --- Skills ------------------------------------------------------------------
 
 const SKILL_MAX_LEVEL := 99
+## Building experience for each wood, stone, or other thing a piece costs,
+## and the least any piece gives.
+const BUILD_XP_EACH := 2.5
+const BUILD_XP_LEAST := 10.0
+## The share of its cost a piece gives back when taken apart, and the share
+## from the Building level where a builder wastes less.
+const BUILD_BACK := 0.5
+const BUILD_BACK_SKILLED := 0.75
+const BUILD_BACK_LEVEL := 10
 ## The skill level that opens each tier of resource (index 0 is unused).
 const TIER_LEVEL := [1, 1, 15, 35, 55, 75]
 ## How much more experience a higher tier is worth.
