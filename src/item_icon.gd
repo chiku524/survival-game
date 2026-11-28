@@ -60,6 +60,30 @@ static func look(item: String) -> Array:
 			return ["ram", WOODS[2], METAL[2]]
 		"Berries":
 			return ["berries", Color(0.8, 0.16, 0.3), Color(0.35, 0.62, 0.3)]
+		"Mushrooms":
+			return ["berries", Color(0.78, 0.6, 0.42), Color(0.9, 0.87, 0.8)]
+		"Fireroot":
+			return ["berries", Color(0.95, 0.42, 0.08), Color(0.35, 0.5, 0.25)]
+		"Moorflax":
+			return ["berries", Color(0.5, 0.62, 0.95), Color(0.45, 0.6, 0.4)]
+		"Frostbloom":
+			return ["berries", Color(0.35, 0.75, 1.0), Color(0.55, 0.7, 0.75)]
+		"Flint":
+			return ["rock", Color(0.2, 0.2, 0.23), Color(0.4, 0.4, 0.45)]
+		"Salt":
+			return ["rock", Color(0.93, 0.86, 0.84), Color(1.0, 0.97, 0.95)]
+		"Coal":
+			return ["rock", Color(0.09, 0.09, 0.1), Color(0.25, 0.25, 0.28)]
+		"Mushroom Soup":
+			return ["bowl", WOODS[1], Color(0.78, 0.66, 0.5)]
+		"Fireroot Stew":
+			return ["bowl", WOODS[1], Color(0.92, 0.36, 0.1)]
+		"Bloom Tea":
+			return ["bowl", WOODS[1], Color(0.75, 0.95, 1.0)]
+		"Salted Meat":
+			return ["meat", Color(0.62, 0.3, 0.26), Color(0.95, 0.92, 0.9)]
+		"Poultice":
+			return ["jar", Color(0.5, 0.62, 0.95), WOODS[1]]
 		"Raw Meat":
 			return ["meat", Color(0.82, 0.3, 0.3), BONE]
 		"Cooked Meat":

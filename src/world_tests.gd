@@ -49,6 +49,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_meals(shot_path)
 	elif on["wilds"]:
 		_test_wilds()
+	elif on["gather"]:
+		_test_gather(shot_path)
 	elif on["places"]:
 		_test_places(shot_path)
 	elif on["house"]:
@@ -2706,6 +2708,93 @@ func _test_places(shot_path: String) -> void:
 			player.look_at_point(shown.position + Vector3(0.0, 1.2, 0.0))
 			await get_tree().create_timer(0.9).timeout
 			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-%d-%s.png" % [shown.tier, shown.kind]))
+	get_tree().quit()
+
+
+## `--test-gather`: what grows or lies in one region only, and what it is
+## good for.
+func _test_gather(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	# Every third piece of the map: what is where.
+	var where := {}
+	var first := {}
+	var shares: Array = [0, 0, 0, 0]
+	for piece in range(0, terrain.PIECES * terrain.PIECES, 3):
+		for record in field.in_piece(piece):
+			var region: int = terrain.region_at(record["pos"].x, record["pos"].z)
+			if record["kind"] == ResourceScript.Kind.BUSH and region > 1:
+				shares[0] += 1
+				shares[1] += 1 if record["special"] != "" else 0
+			if record["kind"] == ResourceScript.Kind.ROCK and record["tier"] == 1 and region in [2, 3, 4]:
+				shares[2] += 1
+				shares[3] += 1 if record["special"] != "" else 0
+			if record["special"] == "":
+				continue
+			if not where.has(record["special"]):
+				where[record["special"]] = []
+			# One on dry ground well above the water, to walk up to.
+			if not first.has(record["special"]) and record["pos"].y > 3.0:
+				first[record["special"]] = record
+			if region not in where[record["special"]]:
+				where[record["special"]].append(region)
+	var names: Array = where.keys()
+	names.sort()
+	var found: Array = []
+	for item in names:
+		found.append("%s in %s" % [item, where[item]])
+	print("TEST only there: %s; of bushes outside the first region %d%%, of plain rocks in the middle three %d%%" % ["; ".join(found), roundi(100.0 * shares[1] / maxi(shares[0], 1)), roundi(100.0 * shares[3] / maxi(shares[2], 1))])
+	# Pick one of each, bare handed, then a rock with a pickaxe.
+	time_of_day = 12.0
+	request("test_set", {})
+	var got: Array = []
+	for item in names:
+		var record: Dictionary = first[item]
+		if shot_path != "":
+			var eye: Vector3 = record["pos"] + Vector3(3.2, 0.0, 0.0)
+			eye.y = terrain.height_at(eye.x, eye.z) + 1.0
+			player.global_position = eye
+			await get_tree().create_timer(1.5).timeout
+			player.global_position = eye
+			player.look_at_point(record["pos"] + Vector3(0.0, 0.5, 0.0))
+			await get_tree().create_timer(0.8).timeout
+			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-%s.png" % item.to_lower()))
+		await _test_swing(record, 1)
+		var prompt: String = nodes[record["id"]].prompt_text().replace("\n", " / ") if nodes.has(record["id"]) else "out of view"
+		got.append("%s=%d" % [item, player.count(item)])
+		if item in ["Flint", "Mushrooms"]:
+			got.append("prompt '%s'" % prompt)
+	request("test_set", {"Stone Pickaxe": 1})
+	await _test_swing(first["Coal"], 1)
+	print("TEST picked: %s; coal with a pickaxe=%d; berries=%d stone=%d" % [", ".join(got), player.count("Coal"), player.count("Berries"), player.count("Stone")])
+	# What they are good for.
+	var camp: Vector3 = _test_camp()
+	player.global_position = camp + Vector3(0.0, 0.6, 3.0)
+	request("test_set", {"Wood": 40, "Stone": 40, "Fiber": 20, "Copper Ore": 4, "Coal": 1, "Flint": 1, "Raw Meat": 1, "Salt": 1, "Mushrooms": 3, "Berries": 5, "Cooked Meat": 1, "Fireroot": 2, "Frostbloom": 2, "Moorflax": 2})
+	await get_tree().create_timer(0.3).timeout
+	request_place("furnace", camp, 0.0)
+	request_place("campfire", camp + Vector3(3.0, terrain.height_at(camp.x + 3.0, camp.z) - camp.y, 0.0), 0.0)
+	await get_tree().create_timer(0.4).timeout
+	request("craft", _recipe("Copper Bar"))
+	request("craft", _recipe("Copper Bar"))
+	request("craft", _recipe("Arrow"))
+	request("craft", _recipe("Arrow"))
+	for dish in ["Salted Meat", "Mushroom Soup", "Fireroot Stew", "Bloom Tea", "Poultice"]:
+		request("craft", _recipe(dish))
+	await get_tree().create_timer(0.5).timeout
+	var made: Array = []
+	for item in ["Copper Bar", "Coal", "Arrow", "Flint", "Salted Meat", "Mushroom Soup", "Fireroot Stew", "Bloom Tea", "Poultice", "Berries"]:
+		made.append("%s=%d" % [item, player.count(item)])
+	print("TEST made: %s" % ", ".join(made))
+	_char(1)["health"] = 10.0
+	var hurt: int = roundi(_char(1)["health"])
+	request("bandage")
+	request("eat", "Fireroot Stew")
+	await get_tree().create_timer(0.4).timeout
+	print("TEST used: health %d to %d, poultices left %d; after the stew meal='%s' for %d s; worth %s; pictures missing %s" % [hurt, roundi(_char(1)["health"]), player.count("Poultice"), _char(1).get("meal", ""), roundi(_char(1).get("meal_left", 0.0)), [Items.value_of("Mushrooms"), Items.value_of("Coal"), Items.value_of("Frostbloom"), Items.value_of("Berries")], Items.ITEMS.keys().filter(func(item): return load("res://src/item_icon.gd").look(item)[0] == "dot")])
+	if shot_path != "":
+		hud.toggle_menu()
+		await get_tree().create_timer(0.6).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path)
 	get_tree().quit()
 
 

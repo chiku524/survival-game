@@ -23,11 +23,26 @@ const BASE_XP := Balance.GATHER_XP
 const LEAF_TINT := [Color.WHITE, Color.WHITE, Color(0.07, 0.27, 0.13), Color(0.72, 0.25, 0.12), Color(0.25, 0.42, 0.52), Color(0.58, 0.3, 0.8)]
 const ORE_TINT := [Color.WHITE, Color.WHITE, Color(0.85, 0.45, 0.2), Color(0.3, 0.32, 0.38), Color(0.15, 0.3, 0.85), Color(0.9, 0.85, 1.0)]
 
+## What grows or lies in one region only, by region (index 0 is unused): a
+## plant in place of some of the berry bushes, and a mineral in place of
+## some of the plain rocks. The first region has neither.
+const PLANT := ["", "", "Mushrooms", "Fireroot", "Moorflax", "Frostbloom"]
+const MINERAL := ["", "", "Flint", "Salt", "Coal", ""]
+## How many of a region's bushes and plain rocks are its own kind.
+const SPECIAL_SHARE := 0.4
+## The colour of each: of the fruit or flower, or of the rock and its bits.
+const SPECIAL_TINT := {
+	"Mushrooms": Color(0.78, 0.6, 0.42), "Fireroot": Color(0.95, 0.42, 0.08), "Moorflax": Color(0.5, 0.62, 0.95), "Frostbloom": Color(0.35, 0.75, 1.0),
+	"Flint": Color(0.2, 0.2, 0.23), "Salt": Color(0.93, 0.86, 0.84), "Coal": Color(0.07, 0.07, 0.08),
+}
+
 ## Index in the world's resource list; identical on every connected game.
 var id := -1
 var kind: int = Kind.TREE
 ## 1 is an ordinary tree or rock; 2 to 5 need skill and better tools.
 var tier := 1
+## "" for an ordinary one, or the name of what this region's own kind gives.
+var special := ""
 var stock := 4
 var visual: Node3D
 var berries: Node3D
@@ -38,9 +53,10 @@ var fall: Tween
 
 ## `rng` must be used the same way whatever the tier, so that every game
 ## still places everything identically.
-func setup(k: int, rng: RandomNumberGenerator, ground_height: float, t: int = 1) -> void:
+func setup(k: int, rng: RandomNumberGenerator, ground_height: float, t: int = 1, what: String = "") -> void:
 	kind = k
 	tier = t
+	special = what
 	stock = MAX_STOCK[kind]
 	visual = Node3D.new()
 	add_child(visual)
@@ -69,7 +85,10 @@ func setup(k: int, rng: RandomNumberGenerator, ground_height: float, t: int = 1)
 			var boulder: MeshInstance3D = Mat.add_mesh(visual, Mat.rock(rng.randi()), Mat.shader("res://shaders/rock.gdshader"), Vector3(0.0, 0.25, 0.0), stretch)
 			boulder.set_instance_shader_parameter("tint", Color(grey, grey * 0.97, grey * 0.92))
 			boulder.rotation.y = id * 1.7
-			if tier > 1:
+			if special != "":
+				boulder.set_instance_shader_parameter("tint", SPECIAL_TINT[special].lerp(Color(grey, grey, grey), 0.25))
+				_build_ore(stretch)
+			elif tier > 1:
 				_build_ore(stretch)
 			var col := SphereShape3D.new()
 			col.radius = 0.75 * s
@@ -101,6 +120,8 @@ func prompt_text() -> String:
 	if stock <= 0:
 		return ""
 	var text: String = "[E] %s %s" % [["Chop", "Mine", "Pick"][kind], label()]
+	if special != "":
+		text += "\nFound only in this region"
 	if tier > 1:
 		text += "\n%s level %d and a %s %s or better" % [SKILL[kind], Skills.TIER_LEVEL[tier], Skills.TIER_NAME[tier - 1], "axe" if kind == Kind.TREE else "pickaxe"]
 	return text
@@ -108,6 +129,8 @@ func prompt_text() -> String:
 
 ## What this is called on screen.
 func label() -> String:
+	if special != "":
+		return special.to_lower()
 	match kind:
 		Kind.TREE:
 			return "tree" if tier == 1 else Items.WOOD[tier].to_lower() + " tree"
@@ -118,6 +141,8 @@ func label() -> String:
 
 ## What one swing yields.
 func item() -> String:
+	if special != "":
+		return special
 	match kind:
 		Kind.TREE:
 			return Items.WOOD[tier]
@@ -137,13 +162,26 @@ func regrow_seconds() -> float:
 ## What one swing at a tree, rock, or bush of this kind and tier yields, and
 ## how long one takes to come back. The server works from these alone: it
 ## keeps no tree or rock, only where each one is and what is left of it.
-static func item_for(k: int, t: int) -> String:
+static func item_for(k: int, t: int, what: String = "") -> String:
+	if what != "":
+		return what
 	match k:
 		Kind.TREE:
 			return Items.WOOD[t]
 		Kind.ROCK:
 			return Items.ORE[t]
 	return "Berries"
+
+
+## Whether the bush or plain rock with this id in this region is the
+## region's own kind, and if so what it gives. Worked out from the id alone,
+## so every game agrees and nothing else moves.
+static func special_for(k: int, t: int, region: int, number: int) -> String:
+	if region < 1 or region >= PLANT.size() or k == Kind.TREE or t != 1:
+		return ""
+	if float((number * 40503 + 977) % 1000) / 1000.0 >= SPECIAL_SHARE:
+		return ""
+	return PLANT[region] if k == Kind.BUSH else MINERAL[region]
 
 
 static func regrow_for(k: int, t: int) -> float:
@@ -194,6 +232,9 @@ func _build_ore(stretch: Vector3) -> void:
 	own.seed = id * 977 + 5
 	var ore: StandardMaterial3D = Mat.glowing(ORE_TINT[tier], 1.2) if tier == 5 else Mat.make(ORE_TINT[tier], 0.35)
 	ore.metallic = 0.0 if tier == 5 else 0.8
+	if special != "":
+		# Lumps of the mineral itself: dull salt, glassy flint and coal.
+		ore = Mat.make(SPECIAL_TINT[special].lightened(0.12), 0.9 if special == "Salt" else 0.25)
 	for n in 9:
 		var a: float = own.randf() * TAU
 		var up: float = own.randf_range(0.15, 0.9)
@@ -257,8 +298,28 @@ func _build_bush(rng: RandomNumberGenerator) -> void:
 	berries = Node3D.new()
 	visual.add_child(berries)
 	var red: StandardMaterial3D = Mat.make(Color(0.78, 0.08, 0.16), 0.35)
+	if special == "Frostbloom":
+		red = Mat.glowing(SPECIAL_TINT[special], 0.7)
+	elif special != "":
+		red = Mat.make(SPECIAL_TINT[special], 0.6)
+	if special == "Mushrooms":
+		# A low tuft with the caps standing round it.
+		whole.scale = Vector3(0.5, 0.3, 0.5)
 	for i in 12:
 		var a: float = rng.randf() * TAU
 		var up: float = rng.randf_range(0.1, 0.85)
 		var r: float = 0.74 * sqrt(1.0 - up * up)
-		Mat.add_mesh(berries, Mat.sphere(), red, Vector3(cos(a) * r, 0.45 + up * 0.58, sin(a) * r), Vector3.ONE * 0.13)
+		match special:
+			"Mushrooms":
+				var out: float = 0.35 + up * 0.75
+				var tall: float = 0.1 + (i % 3) * 0.07
+				Mat.add_mesh(berries, Mat.box(Vector3(0.05, tall, 0.05)), Mat.make(Color(0.9, 0.87, 0.8), 0.8), Vector3(cos(a) * out, tall * 0.5, sin(a) * out))
+				Mat.add_mesh(berries, Mat.sphere(), red, Vector3(cos(a) * out, tall, sin(a) * out), Vector3(0.2, 0.09, 0.2))
+			"Fireroot":
+				# Long orange spikes standing out of the leaves.
+				Mat.add_mesh(berries, Mat.box(Vector3(0.035, 0.3, 0.035)), red, Vector3(cos(a) * r * 0.85, 0.7 + up * 0.5, sin(a) * r * 0.85), Vector3.ONE, Vector3(cos(a) * 0.3, 0.0, sin(a) * 0.3))
+			"Moorflax", "Frostbloom":
+				# Flat flowers.
+				Mat.add_mesh(berries, Mat.sphere(), red, Vector3(cos(a) * r, 0.5 + up * 0.6, sin(a) * r), Vector3(0.2, 0.07, 0.2) if special == "Moorflax" else Vector3(0.24, 0.12, 0.24))
+			_:
+				Mat.add_mesh(berries, Mat.sphere(), red, Vector3(cos(a) * r, 0.45 + up * 0.58, sin(a) * r), Vector3.ONE * 0.13)

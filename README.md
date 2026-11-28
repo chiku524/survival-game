@@ -263,6 +263,23 @@ The island is about two and a half kilometres across, sixteen times the area it 
 - **Animals:** each region's animals have more health, bite harder, and are a little bigger than the last. An elder wolf has nearly four times the health of an ordinary one and bites three times as hard. They give more meat, hide, and Hunting and Skinning experience, and they come back in their own region.
 - **Cold:** in Ironmoor and Starfall Peaks you lose warmth all the time, on top of night, rain, and water. A roof halves it, hide armor halves it again, and a campfire still warms you.
 
+### Found in one region only
+
+![Mushrooms in the Deepwood](docs/mushrooms.png)
+
+Four regions each have a plant of their own, and three a mineral. About four in ten of a region's bushes are its plant in place of berries, and about four in ten of its plain rocks are its mineral in place of stone. The Meadowlands have neither. They are picked and mined like berries and stone, with no skill or tool needed, and a pickaxe doubles the mineral.
+
+| Region | Plant | Good for | Mineral | Good for |
+| --- | --- | --- | --- | --- |
+| Deepwood | Mushrooms | Eaten as they are; **Mushroom Soup** (3 and a berry, at a campfire): breath comes back faster for eight minutes | Flint | Carried when making arrows, one is used up and ten arrows come out, not five |
+| Red Hills | Fireroot | **Fireroot Stew** (2 and a cooked meat, at a campfire): the cold bites half as hard for ten minutes, twice as long as stew | Salt | **Salted Meat** (1 and a raw meat, anywhere): makes two, light, and more filling than cooked meat |
+| Ironmoor | Moorflax | **Poultice** (2 and 2 berries): mends 100, more than a salve | Coal | Carried when smelting, one lump is burned and two bars come out, not one |
+| Starfall Peaks | Frostbloom | **Bloom Tea** (2 and 2 berries, at a campfire): carry 25 more for ten minutes, twice as long as a roast | None | |
+
+The town pays more for them than for berries or stone: 5 for mushrooms, up to 80 for frostbloom. Since nobody can gather all of them near home, they are things to carry between regions and to offer at the exchange.
+
+![Salt in the Red Hills](docs/salt.png)
+
 ### Skills and tiers
 
 ![Skills beside the craft and build lists](docs/skills.png)
@@ -653,6 +670,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-civs` | Self-test for a host and a client together: inviting, ranks, land that keeps others out, a second town, and an alliance |
 | `--test-death` | Self-test: use a chest, wear out and mend a tool, die, and fetch the bag |
 | `--test-places` | Self-test: twenty places, one of each kind in each region, all on dry land in the right region, wrecks on a shore, none within 110 m of another or 70 m of a town; nothing grows through one; a newcomer has heard of the nearest; a strongbox is searched once, not twice, and not from afar, opens what is written there, and leads to the nearest place not yet heard of; a second character finds the same strongbox full; walking up to a place puts it on the map; and nothing is built beside one |
+| `--test-gather` | Self-test: each region's own plant and mineral is found in that region and nowhere else; each is picked or mined bare handed and a pickaxe doubles a mineral; coal gives two bars for one, a flint ten arrows for five; the five new things are made; a poultice mends 90 and fireroot stew warms for ten minutes; and every item has a picture |
 | `--test-wilds` | Self-test: a chest in the wilds opens for its builder and their civilization and for nobody else, who cannot take it apart either; and with room for two more pieces a third is refused until one is taken apart |
 | `--test-skills` | Self-test: check that better trees and ore are locked, then smelt a bar and make a copper axe |
 | `--test-cheat` | Self-test: ask the server for things the character cannot pay for |

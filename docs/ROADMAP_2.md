@@ -593,6 +593,29 @@ The plan above was for each game to send its keys and the server to do the walki
 - The chain follows nearness alone, so it can lead into a harder region before the easier one is finished.
 - Not played by hand.
 
+**Built next, more to gather:**
+
+- **Four plants and three minerals, each in one region only.** Mushrooms and flint in the Deepwood, fireroot and salt in the Red Hills, moorflax and coal on the Ironmoor, frostbloom in the Starfall Peaks. The Meadowlands have none, so nothing near where a player begins has changed.
+- **Nothing was moved to make room.** About four in ten of a region's bushes are its plant in place of berries and about four in ten of its plain rocks its mineral in place of stone, decided from each one's number alone. Every tree, rock, and bush is where it was.
+- **Gathered like berries and stone:** no skill or tool is asked, a pickaxe doubles a mineral, and Foraging and Mining are trained as before.
+- **Each is good for something nobody else's region gives.** Three dishes that last longer than the old ones (mushroom soup, fireroot stew, bloom tea), salted meat, a poultice that mends 100, and two that better what is already made: with coal carried, smelting burns one lump and gives two bars; with a flint carried, arrows come out ten at a time.
+- **Worth carrying:** the town pays 5 to 80 for the plants and 3 to 20 for the minerals, and all of them can be offered at the exchange.
+- The network version is 11.
+- A new test, `--test-gather`, checks all of the above. There are 46 tests.
+- Each of the seven was looked at in a screenshot.
+
+**Known gaps in these:**
+
+- **There is no new ore and no new metal.** The three minerals are things to use up, not a sixth tier or a second line of tools.
+- **Whether it makes trade is not known.** That needs players in different regions who want each other's goods. The prices and the amounts are guesses.
+- **Coal halves the ore a bar costs**, which is a large saving for anyone on the Ironmoor and may make everyone else's bars feel dear. Coal needs no Mining level, so a new character who can survive the walk can bring it home.
+- **The plants are the berry bush** with different fruit, apart from mushrooms, which stand low in a ring. A fireroot is orange spikes on a bush and a frostbloom pale blue flowers. The minerals are the plain rock in another colour with lumps on it; coal is dark and mottled and could be taken for a shadowed rock.
+- **Nothing tells a player these exist** until they walk into a region and aim at one, when the prompt says it is found only there. The recipes name the region.
+- **Bushes of a region's plant give no berries**, so berries are scarcer outside the Meadowlands than they were by four in ten, and four dishes and the salve still need them.
+- **Seeds** still come from any bush picked, and none of the new plants can be grown on a plot.
+- The making window was not looked at with the new recipes in view, and the new pictures in the pack were not looked at.
+- Not played by hand.
+
 ### 2.6 Towns that live (M)
 
 - **New: talking.** Chat nearby, to your civilization, and to the world, with a way to mute someone.

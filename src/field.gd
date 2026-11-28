@@ -59,7 +59,8 @@ func in_piece(piece: int) -> Array:
 			# Nor through the middle of a place to find.
 			if world.place_at(pos, world.PlaceScript.BARE) != null:
 				continue
-			var record := {"id": id, "kind": kind, "tier": world.tier_at(pos, id, kind), "pos": pos}
+			var tier: int = world.tier_at(pos, id, kind)
+			var record := {"id": id, "kind": kind, "tier": tier, "pos": pos, "special": ResourceScript.special_for(kind, tier, terrain.region_at(x, z), id)}
 			out.append(record)
 			by_id[id] = record
 	by_piece[piece] = out

@@ -95,6 +95,19 @@ const ITEMS := {
 	"Salve": {"tier": 1, "heals": 70.0, "weight": 0.3},
 	"Seeds": {"tier": 1, "weight": 0.05},
 	"Squash": {"tier": 1, "food": 35.0, "water": 10.0, "weight": 1.0},
+	# What grows or lies in one region only, and what is made of it.
+	"Mushrooms": {"tier": 2, "food": 14.0, "water": 2.0, "weight": 0.1, "value": 5},
+	"Fireroot": {"tier": 3, "food": 6.0, "weight": 0.1, "value": 12},
+	"Moorflax": {"tier": 4, "weight": 0.1, "value": 30},
+	"Frostbloom": {"tier": 5, "weight": 0.1, "value": 80},
+	"Flint": {"tier": 2, "weight": 1.0, "value": 3},
+	"Salt": {"tier": 3, "weight": 0.5, "value": 8},
+	"Coal": {"tier": 4, "weight": 1.0, "value": 20},
+	"Mushroom Soup": {"tier": 2, "food": 55.0, "water": 25.0, "weight": 1.0, "meal": "stamina", "meal_seconds": 480.0, "value": 20},
+	"Fireroot Stew": {"tier": 3, "food": 75.0, "water": 15.0, "weight": 1.0, "meal": "warm", "meal_seconds": 600.0, "value": 40},
+	"Bloom Tea": {"tier": 5, "food": 10.0, "water": 60.0, "weight": 0.5, "meal": "carry", "meal_seconds": 600.0, "value": 180},
+	"Salted Meat": {"tier": 3, "food": 45.0, "weight": 0.2, "value": 8},
+	"Poultice": {"tier": 4, "heals": 100.0, "weight": 0.3, "value": 70},
 	# What the great beasts leave, and what is made of it.
 	"Great Tusk": {"tier": 2, "weight": 3.0}, "Red Pelt": {"tier": 3, "weight": 4.0},
 	"Great Horn": {"tier": 4, "weight": 3.0}, "Pale Fang": {"tier": 5, "weight": 1.0},
@@ -126,7 +139,7 @@ static func _recipes() -> Array:
 		{"item": "Hide Armor", "cost": {"Hide": 4, "Fiber": 4}, "once": true, "info": "Bites hurt 40% less, and you lose warmth half as fast"},
 		{"item": "Bandage", "cost": {"Fiber": 3}, "once": false, "info": "Press H to heal"},
 		{"item": "Bow", "cost": {"Wood": 4, "Fiber": 6}, "once": true, "info": "Press Q to loose an arrow. It drops as it flies, so aim high at a far mark"},
-		{"item": "Arrow", "cost": {"Wood": 1, "Stone": 1, "Fiber": 1}, "once": false, "makes": 5, "info": "Makes five"},
+		{"item": "Arrow", "cost": {"Wood": 1, "Stone": 1, "Fiber": 1}, "once": false, "makes": 5, "boost": ["Flint", 10], "info": "Makes five, or ten with a flint carried, which is used up"},
 	]
 	for recipe in list:
 		recipe["tier"] = 1
@@ -135,7 +148,7 @@ static func _recipes() -> Array:
 		var metal: String = METAL[tier]
 		var bar: String = BAR[tier]
 		var wood: String = WOOD[tier]
-		list.append({"item": bar, "cost": {ORE[tier]: 2, "Wood": 1}, "once": false, "tier": tier, "station": "furnace", "info": "Smelted from ore"})
+		list.append({"item": bar, "cost": {ORE[tier]: 2, "Wood": 1}, "once": false, "tier": tier, "station": "furnace", "boost": ["Coal", 2], "info": "Smelted from ore. With coal carried, one lump is burned and two bars come out"})
 		list.append({"item": metal + " Axe", "cost": {bar: 2, wood: 2, "Fiber": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Twice the %s and below per swing. Wears down a guard, and breaks buildings in a war" % wood.to_lower()})
 		list.append({"item": metal + " Pickaxe", "cost": {bar: 3, wood: 2, "Fiber": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Twice the %s and below per swing" % ORE[tier].to_lower()})
 		list.append({"item": metal + " Armor", "cost": {bar: 6, "Hide": 2}, "once": true, "tier": tier, "station": "workbench", "info": "Bites and blows hurt %d%% less" % roundi((1.0 - ITEMS[metal + " Armor"]["armor"]) * 100.0)})
@@ -158,6 +171,11 @@ static func _recipes() -> Array:
 	list.append({"item": "Hearty Roast", "cost": {"Cooked Meat": 2, "Squash": 1}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 16.0, "info": "Cooked at a campfire. For five minutes you can carry 25 more"})
 	list.append({"item": "Dried Fish", "cost": {"Raw Fish": 1}, "once": false, "tier": 1, "station": "rack", "skill": "Cooking", "xp": 6.0, "info": "Dried on a tanning rack. Light food for a journey"})
 	list.append({"item": "Dried Meat", "cost": {"Raw Meat": 1}, "once": false, "tier": 1, "station": "rack", "skill": "Cooking", "xp": 6.0, "info": "Dried on a tanning rack. Light food for a journey"})
+	list.append({"item": "Salted Meat", "cost": {"Raw Meat": 1, "Salt": 1}, "once": false, "makes": 2, "tier": 1, "station": "", "skill": "Cooking", "xp": 8.0, "info": "Makes two. Light, and more filling than cooked meat. Salt lies only in the Red Hills"})
+	list.append({"item": "Mushroom Soup", "cost": {"Mushrooms": 3, "Berries": 1}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 12.0, "info": "Cooked at a campfire. For eight minutes your breath comes back faster. Mushrooms grow only in the Deepwood"})
+	list.append({"item": "Fireroot Stew", "cost": {"Cooked Meat": 1, "Fireroot": 2}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 14.0, "info": "Cooked at a campfire. For ten minutes the cold bites half as hard. Fireroot grows only in the Red Hills"})
+	list.append({"item": "Bloom Tea", "cost": {"Frostbloom": 2, "Berries": 2}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 16.0, "info": "Brewed at a campfire. For ten minutes you can carry 25 more. Frostbloom grows only in the Starfall Peaks"})
+	list.append({"item": "Poultice", "cost": {"Moorflax": 2, "Berries": 2}, "once": false, "tier": 1, "station": "", "info": "Press H to heal. Mends 100, more than a salve. Moorflax grows only on the Ironmoor"})
 	list.append({"item": "Battering Ram", "cost": {"Hardwood": 20, "Copper Bar": 4, "Fiber": 10}, "once": true, "tier": 2, "station": "workbench", "info": "Breaks buildings in a war; very heavy. Press X at an enemy building"})
 	list.append({"item": "Tusk Knife", "cost": {"Great Tusk": 1, "Hardwood": 2, "Leather": 1}, "once": true, "tier": 2, "station": "", "info": "Three more hides from every body you skin. Made from the tusk of Old Tusk"})
 	list.append({"item": "Red Mantle", "cost": {"Red Pelt": 1, "Leather": 4, "Fiber": 6}, "once": true, "tier": 3, "station": "", "info": "You lose warmth 85% slower. Worn over any armor. Made from the pelt of the Red Mother"})
@@ -514,6 +532,8 @@ static func best_rod(inventory: Dictionary) -> String:
 ## is ever worth; players may pay each other more.
 static func value_of(item: String) -> int:
 	var info: Dictionary = ITEMS.get(item, {})
+	if info.has("value"):
+		return info["value"]
 	var base: int = TIER_VALUE[info.get("tier", 1)]
 	if item in BAR:
 		return base * 3
