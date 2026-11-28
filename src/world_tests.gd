@@ -73,6 +73,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_ride()
 	elif on["prices"]:
 		_test_prices(shot_path)
+	elif on["party"]:
+		_test_party(shot_path)
 	elif on["places"]:
 		_test_places(shot_path)
 	elif on["house"]:
@@ -464,6 +466,125 @@ func _test_market(shot_path: String) -> void:
 	await get_tree().create_timer(0.3).timeout
 	print("TEST outside: in_town='%s' health_change=%.0f" % [player.town, player.health - before])
 	save_world()
+	get_tree().quit()
+
+
+## `--test-party`, with two players: they become friends, form a party, share
+## experience and a hunt while near and not while apart, see each other on
+## the map, speak to the party, and part again.
+func _test_party(shot_path: String) -> void:
+	while remote_players.is_empty():
+		await get_tree().create_timer(0.2).timeout
+	# Both keep time from the same moment, which the host names.
+	if is_host:
+		await get_tree().create_timer(1.0).timeout
+		_notice(remote_players.keys()[0], "begin")
+	else:
+		while player.message != "begin":
+			await get_tree().process_frame
+	var began: int = Time.get_ticks_msec()
+	var until := func(t: float) -> void:
+		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
+	var other: int = remote_players.keys()[0]
+	var them: String = player_names[other]
+	var ui = hud.social
+	var town = towns[0]
+	_test_go(town.position + Vector3(-1.5 if is_host else 1.5, 0.0, -3.0))
+
+	# Friends: one asks, the other sees it in the window and agrees.
+	var asked := ""
+	await until.call(1.0)
+	if is_host:
+		hud.chat_send("/friend nobody at all")
+		await get_tree().create_timer(0.3).timeout
+		asked = player.message
+		hud.chat_send("/friend " + them)
+	await until.call(2.0)
+	if not is_host:
+		asked = player.message
+		request("social_open")
+	await until.call(2.6)
+	if not is_host:
+		asked += "' in the window %s open=%s '" % [ui.state["asks"], ui.panel.visible]
+		request("friend_ask", them)
+	await until.call(3.4)
+	request("social_look")
+	await until.call(4.0)
+	print("TEST friends: first '%s'; now %s; message '%s'" % [asked, ui.state["friends"].map(func(f): return [f[1], f[2], f[3]]), player.message])
+	if not is_host:
+		hud.toggle_menu()
+
+	# A party: one asks, the other joins.
+	await until.call(4.3)
+	if is_host:
+		hud.chat_send("/party " + them)
+	await until.call(5.0)
+	var invited := ""
+	if not is_host:
+		invited = player.message
+		request("social_look")
+	await until.call(5.5)
+	if not is_host:
+		invited += "' and in the window '%s" % ui.state["invite"]
+		hud.chat_send("/join")
+	await until.call(6.3)
+	request("social_open" if is_host else "social_look")
+	await until.call(7.0)
+	print("TEST party: asked '%s'; with %s; friend row says in party=%s; message '%s'%s" % [invited, ui.state["party"].map(func(m): return [m[1], m[2]]), ui.state["friends"][0][3], player.message, "; on the server %s" % [social.parties.values().map(func(p): return p.size())] if is_host else ""])
+	if is_host:
+		if shot_path != "":
+			await get_tree().create_timer(0.2).timeout
+			get_viewport().get_texture().get_image().save_png(shot_path)
+		hud.toggle_menu()
+
+	# Experience and a hunt, shared with whoever is near.
+	var skill := func(of: int, which: String) -> int: return int(_char(of)["skills"].get(which, 0))
+	await until.call(7.6)
+	if is_host:
+		_char(other)["jobs"] = {"Southport": {"test": {"what": CreatureScript.Kind.WOLF, "have": 0, "need": 3}}}
+		_xp(1, "Hunting", 100.0)
+		_xp(1, "Crafting", 100.0)
+		_xp(1, "Combat", 1.0)
+		_kill_counts(1, CreatureScript.Kind.WOLF)
+	await until.call(8.6)
+	if is_host:
+		print("TEST shared: of 100 Hunting, 100 Crafting and 1 Combat the earner has %d, %d, %d and the other %d, %d, %d; the other's hunt has %d of 3" % [skill.call(1, "Hunting"), skill.call(1, "Crafting"), skill.call(1, "Combat"), skill.call(other, "Hunting"), skill.call(other, "Crafting"), skill.call(other, "Combat"), _char(other)["jobs"]["Southport"]["test"]["have"]])
+	else:
+		print("TEST shared: this game was told of Hunting %d, Crafting %d" % [int(player.skills.get("Hunting", 0)), int(player.skills.get("Crafting", 0))])
+		_test_go(town.position + Vector3(120.0, 0.0, -3.0))
+	await until.call(10.5)
+	if is_host:
+		_xp(1, "Hunting", 100.0)
+		_kill_counts(1, CreatureScript.Kind.WOLF)
+	request("social_look")
+	await until.call(11.6)
+	var far: float = friends.get(other, Vector2.INF).distance_to(Vector2(player.global_position.x, player.global_position.z))
+	if is_host:
+		print("TEST apart: the other has Hunting %d, hunt %d of 3; they are '%s'; on the map %d m off, shown as %s" % [skill.call(other, "Hunting"), _char(other)["jobs"]["Southport"]["test"]["have"], ui.state["party"][0][2], roundi(far), friend_kinds.get(other, 0)])
+		hud.chat_send("/p Are you there?")
+	else:
+		print("TEST apart: the other is '%s'; on the map %d m off, shown as %s" % [ui.state["party"][0][2], roundi(far), friend_kinds.get(other, 0)])
+	await until.call(12.8)
+	var heard: Array = hud.chat_lines[-1] if not hud.chat_lines.is_empty() else []
+	var said: String = "%s: %s" % [hud.CHAT_NAMES[heard[0]], heard[2]] if not heard.is_empty() else ""
+
+	# Leaving ends a party of two, and friends can be undone.
+	if not is_host:
+		hud.chat_send("/leave")
+	await until.call(13.8)
+	var parted: String = player.message
+	if is_host:
+		hud.chat_send("/p Hello?")
+	request("social_look")
+	await until.call(14.6)
+	var alone: String = "%s '%s'" % [ui.state["party"], player.message if is_host else ""]
+	if is_host:
+		hud.chat_send("/unfriend " + them)
+	await until.call(15.6)
+	request("social_look")
+	await until.call(16.4)
+	print("TEST parted: heard '%s'; then '%s'; party %s; friends %s%s" % [said, parted, alone, ui.state["friends"], "; message '%s'; on the server parties %d, shown on the map %s" % [player.message, social.parties.size(), friends.keys()] if is_host else "; shown on the map %s" % [friends.keys()]])
+	await get_tree().create_timer(1.2 if is_host else 0.2).timeout
 	get_tree().quit()
 
 

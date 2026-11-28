@@ -158,7 +158,11 @@ func cl_creatures(data: PackedFloat32Array) -> void:
 	heard += data.size() / CREATURE_FLOATS
 
 
-func cl_friends(_ids: PackedInt32Array, _spots: PackedVector2Array) -> void:
+func cl_friends(_ids: PackedInt32Array, _spots: PackedVector2Array, _kinds: PackedByteArray) -> void:
+	pass
+
+
+func cl_social(_state: Dictionary, _open: bool) -> void:
 	pass
 
 

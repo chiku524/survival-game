@@ -872,6 +872,37 @@ The plan above was for each game to send its keys and the server to do the walki
 - **The window is now about 830 pixels tall** and was looked at only at 1600 by 900. On a shorter screen it may not fit.
 - Not played by hand.
 
+**Built next, friends and parties:**
+
+- **Friends, by agreement.** One player asks another who is here, by name; when the other agrees each is on the other's character, by key, so a change of name does not undo it. 50 at most. Either can end it, whether or not the other is playing.
+- **Friends are on the map** wherever they are, in green. The server now tells each player where their civilization, their friends, and their party are, and why each is shown; before, it told only civilizations.
+- **A window, on O,** lists friends with where each is (town or region, distance, and direction), those who have asked, the party, and anyone who has asked you into one. While open it asks again every two seconds.
+- **Parties of up to five.** Anyone here can be asked. They are held by key in the server's memory, so someone who drops and comes back is still in theirs.
+- **Shared experience:** when one of a party earns experience, each of the others within 60 m has 30% of it in the same skill. The earner keeps all of theirs. Crafting, Cooking, and Building are left out, so nobody is levelled by standing beside a bench.
+- **Shared hunts:** a kill counts towards the notice-board hunts of those of the party within 60 m.
+- **A party channel** where players talk, `/p`, and commands for all of it: `/friend`, `/unfriend`, `/party`, `/join`, `/leave`.
+- **Someone who has muted you is not told** when you ask to be their friend or ask them into a party, and you are not told that they were not.
+- The network version is 22.
+- A new test with two players, `--test-party`. There are 58 tests.
+- The window was looked at in a screenshot, with one friend who is in the party.
+
+**Known gaps in these:**
+
+- **Shared experience is new experience.** A full party working side by side earns 2.2 times what the same five would apart. Whether that is too much was not played.
+- **Someone standing idle near a party earns from it.** Nothing asks that they did anything, only that they are within 60 m.
+- **Players are found by name, and two players may have the same name.** Then the first one found is meant. In the test both players are called "Player".
+- **A friend can only be made while both are playing,** and a player is not told when a friend arrives or leaves.
+- **Friends are of one world.** They are on the character, and a character is of one server.
+- **A party is lost when the server stops,** and one whose members have all gone away stays in memory until then.
+- **A party has no leader:** anyone in it can invite, and nobody can be put out.
+- **Nothing shows the party away from the window and the map:** no names over heads in another color, no list of members and their health at the edge of the screen.
+- **A friend at war with your civilization still sees where you are.** Being friends is the consent; nothing ends it when war is declared.
+- **The party channel is not on the button that changes channel,** only on `/p`.
+- **The map's colors were not looked at.** The test checks that each game is told the other is friend and party; no screenshot of the map with them on it was taken.
+- **The muting rule was written and not run:** no test asks someone who has muted the asker.
+- **Great beasts' trophies and tame animals' kills** are as before: not shared by the party.
+- Not played by hand.
+
 ### 2.7 Civilizations and war, second pass (L)
 
 - **New: works that need many hands.** Stone walls, gates, a great forge, each filled by members over time.

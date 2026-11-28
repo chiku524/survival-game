@@ -152,6 +152,18 @@ By the banner in every town stands a notice board. **E** reads it. Each town pos
 - A town asks for what its region has: wood, stone, and wolves in the Meadowlands; star bars, frostbloom, and snowcats in the Starfall Peaks. The further out, the more it pays.
 - Each job is paid once to each player, and the board is new the next day. A hunt already taken is still paid on a later day. You may have three hunts in hand at once, across all towns.
 
+### Friends and parties
+
+![The friends and party window](docs/party.png)
+
+**O** opens the window for both. Everything in it can also be typed where you talk.
+
+- **Friends:** write the name of a player who is here and press **Befriend**, or type `/friend NAME`. They are asked, and you are friends when they agree. Friends are shown on each other's map in green wherever they are, and the window says where each one is: the town or region, how far, and which way. A friend is kept, on this world, until one of you removes the other (`/unfriend NAME`). You may have 50.
+- **A party** is up to five players who are out together. Anyone here can be asked, friend or not: **Invite** beside a friend, or `/party NAME`; they answer in the window or with `/join`. `/leave` leaves it. A party is shown on the map in gold.
+- **What a party shares:** those of it within 60 m of each other. When one earns experience, each of the others has 30% of it as well, in the same skill, and the one who earned it loses nothing. Crafting, Cooking, and Building are not shared. A kill by one counts towards the hunts the others have taken at a notice board.
+- **`/p`** speaks to the party alone.
+- A party is not kept when the server is stopped. Friends are.
+
 ### Things to spend coins on
 
 ![The carter's list at Southport](docs/carter.png)
@@ -758,6 +770,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--look=deer` | With `--screenshot`: stand beside the first deer, boar, or wolf, which holds still for it. Add `--walking` to see it stride |
 | `--test-market` | Self-test: the safe zone, selling to the town, offers, and the bank; an unused axe can be offered and a worn one cannot; and of two axes only the worn one breaks |
 | `--test-trade` | Self-test for a host and a client together: an exchange deal, which both then see in the day's prices, and a hand-to-hand trade |
+| `--test-party` | Self-test with two players: a name nobody has is refused; one asks the other to be a friend, who sees it in the window and agrees, and each is then told where the other is; one asks the other into a party, who joins; experience earned by one is shared at 30% in Hunting and not at all in Crafting or when too little, and a kill counts towards the other's hunt; with the two 120 m apart neither is shared, and each sees the other on the map as friend and party; words to the party are heard; leaving ends the party, after which the party cannot be spoken to; and removing a friend removes it for both and from the map |
 | `--test-prices` | Self-test: nothing has sold at first; sales are made over six days and the window's days, words, chart, and rising and falling marks are read back; picking another thing shows its own days; days older than 14 are forgotten while the last price is kept; nothing is told from across the square or about coins; and what is kept survives being saved |
 | `--test-civ` | Self-test: founding a civilization, giving, an outpost, upkeep, and taking the hall down |
 | `--max-players=N` | With `--host` or `--server`: how many can play, from 2 to 500 (8 if not given) |

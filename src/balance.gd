@@ -293,6 +293,14 @@ const CHAT_LETTERS := 120
 const CHAT_BURST := 5
 const CHAT_WINDOW := 10.0
 const MUTE_MOST := 50
+## How many friends a player may have, and how many may be in a party.
+const FRIENDS_MOST := 50
+const PARTY_MOST := 5
+## Those of a party within this many metres of whoever earns experience have
+## this share of it as well, in every skill but these.
+const PARTY_REACH := 60.0
+const PARTY_SHARE := 0.3
+const PARTY_NOT_SHARED := ["Crafting", "Cooking", "Building"]
 ## Jobs on a town's notice board: what the town pays over the exchange's
 ## price for things brought, the least it pays, the coins for a kill as a
 ## share of the hunting experience it gives, and how many hunts one player

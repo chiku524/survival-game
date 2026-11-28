@@ -282,6 +282,14 @@ func _unhandled_input(event: InputEvent) -> void:
 					pass
 				elif captured or hud.civ.map_panel.visible:
 					hud.civ.toggle_map()
+			"friends":
+				# Not while a name is being typed into its box.
+				if get_viewport().gui_get_focus_owner() is LineEdit:
+					pass
+				elif hud.social.panel.visible:
+					hud.toggle_menu()
+				elif captured:
+					world.request("social_open")
 			"view":
 				if captured:
 					third = not third

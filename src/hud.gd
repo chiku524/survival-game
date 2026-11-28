@@ -7,6 +7,7 @@ const StructureScript := preload("res://src/structure.gd")
 const Skills := preload("res://src/skills.gd")
 const Balance := preload("res://src/balance.gd")
 const MarketScript := preload("res://src/market_ui.gd")
+const SocialUi := preload("res://src/social_ui.gd")
 const CivUi := preload("res://src/civ_ui.gd")
 const Settings := preload("res://src/settings.gd")
 const SettingsUi := preload("res://src/settings_ui.gd")
@@ -70,7 +71,7 @@ var chat_button: Button
 var chat_channel := 0
 ## Every line heard, oldest first: [channel, speaker, words].
 var chat_lines: Array = []
-const CHAT_NAMES := ["Near", "Civ", "World", "Server"]
+const CHAT_NAMES := ["Near", "Civ", "World", "Server", "Party"]
 var sign_id := -1
 ## What is read at a place to find.
 var note_panel: Control
@@ -82,6 +83,7 @@ var chest_columns: Array[VBoxContainer] = []
 var chest_title: Label
 ## The exchange and player-trade panels.
 var market
+var social
 var civ
 var settings
 var help: Label
@@ -169,6 +171,11 @@ func _ready() -> void:
 	market.player = player
 	add_child(market)
 	market.build()
+	social = SocialUi.new()
+	social.hud = self
+	social.player = player
+	add_child(social)
+	social.build()
 	civ = CivUi.new()
 	civ.hud = self
 	civ.player = player
@@ -256,7 +263,7 @@ func write_help() -> void:
 	help.text += "%s: use / feed / fish / drink   %s: take apart\n" % [k.call("use"), k.call("take_apart")]
 	help.text += "%s: craft, build, skills, settings   %s: eat   %s: bandage   %s: trade\n" % [k.call("menu"), k.call("eat"), k.call("bandage"), k.call("trade")]
 	help.text += "%s: civilization   %s: map   %s: view   %s: sound on/off   %s: talk\n" % [k.call("civ"), k.call("map"), k.call("view"), k.call("mute"), k.call("chat")]
-	help.text += "%s: what you carry   1 to 8: hold, eat, or use what is on that key\n" % k.call("inventory")
+	help.text += "%s: what you carry   %s: friends and party   1 to 8: hold, eat, or use what is on that key\n" % [k.call("inventory"), k.call("friends")]
 	help.text += "Mouse wheel: change what you hold, or the piece being built\n"
 	help.text += "Esc: this menu, or close whatever is open"
 	if menu_hint != null:
@@ -428,6 +435,7 @@ func close_menu() -> void:
 		chat_edit.release_focus()
 	chest_id = -1
 	market.close()
+	social.panel.visible = false
 	civ.close()
 	if settings.visible:
 		settings.visible = false
@@ -769,7 +777,7 @@ func _show_channel() -> void:
 
 
 func _chat_color(channel: int) -> Color:
-	return [Color.WHITE, Ui.GOOD, Ui.ACCENT, Ui.BAD][clampi(channel, 0, 3)]
+	return [Color.WHITE, Ui.GOOD, Ui.ACCENT, Ui.BAD, Color(0.62, 0.8, 1.0)][clampi(channel, 0, 4)]
 
 
 ## Say a line, or do what a line beginning with a stroke asks.
@@ -787,6 +795,23 @@ func chat_send(text: String) -> void:
 				chat_channel = 1
 			"/w", "/world":
 				chat_channel = 2
+			"/p":
+				chat_channel = 4
+			"/friend":
+				player.world.request("friend_ask", rest)
+				return
+			"/unfriend":
+				player.world.request("friend_drop", rest)
+				return
+			"/party":
+				player.world.request("party_ask", rest)
+				return
+			"/join":
+				player.world.request("party_join")
+				return
+			"/leave":
+				player.world.request("party_leave")
+				return
 			"/mute":
 				player.world.request("mute" if rest != "" else "muted", rest)
 				return
@@ -797,7 +822,7 @@ func chat_send(text: String) -> void:
 				player.world.request("muted", "")
 				return
 			_:
-				player.show_message("/n near, /c civilization, /w world, /mute NAME, /unmute NAME, /muted", 6.0)
+				player.show_message("/n near, /c civilization, /w world, /p party, /friend NAME, /unfriend NAME, /party NAME, /join, /leave, /mute NAME, /unmute NAME, /muted", 9.0)
 				return
 		_show_channel()
 		text = rest
@@ -808,7 +833,7 @@ func chat_send(text: String) -> void:
 
 ## Something was said that this player hears.
 func chat_add(channel: int, speaker: String, text: String) -> void:
-	channel = clampi(channel, 0, 3)
+	channel = clampi(channel, 0, 4)
 	chat_lines.append([channel, speaker, text])
 	if chat_lines.size() > 200:
 		chat_lines.pop_front()

@@ -22,6 +22,7 @@ const FieldScript := preload("res://src/field.gd")
 const AccountsScript := preload("res://src/accounts.gd")
 const SavingScript := preload("res://src/saving.gd")
 const AdminScript := preload("res://src/admin.gd")
+const SocialScript := preload("res://src/social.gd")
 const CreatureScript := preload("res://src/creature.gd")
 const HudScript := preload("res://src/hud.gd")
 const StructureScript := preload("res://src/structure.gd")
@@ -177,8 +178,15 @@ var player_ticks := 0
 var wake_timer := 0.0
 var creature_ticks := 0
 var friend_timer := 0.0
-## Where the others in this player's civilization are: id to place on the map.
+## Where the others this player is shown on the map are: id to place. They
+## are of the player's civilization (1), friends (2), or of the party (4):
+## `friend_kinds` has those added up for each.
 var friends := {}
+var friend_kinds := {}
+## Server: who was last sent somebody to show, so they can be told of nobody.
+var friend_sent := {}
+## Server: friends and parties.
+var social
 var time_timer := 0.0
 ## Decided by the server; `rain_amount` eases towards it on every game.
 var raining := false
@@ -389,6 +397,7 @@ func _ready() -> void:
 	var test_spend := false
 	var test_ride := false
 	var test_prices := false
+	var test_party := false
 	var test_places := false
 	var test_house := false
 	var third_view := false
@@ -507,6 +516,8 @@ func _ready() -> void:
 			test_ride = true
 		elif arg == "--test-prices":
 			test_prices = true
+		elif arg == "--test-party":
+			test_party = true
 		elif arg == "--test-places":
 			test_places = true
 		elif arg == "--test-house":
@@ -569,6 +580,8 @@ func _ready() -> void:
 	_build_places()
 	civ = CivScript.new()
 	civ.world = self
+	social = SocialScript.new()
+	social.world = self
 	combat = CombatScript.new()
 	combat.world = self
 	accounts = AccountsScript.new()
@@ -664,7 +677,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_prices or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_prices or test_party or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -709,7 +722,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "spend": test_spend, "ride": test_ride, "prices": test_prices, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "spend": test_spend, "ride": test_ride, "prices": test_prices, "party": test_party, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -2069,7 +2082,8 @@ const SAY_NEAR := 0
 const SAY_CIV := 1
 const SAY_WORLD := 2
 const SAY_SERVER := 3
-const SAY_NAMES := ["near", "civ", "world", "server"]
+const SAY_PARTY := 4
+const SAY_NAMES := ["near", "civ", "world", "server", "party"]
 
 
 ## What a player typed, made fit to show: print only, and no longer than
@@ -2088,6 +2102,9 @@ func _say(peer: int, c: Dictionary, pos: Vector3, channel: int, wanted: String) 
 		return
 	if channel == SAY_CIV and c.get("civ", 0) == 0:
 		_notice(peer, "You belong to no civilization to speak to")
+		return
+	if channel == SAY_PARTY and social.party(peer_key[peer]).is_empty():
+		_notice(peer, "You are in no party to speak to")
 		return
 	var now: float = Time.get_ticks_msec() / 1000.0
 	var lately: Array = talked.get(peer, []).filter(func(t): return now - t < Balance.CHAT_WINDOW)
@@ -2108,6 +2125,8 @@ func _say(peer: int, c: Dictionary, pos: Vector3, channel: int, wanted: String) 
 					to.append(id)
 		SAY_WORLD:
 			to = peer_key.keys()
+		SAY_PARTY:
+			to = social.mates(peer) + [peer]
 	var key: String = peer_key[peer]
 	for id in to:
 		if not peer_key.has(id) or key in characters[peer_key[id]].get("muted", []):
@@ -2288,13 +2307,20 @@ func cl_players(ids: PackedInt32Array, data: PackedFloat32Array) -> void:
 		avatar.seen_ms = now
 
 
-## Where the others in this player's civilization are, for the map.
+## Where the others this player may see on the map are, and why each is shown.
 @rpc("authority", "call_remote", "reliable")
-func cl_friends(ids: PackedInt32Array, spots: PackedVector2Array) -> void:
+func cl_friends(ids: PackedInt32Array, spots: PackedVector2Array, kinds: PackedByteArray) -> void:
 	friends = {}
-	for n in mini(ids.size(), spots.size()):
+	friend_kinds = {}
+	for n in mini(ids.size(), mini(spots.size(), kinds.size())):
 		if ids[n] != multiplayer.get_unique_id():
 			friends[ids[n]] = spots[n]
+			friend_kinds[ids[n]] = kinds[n]
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_social(state: Dictionary, open: bool) -> void:
+	hud.social.show_state(state, open)
 
 
 ## Server: a new record of where a player is, for one the server has just put
@@ -3006,7 +3032,7 @@ func _hit_creature(peer: int, c: Dictionary, creature, damage: float) -> void:
 			drops[item] += bonus
 		_grant_all(peer, drops)
 		_xp(peer, "Hunting", Balance.HUNT_XP[creature.kind] * (1.0 + 1.5 * (creature.tier - 1)))
-		_job_kill(peer, creature.kind)
+		_kill_counts(peer, creature.kind)
 		if great:
 			_great_fallen(peer, creature)
 
@@ -3442,8 +3468,19 @@ func _wear(peer: int, item: String) -> void:
 	_notice(peer, "Your torch has burned out" if item == "Torch" else "Your %s broke" % item.to_lower())
 
 
-## Server: experience earned in a skill.
+## Server: experience earned in a skill. Those of the earner's party who are
+## near have a share of it too, which costs the earner nothing.
 func _xp(peer: int, skill: String, amount: float) -> void:
+	_xp_one(peer, skill, amount)
+	var share: float = amount * Balance.PARTY_SHARE
+	if roundi(share) < 1 or skill in Balance.PARTY_NOT_SHARED:
+		return
+	for id in social.near(peer, Balance.PARTY_REACH):
+		_xp_one(id, skill, share)
+
+
+## Server: experience for one player alone.
+func _xp_one(peer: int, skill: String, amount: float) -> void:
 	var c = _char(peer)
 	if c == null or amount <= 0.0:
 		return
@@ -3986,6 +4023,14 @@ func _job_paid(peer: int, town, coins: int) -> void:
 	_notice(peer, "%s pays you %d coins" % [town.town_name, coins])
 
 
+## Server: a kill counts for whoever made it and for those of their party
+## who are near.
+func _kill_counts(peer: int, kind: int) -> void:
+	_job_kill(peer, kind)
+	for id in social.near(peer, Balance.PARTY_REACH):
+		_job_kill(id, kind)
+
+
 ## Server: a player has killed an animal. It counts towards every hunt they
 ## have taken for that kind, wherever it was killed.
 func _job_kill(peer: int, kind: int) -> void:
@@ -4347,6 +4392,8 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		"exchange_open":
 			if _at_service(pos, "exchange"):
 				_show_exchange(peer)
+		"social_open", "social_look", "friend_ask", "friend_drop", "party_ask", "party_join", "party_no", "party_leave":
+			social.do(peer, c, action, arg)
 		"exchange_look":
 			if _at_service(pos, "exchange") and typeof(arg) == TYPE_STRING and Items.on_exchange(arg):
 				_show_prices(peer, arg)
@@ -4625,7 +4672,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				_notice(peer, "There is a pearl in it")
 			_xp(peer, "Fishing", 6.0 * f["keys"].length() * Skills.TIER_XP[f["tier"]])
 		"say":
-			if typeof(arg) == TYPE_ARRAY and arg.size() == 2 and typeof(arg[0]) == TYPE_INT and typeof(arg[1]) == TYPE_STRING and arg[0] >= SAY_NEAR and arg[0] <= SAY_WORLD:
+			if typeof(arg) == TYPE_ARRAY and arg.size() == 2 and typeof(arg[0]) == TYPE_INT and typeof(arg[1]) == TYPE_STRING and arg[0] in [SAY_NEAR, SAY_CIV, SAY_WORLD, SAY_PARTY]:
 				_say(peer, c, pos, arg[0], arg[1])
 		"mute", "unmute":
 			if typeof(arg) == TYPE_STRING:
@@ -4659,7 +4706,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			if allow_tests and typeof(arg) == TYPE_DICTIONARY:
 				for skill in arg:
 					c["skills"][skill] = int(arg[skill])
-					_xp(peer, skill, 1.0)
+					_xp_one(peer, skill, 1.0)
 		"test_die":
 			if allow_tests:
 				c["health"] = -5.0
@@ -4979,22 +5026,37 @@ func _send_nearby(delta: float) -> void:
 	if friend_timer <= 0.0:
 		friend_timer = FRIEND_SYNC_INTERVAL
 		var groups := {}
+		var by_key := {}
 		for id in where:
+			by_key[peer_key.get(id, "")] = id
 			var c: int = civ_public["who"].get(id, 0)
 			if c != 0:
 				if not groups.has(c):
 					groups[c] = []
 				groups[c].append(id)
-		for c in groups:
-			var ids := PackedInt32Array(groups[c])
+		# Each is told where their civilization, friends, and party are.
+		for id in where:
+			var seen: Dictionary = social.seen_by(id, by_key)
+			for mate in groups.get(civ_public["who"].get(id, 0), []):
+				if mate != id:
+					seen[mate] = int(seen.get(mate, 0)) | 1
+			# Someone with nobody to see is told so once, and then left alone.
+			if seen.is_empty():
+				if not friend_sent.has(id):
+					continue
+				friend_sent.erase(id)
+			else:
+				friend_sent[id] = true
+			var ids := PackedInt32Array(seen.keys())
 			var spots := PackedVector2Array()
-			for id in ids:
-				spots.append(Vector2(where[id].x, where[id].z))
-			for id in ids:
-				if id == 1:
-					cl_friends(ids, spots)
-				else:
-					cl_friends.rpc_id(id, ids, spots)
+			var kinds := PackedByteArray()
+			for mate in ids:
+				spots.append(Vector2(where[mate].x, where[mate].z))
+				kinds.append(seen[mate])
+			if id == 1:
+				cl_friends(ids, spots, kinds)
+			else:
+				cl_friends.rpc_id(id, ids, spots, kinds)
 
 
 func _ensure_remote(id: int) -> Node3D:
@@ -5029,6 +5091,7 @@ func _on_peer_disconnected(id: int) -> void:
 			if not dedicated:
 				print("%s left" % player_names.get(id, "A player"))
 		admin.put_backs.erase(id)
+		friend_sent.erase(id)
 		torch_time.erase(id)
 		if trades.has(id):
 			_end_trade(id, "The trade was called off")

@@ -396,13 +396,17 @@ class MapView extends Control:
 				draw_string_outline(font, at + Vector2(8.0, 4.0), place.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color.BLACK)
 				draw_string(font, at + Vector2(8.0, 4.0), place.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ink)
 
-		# Only your own people are shown, so the map cannot be used to hunt.
+		# Only your own people are shown, so the map cannot be used to hunt:
+		# your civilization in white, friends in green, your party in gold.
+		# The server sends nobody else.
 		for id in world.friends:
-			if mine != 0 and world.civ_public["who"].get(id, 0) == mine:
-				var p: Vector2 = world.friends[id]
-				draw_circle(spot(p.x, p.y), 4.0, Color.WHITE)
-				draw_string_outline(font, spot(p.x, p.y) + Vector2(7.0, 4.0), world.player_names.get(id, ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color.BLACK)
-				draw_string(font, spot(p.x, p.y) + Vector2(7.0, 4.0), world.player_names.get(id, ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
+			var p: Vector2 = world.friends[id]
+			var kind: int = world.friend_kinds.get(id, 1)
+			var ink: Color = Ui.ACCENT if kind & 4 else (Ui.GOOD if kind & 2 else Color.WHITE)
+			draw_circle(spot(p.x, p.y), 5.0, Color.BLACK)
+			draw_circle(spot(p.x, p.y), 4.0, ink)
+			draw_string_outline(font, spot(p.x, p.y) + Vector2(7.0, 4.0), world.player_names.get(id, ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color.BLACK)
+			draw_string(font, spot(p.x, p.y) + Vector2(7.0, 4.0), world.player_names.get(id, ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink)
 
 		# What you dropped when you died, where you wake, and your own markers.
 		var own_bag: String = "%s's bag" % world.player_names.get(ui.player.multiplayer.get_unique_id(), "")
