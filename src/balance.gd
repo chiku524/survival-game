@@ -16,6 +16,25 @@ const DAY_LENGTH := 480.0
 ## shadowcats, hares, bears, rams, elk, and snowcats, and then the four
 ## great beasts, of which there is one each.
 const CREATURE_COUNTS := [260, 180, 180, 90, 120, 50, 70, 60, 30, 1, 1, 1, 1]
+## How many of each keep together: deer, rams, and elk in herds, wolves in
+## packs. The rest live alone.
+const GROUP_SIZE := [5, 1, 3, 1, 1, 1, 4, 4, 1, 1, 1, 1, 1]
+## How far one of a herd strays from its leader, and the leader from the
+## herd's own ground.
+const HERD_SPREAD := 10.0
+const HERD_RANGE := 45.0
+## How far a wolf goes from its pack's den by day and by night, and a bear
+## from its own.
+const PACK_RANGE_DAY := 35.0
+const PACK_RANGE_NIGHT := 90.0
+const BEAR_RANGE := 30.0
+## A bear sleeps at its den by night and all winter. Asleep it notices only
+## what comes this share of its usual sight, and not what moves quietly.
+const BEAR_SLEEP_SIGHT := 0.35
+## Tracks lie this far out from a herd's ground or a den, each pointing to
+## the one before, and are noticed from this close.
+const TRACK_STEPS := [25.0, 50.0, 80.0, 115.0, 150.0]
+const TRACK_NEAR := 6.0
 ## The regions each lives in, 1 to 5; none listed means all of them.
 const CREATURE_REGIONS := [[], [], [], [], [1, 2], [2, 3], [3, 4], [4, 5], [5], [2], [3], [4], [5]]
 ## How long a dead player's bag lies there before it rots away.

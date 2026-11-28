@@ -184,6 +184,11 @@ var raining := false
 var rain_amount := 0.0
 var weather_timer := 0.0
 var rain: GPUParticles3D
+## Where wolves and bears den, and the tracks that lead to them and to the
+## herds: the same in every game, since they come from where animals begin.
+var dens: Array = []
+var tracks: Array = []
+var print_textures := {}
 ## What the sky is doing, decided by the server: clear, rain, a storm, or
 ## fog. What falls is snow where snow lies (see `snow_line`).
 const W_CLEAR := 0
@@ -367,6 +372,7 @@ func _ready() -> void:
 	var test_chart := false
 	var test_raft := false
 	var test_weather := false
+	var test_kinds := false
 	var test_places := false
 	var test_house := false
 	var third_view := false
@@ -469,6 +475,8 @@ func _ready() -> void:
 			test_raft = true
 		elif arg == "--test-weather":
 			test_weather = true
+		elif arg == "--test-kinds":
+			test_kinds = true
 		elif arg == "--test-places":
 			test_places = true
 		elif arg == "--test-house":
@@ -577,17 +585,38 @@ func _ready() -> void:
 			creature.puppet = not multiplayer.is_server()
 			# Where it starts decides how tough it is, in every game alike.
 			var home: Vector3 = creature_point(kind, false)
-			if kind == CreatureScript.Kind.WOLF and i % 3 != 0:
+			var together: int = Balance.GROUP_SIZE[kind]
+			var first = creatures[creatures.size() - (i % together)] if together > 1 and i % together != 0 else null
+			if kind == CreatureScript.Kind.WOLF and first != null:
 				# Wolves keep to packs of three.
-				var leader: Vector3 = creatures[creatures.size() - (i % 3)].global_position
+				var leader: Vector3 = first.global_position
 				var beside := Vector3(leader.x + rng.randf_range(-7.0, 7.0), 0.0, leader.z + rng.randf_range(-7.0, 7.0))
 				beside.y = terrain.height_at(beside.x, beside.z)
-				if beside.y > 1.0:
-					home = beside
+				# With no dry ground beside the leader, it starts where the leader does.
+				home = beside if beside.y > 1.0 else leader
+			elif first != null:
+				# Deer, rams, and elk keep to herds. Their places are drawn
+				# apart from everything else's, so nothing else has moved.
+				var own := RandomNumberGenerator.new()
+				own.seed = 7100 + kind * 1000 + i
+				home = first.lair
+				for attempt in 6:
+					var beside := Vector3(first.lair.x + own.randf_range(-8.0, 8.0), 0.0, first.lair.z + own.randf_range(-8.0, 8.0))
+					beside.y = terrain.height_at(beside.x, beside.z)
+					# On dry ground, and in the leader's own region.
+					if beside.y > 1.0 and terrain.region_at(beside.x, beside.z) == first.tier:
+						home = beside
+						break
 			creature.tier = terrain.region_at(home.x, home.z)
-			creature.lair = home
+			creature.lair = first.lair if first != null else home
+			creature.group = first.group if first != null else []
+			creature.group.append(creature)
 			if kind in CreatureScript.GREAT:
 				_build_lair(home)
+			elif first == null and (kind == CreatureScript.Kind.WOLF or kind == CreatureScript.Kind.BEAR):
+				_build_den(home, kind)
+			if first == null and (together > 1 or kind == CreatureScript.Kind.BEAR):
+				_lay_tracks(kind, home, creatures.size())
 			add_child(creature)
 			creature.global_position = home
 			creature.target_pos = creature.global_position
@@ -605,7 +634,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -650,7 +679,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -1284,6 +1313,7 @@ func _near_places(delta: float) -> void:
 	if place_timer > 0.0:
 		return
 	place_timer = 0.5
+	_near_tracks()
 	# The map uncovers as the player goes.
 	if Chart.uncover(chart, player.global_position, terrain.SIZE):
 		chart_version += 1
@@ -1549,6 +1579,132 @@ func _build_lair(at: Vector3) -> void:
 		shape.shape = box
 		shape.position.y = tall * 0.5
 		body.add_child(shape)
+
+
+## A den: three boulders leaning together over a dark hollow, a little way
+## behind where the pack or the bear lives. Wolves leave bones about.
+func _build_den(at: Vector3, kind: int) -> void:
+	var big: float = 1.5 if kind == CreatureScript.Kind.BEAR else 1.0
+	var stone: Material = Mat.shader("res://shaders/rock.gdshader")
+	var body := StaticBody3D.new()
+	body.position = Vector3(at.x, terrain.height_at(at.x, at.z - 3.4 * big) - 0.3, at.z - 3.4 * big)
+	add_child(body)
+	dens.append({"at": at, "kind": kind, "node": body})
+	for i in 3:
+		var side: float = (i - 1) * 1.25 * big
+		var scl: float = (1.7 if i == 1 else 1.25) * big
+		var rock: MeshInstance3D = Mat.add_mesh(body, Mat.rock(i + kind), stone, Vector3(side, 0.34 * scl, 0.0 if i == 1 else 0.6 * big), Vector3(scl, scl * (1.15 if i == 1 else 0.9), scl), Vector3(0.0, i * 1.9 + kind, 0.0))
+		rock.set_instance_shader_parameter("tint", Color(0.3, 0.29, 0.28))
+		rock.visibility_range_end = 260.0
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.02, 0.02, 0.025)
+	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	Mat.add_mesh(body, Mat.sphere(), dark, Vector3(0.0, 0.45 * big, 1.05 * big), Vector3(1.0, 0.8, 0.6) * big).visibility_range_end = 120.0
+	var shape := CollisionShape3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius = 1.3 * big
+	shape.shape = ball
+	shape.position.y = 0.6 * big
+	body.add_child(shape)
+	if kind == CreatureScript.Kind.WOLF:
+		var bone := StandardMaterial3D.new()
+		bone.albedo_color = Color(0.86, 0.83, 0.74)
+		for i in 5:
+			var a: float = i * 2.4 + at.x
+			var lies := Vector3(cos(a) * (1.5 + i * 0.5), 0.0, 3.4 + sin(a) * (1.2 + i * 0.3))
+			lies.y = terrain.height_at(body.position.x + lies.x, body.position.z + lies.z) - body.position.y + 0.04
+			Mat.add_mesh(body, Mat.box(Vector3(0.5, 0.06, 0.07)), bone, lies, Vector3.ONE, Vector3(0.0, a * 1.7, 0.0)).visibility_range_end = 60.0
+
+
+## Tracks out from a herd's ground or a den: each lot points to the one
+## nearer in, and the nearest points home.
+func _lay_tracks(kind: int, home: Vector3, number: int) -> void:
+	var own := RandomNumberGenerator.new()
+	own.seed = 9100 + number
+	var a: float = own.randf() * TAU
+	var to: Vector3 = home
+	for out in Balance.TRACK_STEPS:
+		a += own.randf_range(-0.35, 0.35)
+		var at := Vector3(home.x + cos(a) * out, 0.0, home.z + sin(a) * out)
+		at.y = terrain.height_at(at.x, at.z)
+		if at.y < terrain.water_level + 0.4:
+			break
+		# None are left in a market town.
+		if town_at(at, 4.0) != "":
+			continue
+		tracks.append({"at": at, "to": to, "home": home, "kind": kind, "node": null, "told": -100000})
+		to = at
+
+
+func track_text(track: Dictionary) -> String:
+	return "%s tracks. They lead %s" % [CreatureScript.NAME[track["kind"]], compass(track["at"], track["to"])]
+
+
+## This game: draw the tracks near the player, and say what they are when
+## the player walks over them.
+func _near_tracks() -> void:
+	var here: Vector3 = player.global_position
+	var now: int = Time.get_ticks_msec()
+	for track in tracks:
+		var d: float = Vector2(track["at"].x - here.x, track["at"].z - here.z).length()
+		if d < 90.0 and track["node"] == null:
+			track["node"] = _draw_tracks(track)
+		elif d > 130.0 and track["node"] != null:
+			track["node"].queue_free()
+			track["node"] = null
+		if d < Balance.TRACK_NEAR and absf(track["at"].y - here.y) < 4.0 and now - track["told"] > 90000:
+			track["told"] = now
+			if not testing:
+				player.show_message(track_text(track), 4.0)
+
+
+func _draw_tracks(track: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	add_child(root)
+	root.position = track["at"]
+	var way: Vector3 = track["to"] - track["at"]
+	way.y = 0.0
+	way = way.normalized()
+	var side: Vector3 = way.rotated(Vector3.UP, PI * 0.5)
+	var big: float = [0.24, 0.0, 0.22, 0.0, 0.0, 0.42, 0.24, 0.34][track["kind"]]
+	for n in 9:
+		var at: Vector3 = way * (n * big * 2.6 - big * 10.0) + side * big * (0.55 if n % 2 == 0 else -0.55)
+		var print_ := Decal.new()
+		print_.texture_albedo = _print_texture(track["kind"])
+		print_.size = Vector3(big, 1.6, big)
+		at.y = terrain.height_at(track["at"].x + at.x, track["at"].z + at.z) - track["at"].y
+		print_.position = at
+		print_.rotation.y = atan2(-way.x, -way.z)
+		print_.distance_fade_enabled = true
+		print_.distance_fade_begin = 50.0
+		print_.distance_fade_length = 30.0
+		root.add_child(print_)
+	return root
+
+
+## A hoof, a paw, or a bear's foot, pressed dark into the ground. The toes
+## are at the top, which a decal turns to the way the animal went.
+func _print_texture(kind: int) -> ImageTexture:
+	var which: int = 2 if kind == CreatureScript.Kind.BEAR else (1 if kind == CreatureScript.Kind.WOLF else 0)
+	if print_textures.has(which):
+		return print_textures[which]
+	# Each mark: middle x, middle y, half width, half height, out of 1.
+	var marks: Array = [
+		[[0.36, 0.5, 0.13, 0.36], [0.64, 0.5, 0.13, 0.36]],
+		[[0.5, 0.66, 0.24, 0.2], [0.2, 0.38, 0.09, 0.12], [0.4, 0.2, 0.09, 0.12], [0.6, 0.2, 0.09, 0.12], [0.8, 0.38, 0.09, 0.12]],
+		[[0.5, 0.64, 0.3, 0.28], [0.16, 0.26, 0.07, 0.09], [0.33, 0.14, 0.07, 0.09], [0.5, 0.1, 0.07, 0.09], [0.67, 0.14, 0.07, 0.09], [0.84, 0.26, 0.07, 0.09]]][which]
+	var image := Image.create(48, 48, false, Image.FORMAT_RGBA8)
+	for y in 48:
+		for x in 48:
+			var u: float = (x + 0.5) / 48.0
+			var v: float = (y + 0.5) / 48.0
+			var deep := 0.0
+			for mark in marks:
+				var r: float = Vector2((u - mark[0]) / mark[2], (v - mark[1]) / mark[3]).length()
+				deep = maxf(deep, 1.0 - smoothstep(0.7, 1.0, r))
+			image.set_pixel(x, y, Color(0.07, 0.05, 0.04, deep * 0.85))
+	print_textures[which] = ImageTexture.create_from_image(image)
+	return print_textures[which]
 
 
 ## Where a new animal of this kind should appear. Predators start well away

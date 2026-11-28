@@ -94,8 +94,13 @@ var alert := 0.0
 var owner_id := 0
 ## Server: where a tame animal was told to stay.
 var stay_at := Vector3.ZERO
-## A great beast's home, which it does not go far from.
+## A great beast's home, which it does not go far from; a herd's own
+## ground; a pack's den, or a bear's.
 var lair := Vector3.ZERO
+## Its herd or pack, itself among them, in the order they were made. Every
+## one of them holds the same list.
+var group: Array = []
+const HERD := [Kind.DEER, Kind.RAM, Kind.ELK]
 ## Server: how much harm each player has done a great beast since it was last
 ## whole, by their lasting key; and when each was last told its hide turned
 ## their blow, or that it had seen them.
@@ -456,13 +461,69 @@ func _lie_dead(delta: float) -> void:
 			_show_state()
 		# A shadowcat comes back only in the dark.
 		if respawn_timer <= 0.0 and (kind != Kind.CAT or world.is_night()):
-			global_position = lair if kind in GREAT else world.creature_point(kind, true, tier)
+			global_position = _return_point()
 			harm.clear()
 			health = max_health()
 			gait = Gait.IDLE
 			timer = 0.0
 			alert = 0.0
 			_show_state()
+
+
+## The first of its herd or pack that is alive and wild: the rest keep to it.
+func leader():
+	for other in group:
+		if other.is_alive() and not other.is_tame():
+			return other
+	return self
+
+
+## Where it keeps to: its leader, for one of a herd, or else its ground or den.
+func ground() -> Vector3:
+	var first = leader()
+	if kind in HERD and first != self:
+		return first.global_position
+	return lair
+
+
+## How far from there it will wander. Most animals go where they like.
+func roam() -> float:
+	if kind in HERD:
+		return Balance.HERD_RANGE if leader() == self else Balance.HERD_SPREAD
+	if kind == Kind.WOLF:
+		return Balance.PACK_RANGE_NIGHT if world.is_night() else Balance.PACK_RANGE_DAY
+	if kind == Kind.BEAR:
+		return 4.0 if den_time() else Balance.BEAR_RANGE
+	return INF
+
+
+## A bear keeps to its den by night, and all winter.
+func den_time() -> bool:
+	return kind == Kind.BEAR and (world.is_night() or world.season() == 3)
+
+
+func asleep() -> bool:
+	return den_time() and owner_id == 0 and alert <= 0.0 and is_alive() and global_position.distance_to(lair) < 8.0
+
+
+## Server: the rest of the herd takes fright, or takes offence.
+func rouse_group(seconds: float) -> void:
+	for other in group:
+		if other != self and other.is_alive() and not other.is_tame() and other.global_position.distance_to(global_position) < 35.0:
+			other.alert = maxf(other.alert, seconds)
+
+
+## Server: where one comes back. One of a herd or a pack, or a bear, comes
+## back where it belongs if nobody is there to see it.
+func _return_point() -> Vector3:
+	if kind in GREAT:
+		return lair
+	if group.size() > 1 or kind == Kind.BEAR:
+		var at: Vector3 = ground()
+		var who: Dictionary = world.nearest_player(at)
+		if who["id"] == 0 or who["pos"].distance_to(at) > 60.0:
+			return Vector3(at.x, terrain.height_at(at.x, at.z), at.z)
+	return world.creature_point(kind, true, tier)
 
 
 ## Server: decide what to do and which way to go.
@@ -504,6 +565,11 @@ func _think(delta: float) -> void:
 			sight *= 1.6
 		if alert > 0.0:
 			sight *= 2.0
+		# A sleeping bear is woken by what comes close and is not quiet.
+		if asleep():
+			sight *= Balance.BEAR_SLEEP_SIGHT
+			if near["speed"] <= QUIET_SPEED:
+				sight = 0.0
 		hunting = dist > 0.01 and dist < sight and not world.near_fire(near["pos"], FIRE_FEAR) and world.town_at(near["pos"]) == ""
 		# A wolf will not close with a lit torch, unless it has been hurt.
 		if hunting and kind in LIGHT_SHY and alert <= 0.0 and world.torch_lit(near["id"]):
@@ -516,6 +582,9 @@ func _think(delta: float) -> void:
 	elif chew_timer > 0.0:
 		gait = Gait.IDLE
 	elif fleeing:
+		# One of a herd bolting sets off the rest.
+		if gait != Gait.RUN and alert <= 0.0:
+			rouse_group(6.0)
 		dir = -to_player.normalized()
 		gait = Gait.RUN
 		timer = 1.5
@@ -523,6 +592,9 @@ func _think(delta: float) -> void:
 		# One wolf starting a hunt brings the rest of the pack.
 		if gait != Gait.RUN and kind == Kind.WOLF and alert <= 0.0:
 			world.rouse_pack(self)
+		elif gait != Gait.RUN and kind == Kind.RAM and alert <= 0.0:
+			# Rams stand together.
+			rouse_group(8.0)
 		dir = to_player.normalized()
 		timer = 0.5
 		if wind > 0.0:
@@ -552,6 +624,15 @@ func _think(delta: float) -> void:
 			var a: float = rng.randf() * TAU
 			dir = Vector3(cos(a), 0.0, sin(a))
 			timer = rng.randf_range(2.0, 5.0)
+			# Strayed too far from the herd, the den, or its own ground:
+			# it turns back, more or less.
+			var back: Vector3 = ground() - global_position
+			back.y = 0.0
+			if back.length() > roam():
+				dir = back.normalized().rotated(Vector3.UP, rng.randf_range(-0.4, 0.4))
+				gait = Gait.WALK
+			elif asleep():
+				gait = Gait.IDLE
 
 	if gait != Gait.IDLE and gait != Gait.REAR and reel <= 0.0:
 		var speed: float = RUN_SPEED[kind] if gait == Gait.RUN else WALK_SPEED[kind]

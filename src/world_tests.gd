@@ -57,6 +57,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_raft(shot_path)
 	elif on["weather"]:
 		_test_weather(shot_path)
+	elif on["kinds"]:
+		_test_kinds(shot_path)
 	elif on["places"]:
 		_test_places(shot_path)
 	elif on["house"]:
@@ -1254,6 +1256,19 @@ func _test_animals() -> void:
 	print("TEST regions: %s astray=%d of %d animals" % [" ".join(parts), astray, creatures.size()])
 
 	var ram = _test_lone(CreatureScript.Kind.RAM)
+	# This is about one ram: the rest of its herd is sent off out of the way.
+	var mates: Array = ram.group
+	mates.erase(ram)
+	ram.group = [ram]
+	ram.lair = ram.global_position
+	ram.alert = 0.0
+	# It stands where it is for this: one that wandered up to the player
+	# would rightly go for them.
+	ram.gait = CreatureScript.Gait.IDLE
+	ram.timer = 10.0
+	for other in mates:
+		other.global_position = ram.global_position + Vector3(-70.0, 0.0, 0.0)
+		other.alert = 0.0
 	_test_go(ram.global_position + Vector3(8.0, 0.0, 0.0))
 	await get_tree().create_timer(2.5).timeout
 	print("TEST ram at a distance: name='%s' health_change=%.0f charging=%s" % [ram.creature_name(), player.health - 100.0, ram.gait == CreatureScript.Gait.RUN])
@@ -2783,6 +2798,166 @@ func _test_raft(shot_path: String) -> void:
 	player.global_position = camp + Vector3(0.0, 0.6, 3.0)
 	await get_tree().create_timer(0.8).timeout
 	print("TEST ashore: aboard=%s raft shown=%s overloaded=%s; a bite from a raft comes in %d%% of the time" % [player.aboard, player.raft != null and player.raft.visible, player.overloaded(), roundi(Balance.RAFT_BITE * 100.0)])
+	get_tree().quit()
+
+
+## `--test-kinds`: deer, rams, and elk are in herds that keep together and
+## bolt together; wolves share a den and range further at night; a bear
+## sleeps at its den by night and in winter; and tracks lead to all of them.
+func _test_kinds(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	time_of_day = 12.0
+	weather_timer = 100000.0
+	var K = CreatureScript.Kind
+	# How they were put down.
+	var herds := {K.DEER: 0, K.RAM: 0, K.ELK: 0, K.WOLF: 0}
+	var widest := 0.0
+	var shared := true
+	for animal in creatures:
+		if herds.has(animal.kind):
+			if animal.group[0] == animal:
+				herds[animal.kind] += 1
+			widest = maxf(widest, animal.global_position.distance_to(animal.group[0].global_position))
+			shared = shared and animal.lair == animal.group[0].lair and animal.group.size() <= Balance.GROUP_SIZE[animal.kind]
+	var wolf_dens := 0
+	for den in dens:
+		wolf_dens += 1 if den["kind"] == K.WOLF else 0
+	print("TEST herds: deer %d of %d, rams %d of %d, elk %d of %d, wolf packs %d of %d; furthest from its leader %.0f m; each shares its ground=%s; dens: wolves %d bears %d" % [herds[K.DEER], Balance.GROUP_SIZE[K.DEER], herds[K.RAM], Balance.GROUP_SIZE[K.RAM], herds[K.ELK], Balance.GROUP_SIZE[K.ELK], herds[K.WOLF], Balance.GROUP_SIZE[K.WOLF], widest, shared, wolf_dens, dens.size() - wolf_dens])
+
+	# The herd of deer nearest the start, on ground with room round it.
+	var start: Vector3 = player.global_position
+	var first = null
+	for animal in creatures:
+		if animal.kind == K.DEER and animal.group[0] == animal and (first == null or animal.lair.distance_to(start) < first.lair.distance_to(start)):
+			var room := true
+			for n in 8:
+				room = room and terrain.height_at(animal.lair.x + cos(n * TAU / 8.0) * 34.0, animal.lair.z + sin(n * TAU / 8.0) * 34.0) > 1.5
+			if room and town_at(animal.lair, 60.0) == "":
+				first = animal
+	var herd: Array = first.group
+	# One is carried off thirty metres. With the player too far to frighten
+	# it, it walks back.
+	var watch := Vector3.ZERO
+	for n in 8:
+		var at: Vector3 = first.lair + Vector3(cos(n * TAU / 8.0), 0.0, sin(n * TAU / 8.0)) * 62.0
+		if watch == Vector3.ZERO and terrain.height_at(at.x, at.z) > 1.0:
+			watch = Vector3(at.x, terrain.height_at(at.x, at.z) + 1.0, at.z)
+	player.global_position = watch
+	await get_tree().create_timer(1.5).timeout
+	var stray = herd[3]
+	stray.global_position = first.global_position + Vector3(-30.0, 0.0, 0.0)
+	stray.timer = 0.0
+	await get_tree().create_timer(1.0).timeout
+	var gap_before: float = stray.global_position.distance_to(stray.leader().global_position)
+	for tick in 30:
+		await get_tree().create_timer(1.0).timeout
+		if stray.global_position.distance_to(stray.leader().global_position) < Balance.HERD_SPREAD + 2.0:
+			break
+	var gap_after: float = stray.global_position.distance_to(stray.leader().global_position)
+	var spread := 0.0
+	for animal in herd:
+		spread = maxf(spread, animal.global_position.distance_to(first.global_position))
+	print("TEST together: watched from %.0f m, a stray %.0f m from its leader is back within %d m=%s; the herd of %d is within %.0f m of its leader, which is %.0f m from its ground" % [player.global_position.distance_to(first.lair), gap_before, roundi(Balance.HERD_SPREAD + 2.0), gap_after < Balance.HERD_SPREAD + 2.0, herd.size(), spread, first.global_position.distance_to(first.lair)])
+	if shot_path != "":
+		player.global_position = first.global_position + Vector3(0.0, 1.0, 16.0)
+		player.global_position.y = terrain.height_at(player.global_position.x, player.global_position.z) + 1.0
+		player.look_at_point(first.global_position + Vector3(0.0, 0.8, 0.0))
+		await get_tree().create_timer(1.0).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-herd.png"))
+	# The player runs at one of them: all of them bolt.
+	var target = herd[1]
+	var from: Vector3 = target.global_position + (target.global_position - first.global_position).normalized() * 13.0
+	if (target.global_position - first.global_position).length() < 0.5:
+		from = target.global_position + Vector3(13.0, 0.0, 0.0)
+	player.global_position = Vector3(from.x, terrain.height_at(from.x, from.z) + 0.6, from.z)
+	await get_tree().create_timer(0.6).timeout
+	player.look_at_point(target.global_position + Vector3(0.0, 1.0, 0.0))
+	player.driven = {"move": Vector2(0.0, -1.0), "sprint": true, "jump": false}
+	var ran := {}
+	for tick in 30:
+		await get_tree().create_timer(0.1).timeout
+		player.look_at_point(target.global_position + Vector3(0.0, 1.0, 0.0))
+		for animal in herd:
+			if animal.gait == CreatureScript.Gait.RUN:
+				ran[animal.index] = true
+	player.driven = {}
+	print("TEST bolt: the player ran at one deer and %d of %d ran" % [ran.size(), herd.size()])
+
+	# A bear: awake by day, asleep at its den by night and in winter.
+	var bear = null
+	for animal in creatures:
+		if animal.kind == K.BEAR and town_at(animal.lair, 60.0) == "" and (bear == null or animal.lair.distance_to(start) < bear.lair.distance_to(start)):
+			bear = animal
+	bear.global_position = bear.lair
+	var by_day: bool = bear.asleep()
+	var range_day: float = bear.roam()
+	season_fixed = 3
+	var in_winter: bool = bear.asleep()
+	season_fixed = 0
+	time_of_day = 0.5
+	var by_night: bool = bear.asleep()
+	var range_night: float = bear.roam()
+	# Standing still three metres from it in the dark: it sleeps on.
+	player.global_position = bear.lair + Vector3(3.0, 0.6, 0.0)
+	player.global_position.y = terrain.height_at(player.global_position.x, player.global_position.z) + 0.6
+	# Arriving out of nowhere counts as moving: let that pass.
+	await get_tree().create_timer(1.2).timeout
+	var woke := false
+	for tick in 25:
+		await get_tree().create_timer(0.1).timeout
+		woke = woke or bear.gait == CreatureScript.Gait.RUN or bear.gait == CreatureScript.Gait.REAR or bear.wind > 0.0
+	var slept_on: bool = not woke
+	var hurt_before: float = _char(1)["health"]
+	# The same place at noon.
+	time_of_day = 12.0
+	for tick in 30:
+		await get_tree().create_timer(0.1).timeout
+		woke = woke or bear.gait == CreatureScript.Gait.RUN or bear.gait == CreatureScript.Gait.REAR or bear.wind > 0.0
+	print("TEST bear: asleep by day=%s in winter=%s by night=%s; it goes %d m from its den by day and %d by night; a player standing still 3 m off at night is left alone=%s (health lost %d); at noon it goes for them=%s" % [by_day, in_winter, by_night, roundi(range_day), roundi(range_night), slept_on, roundi(100.0 - hurt_before), woke])
+	player.global_position = start
+	_char(1)["health"] = 100.0
+
+	# Wolves and their den, and the tracks that lead there.
+	var wolf = null
+	for animal in creatures:
+		if animal.kind == K.WOLF and animal.group[0] == animal and (wolf == null or animal.lair.distance_to(start) < wolf.lair.distance_to(start)):
+			# One whose tracks did not run straight into water.
+			for track in tracks:
+				if track["home"] == animal.lair:
+					wolf = animal
+					break
+	var day_range: float = wolf.roam()
+	time_of_day = 0.5
+	var night_range: float = wolf.roam()
+	time_of_day = 12.0
+	var lead_home := true
+	var kinds := {}
+	for track in tracks:
+		lead_home = lead_home and track["to"].distance_to(track["home"]) < track["at"].distance_to(track["home"])
+		kinds[CreatureScript.NAME[track["kind"]]] = true
+	var trail: Array = []
+	for track in tracks:
+		if track["home"] == wolf.lair:
+			trail.append(track)
+	var names: Array = kinds.keys()
+	names.sort()
+	print("TEST tracks: wolves go %d m from the den by day and %d by night; %d lots of tracks, of %s; every lot points nearer home=%s; the wolves' trail has %d, the first '%s'" % [roundi(day_range), roundi(night_range), tracks.size(), names, lead_home, trail.size(), track_text(trail[0]) if not trail.is_empty() else ""])
+	if shot_path != "" and not trail.is_empty():
+		var at: Vector3 = trail[0]["at"]
+		player.global_position = at + Vector3(0.0, 0.6, 0.0) - (trail[0]["to"] - at).normalized() * 2.2
+		player.global_position.y = terrain.height_at(player.global_position.x, player.global_position.z) + 0.6
+		await get_tree().create_timer(1.5).timeout
+		player.look_at_point(at + (trail[0]["to"] - at).normalized() * 0.5)
+		await get_tree().create_timer(1.0).timeout
+		print("TEST drawn: tracks near the player are drawn=%s" % (trail[0]["node"] != null))
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-tracks.png"))
+		for animal in wolf.group:
+			animal.global_position = wolf.lair + Vector3(animal.index % 3 - 1.0, 0.0, 0.5)
+		player.global_position = wolf.lair + Vector3(2.5, 1.0, 11.0)
+		player.global_position.y = terrain.height_at(player.global_position.x, player.global_position.z) + 1.0
+		player.look_at_point(wolf.lair + Vector3(0.0, 0.8, -2.0))
+		await get_tree().create_timer(0.7).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path)
 	get_tree().quit()
 
 

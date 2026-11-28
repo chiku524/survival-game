@@ -687,6 +687,33 @@ The plan above was for each game to send its keys and the server to do the walki
 - **The chances and the costs are guesses,** and whether a storm that kills fires is good to play, or only an annoyance, is not known.
 - Not played by hand.
 
+**Built next, animals after their kind:**
+
+- **Herds.** Deer are put down in fives and rams and elk in fours, each beside its herd's first animal, where before they were scattered singly. There are 52 herds of deer, 18 of rams, and 15 of elk. A herd's leader is its first animal still alive and wild; it keeps within 45 m of the herd's ground and the others within 10 m of it, turning back when they find themselves further off.
+- **A herd bolts together:** one deer or elk taking fright puts the rest within 35 m on edge, and they run from the same player. One ram going for somebody brings the rest of its herd.
+- **Dens.** Each of the 60 wolf packs and each of the 50 bears has a den, drawn as three boulders over a dark hollow a little behind where they live, solid to walk into, with bones about a wolves' den. Wolves keep within 35 m of it by day and 90 m by night; a bear within 30 m by day.
+- **Bears sleep.** By night, and all through winter, a bear goes back to its den and stays there. Asleep it sees a third as far and does not notice a player moving at a sneak or standing still. Being hurt wakes it.
+- **Coming back:** one of a herd or a pack, or a bear, that has been killed comes back with its own if no player is within 60 m of them, and otherwise somewhere out of sight as before.
+- **Tracks.** Out from each herd's ground and each den, at 25, 50, 80, 115, and 150 m along a wandering line, lie nine prints: hooves, paws, or a bear's feet. Each lot points to the one nearer in. A player who comes within 6 m is told what left them and which way they lead. There are about 640 lots; those that would lie in water end the line and none lie in a market town. They come from where the animals begin, so every game has the same and nothing is sent.
+- **Nothing else moved.** The herds' places are drawn from numbers of their own, so every tree, rock, place, town, and other animal is where it was. A wolf with no dry ground beside its pack's leader now starts where the leader does; before, it started somewhere else on the island entirely.
+- The network version is 15.
+- A new test, `--test-kinds`. There are 50 tests.
+- A herd of deer, a wolves' den with its pack, and a line of wolf prints were each looked at in a screenshot.
+
+**Known gaps in these:**
+
+- **The tracks do not move.** They are where the animals began, not where they have been, and they never fade or freshen. A herd that has been hunted out still has its tracks, and nothing an animal does leaves a mark. They lead to a place, which the animals keep to, and not to the animals.
+- **Prints are small and the grass is long.** In the meadows they are mostly hidden under the blades, and it is the line of text on walking over them that a player will notice. They were looked at once, on short grass. Hooves and a bear's prints were not looked at.
+- **A sleeping bear looks like a standing bear.** It does not lie down, and nothing shows it is asleep except that it does not move.
+- **Dens can be anywhere a wolf or bear began,** including against the edge of a market town, as the one in the screenshot is, or on a slope, or beside one of the old places. They were not checked against anything.
+- **The land between herds is emptier.** There are as many deer as before, but in 52 places and not 260. Whether that makes hunting better or the meadows feel bare is not known.
+- **Four rams at once** is a harder fight than one, in a region where one was already a risk. It was not tried.
+- **Boars, hares, and the cats are as they were.** Nothing grazes, drinks, sleeps apart from bears, or flees a predator: wolves do not hunt deer.
+- **Animals far from any player still stand as they are,** so a herd strayed apart by a chase regathers only while somebody is near enough for it to be awake.
+- **Taming one of a herd** leaves the rest keeping to their leader as before; a tamed leader hands the herd to the next. Neither was tried.
+- **Another player was never present.** Dens and tracks are made the same in every game from the same numbers, which was not checked between two games.
+- Not played by hand.
+
 ### 2.6 Towns that live (M)
 
 - **New: talking.** Chat nearby, to your civilization, and to the world, with a way to mute someone.

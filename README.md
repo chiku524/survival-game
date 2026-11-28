@@ -241,7 +241,7 @@ War between civilizations:
   ![The Pale Hunter in the ring of stones](docs/pale-hunter.png)
 
 
-- **Wolf packs:** wolves live in threes, and when one starts a hunt the others near it join in. While you feed one, the rest hold back and watch.
+- **Wolf packs:** wolves live in threes round a den, and when one starts a hunt the others near it join in. While you feed one, the rest hold back and watch.
 
 ### Regions
 
@@ -394,6 +394,18 @@ A year is twenty days: five each of spring, summer, autumn, and winter. The seas
 - The Meadowlands and the Deepwood never see snow.
 
 ![Fog in the Meadowlands](docs/fog.png)
+
+### Animals after their kind
+
+![A herd of deer in the Deepwood](docs/herd.png)
+
+- **Herds:** deer go in fives, and rams and elk in fours. Each herd has ground of its own and stays within about 45 m of it, and each animal keeps within about 10 m of the herd's leader. Startle one deer or elk and the whole herd bolts. Come too close to one ram and the rest of its herd turns on you as well.
+- **Wolf dens:** each pack of three has a den: three boulders over a dark hollow, with bones lying about. By day the pack keeps within 35 m of it. By night it ranges 90 m.
+- **Bear dens:** every bear has a den of its own and keeps within 30 m of it by day. **By night, and all winter, it goes home and sleeps.** A sleeping bear notices only what comes within about four metres and is not sneaking, so it can be crept past. Hurt it and it is awake.
+- **Tracks:** hoof prints, paw prints, and a bear's broad prints lie on the ground up to 150 m out from each herd's ground and each den. Walk over some and you are told what left them and which way they lead; each lot points to the next one nearer in, and the last points home.
+- Boars, hares, shadowcats, and snowcats live alone and go where they like, as before.
+
+![Wolf tracks](docs/tracks.png)
 
 ### Sound
 
@@ -718,6 +730,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-civs` | Self-test for a host and a client together: inviting, ranks, land that keeps others out, a second town, and an alliance |
 | `--test-death` | Self-test: use a chest, wear out and mend a tool, die, and fetch the bag |
 | `--test-places` | Self-test: twenty places, one of each kind in each region, all on dry land in the right region, wrecks on a shore, none within 110 m of another or 70 m of a town; nothing grows through one; a newcomer has heard of the nearest; a strongbox is searched once, not twice, and not from afar, opens what is written there, and leads to the nearest place not yet heard of; a second character finds the same strongbox full; walking up to a place puts it on the map; and nothing is built beside one |
+| `--test-kinds` | Self-test: deer, rams, and elk are in herds and wolves in packs, each sharing its ground; a deer carried off thirty metres walks back to its herd; running at one deer makes the herd bolt; a bear is awake by day and asleep at its den by night and in winter, leaves alone a player standing beside it in the dark, and goes for them at noon; wolves range further by night; and every lot of tracks points nearer home |
 | `--test-weather` | Self-test: the seasons fall on the right days and move the snow; rain, storm, snow, and blizzard each cost the warmth they should, in the meadows and the red hills, in spring and winter; nights are colder in winter and milder in summer; a storm puts out a fire in the open and not one under a floor; a dead fire is not a fire, cannot be lit in the storm or without wood, and is lit with one piece; and fog halves what animals see |
 | `--test-raft` | Self-test: a raft needs a workbench and is made; the same stretch of deep water is swum, and then crossed with a raft and 80 stone at about twice the speed, standing above the water, without losing warmth, and without a step the server's check would refuse; and ashore it is only a load |
 | `--test-chart` | Self-test: the map starts with the country round the start seen and a far spot not; going there uncovers it for the game and the server alike; markers are named, trimmed to twenty letters, limited to twelve, refused off the island, and taken off; a bed built is marked as where you wake; and the bag left by dying is counted as yours |
