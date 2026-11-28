@@ -322,6 +322,24 @@ const COLD_NIGHT := 0.4
 const COLD_NIGHT_SHELTERED := 0.2
 const COLD_RAIN := 0.45
 const COLD_WATER := 0.7
+## Falling snow, a storm of rain, and a storm of snow, in place of rain's.
+const COLD_SNOW := 0.3
+const COLD_STORM := 0.7
+const COLD_BLIZZARD := 0.9
+## Added where snow lies only for the season.
+const COLD_SNOW_GROUND := 0.15
+## The year: four seasons of this many days each. Snow falls, and lies, in
+## every region from the season's number upward. The night's cold is
+## multiplied by the season's.
+const SEASON_DAYS := 5
+const SEASONS := ["Spring", "Summer", "Autumn", "Winter"]
+const SNOW_LINE := [5, 5, 4, 3]
+const SEASON_NIGHT := [1.0, 0.5, 1.0, 1.5]
+## How far animals see in fog, as a share of what they see on a clear day.
+const FOG_SIGHT := 0.5
+## Seconds between a storm's tries at each fire in the open, and its chance.
+const STORM_DOUSE := 6.0
+const STORM_DOUSE_CHANCE := 0.5
 ## How much of a region's own cold a roof keeps off.
 const SHELTER_FROM_REGION := 0.5
 ## Warmth won back each second by a fire, how near the fire must be, and how

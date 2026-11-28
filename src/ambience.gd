@@ -32,6 +32,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var player = world.player
 	var wet: float = world.rain_amount
+	# Snow falls without a sound.
+	var rainy: float = wet * (1.0 - world.snow_here)
 	cover = move_toward(cover, 1.0 if player.sheltered else 0.0, delta * 2.5)
 	night = move_toward(night, 1.0 if world.is_night() else 0.0, delta * 0.15)
 
@@ -41,9 +43,9 @@ func _process(delta: float) -> void:
 		shore_target = _water_nearby(player.global_position)
 	shore = move_toward(shore, shore_target, delta * 0.6)
 
-	_level(rain, wet * (1.0 - 0.8 * cover), -9.0)
-	_level(roof, wet * cover, -7.0)
-	_level(wind, lerpf(0.35, 1.0, wet) * (1.0 - 0.5 * cover), -19.0)
+	_level(rain, rainy * (1.0 - 0.8 * cover), -9.0)
+	_level(roof, rainy * cover, -7.0)
+	_level(wind, lerpf(0.35, 1.0, maxf(rainy, world.storm_amount)) * (1.0 - 0.5 * cover), lerpf(-19.0, -12.0, world.storm_amount))
 	_level(waves, shore, -15.0)
 	_level(crickets, night * (1.0 - wet), -27.0)
 

@@ -7,6 +7,9 @@ uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D normal_a : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D normal_b : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 
+// Snow lies in every region from this one upward: the season moves it.
+uniform float snow_line = 5.0;
+
 varying vec3 wpos;
 varying vec3 wnormal;
 varying float region;
@@ -34,7 +37,7 @@ void fragment() {
 	vec3 rust = mix(vec3(0.5, 0.39, 0.2), vec3(0.44, 0.28, 0.15), n2);
 	vec3 moor = mix(vec3(0.29, 0.34, 0.27), vec3(0.23, 0.27, 0.24), n2);
 	vec3 snow = vec3(0.9, 0.92, 0.95) * mix(0.92, 1.0, n2);
-	float snowy = smoothstep(4.9, 5.2, region + edge);
+	float snowy = smoothstep(snow_line - 0.1, snow_line + 0.2, region + edge);
 	grass = mix(grass, forest, smoothstep(1.92, 2.08, region + edge));
 	grass = mix(grass, rust, smoothstep(2.92, 3.08, region + edge));
 	grass = mix(grass, moor, smoothstep(3.92, 4.08, region + edge));

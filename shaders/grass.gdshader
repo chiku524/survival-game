@@ -5,6 +5,9 @@ render_mode cull_disabled;
 
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 
+// How far the blades round the player are under snow.
+uniform float frost = 0.0;
+
 varying float tip;
 varying float patch;
 
@@ -31,6 +34,7 @@ void fragment() {
 	vec3 col = clamp(COLOR.rgb, 0.0, 1.0) * mix(0.42, 1.1, up) * mix(0.85, 1.1, patch);
 	// Tips dry out to straw.
 	col = mix(col, col * vec3(1.3, 1.15, 0.7), smoothstep(0.7, 1.0, up) * 0.5);
+	col = mix(col, vec3(0.88, 0.9, 0.93), frost * mix(0.55, 0.9, up));
 	ALBEDO = pow(col, vec3(2.2));
 	ROUGHNESS = 0.6;
 	SPECULAR = 0.25;

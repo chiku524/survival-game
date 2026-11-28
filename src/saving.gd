@@ -181,7 +181,7 @@ func _make(part: String) -> Variant:
 			dropped.append([bag.position, bag.items, bag.label, bag.time_left])
 		return {
 			"version": VERSION, "day": world.day, "time": world.time_of_day, "age": world.age, "real": world.real_days, "cal": world.cal_hours(),
-			"raining": world.raining, "weather_timer": world.weather_timer,
+			"raining": world.raining, "weather": world.weather, "weather_timer": world.weather_timer,
 			"next_structure_id": world.next_structure_id, "bags": dropped,
 			"offers": world.offers, "next_offer_id": world.next_offer_id, "last_price": world.last_price,
 			"civs": world.civ.save(), "bans": world.admin.bans,
@@ -212,6 +212,8 @@ func _make(part: String) -> Variant:
 					entry.append([node.open, node.locked])
 				elif node.kind == "sign":
 					entry.append([node.text])
+				elif node.kind == "campfire":
+					entry.append([node.lit])
 				elif node.kind == "plot":
 					# Rounded, so that a growing plot is not written every round.
 					entry.append([node.planted, roundi(node.growth * 50.0) / 50.0, ceili(node.wet / 60.0) * 60.0])
@@ -437,8 +439,8 @@ func _apply(head: Dictionary, characters: Dictionary, built: Array, stocks: Dict
 	world.day = head["day"]
 	world.time_of_day = head["time"]
 	world.age = head.get("age", 0.0)
-	world.raining = head["raining"]
-	world.rain_amount = 1.0 if world.raining else 0.0
+	world.weather = head.get("weather", world.W_RAIN if head["raining"] else world.W_CLEAR)
+	world.settle_weather()
 	world.weather_timer = head["weather_timer"]
 	for entry in built:
 		world._add_structure(entry[0], entry[1], entry[2], entry[3], 0)
@@ -457,6 +459,10 @@ func _apply(head: Dictionary, characters: Dictionary, built: Array, stocks: Dict
 		elif entry.size() > 9 and entry[9] != null and node.kind == "sign":
 			node.text = entry[9][0]
 			node.show_text()
+		elif entry.size() > 9 and entry[9] != null and node.kind == "campfire":
+			if not entry[9][0]:
+				node.set_lit(false)
+				world.fires.erase(node.id)
 		elif entry.size() > 9 and entry[9] != null:
 			node.planted = entry[9][0]
 			node.growth = entry[9][1]

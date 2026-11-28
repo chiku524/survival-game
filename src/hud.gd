@@ -208,10 +208,10 @@ func _process(_delta: float) -> void:
 		pack_weight.add_theme_color_override("font_color", Ui.BAD if heavy else Ui.DIM)
 
 
-func set_clock(day: int, time_of_day: float, status: String) -> void:
+func set_clock(day: int, time_of_day: float, status: String, season: String = "") -> void:
 	var hours: int = int(time_of_day)
 	var minutes: int = int(fmod(time_of_day, 1.0) * 60.0)
-	clock_label.text = "Day %d   %02d:%02d" % [day, hours, minutes]
+	clock_label.text = "Day %d%s   %02d:%02d" % [day, ", " + season if season != "" else "", hours, minutes]
 	place_label.text = status
 	place_label.visible = status != ""
 

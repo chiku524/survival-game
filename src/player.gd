@@ -721,7 +721,10 @@ func _interact() -> void:
 		if obj.has_method("structure_kind"):
 			match obj.structure_kind():
 				"campfire":
-					_cook()
+					if obj.lit:
+						_cook()
+					else:
+						world.request("light", obj.id)
 					return
 				"chest":
 					world.request("chest_open", obj.id)

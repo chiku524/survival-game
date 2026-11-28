@@ -55,6 +55,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_chart(shot_path)
 	elif on["raft"]:
 		_test_raft(shot_path)
+	elif on["weather"]:
+		_test_weather(shot_path)
 	elif on["places"]:
 		_test_places(shot_path)
 	elif on["house"]:
@@ -2781,6 +2783,123 @@ func _test_raft(shot_path: String) -> void:
 	player.global_position = camp + Vector3(0.0, 0.6, 3.0)
 	await get_tree().create_timer(0.8).timeout
 	print("TEST ashore: aboard=%s raft shown=%s overloaded=%s; a bite from a raft comes in %d%% of the time" % [player.aboard, player.raft != null and player.raft.visible, player.overloaded(), roundi(Balance.RAFT_BITE * 100.0)])
+	get_tree().quit()
+
+
+## `--test-weather`: the seasons, what each kind of weather costs in warmth,
+## a storm putting out a fire in the open and not one under a roof, the
+## fire lit again, and fog shortening what animals see.
+func _test_weather(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	time_of_day = 12.0
+	weather_timer = 100000.0
+	var c: Dictionary = _char(1)
+	var camp: Vector3 = _test_camp()
+	var year: Array = []
+	for d in [0, 4, 5, 10, 15, 19, 20]:
+		day = d
+		year.append("day %d %s, snow from region %d up" % [d, Balance.SEASONS[season()], snow_line()])
+	day = 0
+	print("TEST seasons: %s" % "; ".join(year))
+
+	# Somewhere dry in the third region, which is under snow only in winter.
+	var hills := Vector3.ZERO
+	for ring in range(1, 200):
+		for n in 24:
+			var at := Vector3(cos(n * TAU / 24.0) * ring * 20.0, 0.0, sin(n * TAU / 24.0) * ring * 20.0)
+			if hills == Vector3.ZERO and terrain.region_at(at.x, at.z) == 3 and terrain.height_at(at.x, at.z) > terrain.water_level + 3.0:
+				hills = Vector3(at.x, terrain.height_at(at.x, at.z), at.z)
+	var lines: Array = []
+	for spot in [["meadows", camp], ["red hills", hills]]:
+		for s in [0, 3]:
+			season_fixed = s
+			var row: Array = []
+			for w in [W_CLEAR, W_RAIN, W_STORM]:
+				weather = w
+				settle_weather()
+				c["warmth"] = 80.0
+				c["shelter_timer"] = 10.0
+				c["sheltered"] = false
+				_tick_warmth(1, c, spot[1], 1.0)
+				row.append("%.2f" % (80.0 - c["warmth"]))
+			lines.append("%s in %s (snow=%s): clear %s, falling %s, storm %s" % [spot[0], Balance.SEASONS[s].to_lower(), snows_at(spot[1]), row[0], row[1], row[2]])
+	weather = W_CLEAR
+	settle_weather()
+	time_of_day = 0.5
+	var nights: Array = []
+	for s in 4:
+		season_fixed = s
+		c["warmth"] = 80.0
+		c["shelter_timer"] = 10.0
+		_tick_warmth(1, c, camp, 1.0)
+		nights.append("%.2f" % (80.0 - c["warmth"]))
+	time_of_day = 12.0
+	season_fixed = 0
+	c["warmth"] = 100.0
+	print("TEST cold a second: %s; a night in the meadows by season %s" % ["; ".join(lines), nights])
+
+	# Two fires, one with a floor built over it.
+	player.global_position = camp + Vector3(0.0, 0.6, 3.0)
+	request("test_set", {"Wood": 10, "Stone": 6})
+	await get_tree().create_timer(0.3).timeout
+	var spots: Array = [camp + Vector3(-3.0, 0.0, 0.0), camp + Vector3(3.0, 0.0, 0.0)]
+	var ids: Array = []
+	for at in spots:
+		at.y = terrain.height_at(at.x, at.z)
+		request_place("campfire", at, 0.0)
+		ids.append(next_structure_id - 1)
+	var lid: int = next_structure_id
+	next_structure_id += 1
+	cl_structure_add.rpc(lid, "floor", structures[ids[1]].position + Vector3(0.0, 3.0, 0.0), 0.0, 1)
+	await get_tree().create_timer(0.4).timeout
+	var roofs: Array = [_roofed(structures[ids[0]].position), _roofed(structures[ids[1]].position)]
+	weather = W_STORM
+	settle_weather()
+	var rounds := 0
+	while structures[ids[0]].lit and rounds < 40:
+		_douse()
+		rounds += 1
+	for i in 20:
+		_douse()
+	var open_fire = structures[ids[0]]
+	print("TEST storm: roof over them %s; the open fire lit=%s after %s, the roofed one lit=%s; fire near the open one=%s near the roofed one=%s; prompt '%s'" % [roofs, open_fire.lit, "a few tries" if rounds < 40 else "forty tries", structures[ids[1]].lit, near_fire(open_fire.position, 2.0), near_fire(structures[ids[1]].position, 2.0), open_fire.prompt_text()])
+	if shot_path != "":
+		player.look_at_point(open_fire.position + Vector3(0.0, 0.4, 0.0))
+		await get_tree().create_timer(2.5).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-storm.png"))
+	var said: Array = []
+	request("light", ids[0])
+	await get_tree().create_timer(0.2).timeout
+	said.append(player.message)
+	weather = W_CLEAR
+	settle_weather()
+	request("light", ids[0])
+	await get_tree().create_timer(0.2).timeout
+	said.append(player.message)
+	request("test_set", {"Wood": 3})
+	await get_tree().create_timer(0.2).timeout
+	request("light", ids[0])
+	await get_tree().create_timer(0.2).timeout
+	said.append(player.message)
+	print("TEST relit: in the storm '%s'; with no wood '%s'; with wood '%s' lit=%s wood left %d" % [said[0], said[1], said[2], open_fire.lit, player.count("Wood")])
+
+	weather = W_FOG
+	settle_weather()
+	print("TEST fog: animals see %d%% as far; in clear weather %d%%" % [roundi(sight_scale() * 100.0), 100])
+	if shot_path != "":
+		await get_tree().create_timer(2.0).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-fog.png"))
+		# Winter in the red hills, with snow coming down.
+		season_fixed = 3
+		weather = W_RAIN
+		player.global_position = hills + Vector3(0.0, 1.0, 0.0)
+		settle_weather()
+		await get_tree().create_timer(5.0).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path)
+		weather = W_STORM
+		settle_weather()
+		await get_tree().create_timer(4.0).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-blizzard.png"))
 	get_tree().quit()
 
 

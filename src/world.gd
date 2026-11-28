@@ -184,6 +184,29 @@ var raining := false
 var rain_amount := 0.0
 var weather_timer := 0.0
 var rain: GPUParticles3D
+## What the sky is doing, decided by the server: clear, rain, a storm, or
+## fog. What falls is snow where snow lies (see `snow_line`).
+const W_CLEAR := 0
+const W_RAIN := 1
+const W_STORM := 2
+const W_FOG := 3
+var weather := 0:
+	set(value):
+		weather = value
+		raining = value == W_RAIN or value == W_STORM
+var storm_amount := 0.0
+var fog_amount := 0.0
+var snow: GPUParticles3D
+var rain_fall: ParticleProcessMaterial
+## This game only: how far it is snowing, not raining, where the player is,
+## and the snow line the ground is drawn with.
+var snow_here := 0.0
+var snow_shown := 5.0
+var flash := 0.0
+var thunder_timer := 8.0
+var douse_timer := 0.0
+## Set by `--season=` and by tests: the season whatever the day.
+var season_fixed := -1
 var ambience
 
 ## Set by the menu: throw away the saved world and start again.
@@ -343,6 +366,7 @@ func _ready() -> void:
 	var test_gather := false
 	var test_chart := false
 	var test_raft := false
+	var test_weather := false
 	var test_places := false
 	var test_house := false
 	var third_view := false
@@ -351,7 +375,7 @@ func _ready() -> void:
 	var save_arg := ""
 	var profile := ""
 	var time_arg := -1.0
-	var rain_arg := false
+	var weather_arg := 0
 	weather_timer = live_rng.randf_range(150.0, 360.0)
 	var look_at := -1
 	var show_menu := false
@@ -443,6 +467,8 @@ func _ready() -> void:
 			test_chart = true
 		elif arg == "--test-raft":
 			test_raft = true
+		elif arg == "--test-weather":
+			test_weather = true
 		elif arg == "--test-places":
 			test_places = true
 		elif arg == "--test-house":
@@ -481,11 +507,12 @@ func _ready() -> void:
 			test_taming = true
 		elif arg == "--test-fishing":
 			test_fishing = true
-		elif arg == "--rain":
-			rain_arg = true
-			raining = true
-			rain_amount = 1.0
+		elif arg in ["--rain", "--storm", "--fog"]:
+			weather_arg = ["--rain", "--storm", "--fog"].find(arg) + 1
+			weather = weather_arg
 			weather_timer = 100000.0
+		elif arg.begins_with("--season="):
+			season_fixed = clampi(int(arg.trim_prefix("--season=")), 0, 3)
 		elif arg == "--menu":
 			show_menu = true
 		elif arg == "--stats":
@@ -571,13 +598,14 @@ func _ready() -> void:
 	player.hud = hud
 	add_child(hud)
 	_build_rain()
+	_build_snow()
 	_update_sky()
 	ambience = AmbienceScript.new()
 	ambience.world = self
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -597,10 +625,10 @@ func _ready() -> void:
 				get_tree().quit(1)
 		if time_arg >= 0.0:
 			time_of_day = time_arg
-		if rain_arg:
-			raining = true
-			rain_amount = 1.0
+		if weather_arg > 0:
+			weather = weather_arg
 			weather_timer = 100000.0
+		settle_weather()
 		if dedicated:
 			# Nobody plays on this game; keep its player out of the world.
 			Engine.max_fps = 60
@@ -622,7 +650,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -658,6 +686,8 @@ func _process(delta: float) -> void:
 		time_of_day -= 24.0
 		day += 1
 	rain_amount = move_toward(rain_amount, 1.0 if raining else 0.0, delta / 12.0)
+	storm_amount = move_toward(storm_amount, 1.0 if weather == W_STORM else 0.0, delta / 10.0)
+	fog_amount = move_toward(fog_amount, 1.0 if weather == W_FOG else 0.0, delta / 20.0)
 	# A new day, or pieces newly here: show how weathered each one is.
 	if weather_day != cal_day() and not dedicated:
 		weather_day = cal_day()
@@ -665,9 +695,7 @@ func _process(delta: float) -> void:
 			node.show_wear(weather_day)
 	# A server with nobody at it has no sky, rain, or display to keep up.
 	if not dedicated:
-		rain.emitting = rain_amount > 0.03
-		rain.amount_ratio = rain_amount
-		rain.global_position = player.global_position + Vector3(0.0, 11.0, 0.0)
+		_show_weather(delta)
 		_update_sky()
 		var land: Dictionary = claim_at(player.global_position)
 		var place: String = terrain.REGION_NAME[maxi(player.region, 1)]
@@ -679,7 +707,7 @@ func _process(delta: float) -> void:
 		elif not land.is_empty():
 			place = "Land of %s" % land["name"]
 		var where: String = "%s   facing %s" % [place, player.heading()]
-		hud.set_clock(day, time_of_day, (where + "\n" + status_line()).strip_edges())
+		hud.set_clock(day, time_of_day, (where + "\n" + status_line()).strip_edges(), Balance.SEASONS[season()])
 		_grow_pieces(delta)
 
 	if is_host:
@@ -889,6 +917,129 @@ func pet_kill(owner_id: int, victim) -> void:
 func torch_lit(id: int) -> bool:
 	var c = _char(id)
 	return c != null and shown.get(id, "") == "Torch" and Items.has(c["inventory"], "Torch")
+
+
+## The season: 0 spring, 1 summer, 2 autumn, 3 winter.
+func season() -> int:
+	if season_fixed >= 0:
+		return season_fixed
+	return posmod(floori(cal_day() / float(Balance.SEASON_DAYS)), 4)
+
+
+## Snow falls and lies in every region from this one upward.
+func snow_line() -> int:
+	return Balance.SNOW_LINE[season()]
+
+
+func snows_at(at: Vector3) -> bool:
+	return terrain.region_at(at.x, at.z) >= snow_line()
+
+
+## How far animals see, as a share of a clear day's.
+func sight_scale() -> float:
+	return lerpf(1.0, Balance.FOG_SIGHT, fog_amount)
+
+
+## Everything that eases towards the weather is put where it is going: at
+## the start, on joining, and in tests.
+func settle_weather() -> void:
+	rain_amount = 1.0 if raining else 0.0
+	storm_amount = 1.0 if weather == W_STORM else 0.0
+	fog_amount = 1.0 if weather == W_FOG else 0.0
+	snow_shown = snow_line()
+	if player != null and player.is_inside_tree():
+		snow_here = 1.0 if snows_at(player.global_position) else 0.0
+
+
+## This game: what is seen of the weather where the player is.
+func _show_weather(delta: float) -> void:
+	snow_here = move_toward(snow_here, 1.0 if snows_at(player.global_position) else 0.0, delta / 4.0)
+	snow_shown = move_toward(snow_shown, float(snow_line()), delta * 0.4)
+	var falling_rain: float = rain_amount * (1.0 - snow_here)
+	var falling_snow: float = rain_amount * snow_here
+	rain.emitting = falling_rain > 0.03
+	rain.amount_ratio = falling_rain
+	rain.global_position = player.global_position + Vector3(0.0, 11.0, 0.0)
+	# A storm drives the rain sideways.
+	rain_fall.direction = Vector3(lerpf(0.08, 0.5, storm_amount), -1.0, 0.0)
+	snow.emitting = falling_snow > 0.03
+	snow.amount_ratio = falling_snow * lerpf(0.4, 1.0, storm_amount)
+	snow.global_position = player.global_position + Vector3(0.0, 9.0, 0.0)
+	snow.process_material.direction = Vector3(lerpf(0.15, 1.2, storm_amount), -1.0, 0.1)
+	snow.process_material.initial_velocity_min = lerpf(2.2, 6.0, storm_amount)
+	snow.process_material.initial_velocity_max = lerpf(3.2, 8.0, storm_amount)
+	if terrain.soil != null:
+		terrain.soil.set_shader_parameter("snow_line", snow_shown)
+	if terrain.grass_mat != null:
+		terrain.grass_mat.set_shader_parameter("frost", snow_here)
+	# Lightning, in a storm of rain.
+	flash = move_toward(flash, 0.0, delta * 3.5)
+	if storm_amount > 0.6 and snow_here < 0.5:
+		thunder_timer -= delta
+		if thunder_timer <= 0.0:
+			thunder_timer = randf_range(6.0, 18.0)
+			flash = 1.0
+			Sounds.play(self, "thunder", randf_range(-12.0, -4.0), randf_range(0.8, 1.1))
+
+
+## This game: a line when a storm or fog comes in.
+func _announce_weather() -> void:
+	if dedicated or testing:
+		return
+	if weather == W_STORM:
+		player.show_message("A storm is breaking. A fire in the open will not last", 4.0)
+	elif weather == W_FOG:
+		player.show_message("Fog is settling over the island", 4.0)
+
+
+## Server: true if something built stands over this spot.
+func _roofed(at: Vector3) -> bool:
+	var from: Vector3 = at + Vector3(0.0, 1.0, 0.0)
+	var query := PhysicsRayQueryParameters3D.create(from, from + Vector3(0.0, 8.0, 0.0))
+	query.exclude = [player.get_rid()]
+	var above: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+	return not above.is_empty() and above["collider"].has_method("structure_kind")
+
+
+## Server: a storm tries each fire that has no roof over it.
+func _douse() -> void:
+	for id in fires.keys():
+		if live_rng.randf() < Balance.STORM_DOUSE_CHANCE and not _roofed(fires[id]):
+			cl_fire.rpc(id, false)
+
+
+## Everyone: a campfire goes out, or is lit again.
+@rpc("authority", "call_local", "reliable")
+func cl_fire(id: int, lit: bool) -> void:
+	if not structures.has(id) or structures[id].kind != "campfire":
+		return
+	structures[id].set_lit(lit)
+	if lit:
+		fires[id] = structures[id].position
+	else:
+		fires.erase(id)
+
+
+## Server: the weather turns.
+func _turn_weather() -> void:
+	if raining or weather != W_CLEAR:
+		weather = W_CLEAR
+		weather_timer = live_rng.randf_range(220.0, 460.0)
+	else:
+		var roll: float = live_rng.randf()
+		# Tests that run long enough to see the weather turn get plain rain.
+		if testing or roll < 0.55:
+			weather = W_RAIN
+			weather_timer = live_rng.randf_range(70.0, 150.0)
+		elif roll < 0.78:
+			weather = W_STORM
+			weather_timer = live_rng.randf_range(60.0, 110.0)
+		else:
+			weather = W_FOG
+			weather_timer = live_rng.randf_range(100.0, 200.0)
+	douse_timer = Balance.STORM_DOUSE
+	time_timer = 0.0
+	_announce_weather()
 
 
 ## True if a campfire is burning within `radius` of the point.
@@ -1716,7 +1867,7 @@ func _admit(id: int, clean: String, key: String) -> void:
 
 	var built: Array = []
 	for node in structures.values():
-		built.append([node.id, node.kind, node.position, node.rotation.y, node.owner_id, node.health, node.since])
+		built.append([node.id, node.kind, node.position, node.rotation.y, node.owner_id, node.health, node.since, node.lit])
 	var tamed: Array = []
 	for animal in creatures:
 		if animal.is_tame():
@@ -1725,7 +1876,7 @@ func _admit(id: int, clean: String, key: String) -> void:
 	for bag in bags.values():
 		dropped.append([bag.id, bag.position, bag.label])
 	var you := {"inventory": c["inventory"], "wear": c["wear"], "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "marks": c["marks"], "bed": c["bed"], "chart": c["chart"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
-	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "shown": shown, "built": built, "tamed": tamed, "rain": raining, "you": you, "civs": civ.public()})
+	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "shown": shown, "built": built, "tamed": tamed, "weather": weather, "you": you, "civs": civ.public()})
 	for plot in plots.values():
 		cl_plot.rpc_id(id, plot.id, plot.planted, plot.growth, plot.wet > 0.0)
 	if c.get("meal", "") != "":
@@ -1747,8 +1898,8 @@ func _admit(id: int, clean: String, key: String) -> void:
 func cl_world_state(state: Dictionary) -> void:
 	day = state["day"]
 	time_of_day = state["time"]
-	raining = state["rain"]
-	rain_amount = 1.0 if raining else 0.0
+	weather = state["weather"]
+	settle_weather()
 	shown = state["shown"]
 	var names: Dictionary = state["names"]
 	for id in names:
@@ -1757,6 +1908,8 @@ func cl_world_state(state: Dictionary) -> void:
 		_add_structure(entry[0], entry[1], entry[2], entry[3], entry[4])
 		structures[entry[0]].health = entry[5]
 		structures[entry[0]].since = entry[6]
+		if not entry[7]:
+			cl_fire(entry[0], false)
 	for entry in state["tamed"]:
 		cl_creature_owner(entry[0], entry[1], entry[2], entry[3])
 	cl_civs(state["civs"])
@@ -2420,10 +2573,12 @@ func cl_creatures(data: PackedFloat32Array) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func cl_time(new_day: int, new_time: float, new_raining: bool) -> void:
+func cl_time(new_day: int, new_time: float, new_weather: int) -> void:
 	day = new_day
 	time_of_day = new_time
-	raining = new_raining
+	if new_weather != weather:
+		weather = new_weather
+		_announce_weather()
 
 
 # --- Server decisions -------------------------------------------------------
@@ -2816,7 +2971,8 @@ func _grow_crops(step: float) -> void:
 	for plot in plots.values():
 		var stage: int = plot.crop_stage()
 		var was_wet: bool = plot.wet > 0.0
-		if raining:
+		# Rain waters a plot; snow does not.
+		if raining and not snows_at(plot.position):
 			plot.wet = maxf(plot.wet, Balance.CROP_RAIN_WET + step)
 		var wet_time: float = minf(plot.wet, step)
 		plot.wet = maxf(plot.wet - step, 0.0)
@@ -3106,14 +3262,22 @@ func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float) -> void:
 		c["sheltered"] = not above.is_empty() and above["collider"].has_method("structure_kind")
 
 	var cold: float = 0.0
+	var region: int = terrain.region_at(pos.x, pos.z)
+	var snowy: bool = region >= snow_line()
 	if is_night():
-		cold += Balance.COLD_NIGHT_SHELTERED if c["sheltered"] else Balance.COLD_NIGHT
+		cold += (Balance.COLD_NIGHT_SHELTERED if c["sheltered"] else Balance.COLD_NIGHT) * Balance.SEASON_NIGHT[season()]
 	if rain_amount > 0.3 and not c["sheltered"]:
-		cold += Balance.COLD_RAIN
+		if weather == W_STORM:
+			cold += Balance.COLD_BLIZZARD if snowy else Balance.COLD_STORM
+		else:
+			cold += Balance.COLD_SNOW if snowy else Balance.COLD_RAIN
 	if terrain.water_level - pos.y > 0.5:
 		cold += Balance.COLD_WATER
-	# The moor is chilly and the peaks are freezing, day and night.
-	var harsh: float = REGION_COLD[terrain.region_at(pos.x, pos.z)]
+	# The moor is chilly and the peaks are freezing, day and night, and so
+	# is any ground the season has put under snow.
+	var harsh: float = REGION_COLD[region]
+	if snowy and region < terrain.REGIONS:
+		harsh += Balance.COLD_SNOW_GROUND
 	cold += harsh * (Balance.SHELTER_FROM_REGION if c["sheltered"] else 1.0)
 	cold *= Items.protection(c["inventory"], "insulation")
 	if c.get("meal", "") == "warm":
@@ -3635,6 +3799,18 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 					c["thirst"] = minf(c["thirst"] + Items.ITEMS["Full Waterskin"]["drink"], 100.0)
 					_push_inventory(peer)
 					_notice(peer, "You drink from your waterskin")
+		"light":
+			if typeof(arg) != TYPE_INT or not structures.has(arg) or structures[arg].kind != "campfire" or structures[arg].lit or structures[arg].position.distance_to(pos) > 6.0:
+				return
+			if weather == W_STORM and not _roofed(structures[arg].position):
+				_notice(peer, "The storm will not let it catch. It needs a roof over it")
+			elif not Items.has(inv, "Wood"):
+				_notice(peer, "You need a piece of wood to relight it")
+			else:
+				inv["Wood"] -= 1
+				_push_inventory(peer)
+				cl_fire.rpc(arg, true)
+				_notice(peer, "The fire catches")
 		"bandage":
 			var dressing: String = Items.best_heal(inv, 100.0 - c["health"])
 			if typeof(arg) == TYPE_STRING and Items.has(inv, arg) and Items.ITEMS.get(arg, {}).has("heals"):
@@ -3937,9 +4113,12 @@ func _server_tick(delta: float) -> void:
 
 	weather_timer -= delta
 	if weather_timer <= 0.0:
-		raining = not raining
-		weather_timer = live_rng.randf_range(70.0, 150.0) if raining else live_rng.randf_range(220.0, 460.0)
-		time_timer = 0.0
+		_turn_weather()
+	if weather == W_STORM:
+		douse_timer -= delta
+		if douse_timer <= 0.0:
+			douse_timer = Balance.STORM_DOUSE
+			_douse()
 
 	wake_timer -= delta
 	if wake_timer <= 0.0:
@@ -3957,7 +4136,7 @@ func _server_tick(delta: float) -> void:
 	time_timer -= delta
 	if time_timer <= 0.0:
 		time_timer = TIME_SYNC_INTERVAL
-		cl_time.rpc(day, time_of_day, raining)
+		cl_time.rpc(day, time_of_day, weather)
 
 
 ## Which square of a grid a place is in. Sorting things into squares as wide
@@ -4230,7 +4409,7 @@ func _update_sky() -> void:
 	var warmth: float = 1.0 - clampf(elevation * 3.0, 0.0, 1.0)
 
 	sun.rotation_degrees = Vector3(-(time_of_day - 6.0) / 24.0 * 360.0, 35.0, 0.0)
-	sun.light_energy = daylight * 1.9 * (1.0 - 0.7 * rain_amount)
+	sun.light_energy = daylight * 1.9 * (1.0 - 0.7 * rain_amount - 0.15 * storm_amount) * (1.0 - 0.5 * fog_amount)
 	sun.light_color = Color(1.0, 0.95, 0.86).lerp(Color(1.0, 0.55, 0.3), warmth)
 	sun.visible = daylight > 0.01
 	moon.light_energy = (1.0 - daylight) * 0.28
@@ -4241,24 +4420,30 @@ func _update_sky() -> void:
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
 	sky_mat.ground_bottom_color = Color(0.02, 0.03, 0.05).lerp(Color(0.2, 0.3, 0.36), daylight)
 	env.fog_light_color = sky_mat.sky_horizon_color
-	env.ambient_light_energy = lerpf(0.42, 1.15, daylight)
+	env.ambient_light_energy = lerpf(0.42, 1.15, daylight) + flash * 3.0
 	env.ambient_light_color = Color(0.3, 0.37, 0.55).lerp(Color(0.7, 0.76, 0.82), daylight)
 
 	var cloud: Color = Color(0.07, 0.08, 0.13).lerp(Color(1.0, 1.0, 1.0), daylight)
 	cloud = cloud.lerp(Color(1.0, 0.68, 0.5), warmth * daylight * 0.6)
 
 	# Rain: a grey sky, thick dark cloud, heavy haze, and no stars.
-	var grey: Color = Color(0.03, 0.035, 0.045).lerp(Color(0.42, 0.45, 0.5), daylight)
-	sky_mat.sky_top_color = sky_mat.sky_top_color.lerp(grey, rain_amount * 0.85)
-	sky_mat.sky_horizon_color = sky_mat.sky_horizon_color.lerp(grey.lightened(0.15), rain_amount * 0.85)
+	# A storm is darker; fog is a pale veil over everything, thick enough
+	# to lose a tree in; a storm of snow is nearly as thick.
+	var grey: Color = Color(0.03, 0.035, 0.045).lerp(Color(0.42, 0.45, 0.5), daylight).darkened(0.4 * storm_amount)
+	var pale: Color = Color(0.05, 0.055, 0.065).lerp(Color(0.74, 0.77, 0.8), daylight)
+	var veil: Color = grey.lerp(pale, fog_amount / maxf(fog_amount + rain_amount, 0.001))
+	var dull: float = maxf(rain_amount * 0.85, fog_amount * 0.95)
+	sky_mat.sky_top_color = sky_mat.sky_top_color.lerp(veil, dull).lerp(Color(0.85, 0.88, 1.0), flash * 0.6)
+	sky_mat.sky_horizon_color = sky_mat.sky_horizon_color.lerp(veil.lightened(0.15), dull)
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
 	env.fog_light_color = sky_mat.sky_horizon_color
-	env.fog_density = lerpf(HAZE, 0.006, rain_amount)
-	env.volumetric_fog_density = lerpf(MIST, 0.02, rain_amount) * lerpf(1.0, 2.5, warmth * daylight)
-	sky_mat.sky_cover_modulate = Color(1.0, 1.0, 1.0, (1.0 - daylight) * (1.0 - rain_amount))
-	cloud = cloud.lerp(grey.lightened(0.1), rain_amount * 0.8)
+	var thick: float = maxf(fog_amount, storm_amount * snow_here * 0.7)
+	env.fog_density = lerpf(lerpf(HAZE, 0.006, rain_amount), 0.03, thick)
+	env.volumetric_fog_density = lerpf(lerpf(MIST, 0.02, rain_amount) * lerpf(1.0, 2.5, warmth * daylight), 0.045, thick)
+	sky_mat.sky_cover_modulate = Color(1.0, 1.0, 1.0, (1.0 - daylight) * (1.0 - maxf(rain_amount, fog_amount)))
+	cloud = cloud.lerp(grey.lightened(0.1), rain_amount * 0.8).lerp(pale, fog_amount * 0.7).lerp(Color(1.0, 1.0, 1.0), flash * 0.5)
 	cloud_mat.set_shader_parameter("cloud_color", Vector3(cloud.r, cloud.g, cloud.b))
-	cloud_mat.set_shader_parameter("cover", rain_amount)
+	cloud_mat.set_shader_parameter("cover", maxf(rain_amount, fog_amount * 0.7))
 
 
 ## A night sky: a few thousand stars of varying brightness.
@@ -4301,6 +4486,7 @@ func _build_rain() -> void:
 	fall.gravity = Vector3(0.0, -6.0, 0.0)
 	fall.collision_mode = ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT
 
+	rain_fall = fall
 	rain = GPUParticles3D.new()
 	rain.amount = 3500
 	rain.lifetime = 0.6
@@ -4310,6 +4496,41 @@ func _build_rain() -> void:
 	rain.visibility_aabb = AABB(Vector3(-20.0, -20.0, -20.0), Vector3(40.0, 40.0, 40.0))
 	rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(rain)
+
+
+## Flakes of snow that drift down around the player and stop at roofs.
+func _build_snow() -> void:
+	var flake := StandardMaterial3D.new()
+	flake.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flake.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	flake.albedo_color = Color(0.96, 0.97, 1.0, 0.85)
+	flake.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.05, 0.05)
+	quad.material = flake
+
+	var fall := ParticleProcessMaterial.new()
+	fall.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	fall.emission_box_extents = Vector3(18.0, 0.5, 18.0)
+	fall.direction = Vector3(0.15, -1.0, 0.1)
+	fall.spread = 14.0
+	fall.initial_velocity_min = 2.2
+	fall.initial_velocity_max = 3.2
+	fall.gravity = Vector3(0.0, -0.4, 0.0)
+	fall.turbulence_enabled = true
+	fall.turbulence_noise_strength = 0.6
+	fall.turbulence_noise_scale = 4.0
+	fall.collision_mode = ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT
+
+	snow = GPUParticles3D.new()
+	snow.amount = 5000
+	snow.lifetime = 4.5
+	snow.process_material = fall
+	snow.draw_pass_1 = quad
+	snow.emitting = false
+	snow.visibility_aabb = AABB(Vector3(-24.0, -24.0, -24.0), Vector3(48.0, 48.0, 48.0))
+	snow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(snow)
 
 
 ## Players start in a ring around the spawn so they do not overlap.

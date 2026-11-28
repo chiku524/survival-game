@@ -661,6 +661,32 @@ The plan above was for each game to send its keys and the server to do the walki
 - The speed and the cost are guesses.
 - Not played by hand.
 
+**Built next, seasons and weather:**
+
+- **Three kinds of weather** where there was one. After a clear spell the server picks rain (55 in 100), a storm (23), or fog (22), and everyone has the same.
+- **A storm** is darker and colder than rain (0.7 warmth a second against 0.45), with driven rain, wind, lightning, and thunder. Every six seconds it tries each campfire, and one with nothing built over it has an even chance of going out. A dead fire is not a fire to anything: warmth, cooking, and animals' fear all ask whether one is burning. It is relit with E and one piece of wood, and in a storm only under a roof. Whether a fire burns is saved and is told to those who join.
+- **Fog** thickens the air until a tree forty metres off is a shadow, and animals see half as far in it.
+- **A year of four seasons,** five days each, shown beside the day. On a server that keeps real days a season is five real days.
+- **Snow moves with the season.** It lies and falls in every region from a line upward: the peaks alone in spring and summer, the Ironmoor too in autumn, and the Red Hills too in winter. There the ground and the grass are white, what falls is snow, the ground costs 0.15 warmth a second more, falling snow costs 0.3 where rain costs 0.45, and a storm is a blizzard at 0.9 that is nearly as thick as fog. Snow does not water a plot.
+- **Nights** are half as cold in summer and half as cold again in winter.
+- The network version is 14.
+- A new test, `--test-weather`. There are 49 tests.
+- A storm with a dead fire, fog, winter snow in the Red Hills, and a blizzard there were each looked at in a screenshot.
+
+**Known gaps in these:**
+
+- **Only the ground and the grass turn white.** Trees, rocks, bushes, houses, and the old places stand as they did, with no snow on them, and the water does not freeze. The peaks' trees were made for snow; the Red Hills' are red-leaved over white ground.
+- **The grass whitens by where the player stands,** not by where the grass is. Looking across a snow line, the blades on the far side are the wrong colour until it is crossed, over about four seconds.
+- **The weather is one for the whole island.** A storm in the south is a storm in the north. Only what falls differs.
+- **A season changes little in the Meadowlands and the Deepwood:** the nights, and nothing else. Crops grow the same all year, animals do not change with the season, and the days are the same length.
+- **Lightning strikes nothing.** It is a flash and a sound. The thunder was made from noise and never listened to, like every sound here.
+- **A storm does nothing to a raft, a torch, or a furnace,** and fishing is the same in any weather.
+- **The message when a storm or fog comes in was never seen on screen,** since tests are told nothing, and the weather turning by itself was not waited for: the test sets it.
+- **Another player was never present.** That a fire going out reaches somebody who has joined, and one who joins later, was written and not run. The saving of a dead fire was not read back by a test either.
+- **A fire under a floor counts as roofed; a fire beside a wall does not.** A tree is no shelter.
+- **The chances and the costs are guesses,** and whether a storm that kills fires is good to play, or only an annoyance, is not known.
+- Not played by hand.
+
 ### 2.6 Towns that live (M)
 
 - **New: talking.** Chat nearby, to your civilization, and to the world, with a way to mute someone.

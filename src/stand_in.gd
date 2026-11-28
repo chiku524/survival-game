@@ -310,5 +310,9 @@ func cl_structure_hit(_id: int, _health: float) -> void:
 	pass
 
 
-func cl_time(_new_day: int, _new_time: float, _new_raining: bool) -> void:
+func cl_time(_new_day: int, _new_time: float, _new_weather: int) -> void:
+	pass
+
+
+func cl_fire(_id: int, _lit: bool) -> void:
 	pass

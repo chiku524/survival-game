@@ -290,6 +290,15 @@ static func build() -> void:
 
 	_keep("crickets", _crickets(), 0.0)
 
+	# Thunder: a crack, then a long low roll. Made last, so that every
+	# sound above is what it was before there was thunder.
+	b = _buf(4.0)
+	_noise(b, r, 0.0, 0.3, 900.0, 300.0, 0.8, 1.0, 0.005, 2.0)
+	_noise(b, r, 0.1, 3.8, 110.0, 60.0, 1.2, 0.9, 0.15, 1.5, LOW)
+	for i in 5:
+		_noise(b, r, 0.4 + i * 0.5 + r.randf() * 0.3, 0.6, 140.0, 70.0, 1.0, 0.5, 0.05, 2.0, LOW)
+	_keep("thunder", b)
+
 
 # --- Building blocks --------------------------------------------------------
 

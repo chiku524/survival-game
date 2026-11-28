@@ -370,7 +370,30 @@ Craft a fishing rod, aim at open water a few steps out from the shore, and press
 
 ![Rain over a player-built house](docs/rain.png)
 
-Showers roll in every few minutes: the sky greys over, the haze thickens, and rain falls everywhere except under a roof. In multiplayer everyone gets the same weather.
+The weather turns every few minutes, and in multiplayer everyone gets the same. After a clear spell comes one of three:
+
+- **Rain** (about half the time): the sky greys over, the haze thickens, and rain falls everywhere except under a roof. It chills you and waters garden plots.
+- **A storm** (about a quarter): darker, with driven rain, wind, lightning, and thunder, and colder than rain. **It puts out campfires that have no roof over them.** A dead fire gives no warmth, cooks nothing, and keeps no animal away. Relight it with **E** and one piece of wood; in a storm it will only catch under a roof.
+- **Fog** (about a quarter): you cannot see far, and neither can the animals, which notice you from half as far.
+
+### Seasons
+
+![Winter in the Red Hills, with snow falling](docs/snow.png)
+
+A year is twenty days: five each of spring, summer, autumn, and winter. The season is shown beside the day.
+
+| Season | Snow lies and falls in | Nights |
+| --- | --- | --- |
+| Spring | Starfall Peaks | As usual |
+| Summer | Starfall Peaks | Half as cold |
+| Autumn | Ironmoor and beyond | As usual |
+| Winter | Red Hills and beyond | Half as cold again |
+
+- **Where snow lies,** the ground is white, what falls is snow, not rain, and the ground itself chills you a little day and night. Snow does not water a plot.
+- **A storm there is a blizzard:** the coldest weather there is, and nearly as blinding to you as fog.
+- The Meadowlands and the Deepwood never see snow.
+
+![Fog in the Meadowlands](docs/fog.png)
 
 ### Sound
 
@@ -634,7 +657,8 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-survival` | Self-test: craft everything, fight a wolf, and build a house |
 | `--test-taming` | Self-test: tame a wolf and check that it follows, stays, and goes back to its spot when pushed off it |
 | `--test-fishing` | Self-test: craft a rod, land a fish, and lose one to a wrong key; at Fishing level 35 a plain rod still lands only the plainest fish, a copper rod the second kind, and a star rod the third |
-| `--rain` | Start with rain that does not stop |
+| `--rain`, `--storm`, `--fog` | Start with rain, a storm, or fog that does not stop |
+| `--season=2` | Hold the season: 0 spring, 1 summer, 2 autumn, 3 winter |
 | `--server` | Host with nobody playing (use with Godot's `--headless`; `server.cmd` does both) |
 | `--new-world` | Erase the saved world and start again |
 | `--save=PATH` | Keep the world somewhere else: the folder `PATH.d`, with backups in `PATH.backups` |
@@ -694,6 +718,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-civs` | Self-test for a host and a client together: inviting, ranks, land that keeps others out, a second town, and an alliance |
 | `--test-death` | Self-test: use a chest, wear out and mend a tool, die, and fetch the bag |
 | `--test-places` | Self-test: twenty places, one of each kind in each region, all on dry land in the right region, wrecks on a shore, none within 110 m of another or 70 m of a town; nothing grows through one; a newcomer has heard of the nearest; a strongbox is searched once, not twice, and not from afar, opens what is written there, and leads to the nearest place not yet heard of; a second character finds the same strongbox full; walking up to a place puts it on the map; and nothing is built beside one |
+| `--test-weather` | Self-test: the seasons fall on the right days and move the snow; rain, storm, snow, and blizzard each cost the warmth they should, in the meadows and the red hills, in spring and winter; nights are colder in winter and milder in summer; a storm puts out a fire in the open and not one under a floor; a dead fire is not a fire, cannot be lit in the storm or without wood, and is lit with one piece; and fog halves what animals see |
 | `--test-raft` | Self-test: a raft needs a workbench and is made; the same stretch of deep water is swum, and then crossed with a raft and 80 stone at about twice the speed, standing above the water, without losing warmth, and without a step the server's check would refuse; and ashore it is only a load |
 | `--test-chart` | Self-test: the map starts with the country round the start seen and a far spot not; going there uncovers it for the game and the server alike; markers are named, trimmed to twenty letters, limited to twelve, refused off the island, and taken off; a bed built is marked as where you wake; and the bag left by dying is counted as yours |
 | `--test-gather` | Self-test: each region's own plant and mineral is found in that region and nowhere else; each is picked or mined bare handed and a pickaxe doubles a mineral; coal gives two bars for one, a flint ten arrows for five; the five new things are made; a poultice mends 90 and fireroot stew warms for ten minutes; and every item has a picture |

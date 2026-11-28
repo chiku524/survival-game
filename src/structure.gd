@@ -80,6 +80,10 @@ var name_label: Label3D
 var ghost: Material = null
 var flame: Node3D
 var light: OmniLight3D
+## A campfire: whether it is burning. A storm puts out one in the open.
+var lit := true
+var smoke: CPUParticles3D
+var crackle: AudioStreamPlayer3D
 var flicker := 0.0
 ## A garden plot: whether something is planted, how far it has grown (0 to
 ## 1), and how many seconds of water are left in the soil. Clients know only
@@ -481,7 +485,7 @@ func structure_kind() -> String:
 func prompt_text() -> String:
 	match kind:
 		"campfire":
-			return "[E] Cook meat"
+			return "[E] Cook meat" if lit else "[E] Relight the fire (1 wood)"
 		"bed":
 			return "[E] Wake up here from now on"
 		"chest":
@@ -507,6 +511,18 @@ func prompt_text() -> String:
 				return "[E] Harvest the squash"
 			return "Growing, watered" if wet > 0.0 else "[E] Water it  (growing slowly: the soil is dry)"
 	return ""
+
+
+## A campfire burns, or is put out.
+func set_lit(on: bool) -> void:
+	lit = on
+	if flame == null:
+		return
+	flame.visible = on
+	light.visible = on
+	smoke.emitting = on
+	crackle.stream_paused = not on
+	set_process(on)
 
 
 func _process(delta: float) -> void:
@@ -555,7 +571,7 @@ func _build_campfire() -> void:
 	var fade := Gradient.new()
 	fade.offsets = PackedFloat32Array([0.0, 0.25, 1.0])
 	fade.colors = PackedColorArray([Color(0.3, 0.3, 0.3, 0.0), Color(0.42, 0.42, 0.42, 0.3), Color(0.6, 0.6, 0.6, 0.0)])
-	var smoke := CPUParticles3D.new()
+	smoke = CPUParticles3D.new()
 	smoke.mesh = quad
 	smoke.amount = 14
 	smoke.lifetime = 3.6
@@ -570,7 +586,8 @@ func _build_campfire() -> void:
 	smoke.color_ramp = fade
 	add_child(smoke)
 
-	Sounds.loop_at(self, "fire", -5.0, 28.0).position.y = 0.4
+	crackle = Sounds.loop_at(self, "fire", -5.0, 28.0)
+	crackle.position.y = 0.4
 
 	light = OmniLight3D.new()
 	light.position.y = 0.9

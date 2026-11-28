@@ -490,7 +490,7 @@ func _think(delta: float) -> void:
 	to_player.y = 0.0
 	var dist: float = to_player.length() if near["id"] != 0 else INF
 
-	var sight: float = SIGHT[kind]
+	var sight: float = SIGHT[kind] * world.sight_scale()
 	var fleeing := false
 	var hunting := false
 	var tame: bool = owner_id != 0
@@ -596,7 +596,7 @@ func _great_think(delta: float) -> void:
 	var to_player: Vector3 = near["pos"] - global_position
 	to_player.y = 0.0
 	var dist: float = to_player.length() if near["id"] != 0 else INF
-	var sight: float = SIGHT[kind] * (2.0 if alert > 0.0 else 1.0)
+	var sight: float = SIGHT[kind] * (2.0 if alert > 0.0 else 1.0) * world.sight_scale()
 	var hunting: bool = dist > 0.01 and dist < sight and near["pos"].distance_to(lair) < Balance.GREAT_LEASH and world.town_at(near["pos"]) == ""
 	if health < max_health():
 		health = minf(health + Balance.GREAT_MEND[kind - Kind.TUSK] * delta * (1.0 if hunting else Balance.GREAT_REST_MEND), max_health())
