@@ -336,6 +336,25 @@ Twenty places are set out across the island, the same in every game: an old camp
 
 ![The Star Chapel, a ruin under snow in the furthest region](docs/chapel.png)
 
+### Rare finds
+
+![An old compass, found in a strongbox](docs/compass.png)
+
+Seven things cannot be made by anybody. They are only found.
+
+| Thing | Found | What it does while you carry it | The town pays |
+| --- | --- | --- | --- |
+| Old Compass | Strongboxes in the Meadowlands | The map uncovers twice as far round you | 150 |
+| Quiet Charm | Strongboxes in the Deepwood | Animals notice you from a third less far | 250 |
+| Ember Stone | Strongboxes in the Red Hills | Falling rain and snow do not chill you | 400 |
+| Lodestone | Strongboxes on the Ironmoor | One more from every rock you mine | 600 |
+| Star Shard | Strongboxes in the Starfall Peaks | You can carry 20 more | 900 |
+| Pearl | About one catch in thirty, fishing anywhere | Nothing: it is worth money | 60 |
+| Uncut Gem | About one rock in eighty, mined with a pickaxe | Nothing: it is worth money | 140 |
+
+- **Not every strongbox has a relic.** About one in four does, and which ones depends on your character's name, so two players searching the same places come away with different things. Some characters will find two of one relic and none of another.
+- Since a strongbox can be searched once, the only other way to a relic you did not find is another player: all seven can be traded and offered at the exchange.
+
 ### The map
 
 ![The map early on: most of the island not yet seen](docs/map.png)
@@ -730,6 +749,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-civs` | Self-test for a host and a client together: inviting, ranks, land that keeps others out, a second town, and an alliance |
 | `--test-death` | Self-test: use a chest, wear out and mend a tool, die, and fetch the bag |
 | `--test-places` | Self-test: twenty places, one of each kind in each region, all on dry land in the right region, wrecks on a shore, none within 110 m of another or 70 m of a town; nothing grows through one; a newcomer has heard of the nearest; a strongbox is searched once, not twice, and not from afar, opens what is written there, and leads to the nearest place not yet heard of; a second character finds the same strongbox full; walking up to a place puts it on the map; and nothing is built beside one |
+| `--test-finds` | Self-test: the seven things only found have no recipe, a picture, and a price; which strongboxes hold a relic is settled by the character's name and differs for another; one that holds a relic gives it and one that does not gives none; a compass uncovers four times the map, an ember stone keeps the rain's cold off, a star shard carries 20 more, a charm shortens what animals notice, a lodestone gives one more stone; and a gem and a pearl come only when the luck is there |
 | `--test-kinds` | Self-test: deer, rams, and elk are in herds and wolves in packs, each sharing its ground; a deer carried off thirty metres walks back to its herd; running at one deer makes the herd bolt; a bear is awake by day and asleep at its den by night and in winter, leaves alone a player standing beside it in the dark, and goes for them at noon; wolves range further by night; and every lot of tracks points nearer home |
 | `--test-weather` | Self-test: the seasons fall on the right days and move the snow; rain, storm, snow, and blizzard each cost the warmth they should, in the meadows and the red hills, in spring and winter; nights are colder in winter and milder in summer; a storm puts out a fire in the open and not one under a floor; a dead fire is not a fire, cannot be lit in the storm or without wood, and is lit with one piece; and fog halves what animals see |
 | `--test-raft` | Self-test: a raft needs a workbench and is made; the same stretch of deep water is swum, and then crossed with a raft and 80 stone at about twice the speed, standing above the water, without losing warmth, and without a step the server's check would refuse; and ashore it is only a load |

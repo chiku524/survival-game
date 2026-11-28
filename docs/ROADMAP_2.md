@@ -714,6 +714,30 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Another player was never present.** Dens and tracks are made the same in every game from the same numbers, which was not checked between two games.
 - Not played by hand.
 
+**Built next, rare finds:**
+
+- **Seven things with no recipe.** Five relics, one for each region, and a pearl and an uncut gem.
+- **Relics are in strongboxes.** A strongbox holds its region's relic for about one character in four. It is settled by the character's name and the place's name together, so it is the same whenever it is asked and different from one player to the next. A character named Player has four in twenty: one in each region but the Ironmoor.
+- **Each relic does one thing while it is carried.** The old compass uncovers the map twice as far (about four times the squares); the quiet charm cuts by a third how far off animals notice its carrier; the ember stone takes away the cold of falling rain and snow, though not of the ground or the night; the lodestone gives one more from every rock; the star shard lets 20 more be carried, on top of a pack and a meal.
+- **A pearl** comes with one catch in thirty and **an uncut gem** with one rock in eighty mined with a pickaxe. They do nothing but fetch 60 and 140 from the town.
+- All seven have a price (150 to 900 for the relics), a picture, and a line in the carrying screen saying what they do and that they cannot be made. They can be traded and put on the exchange like anything else.
+- **In tests luck never strikes** unless a test asks for it, so no older test can turn up a pearl.
+- The network version is 16.
+- A new test, `--test-finds`. There are 51 tests. The places test now expects the compass its character finds at Oldwall.
+- The carrying screen was looked at once with the compass chosen.
+
+**Known gaps in these:**
+
+- **Luck by name.** Somebody who learns how it is settled could pick a name that finds all five, and two players of one name find the same. A name is asked for once and kept, so it cannot be tried over and over on one character, but a new character costs nothing.
+- **Everybody named Player finds the compass at the first place they are told of.** That is the name a player has until they choose one.
+- **A character who searched a strongbox before this got no relic from it** and cannot search it again.
+- **The pictures are borrowed shapes:** a rock in other colours for four of them, coins for the compass, seeds for the charm and the pearl.
+- **Nothing is rare enough to be the only one.** There is no thing of which the world holds one, and nothing tells the server's players that somebody has found something.
+- **The relics' sizes are guesses.** A lodestone is a quarter more stone from a pickaxe for ever; twenty more carried is a quarter of a load.
+- **The charm was checked as a number,** not by walking up to an animal with and without it. The pearl was checked by handing the server a finished catch, not by fishing.
+- **Not tried with a second player,** and the trade and exchange of a relic was not tried: nothing sets them apart from other goods there.
+- Not played by hand.
+
 ### 2.6 Towns that live (M)
 
 - **New: talking.** Chat nearby, to your civilization, and to the world, with a way to mute someone.

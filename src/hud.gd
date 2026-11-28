@@ -847,6 +847,10 @@ func describe(item: String) -> String:
 		lines.append("For %d minutes after, %s." % [roundi(info["meal_seconds"] / 60.0), Items.meal_words(info["meal"])])
 	if info.has("cooks_to"):
 		lines.append("Needs cooking at a campfire.")
+	if info.has("relic"):
+		lines.append("While you carry it: %s" % info["relic"])
+	if item in Items.FOUND_ONLY:
+		lines.append("It cannot be made, only found.")
 	if info.has("heals"):
 		lines.append("Using one: +%d health." % info["heals"])
 	if info.has("drink"):

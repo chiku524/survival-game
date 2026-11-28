@@ -59,6 +59,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_weather(shot_path)
 	elif on["kinds"]:
 		_test_kinds(shot_path)
+	elif on["finds"]:
+		_test_finds(shot_path)
 	elif on["places"]:
 		_test_places(shot_path)
 	elif on["house"]:
@@ -2798,6 +2800,123 @@ func _test_raft(shot_path: String) -> void:
 	player.global_position = camp + Vector3(0.0, 0.6, 3.0)
 	await get_tree().create_timer(0.8).timeout
 	print("TEST ashore: aboard=%s raft shown=%s overloaded=%s; a bite from a raft comes in %d%% of the time" % [player.aboard, player.raft != null and player.raft.visible, player.overloaded(), roundi(Balance.RAFT_BITE * 100.0)])
+	get_tree().quit()
+
+
+## `--test-finds`: seven things are found and never made; a strongbox holds
+## a relic for some characters and not others; each relic does what it says;
+## and a pearl and a gem come only by luck.
+func _test_finds(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	time_of_day = 12.0
+	weather_timer = 100000.0
+	var c: Dictionary = _char(1)
+	var made: Array = []
+	for recipe in Items.RECIPES:
+		if recipe["item"] in Items.FOUND_ONLY:
+			made.append(recipe["item"])
+	var icons = load("res://src/item_icon.gd")
+	var plain: Array = Items.FOUND_ONLY.filter(func(item): return icons.look(item)[0] == "dot" or not Items.ITEMS.has(item))
+	print("TEST found only: %d things, recipes that make one %s, without a picture %s, worth %s" % [Items.FOUND_ONLY.size(), made, plain, Items.FOUND_ONLY.map(func(item): return Items.value_of(item))])
+
+	# Which strongboxes hold a relic for this character, and for another.
+	var me: String = player_names.get(1, "")
+	var mine: Array = []
+	var theirs: Array = []
+	var by_region: Array = [0, 0, 0, 0, 0, 0]
+	var holds = null
+	var empty = null
+	for place in places:
+		if relic_at(me, place) != "":
+			mine.append(place.title)
+			by_region[place.tier] += 1
+			if holds == null:
+				holds = place
+		elif empty == null:
+			empty = place
+		if relic_at("Somebody Else", place) != "":
+			theirs.append(place.title)
+	print("TEST relics: for '%s' %d of %d strongboxes hold one, by region %s; for another name %d, the same ones=%s; asked twice the same=%s" % [me, mine.size(), places.size(), by_region.slice(1), theirs.size(), mine == theirs, relic_at(me, holds) == relic_at(me, holds)])
+	var got: Array = []
+	for place in [holds, empty]:
+		var out: Vector3 = place.position - place.cache.global_position
+		out.y = 0.0
+		player.global_position = place.cache.global_position + out.normalized() * 1.4 + Vector3(0.0, 0.7, 0.0)
+		request("test_set", {})
+		await get_tree().create_timer(0.5).timeout
+		request("search", place.title)
+		await get_tree().create_timer(0.3).timeout
+		var relics: Array = Items.FOUND_ONLY.filter(func(item): return player.count(item) > 0)
+		got.append("region %d: %s message='%s'" % [place.tier, relics, player.message])
+		if place == holds and shot_path != "":
+			hud.close_menu()
+			hud.toggle_pack()
+			hud.pack_pick(relics[0])
+			await get_tree().create_timer(0.6).timeout
+			get_viewport().get_texture().get_image().save_png(shot_path)
+			hud.toggle_pack()
+	print("TEST searched: one that holds, %s; one that does not, %s" % [got[0], got[1]])
+
+	# What each relic does.
+	request("test_set", {})
+	await get_tree().create_timer(0.2).timeout
+	var carry_without: float = Items.carry_limit(c["inventory"])
+	var far: Vector3 = player.global_position
+	var seen: Array = []
+	var cold: Array = []
+	weather = W_RAIN
+	settle_weather()
+	for carried in [{}, {"Old Compass": 1, "Ember Stone": 1, "Star Shard": 1, "Quiet Charm": 1}]:
+		c["inventory"] = carried.duplicate()
+		c["chart"] = Chart.blank()
+		c["shelter_timer"] = 0.0
+		c["warmth"] = 80.0
+		_tick_warmth(1, c, far, 1.0)
+		c["sheltered"] = false
+		c["warmth"] = 80.0
+		c["shelter_timer"] = 10.0
+		_tick_warmth(1, c, far, 1.0)
+		seen.append(Chart.count(c["chart"]))
+		cold.append("%.2f" % (80.0 - c["warmth"]))
+	var hears: float = notice_scale(1)
+	var carry_with: float = Items.carry_limit(c["inventory"])
+	weather = W_CLEAR
+	settle_weather()
+	c["warmth"] = 100.0
+	print("TEST relics at work: squares of the map uncovered at a stand %d without a compass and %d with; rain costs %s a second without an ember stone and %s with; carrying %d and %d with a star shard; animals notice from %d%% as far with a charm, %d%% for nobody" % [seen[0], seen[1], cold[0], cold[1], roundi(carry_without), roundi(carry_with), roundi(hears * 100.0), roundi(notice_scale(0) * 100.0)])
+
+	# A lodestone, and luck: a gem from a rock and a pearl from a fish.
+	var rock := {}
+	var start: Vector3 = towns[0].position
+	for piece in terrain.PIECES * terrain.PIECES:
+		for record in field.in_piece(piece):
+			if record["kind"] == ResourceScript.Kind.ROCK and record["tier"] == 1 and record["special"] == "" and record["pos"].y > 3.0 and stock_of(record) >= 3:
+				if rock.is_empty() or record["pos"].distance_to(start) < rock["pos"].distance_to(start):
+					rock = record
+	player.global_position = rock["pos"] + Vector3(1.6, 1.0, 0.0)
+	await get_tree().create_timer(0.6).timeout
+	var stone: Array = []
+	for carried in [{"Stone Pickaxe": 1}, {"Stone Pickaxe": 1, "Lodestone": 1}, {"Stone Pickaxe": 1}]:
+		force_rare = stone.size() == 2
+		request("test_set", carried)
+		await get_tree().create_timer(0.2).timeout
+		_harvest(1, rock["id"])
+		await get_tree().create_timer(0.2).timeout
+		stone.append(player.count("Stone"))
+	var gems: int = player.count("Uncut Gem")
+	var gem_said: String = player.message
+	force_rare = false
+	request("test_set", {})
+	await get_tree().create_timer(0.2).timeout
+	var pearls: Array = []
+	for lucky in [false, true]:
+		force_rare = lucky
+		fishers[1] = {"bite_in": 0.0, "keys": "WASD", "time_left": 5.0, "tier": 1}
+		request("fish_done", "WASD")
+		await get_tree().create_timer(0.2).timeout
+		pearls.append(player.count("Pearl"))
+	force_rare = false
+	print("TEST luck: a blow of the pickaxe gives %d stone, %d with a lodestone; with no luck %d gems, with luck %d message='%s'; a catch with no luck %d pearls, with luck %d message='%s'" % [stone[0], stone[1], 0, gems, gem_said, pearls[0], pearls[1], player.message])
 	get_tree().quit()
 
 

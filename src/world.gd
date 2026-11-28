@@ -184,6 +184,8 @@ var raining := false
 var rain_amount := 0.0
 var weather_timer := 0.0
 var rain: GPUParticles3D
+## Tests only: every chance of a rare find comes off.
+var force_rare := false
 ## Where wolves and bears den, and the tracks that lead to them and to the
 ## herds: the same in every game, since they come from where animals begin.
 var dens: Array = []
@@ -373,6 +375,7 @@ func _ready() -> void:
 	var test_raft := false
 	var test_weather := false
 	var test_kinds := false
+	var test_finds := false
 	var test_places := false
 	var test_house := false
 	var third_view := false
@@ -477,6 +480,8 @@ func _ready() -> void:
 			test_weather = true
 		elif arg == "--test-kinds":
 			test_kinds = true
+		elif arg == "--test-finds":
+			test_finds = true
 		elif arg == "--test-places":
 			test_places = true
 		elif arg == "--test-house":
@@ -634,7 +639,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -679,7 +684,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -1290,6 +1295,31 @@ func place_at(point: Vector3, reach: float):
 
 
 ## What is in a place's strongbox: coins, and goods of its region.
+## The relic a place's strongbox holds for a character of this name, or "".
+## It is settled by the two names alone, so it is the same every time and
+## different for different people.
+func relic_at(player_name: String, place) -> String:
+	return Items.RELIC[place.tier] if (player_name + "/" + place.title).hash() % Balance.RELIC_ONE_IN == 0 else ""
+
+
+## Server: one time in so many. In a test, never, unless the test says so.
+func _rare(one_in: int) -> bool:
+	if testing:
+		return force_rare
+	return live_rng.randi() % one_in == 0
+
+
+## Server: true if that player carries one.
+func carries(id: int, item: String) -> bool:
+	var c = _char(id)
+	return c != null and Items.has(c["inventory"], item)
+
+
+## How far animals notice this player from, as a share of the usual.
+func notice_scale(id: int) -> float:
+	return Balance.CHARM_SIGHT if id != 0 and carries(id, "Quiet Charm") else 1.0
+
+
 func place_loot(kind: String, tier: int) -> Dictionary:
 	var loot := {"Coins": Balance.PLACE_COINS * tier}
 	match kind:
@@ -1315,7 +1345,7 @@ func _near_places(delta: float) -> void:
 	place_timer = 0.5
 	_near_tracks()
 	# The map uncovers as the player goes.
-	if Chart.uncover(chart, player.global_position, terrain.SIZE):
+	if Chart.uncover(chart, player.global_position, terrain.SIZE, Chart.SIGHT * (Balance.COMPASS_REACH if player.count("Old Compass") > 0 else 1.0)):
 		chart_version += 1
 	var place = place_at(player.global_position, PlaceScript.NEAR)
 	var now: String = place.title if place != null else ""
@@ -2772,8 +2802,13 @@ func _harvest(peer: int, id: int) -> void:
 	if tool_kind != "" and tool_tier >= tier:
 		amount *= 2
 	_wear(peer, Items.best_tool(c["inventory"], tool_kind))
+	if kind == ResourceScript.Kind.ROCK and Items.has(c["inventory"], "Lodestone"):
+		amount += 1
 	var what: String = ResourceScript.item_for(kind, tier, node["special"])
 	var gained := {what: amount}
+	# Now and then a pickaxe turns up a gem.
+	if kind == ResourceScript.Kind.ROCK and tool_kind != "" and _rare(Balance.GEM_ONE_IN):
+		gained["Uncut Gem"] = 1
 	if kind == ResourceScript.Kind.BUSH:
 		gained[what] += lvl / 20
 		gained["Fiber"] = 2
@@ -3410,7 +3445,7 @@ func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float) -> void:
 	if c["shelter_timer"] <= 0.0:
 		c["shelter_timer"] = 0.5
 		# What they have seen of the island is kept with them.
-		Chart.uncover(c["chart"], pos, terrain.SIZE)
+		Chart.uncover(c["chart"], pos, terrain.SIZE, Chart.SIGHT * (Balance.COMPASS_REACH if Items.has(c["inventory"], "Old Compass") else 1.0))
 		var from: Vector3 = pos + Vector3(0.0, 1.7, 0.0)
 		var query := PhysicsRayQueryParameters3D.create(from, from + Vector3(0.0, 7.0, 0.0))
 		query.exclude = [player.get_rid()]
@@ -3422,7 +3457,7 @@ func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float) -> void:
 	var snowy: bool = region >= snow_line()
 	if is_night():
 		cold += (Balance.COLD_NIGHT_SHELTERED if c["sheltered"] else Balance.COLD_NIGHT) * Balance.SEASON_NIGHT[season()]
-	if rain_amount > 0.3 and not c["sheltered"]:
+	if rain_amount > 0.3 and not c["sheltered"] and not Items.has(c["inventory"], "Ember Stone"):
 		if weather == W_STORM:
 			cold += Balance.COLD_BLIZZARD if snowy else Balance.COLD_STORM
 		else:
@@ -4043,9 +4078,13 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 					_notice(peer, "You have already searched here")
 					return
 				c["found"].append(arg)
-				_grant_all(peer, place_loot(place.kind, place.tier))
+				var loot: Dictionary = place_loot(place.kind, place.tier)
+				var relic: String = relic_at(player_names.get(peer, ""), place)
+				if relic != "":
+					loot[relic] = 1
+				_grant_all(peer, loot)
 				_xp(peer, "Foraging", Balance.PLACE_XP * Skills.TIER_XP[place.tier])
-				_notice(peer, "You search the strongbox at %s" % place.title)
+				_notice(peer, "You search the strongbox at %s" % place.title if relic == "" else "Under everything else in the strongbox at %s: %s" % [place.title, relic.to_lower()])
 				# A note inside leads on to the nearest place not yet heard of.
 				var lead = place_lead(c, place.position)
 				if lead != null:
@@ -4074,6 +4113,9 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			_grant(peer, fish, 2 if big else 1)
 			if big:
 				_notice(peer, "A big one!  +2 %s" % fish)
+			if _rare(Balance.PEARL_ONE_IN):
+				_grant(peer, "Pearl", 1)
+				_notice(peer, "There is a pearl in it")
 			_xp(peer, "Fishing", 6.0 * f["keys"].length() * Skills.TIER_XP[f["tier"]])
 		"sign":
 			if typeof(arg) == TYPE_ARRAY and arg.size() == 2 and typeof(arg[0]) == TYPE_INT and typeof(arg[1]) == TYPE_STRING and structures.has(arg[0]) and structures[arg[0]].kind == "sign" and pos.distance_to(structures[arg[0]].position) < 8.0:

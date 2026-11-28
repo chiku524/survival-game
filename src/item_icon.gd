@@ -58,6 +58,20 @@ static func look(item: String) -> Array:
 			return ["torch", Color(1.0, 0.55, 0.15), Color(1.0, 0.86, 0.4)]
 		"Raft":
 			return ["log", WOODS[1], WOODS[2]]
+		"Old Compass":
+			return ["coins", Color(0.72, 0.56, 0.22), Color(0.9, 0.2, 0.15)]
+		"Quiet Charm":
+			return ["seeds", Color(0.85, 0.82, 0.7), Color(0.4, 0.3, 0.2)]
+		"Ember Stone":
+			return ["rock", Color(0.8, 0.25, 0.05), Color(1.0, 0.7, 0.2)]
+		"Lodestone":
+			return ["rock", Color(0.16, 0.17, 0.24), Color(0.5, 0.55, 0.75)]
+		"Star Shard":
+			return ["rock", Color(0.55, 0.8, 1.0), Color(1.0, 1.0, 1.0)]
+		"Pearl":
+			return ["seeds", Color(0.95, 0.93, 0.9), Color(1.0, 1.0, 1.0)]
+		"Uncut Gem":
+			return ["rock", Color(0.2, 0.6, 0.35), Color(0.6, 0.95, 0.7)]
 		"Battering Ram":
 			return ["ram", WOODS[2], METAL[2]]
 		"Berries":

@@ -16,6 +16,17 @@ const DAY_LENGTH := 480.0
 ## shadowcats, hares, bears, rams, elk, and snowcats, and then the four
 ## great beasts, of which there is one each.
 const CREATURE_COUNTS := [260, 180, 180, 90, 120, 50, 70, 60, 30, 1, 1, 1, 1]
+## Rare finds. One strongbox in this many holds its region's relic, for a
+## given character; one catch in so many has a pearl in it, and one rock
+## mined with a pickaxe in so many a gem.
+const RELIC_ONE_IN := 4
+const PEARL_ONE_IN := 30
+const GEM_ONE_IN := 80
+## What the relics do: how much further the map uncovers, how much less far
+## animals notice, and how much more can be carried.
+const COMPASS_REACH := 2.0
+const CHARM_SIGHT := 0.67
+const SHARD_CARRY := 20.0
 ## How many of each keep together: deer, rams, and elk in herds, wolves in
 ## packs. The rest live alone.
 const GROUP_SIZE := [5, 1, 3, 1, 1, 1, 4, 4, 1, 1, 1, 1, 1]

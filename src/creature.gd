@@ -551,7 +551,7 @@ func _think(delta: float) -> void:
 	to_player.y = 0.0
 	var dist: float = to_player.length() if near["id"] != 0 else INF
 
-	var sight: float = SIGHT[kind] * world.sight_scale()
+	var sight: float = SIGHT[kind] * world.sight_scale() * world.notice_scale(near["id"])
 	var fleeing := false
 	var hunting := false
 	var tame: bool = owner_id != 0

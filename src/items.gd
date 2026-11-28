@@ -109,6 +109,14 @@ const ITEMS := {
 	"Bloom Tea": {"tier": 5, "food": 10.0, "water": 60.0, "weight": 0.5, "meal": "carry", "meal_seconds": 600.0, "value": 180},
 	"Salted Meat": {"tier": 3, "food": 45.0, "weight": 0.2, "value": 8},
 	"Poultice": {"tier": 4, "heals": 100.0, "weight": 0.3, "value": 70},
+	# Rare finds: never made, only found. A relic helps for as long as it
+	# is carried; a pearl or a gem is only worth a great deal.
+	"Old Compass": {"tier": 1, "weight": 0.3, "value": 150, "relic": "The map uncovers twice as far round you."},
+	"Quiet Charm": {"tier": 2, "weight": 0.2, "value": 250, "relic": "Animals notice you from a third less far."},
+	"Ember Stone": {"tier": 3, "weight": 0.5, "value": 400, "relic": "Falling rain and snow do not chill you."},
+	"Lodestone": {"tier": 4, "weight": 1.0, "value": 600, "relic": "One more from every rock you mine."},
+	"Star Shard": {"tier": 5, "weight": 0.2, "value": 900, "relic": "You can carry 20 more."},
+	"Pearl": {"tier": 2, "weight": 0.1, "value": 60}, "Uncut Gem": {"tier": 3, "weight": 0.2, "value": 140},
 	# What the great beasts leave, and what is made of it.
 	"Great Tusk": {"tier": 2, "weight": 3.0}, "Red Pelt": {"tier": 3, "weight": 4.0},
 	"Great Horn": {"tier": 4, "weight": 3.0}, "Pale Fang": {"tier": 5, "weight": 1.0},
@@ -121,6 +129,9 @@ const ITEMS := {
 const FISTS := Balance.FISTS
 ## Carrying more than this, without a pack, slows you to a trudge.
 const CARRY_LIMIT := Balance.CARRY_LIMIT
+## The relic found in each region's strongboxes, and everything only found.
+const RELIC := ["", "Old Compass", "Quiet Charm", "Ember Stone", "Lodestone", "Star Shard"]
+const FOUND_ONLY := ["Old Compass", "Quiet Charm", "Ember Stone", "Lodestone", "Star Shard", "Pearl", "Uncut Gem"]
 ## What the town pays for one piece of wood, stone, or ore of each tier.
 const TIER_VALUE := Balance.TIER_VALUE
 ## How many swings, by tier, before a tool breaks.
@@ -434,7 +445,7 @@ static func _carry_limit(inventory: Dictionary) -> float:
 	for item in inventory:
 		if has(inventory, item):
 			extra = maxf(extra, ITEMS.get(item, {}).get("carry", 0.0))
-	return CARRY_LIMIT + extra
+	return CARRY_LIMIT + extra + (Balance.SHARD_CARRY if has(inventory, "Star Shard") else 0.0)
 
 
 ## How heavy one of an item is.
