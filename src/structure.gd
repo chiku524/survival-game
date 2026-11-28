@@ -42,7 +42,10 @@ const WORK_SIZE := {"rampart": Vector3(6.0, 4.2, 1.0), "gate": Vector3(6.0, 5.0,
 ## How far a rampart reaches below its foot, to cover sloping ground.
 const WORK_SKIRT := 2.0
 
-const ORDER := ["floor", "wall", "window", "doorway", "door", "stairs", "roof", "stonewall", "stonedoorway", "irondoor", "campfire", "bed", "workbench", "furnace", "rack", "plot", "chest", "table", "sign", "townhall", "outpost", "rampartsite", "gatesite", "forgesite"]
+## Siege engines stand on wheels, and are moved after they are built.
+const ENGINES := ["ram", "catapult"]
+
+const ORDER := ["floor", "wall", "window", "doorway", "door", "stairs", "roof", "stonewall", "stonedoorway", "irondoor", "campfire", "bed", "workbench", "furnace", "rack", "plot", "chest", "table", "sign", "townhall", "outpost", "rampartsite", "gatesite", "forgesite", "ram", "catapult"]
 const PIECES := {
 	"floor": {"health": 300, "name": "Floor", "cost": {"Wood": 4}, "grid": true, "info": "A level wooden floor on posts"},
 	"wall": {"health": 400, "name": "Wall", "cost": {"Wood": 4}, "grid": true, "info": "Snaps to the nearest edge of a floor square"},
@@ -70,6 +73,8 @@ const PIECES := {
 	"forgesite": {"name": "Great Forge", "work": "forge", "cost": {"Wood": 4}, "grid": false, "info": "Needs 150 stone, 20 hardwood, 20 copper and 20 iron bars. A furnace and workbench where your people smelt two bars without coal"},
 	"rampart": {"health": 4000, "name": "Rampart", "cost": {"Stone": 120, "Wood": 20}, "grid": false, "info": "A wall of a civilization, too high to climb"},
 	"gate": {"health": 3000, "name": "Gate", "cost": {"Stone": 80, "Hardwood": 30, "Iron Bar": 8}, "grid": false, "info": "Opens for its people and their allies"},
+	"ram": {"level": 6, "health": 600, "name": "Battering Ram", "cost": {"Hardwood": 30, "Iron Bar": 6, "Fiber": 12}, "grid": false, "info": "On wheels. E takes its shafts and it rolls ahead of you; click to strike an enemy's building. 150 a blow. A civilization's"},
+	"catapult": {"level": 6, "health": 450, "name": "Catapult", "cost": {"Hardwood": 40, "Iron Bar": 8, "Fiber": 20, "Hide": 4}, "grid": false, "info": "On wheels. Click to throw 6 stone 20 to 60 m, over walls: look higher to throw further. 120 to a building. A civilization's"},
 	"forge": {"health": 2500, "name": "Great Forge", "cost": {"Stone": 150, "Hardwood": 20, "Copper Bar": 20, "Iron Bar": 20}, "grid": false, "info": "A furnace and a workbench in one"},
 }
 
@@ -124,6 +129,12 @@ var needs := {}
 var course: MeshInstance3D
 var crop: Node3D
 var crop_shown := -1
+## A siege engine: who has its shafts (0 for nobody), where it is rolling
+## to, and the part that swings when it is worked.
+var holder := 0
+var goal := Vector3.ZERO
+var goal_yaw := 0.0
+var arm: Node3D
 
 
 func max_health() -> float:
@@ -399,6 +410,51 @@ func setup(k: String, ghost_material: Material = null) -> void:
 				glow.light_energy = 1.8
 				glow.omni_range = 8.0
 				add_child(glow)
+		"ram":
+			_build_cart(wood, beam, 0.75, 3.4)
+			var iron: Material = _m(Mat.make(Color(0.2, 0.2, 0.22), 0.45))
+			var hide: Material = _m(Mat.make(Color(0.45, 0.33, 0.22), 0.95))
+			# A frame at each end, a ridge between them, and hides over it.
+			for z in [-1.4, 1.4]:
+				for side in [-1.0, 1.0]:
+					Mat.add_mesh(self, Mat.box(Vector3(0.14, 2.2, 0.14)), beam, Vector3(side * 0.42, 1.72, z), Vector3.ONE, Vector3(0.0, 0.0, side * 0.34))
+			_box(Vector3(0.16, 0.16, 3.2), Vector3(0.0, 2.74, 0.0), beam, false)
+			for side in [-1.0, 1.0]:
+				Mat.add_mesh(self, Mat.box(Vector3(0.05, 1.3, 2.7)), hide, Vector3(side * 0.34, 2.2, 0.0), Vector3.ONE, Vector3(0.0, 0.0, side * 0.34))
+			for z in [-0.9, 0.9]:
+				_box(Vector3(0.04, 1.3, 0.04), Vector3(0.0, 2.05, z), hide, false)
+			# The log hangs under the ridge, its iron head to the front.
+			arm = Node3D.new()
+			arm.position = Vector3(0.0, 1.38, 0.0)
+			add_child(arm)
+			var trunk := CylinderMesh.new()
+			trunk.top_radius = 0.2
+			trunk.bottom_radius = 0.23
+			trunk.height = 4.4
+			Mat.add_mesh(arm, trunk, _m(Mat.timber(Color(0.4, 0.29, 0.2))), Vector3(0.0, 0.0, -0.3), Vector3.ONE, Vector3(PI * 0.5, 0.0, 0.0))
+			var head := CylinderMesh.new()
+			head.top_radius = 0.28
+			head.bottom_radius = 0.28
+			head.height = 0.55
+			Mat.add_mesh(arm, head, iron, Vector3(0.0, 0.0, -2.7), Vector3.ONE, Vector3(PI * 0.5, 0.0, 0.0))
+		"catapult":
+			_build_cart(wood, beam, 0.9, 3.6)
+			var hide: Material = _m(Mat.make(Color(0.45, 0.33, 0.22), 0.95))
+			# Two uprights braced from behind, and the bar the arm stops on.
+			for side in [-1.0, 1.0]:
+				_box(Vector3(0.18, 2.1, 0.18), Vector3(side * 0.75, 1.75, -0.7), beam, false)
+				Mat.add_mesh(self, Mat.box(Vector3(0.12, 2.3, 0.12)), beam, Vector3(side * 0.75, 1.6, 0.1), Vector3.ONE, Vector3(-0.72, 0.0, 0.0))
+			_box(Vector3(1.9, 0.22, 0.22), Vector3(0.0, 2.75, -0.7), beam, false)
+			_box(Vector3(1.5, 0.3, 0.3), Vector3(0.0, 0.95, -0.5), hide, false)
+			# The arm lies back with its cup at the end, and flies up to the bar.
+			arm = Node3D.new()
+			arm.position = Vector3(0.0, 0.95, -0.5)
+			arm.rotation.x = -0.18
+			add_child(arm)
+			Mat.add_mesh(arm, Mat.box(Vector3(0.14, 0.14, 2.9)), beam, Vector3(0.0, 0.0, 1.45))
+			Mat.add_mesh(arm, Mat.box(Vector3(0.55, 0.1, 0.55)), hide, Vector3(0.0, 0.1, 2.75))
+			for x in [-0.27, 0.27]:
+				Mat.add_mesh(arm, Mat.box(Vector3(0.05, 0.22, 0.55)), hide, Vector3(x, 0.2, 2.75))
 		"outpost":
 			for x in [-1.0, 1.0]:
 				for z in [-1.0, 1.0]:
@@ -408,6 +464,87 @@ func setup(k: String, ghost_material: Material = null) -> void:
 				_box(Vector3(0.12, 0.8, 2.4), Vector3(x * 1.14, 3.7, 0.0), wood, false)
 				_box(Vector3(2.4, 0.8, 0.12), Vector3(0.0, 3.7, x * 1.14), wood, false)
 			_flag(Vector3(0.0, 3.3, 0.0), 3.4)
+
+
+## What a siege engine stands on: a bed on four wheels, with a pair of
+## shafts at the back to take hold of. The front is towards -Z.
+func _build_cart(wood: Material, beam: Material, half: float, length: float) -> void:
+	_box(Vector3(half * 2.0, 0.18, length), Vector3(0.0, 0.62, 0.0), wood, false)
+	for side in [-1.0, 1.0]:
+		_box(Vector3(0.16, 0.2, length + 0.3), Vector3(side * (half - 0.08), 0.8, 0.0), beam, false)
+		_box(Vector3(0.1, 0.1, 1.5), Vector3(side * 0.45, 0.95, length * 0.5 + 0.7), beam, false)
+	_box(Vector3(1.0, 0.1, 0.1), Vector3(0.0, 0.95, length * 0.5 + 1.4), beam, false)
+	var wheel := CylinderMesh.new()
+	wheel.top_radius = 0.52
+	wheel.bottom_radius = 0.52
+	wheel.height = 0.14
+	wheel.radial_segments = 14
+	var hub := CylinderMesh.new()
+	hub.top_radius = 0.12
+	hub.bottom_radius = 0.12
+	hub.height = 0.24
+	var rim: Material = _m(Mat.timber(Color(0.3, 0.22, 0.16)))
+	for side in [-1.0, 1.0]:
+		for z in [-1.0, 1.0]:
+			var at := Vector3(side * (half + 0.12), 0.52, z * length * 0.32)
+			Mat.add_mesh(self, wheel, rim, at, Vector3.ONE, Vector3(0.0, 0.0, PI * 0.5))
+			Mat.add_mesh(self, hub, beam, at, Vector3.ONE, Vector3(0.0, 0.0, PI * 0.5))
+	if ghost == null:
+		var shape := CollisionShape3D.new()
+		var body := BoxShape3D.new()
+		body.size = Vector3(half * 2.0 + 0.4, 1.8, length)
+		shape.shape = body
+		shape.position = Vector3(0.0, 0.9, 0.0)
+		add_child(shape)
+
+
+## Somebody takes a siege engine's shafts, or lets go. While it is held
+## nobody bumps into it, and it can still be aimed at.
+func set_held(peer: int) -> void:
+	holder = peer
+	collision_layer = 8 if peer != 0 else 1
+
+
+## A siege engine rolls to a new place: at once, or eased there.
+func roll_to(pos: Vector3, yaw: float, at_once: bool) -> void:
+	goal = pos
+	goal_yaw = yaw
+	if at_once:
+		position = pos
+		rotation.y = yaw
+	set_process(not at_once)
+
+
+## A siege engine is worked: the ram swings, or the catapult's arm flies up.
+func work() -> void:
+	if arm == null:
+		return
+	var t := create_tween()
+	if kind == "ram":
+		t.tween_property(arm, "position:z", 0.7, 0.28)
+		t.tween_property(arm, "position:z", -0.8, 0.1)
+		t.tween_property(arm, "position:z", 0.0, 0.5)
+	else:
+		t.tween_property(arm, "rotation:x", -1.3, 0.14)
+		t.tween_interval(0.6)
+		t.tween_property(arm, "rotation:x", -0.18, 2.5)
+
+
+## How far a point on the ground is from the edge of a piece: 0 inside it.
+static func ground_distance(node, point: Vector3) -> float:
+	var half := Vector2(0.8, 0.8)
+	if WORK_SIZE.has(node.kind):
+		half = Vector2(WORK_SIZE[node.kind].x, WORK_SIZE[node.kind].z) * 0.5
+	elif node.kind in WALLS or node.kind in DOORS:
+		half = Vector2(GRID * 0.5, 0.2)
+	elif PIECES[node.kind]["grid"]:
+		half = Vector2(GRID, GRID) * 0.5
+	elif node.kind == "townhall":
+		half = Vector2(3.0, 3.0)
+	elif node.kind in ["outpost", "ram", "catapult"]:
+		half = Vector2(1.2, 1.2)
+	var local: Vector3 = (point - node.position).rotated(Vector3.UP, -node.rotation.y)
+	return Vector2(maxf(absf(local.x) - half.x, 0.0), maxf(absf(local.z) - half.y, 0.0)).length()
 
 
 ## A work that is not done: its ground staked and roped, a footing laid,
@@ -654,6 +791,9 @@ func prompt_text() -> String:
 			return "[E] Shut the gate" if open else "[E] Open the gate"
 		"forge":
 			return "Great forge: stand here and press Tab to smelt ore and to craft metal tools"
+		"ram", "catapult":
+			var whose: String = get_parent().civ_entry(civ).get("name", "") if get_parent() != null and get_parent().has_method("civ_entry") else ""
+			return "%s%s\n%s" % [PIECES[kind]["name"], " of %s" % whose if whose != "" else "", "Somebody has its shafts" if holder != 0 else "[E] Take its shafts and wheel it"]
 		"door", "irondoor":
 			return "%s   [R] %s" % ["[E] Shut the door" if open else ("[E] Open the door (locked)" if locked else "[E] Open the door"), "Unlock" if locked else "Lock"]
 		"plot":
@@ -678,6 +818,12 @@ func set_lit(on: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	if kind in ENGINES:
+		position = position.lerp(goal, minf(12.0 * delta, 1.0))
+		rotation.y = lerp_angle(rotation.y, goal_yaw, minf(12.0 * delta, 1.0))
+		if position.distance_to(goal) < 0.01 and absf(angle_difference(rotation.y, goal_yaw)) < 0.01:
+			set_process(false)
+		return
 	flicker += delta
 	var f: float = 0.5 + 0.5 * sin(flicker * 13.0) * sin(flicker * 7.3)
 	flame.scale = Vector3(1.0, 0.85 + f * 0.3, 1.0)

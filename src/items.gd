@@ -72,7 +72,7 @@ const ITEMS := {
 	"Bow": {"tier": 1, "weight": 2.0},
 	"Raft": {"tier": 1, "weight": 10.0, "value": 20},
 	"Arrow": {"tier": 1, "weight": 0.1},
-	"Battering Ram": {"tier": 2, "weight": 45.0, "siege": 150.0},
+	"Battering Ram": {"tier": 2, "weight": 45.0, "value": 60},
 	"Bandage": {"tier": 1, "heals": 35.0, "weight": 0.2},
 	"Leather": {"tier": 2, "weight": 0.5},
 	"Leather Armor": {"tier": 1, "armor": 0.55, "insulation": 0.5, "weight": 3.0},
@@ -189,7 +189,6 @@ static func _recipes() -> Array:
 	list.append({"item": "Bloom Tea", "cost": {"Frostbloom": 2, "Berries": 2}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 16.0, "info": "Brewed at a campfire. For ten minutes you can carry 25 more. Frostbloom grows only in the Starfall Peaks"})
 	list.append({"item": "Poultice", "cost": {"Moorflax": 2, "Berries": 2}, "once": false, "tier": 1, "station": "", "info": "Press H to heal. Mends 100, more than a salve. Moorflax grows only on the Ironmoor"})
 	list.append({"item": "Raft", "cost": {"Wood": 24, "Fiber": 12}, "once": true, "tier": 1, "station": "workbench", "info": "Carry it into deep water and you ride it: faster than a run with any load, dry, and fish bite sooner. Heavy on land"})
-	list.append({"item": "Battering Ram", "cost": {"Hardwood": 20, "Copper Bar": 4, "Fiber": 10}, "once": true, "tier": 2, "station": "workbench", "info": "Breaks buildings in a war; very heavy. Press X at an enemy building"})
 	list.append({"item": "Tusk Knife", "cost": {"Great Tusk": 1, "Hardwood": 2, "Leather": 1}, "once": true, "tier": 2, "station": "", "info": "Three more hides from every body you skin. Made from the tusk of Old Tusk"})
 	list.append({"item": "Red Mantle", "cost": {"Red Pelt": 1, "Leather": 4, "Fiber": 6}, "once": true, "tier": 3, "station": "", "info": "You lose warmth 85% slower. Worn over any armor. Made from the pelt of the Red Mother"})
 	list.append({"item": "Horn Shield", "cost": {"Great Horn": 1, "Ironwood": 6, "Leather": 3}, "once": true, "tier": 4, "station": "", "info": "A raised guard stops 91% of a blow. Made from the horn of Grey Horn"})

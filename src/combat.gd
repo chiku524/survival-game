@@ -312,30 +312,45 @@ func _land(shot: Dictionary, at: Vector3, obj: Object) -> void:
 ## A blow at a building on another civilization's land. Returns "" if this
 ## player has no war with its owners, "hit" if the blow landed, or why not.
 func siege(peer: int, c: Dictionary, node) -> String:
+	var problem: String = siege_problem(c, node)
+	if problem != "":
+		return "" if problem == "no" else problem
+	if not ready(peer, c, SWING_STAMINA, SWING_SECONDS):
+		return "hit"
+	# An axe bites into timber; anything else barely marks it.
+	var axe: String = Items.best_tool(c["inventory"], "axe")
+	var damage: float = Items.ITEMS[axe]["damage"] if axe != "" else Items.weapon(c["inventory"])["damage"] * 0.3
+	world._wear(peer, axe if axe != "" else Items.weapon_name(c["inventory"]))
+	world._push_inventory(peer)
+	batter(peer, c, node, damage)
+	return "hit"
+
+
+## Why this character may not break something: "no" if they have no war with
+## whoever it belongs to, the reason if the hour is wrong, or "" if they may.
+## A building belongs to whoever holds the land; a siege engine to whoever
+## built it, wherever it stands, and can be broken at any hour.
+func siege_problem(c: Dictionary, node) -> String:
+	if node.kind in world.StructureScript.ENGINES:
+		return "" if world.civ.at_war(c["civ"], node.civ) else "no"
 	var land: Dictionary = world.claim_at(node.position)
 	if land.is_empty() or not world.civ.at_war(c["civ"], land["id"]):
-		return ""
+		return "no"
 	var hour: float = world.cal_hour()
 	if hour < world.war_hours[0] or hour >= world.war_hours[1]:
 		return "Buildings can only be broken between %s%s" % [world.war_hours_text(), " by the server's clock, which says %s" % world.clock_text(hour) if world.real_days else ""]
-	var ram: bool = Items.has(c["inventory"], "Battering Ram")
-	if not ready(peer, c, RAM_STAMINA if ram else SWING_STAMINA, RAM_SECONDS if ram else SWING_SECONDS):
-		return "hit"
-	var damage: float = Items.ITEMS["Battering Ram"]["siege"]
-	if ram:
-		world._wear(peer, "Battering Ram")
-	else:
-		# An axe bites into timber; anything else barely marks it.
-		var axe: String = Items.best_tool(c["inventory"], "axe")
-		damage = Items.ITEMS[axe]["damage"] if axe != "" else Items.weapon(c["inventory"])["damage"] * 0.3
-		world._wear(peer, axe if axe != "" else Items.weapon_name(c["inventory"]))
-	world._push_inventory(peer)
+	return ""
+
+
+## Harm done to a building by a blow, a ram, or a stone. It comes down if
+## that is the end of it.
+func batter(peer: int, c: Dictionary, node, damage: float) -> void:
 	world._xp(peer, "Combat", 4.0)
 	# A weathered piece is only as strong as the weather has left it.
 	var left: float = minf(node.health, node.sound(world.cal_day())) - damage
 	if left > 0.0:
 		world.cl_structure_hit.rpc(node.id, left)
-		return "hit"
+		return
 	# It comes down, and whatever was in it is there for the taking.
 	var gone: Array = [node.kind, node.civ, node.position]
 	if Items.weight(node.items) > 0.0:
@@ -345,7 +360,6 @@ func siege(peer: int, c: Dictionary, node) -> String:
 		world.civ.conquered(gone[1], c["civ"], gone[2])
 	else:
 		world.civ.removed(gone[0], gone[1], gone[2])
-	return "hit"
 
 
 ## Each new day, whatever was damaged and still stands is made good.

@@ -158,7 +158,27 @@ const SPEAR_SPEED := 22.0
 const SHOT_GRAVITY := 9.8
 const SHOT_SECONDS := 4.0
 const RAM_STAMINA := 20.0
-const RAM_SECONDS := 1.0
+const RAM_SECONDS := 1.5
+## Siege engines: a ram and a catapult, each on wheels. A member takes one by
+## its shafts and it rolls ahead of them as they walk.
+const ENGINES_PER_LEVEL := 2
+const ENGINE_SPEED := 2.2
+const ENGINE_AHEAD := 2.8
+## Further from it than this, whoever had the shafts has let go.
+const ENGINE_LET_GO := 6.0
+## One blow of the ram, and how near its head must be to what it strikes.
+const RAM_DAMAGE := 150.0
+const RAM_REACH := 2.5
+## A catapult: what one stone does to a building and to a player, how wide
+## it lands, what a throw takes, how long winding back takes, and how near
+## and far it throws.
+const CATAPULT_DAMAGE := 120.0
+const CATAPULT_HURT := 45.0
+const CATAPULT_BURST := 3.0
+const CATAPULT_STONE := 6
+const CATAPULT_SECONDS := 8.0
+const CATAPULT_NEAR := 20.0
+const CATAPULT_FAR := 60.0
 ## A blocked blow does this much of its harm, and costs stamina instead.
 const BLOCK_FACTOR := 0.3
 ## Players are tougher than their weapons were made for.

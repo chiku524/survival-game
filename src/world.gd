@@ -107,6 +107,15 @@ const WATCH_INTERVAL := 0.5
 const NEAR_CELL := 64.0
 ## How far off a swing or an arrow is told to other games.
 const EVENT_VIEW := 120.0
+## Server: which siege engines are held and by whom, each way round; when
+## each was last told of, complained about, and may next be worked; and the
+## stones in the air.
+var hauled := {}
+var hauls := {}
+var engine_told := {}
+var engine_said := {}
+var engine_next := {}
+var boulders: Array = []
 ## How much colder the last two regions are than anywhere else.
 const REGION_COLD := Balance.REGION_COLD
 
@@ -399,6 +408,7 @@ func _ready() -> void:
 	var test_prices := false
 	var test_party := false
 	var test_works := false
+	var test_siege := false
 	var test_places := false
 	var test_house := false
 	var third_view := false
@@ -509,6 +519,8 @@ func _ready() -> void:
 			test_talk = true
 		elif arg == "--test-town":
 			test_town = true
+		elif arg == "--test-siege":
+			test_siege = true
 		elif arg == "--test-jobs":
 			test_jobs = true
 		elif arg == "--test-spend":
@@ -680,7 +692,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_prices or test_party or test_works or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_prices or test_party or test_works or test_siege or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -725,7 +737,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "spend": test_spend, "ride": test_ride, "prices": test_prices, "party": test_party, "works": test_works, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "spend": test_spend, "ride": test_ride, "prices": test_prices, "party": test_party, "works": test_works, "siege": test_siege, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -830,6 +842,7 @@ func _physics_process(delta: float) -> void:
 		_sort_players()
 		_tick_characters(delta)
 		_tick_fishing(delta)
+		_tick_engines()
 
 
 func _notification(what: int) -> void:
@@ -2276,6 +2289,8 @@ func _admit(id: int, clean: String, key: String) -> void:
 			cl_sign.rpc_id(id, node.id, node.text)
 		if not node.needs.is_empty():
 			cl_work.rpc_id(id, node.id, node.needs)
+		if node.kind in StructureScript.ENGINES:
+			cl_haul.rpc_id(id, node.id, hauled.get(node.id, 0), node.position, node.rotation.y, node.civ)
 	cl_player_joined.rpc(id, clean)
 	civ.push()
 	c["address"] = admin.address_of(id)
@@ -2412,6 +2427,9 @@ func _judge_move(id: int, pos: Vector3) -> bool:
 		top = Balance.RAFT_SPEED * (0.5 if c["blocking"] else 1.0)
 	elif wading or heavy or c["blocking"]:
 		top = PlayerScript.WALK_SPEED * (0.55 if wading else 1.0) * (0.45 if heavy else 1.0) * (0.5 if c["blocking"] else 1.0)
+	# Whoever has the shafts of a siege engine goes at its pace.
+	if hauls.has(id):
+		top = minf(top, Balance.ENGINE_SPEED)
 	# Distance is allowed as time goes by, with a little saved up, so that
 	# messages arriving in a bunch are not mistaken for a dash.
 	m["allow"] = minf(m["allow"] + top * 1.1 * dt, top * 0.6 + 0.5)
@@ -2828,6 +2846,8 @@ func cl_structure_remove(id: int) -> void:
 		var node = structures[id]
 		occupied.erase(_slot_key(node.kind, node.position))
 		structures.erase(id)
+		if player.hauling == id:
+			player.hauling = -1
 		fires.erase(id)
 		plots.erase(id)
 		Sounds.play_at(self, node.position + Vector3(0.0, 1.0, 0.0), "place", -5.0, 1.35)
@@ -3172,7 +3192,7 @@ func wild_limit(c: Dictionary) -> int:
 func wild_built(key: String) -> int:
 	var count := 0
 	for node in structures.values():
-		if node.owner_key == key and node.kind != "townhall" and node.kind != "outpost" and claim_at(node.position).is_empty():
+		if node.owner_key == key and node.kind != "townhall" and node.kind != "outpost" and not node.kind in StructureScript.ENGINES and claim_at(node.position).is_empty():
 			count += 1
 	return count
 
@@ -3203,10 +3223,12 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 		problem = "Only officers can build an outpost"
 	if problem == "" and kind in StructureScript.SITES:
 		problem = civ.work_problem(peer, c, kind, pos)
+	if problem == "" and kind in StructureScript.ENGINES:
+		problem = civ.engine_problem(c)
 	if Skills.level_of(c["skills"], "Building") < StructureScript.level_for(kind):
 		problem = "You need Building level %d for this" % StructureScript.level_for(kind)
 	# Outside claimed land one player can only build so much.
-	var wild: bool = kind != "townhall" and kind != "outpost" and claim_at(pos).is_empty()
+	var wild: bool = kind != "townhall" and kind != "outpost" and not kind in StructureScript.ENGINES and claim_at(pos).is_empty()
 	var room: int = wild_limit(c) - wild_built(peer_key[peer]) if wild else 0
 	if problem == "" and wild and room <= 0:
 		problem = "You have built your %d pieces in the wilds. Take some apart, or build on a civilization's land" % wild_limit(c)
@@ -3229,6 +3251,9 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 		built.civ = c["civ"]
 		_tell_work(built, StructureScript.PIECES[piece["work"]]["cost"].duplicate())
 		_notice(peer, "Staked out. It needs %s: anyone of %s can bring it" % [built.needs_text(), civ.civs[c["civ"]]["name"]])
+	elif kind in StructureScript.ENGINES:
+		built.civ = c["civ"]
+		cl_haul.rpc(built.id, 0, pos, yaw, built.civ)
 	if kind in ["townhall", "outpost"]:
 		civ.push()
 	# A piece is worth what went into it.
@@ -3318,6 +3343,209 @@ func _use_gate(peer: int, c: Dictionary, gate) -> void:
 	gate.open = not gate.open
 	gate.show_door()
 	cl_door.rpc(gate.id, gate.open, false)
+
+
+## Server: a member takes a siege engine by its shafts, or lets go of the
+## one they have.
+func _haul(peer: int, c: Dictionary, id: int) -> void:
+	if hauls.has(peer):
+		_let_go(hauls[peer])
+		return
+	if not structures.has(id) or not structures[id].kind in StructureScript.ENGINES:
+		return
+	var node = structures[id]
+	var at = player_position(peer)
+	if at == null or at.distance_to(node.position) > Balance.ENGINE_LET_GO:
+		return
+	if civ.civs.has(node.civ) and c["civ"] != node.civ:
+		_notice(peer, "This %s belongs to %s" % [StructureScript.PIECES[node.kind]["name"].to_lower(), civ.civs[node.civ]["name"]])
+		return
+	if hauled.has(id):
+		_notice(peer, "%s has its shafts" % player_names.get(hauled[id], "Somebody"))
+		return
+	hauled[id] = peer
+	hauls[peer] = id
+	cl_haul.rpc(id, peer, node.position, node.rotation.y, node.civ)
+
+
+## Server: a siege engine is let go of, and stands where it is.
+func _let_go(id: int) -> void:
+	hauls.erase(hauled.get(id, 0))
+	hauled.erase(id)
+	if structures.has(id):
+		var node = structures[id]
+		cl_haul.rpc(id, 0, node.position, node.rotation.y, node.civ)
+
+
+## Who has a siege engine's shafts (0 for nobody), exactly where it stands,
+## and whose it is.
+@rpc("authority", "call_local", "reliable")
+func cl_haul(id: int, peer: int, pos: Vector3, yaw: float, whose: int) -> void:
+	if not structures.has(id):
+		return
+	var node = structures[id]
+	node.civ = whose
+	node.set_held(peer)
+	node.roll_to(pos, yaw, true)
+	if peer == multiplayer.get_unique_id() and not dedicated:
+		player.hauling = id
+		player.show_message("You take the shafts. Walk, and it rolls ahead of you" if node.kind == "ram" else "You take the shafts. Walk, and it rolls ahead of you; it throws the way it faces")
+	elif player.hauling == id:
+		player.hauling = -1
+
+
+## Where a siege engine that is being wheeled has got to.
+@rpc("authority", "call_remote", "unreliable_ordered")
+func cl_engine_at(id: int, pos: Vector3, yaw: float) -> void:
+	if structures.has(id):
+		structures[id].roll_to(pos, yaw, false)
+
+
+## A siege engine is worked. With a time, a stone flies from it to a place.
+@rpc("authority", "call_local", "reliable")
+func cl_engine_work(id: int, to: Vector3, seconds: float) -> void:
+	if not structures.has(id) or dedicated:
+		return
+	var node = structures[id]
+	node.work()
+	Sounds.play_at(self, node.position + Vector3(0.0, 1.5, 0.0), "swing" if seconds > 0.0 else "hit", 0.0, 0.6, 70.0)
+	if seconds <= 0.0:
+		return
+	var stone := MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = 0.32
+	ball.height = 0.6
+	stone.mesh = ball
+	stone.material_override = Mat.shader("res://shaders/rock.gdshader")
+	add_child(stone)
+	var from: Vector3 = node.position + Vector3(0.0, 3.4, 0.0)
+	var high: float = from.distance_to(to) * 0.3
+	stone.position = from
+	var fly := func(t: float) -> void:
+		stone.position = from.lerp(to, t) + Vector3(0.0, 4.0 * high * t * (1.0 - t), 0.0)
+	var t := create_tween()
+	t.tween_method(fly, 0.0, 1.0, seconds)
+	t.tween_callback(func() -> void:
+		Sounds.play_at(self, to + Vector3(0.0, 0.5, 0.0), "place", 2.0, 0.5, 90.0)
+		stone.queue_free())
+
+
+## Server: why a siege engine cannot be wheeled from one spot to another by
+## this character, or "".
+func _roll_problem(c: Dictionary, from: Vector3, to: Vector3) -> String:
+	if terrain.height_at(to.x, to.z) < terrain.water_level - 0.3:
+		return "It will not roll into the water"
+	if town_at(to, 3.0) != "":
+		return "Siege engines are kept out of market towns"
+	var land: Dictionary = claim_at(to)
+	if not land.is_empty() and land["id"] != c["civ"] and not civ.allied(c["civ"], land["id"]) and not civ.at_war(c["civ"], land["id"]):
+		return "You are not at war with %s: it stays off their land" % land["name"]
+	if _wall_between(from, to):
+		return "Something is in its way"
+	return ""
+
+
+## Server: every siege engine in hand keeps ahead of whoever has it, and
+## every stone in the air comes down when its time is up.
+func _tick_engines() -> void:
+	var now: int = Time.get_ticks_msec()
+	for id in hauled.keys():
+		var peer: int = hauled[id]
+		var c = _char(peer) if peer_key.has(peer) else null
+		var at = player_position(peer) if c != null else null
+		if not structures.has(id):
+			hauled.erase(id)
+			hauls.erase(peer)
+			continue
+		var node = structures[id]
+		if at == null or Vector2(at.x - node.position.x, at.z - node.position.z).length() > Balance.ENGINE_LET_GO:
+			_let_go(id)
+			continue
+		var yaw: float = combat._yaw(peer)
+		var want: Vector3 = at + Vector3(-sin(yaw), 0.0, -cos(yaw)) * Balance.ENGINE_AHEAD
+		want.y = terrain.height_at(want.x, want.z)
+		if want.distance_to(node.position) < 0.02 and absf(angle_difference(yaw, node.rotation.y)) < 0.01:
+			continue
+		var why: String = _roll_problem(c, node.position, want)
+		if why != "":
+			# It turns where it stands, and goes no further.
+			want = node.position
+			if now - int(engine_said.get(id, 0)) > 4000:
+				engine_said[id] = now
+				_notice(peer, why)
+		node.roll_to(want, yaw, true)
+		if now - int(engine_told.get(id, 0)) >= 100:
+			engine_told[id] = now
+			cl_engine_at.rpc(id, want, yaw)
+	for shot in boulders.duplicate():
+		if now < shot["when"]:
+			continue
+		boulders.erase(shot)
+		var c = _char(shot["peer"]) if peer_key.has(shot["peer"]) else null
+		if c == null:
+			continue
+		var at: Vector3 = shot["at"]
+		for node in structures.values():
+			if structures.has(node.id) and absf(node.position.y - at.y) < 8.0 and StructureScript.ground_distance(node, at) <= Balance.CATAPULT_BURST and combat.siege_problem(c, node) == "":
+				combat.batter(shot["peer"], c, node, Balance.CATAPULT_DAMAGE)
+		for target in peer_key.keys():
+			var there = player_position(target)
+			if target != shot["peer"] and there != null and there.distance_to(at) <= Balance.CATAPULT_BURST and combat.fight_problem(shot["peer"], target) == "":
+				combat._strike(shot["peer"], target, Balance.CATAPULT_HURT, "A stone from a catapult hits you")
+
+
+## Server: whoever has a siege engine's shafts works it. A ram strikes the
+## nearest thing of an enemy's at its head; a catapult throws stone `far`
+## metres the way it faces.
+func _engine_use(peer: int, c: Dictionary, far: float) -> void:
+	if not hauls.has(peer) or not structures.has(hauls[peer]):
+		return
+	var node = structures[hauls[peer]]
+	var now: int = Time.get_ticks_msec()
+	var ahead := Vector3(-sin(node.rotation.y), 0.0, -cos(node.rotation.y))
+	if node.kind == "ram":
+		var head: Vector3 = node.position + ahead * 2.0
+		var best = null
+		var best_d: float = Balance.RAM_REACH
+		var why := ""
+		for other in structures.values():
+			if other == node or absf(other.position.y - node.position.y) > 6.0:
+				continue
+			var d: float = StructureScript.ground_distance(other, head)
+			if d > Balance.RAM_REACH:
+				continue
+			var problem: String = combat.siege_problem(c, other)
+			if problem == "" and d <= best_d:
+				best = other
+				best_d = d
+			elif problem != "" and problem != "no":
+				why = problem
+		if best == null:
+			_notice(peer, why if why != "" else "Bring its head up to a building of a civilization you are at war with")
+			return
+		if not combat.ready(peer, c, Balance.RAM_STAMINA, Balance.RAM_SECONDS):
+			return
+		cl_engine_work.rpc(node.id, Vector3.ZERO, 0.0)
+		combat.batter(peer, c, best, Balance.RAM_DAMAGE)
+		return
+	if now < int(engine_next.get(node.id, 0)):
+		_notice(peer, "Its arm is still being wound back")
+		return
+	if town_at(node.position, 3.0) != "":
+		return
+	var have: int = int(c["inventory"].get("Stone", 0))
+	if have < Balance.CATAPULT_STONE:
+		_notice(peer, "A catapult throws %d stone at a time, and you carry %d" % [Balance.CATAPULT_STONE, have])
+		return
+	Items.pay(c["inventory"], {"Stone": Balance.CATAPULT_STONE})
+	_push_inventory(peer)
+	engine_next[node.id] = now + int(Balance.CATAPULT_SECONDS * 1000.0)
+	var reach: float = clampf(far, Balance.CATAPULT_NEAR, Balance.CATAPULT_FAR)
+	var to: Vector3 = node.position + ahead * reach
+	to.y = maxf(terrain.height_at(to.x, to.z), terrain.water_level)
+	var seconds: float = 1.0 + reach / 30.0
+	boulders.append({"at": to, "when": now + int(seconds * 1000.0), "peer": peer})
+	cl_engine_work.rpc(node.id, to, seconds)
 
 
 ## Server: a player writes on a sign. Only whoever put it up can, or on a
@@ -4828,6 +5056,12 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				_use_door(peer, c, structures[arg], action == "door_lock")
 			elif typeof(arg) == TYPE_INT and action == "door" and structures.has(arg) and structures[arg].kind == "gate" and pos.distance_to(structures[arg].position) < 9.0:
 				_use_gate(peer, c, structures[arg])
+		"haul":
+			if typeof(arg) == TYPE_INT:
+				_haul(peer, c, arg)
+		"engine_use":
+			if typeof(arg) in [TYPE_FLOAT, TYPE_INT]:
+				_engine_use(peer, c, float(arg))
 		"work_give":
 			if typeof(arg) == TYPE_INT and structures.has(arg) and structures[arg].kind in StructureScript.SITES and pos.distance_to(structures[arg].position) < 10.0:
 				_work_give(peer, c, structures[arg])

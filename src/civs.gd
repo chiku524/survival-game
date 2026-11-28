@@ -220,6 +220,9 @@ func _named(title: String) -> bool:
 
 ## Why this player may not take a building apart, or "".
 func remove_problem(peer: int, c: Dictionary, node) -> String:
+	# A siege engine is its builders' wherever it has been wheeled to.
+	if node.kind in world.StructureScript.ENGINES and civs.has(node.civ):
+		return "" if c["civ"] == node.civ else "This %s belongs to %s" % [world.StructureScript.PIECES[node.kind]["name"].to_lower(), civs[node.civ]["name"]]
 	if node.kind == "townhall" and civs.has(node.civ):
 		return "" if c["civ"] == node.civ and rank(peer) == 2 else "Only its leader can take down a town hall"
 	var land: Dictionary = world.claim_at(node.position)
@@ -239,6 +242,16 @@ func count_of(id: int, kinds: Array) -> int:
 		if node.civ == id and node.kind in kinds:
 			count += 1
 	return count
+
+
+## Why this player may not build a siege engine, or "".
+func engine_problem(c: Dictionary) -> String:
+	if not civs.has(c["civ"]):
+		return "Siege engines are built by a civilization"
+	var most: int = Balance.ENGINES_PER_LEVEL * level_for(civs[c["civ"]]["points"])
+	if count_of(c["civ"], world.StructureScript.ENGINES) >= most:
+		return "Your civilization needs a higher level for more than %d siege engines" % most
+	return ""
 
 
 ## Why this player may not stake out a work here, or "".

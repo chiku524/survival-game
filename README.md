@@ -29,6 +29,7 @@ Playable prototype, built with [Godot 4](https://godotengine.org/) (made on 4.7)
 - Wars between civilizations: a day's notice, buildings broken in war hours, and town halls that fall
 - Civilizations: a town hall, claimed land, ranks, a treasury, levels, upkeep, alliances, and a map
 - Works a civilization raises together: ramparts, gates, and a great forge, staked out by an officer and filled by its people
+- Siege engines on wheels: a battering ram to bring up to a wall, and a catapult that throws stone over it
 - Nine safe market towns with a bank, an exchange for buy and sell offers, coins, and hand-to-hand trade
 - Death that costs what you carry but never your skills, storage chests, carry weight, and tools that wear out
 - Deer to hunt, and boars and wolves that hunt you; wolves see further at night, and predators keep away from campfires
@@ -245,7 +246,22 @@ Where you may fight another player:
 War between civilizations:
 
 - **Declaring** costs 100 coins from the treasury, and fighting begins a full day later. A town less than three days old cannot have war declared on it.
-- **Breaking buildings:** once the war has begun, and only between 12:00 and 24:00, press **X** at a building on the enemy's land to strike it. An axe does its full damage, anything else barely marks it, and a **Battering Ram** does 150 a blow but weighs 45, more than half of what you can carry. A wall takes 400, an outpost 800, a town hall 2,500, a gate 3,000, and a rampart 4,000. Damage that does not finish a building is made good at the start of each day. A broken chest spills what it held.
+- **Breaking buildings:** once the war has begun, and only between 12:00 and 24:00, press **X** at a building on the enemy's land to strike it. An axe does its full damage and anything else barely marks it; for more than that, bring a siege engine. A wall takes 400, an outpost 800, a town hall 2,500, a gate 3,000, and a rampart 4,000. Damage that does not finish a building is made good at the start of each day. A broken chest spills what it held.
+- **Siege engines** are built by a civilization's people (Tab, then Build; Building level 6), in the wilds or on their own land, and wheeled to where they are wanted. Each civilization may have two for each of its levels.
+
+  ![A battering ram brought up to a town hall](docs/ram.png)
+
+  ![A catapult as it throws: the arm is up and the stone is in the air](docs/catapult.png)
+
+  | Engine | Costs | What it does |
+  |---|---|---|
+  | **Battering Ram** | 30 hardwood, 6 iron bars, 12 fiber | **Click** strikes the enemy building at its head for 150, once every second and a half, for 20 stamina. Takes 600 to break |
+  | **Catapult** | 40 hardwood, 8 iron bars, 20 fiber, 4 hide | **Click** throws 6 stone the way it faces, 20 to 60 m: look higher to throw further, and the prompt says how far. The stone goes over walls and does 120 to every enemy building within 3 m of where it lands, and hurts enemy players there. Eight seconds to wind back. Takes 450 to break |
+
+  - **Wheeling one:** press **E** at it to take its shafts. It rolls ahead of you as you walk, at a slow walk, and turns as you turn. **E** again lets go, and so does walking away from it.
+  - **Where it will go:** not into water, not into a market town, not through a wall, and not onto the land of a civilization you are neither at war with nor allied to.
+  - **Whose it is:** only its civilization's people can wheel it, work it, or take it apart. Anyone at war with them can break it with **X**, at any hour and wherever it stands.
+  - An engine weathers like a wooden wall. The battering ram that used to be carried can no longer be made; one left over from before does nothing, and sells for 60.
 - **Winning:** break the enemy's town hall and their civilization is ended; half its treasury goes to yours and the rest is left where the hall stood.
 - **Ending it otherwise:** both leaders can agree to peace, or one can yield, which pays 30% of their treasury to the other and brings a three-day truce.
 - **On a server, all of this goes by the real clock.** A game day lasts eight minutes, which is no use to a world that never stops: nobody should lose a town while asleep. So in a world run by `server.cmd` a day is a real day. War begins 24 real hours after it is declared, buildings can be broken only between 19:00 and 22:00 by the server's clock, damage is made good at the server's midnight, a truce and a new town's and a newcomer's protection last three real days, and upkeep falls due every seven. The civilization window (**C**) shows the war hours and what the server's clock says now, since players may be in other time zones. The sun and the day counter still go by the game's days.
@@ -792,6 +808,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-market` | Self-test: the safe zone, selling to the town, offers, and the bank; an unused axe can be offered and a worn one cannot; and of two axes only the worn one breaks |
 | `--test-trade` | Self-test for a host and a client together: an exchange deal, which both then see in the day's prices, and a hand-to-hand trade |
 | `--test-works` | Self-test with two players: works cannot be staked out off the civilization's land or by a member who is no officer; an officer stakes out a rampart, one player brings part of what it needs and the other the rest, and it stands; a gate aimed near its end joins the line, and one aimed on top of it is refused; the gate blocks the way when shut and not when open; a great forge is refused at level 1, raised at level 2, and smelts two bars without coal; a fourth unfinished site is refused; a site taken apart gives back half of what was brought; and someone who has left the civilization can neither open the gate nor add to a site |
+| `--test-siege` | Self-test with two players: a ram is refused to a player with no civilization; one builds a ram and a catapult and the other cannot take the ram's shafts; with no war the ram stops at the edge of the other's land; once there is a war it is wheeled up to their hall and two blows take 300 from it; a stone thrown from 44 m takes 120 more, costs 6 stone, and a second throw at once is refused; the defender takes an axe to the ram; and the catapult taken apart gives materials back |
 | `--test-party` | Self-test with two players: a name nobody has is refused; one asks the other to be a friend, who sees it in the window and agrees, and each is then told where the other is; one asks the other into a party, who joins; experience earned by one is shared at 30% in Hunting and not at all in Crafting or when too little, and a kill counts towards the other's hunt; with the two 120 m apart neither is shared, and each sees the other on the map as friend and party; words to the party are heard; leaving ends the party, after which the party cannot be spoken to; and removing a friend removes it for both and from the map |
 | `--test-prices` | Self-test: nothing has sold at first; sales are made over six days and the window's days, words, chart, and rising and falling marks are read back; picking another thing shows its own days; days older than 14 are forgotten while the last price is kept; nothing is told from across the square or about coins; and what is kept survives being saved |
 | `--test-civ` | Self-test: founding a civilization, giving, an outpost, upkeep, and taking the hall down |

@@ -77,6 +77,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_party(shot_path)
 	elif on["works"]:
 		_test_works(shot_path)
+	elif on["siege"]:
+		_test_siege(shot_path)
 	elif on["places"]:
 		_test_places(shot_path)
 	elif on["house"]:
@@ -2012,6 +2014,176 @@ func _animals_seen() -> String:
 	return "animals_seen=%d of %d furthest=%d m" % [count, creatures.size(), int(furthest)]
 
 
+## `--test-siege` is run by a host and a client together. The client builds
+## a ram and a catapult, wheels the ram up to the host's land before there
+## is a war and into it once there is one, rams the hall, and throws a
+## stone at it; the host tries the ram's shafts and takes an axe to it.
+func _test_siege(shot_path: String) -> void:
+	while remote_players.is_empty():
+		await get_tree().create_timer(0.2).timeout
+	var began: int = Time.get_ticks_msec()
+	var until := func(t: float) -> void:
+		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
+	var find := func(kind: String):
+		for node in structures.values():
+			if node.kind == kind:
+				return node
+		return null
+	var engines := func() -> Array:
+		var out: Array = []
+		for node in structures.values():
+			if node.kind in StructureScript.ENGINES:
+				out.append(node.kind)
+		out.sort()
+		return out
+	var ground := func(at: Vector3) -> Vector3:
+		return Vector3(at.x, terrain.height_at(at.x, at.z), at.z)
+	# Walk in short steps, as somebody with the shafts in hand would.
+	var walk := func(to: Vector3, stop: float) -> void:
+		for i in 120:
+			var left: Vector3 = to - player.global_position
+			left.y = 0.0
+			if left.length() <= stop + 0.05:
+				break
+			player.look_at_point(to + Vector3(0.0, 1.5, 0.0))
+			_test_go(player.global_position + left.normalized() * minf(0.8, left.length() - stop))
+			await get_tree().create_timer(0.07).timeout
+	await until.call(1.0)
+	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 300, "Stone Axe": 1, "Hardwood": 80, "Iron Bar": 20, "Fiber": 40, "Hide": 6})
+	request("test_xp", {"Building": Skills.xp_for(8)})
+	request("test_born")
+	if is_host:
+		request("test_time", 13.0)
+	var site: Vector3 = _test_site(towns[0].position, 100.0)
+	var second: Vector3 = _test_site(site, 135.0)
+	var home: Vector3 = site if is_host else second
+	var out: Vector3 = second - site
+	out.y = 0.0
+	out = out.normalized()
+	var side := Vector3(-out.z, 0.0, out.x)
+	var radius: float = CivScript.hall_radius(1)
+	var park: Vector3 = ground.call(site + out * (radius + 8.0))
+	_test_go(home + Vector3(0.0, 0.0, 7.0))
+	await until.call(2.5)
+	if not is_host:
+		request_place("ram", ground.call(home + Vector3(4.0, 0.0, 9.0)), 0.0)
+	await until.call(3.3)
+	if not is_host:
+		print("TEST no civilization: '%s' engines=%s" % [player.message, engines.call()])
+	request_place("townhall", home, 0.0)
+	await until.call(4.5)
+	request("civ_give", ["Coins", 200])
+	if not is_host:
+		_test_go(park + out * 3.0)
+	await until.call(6.0)
+	var theirs: int = 0
+	for entry in civ_public["civs"]:
+		if entry["id"] != my_civ():
+			theirs = entry["id"]
+	var hall = null
+	for node in structures.values():
+		if node.kind == "townhall" and node.position.distance_to(site) < 1.0:
+			hall = node
+	if not is_host:
+		request_place("ram", park, 0.0)
+		request_place("catapult", ground.call(park + side * 6.0), 0.0)
+	else:
+		_test_go(park + side * -2.5)
+	await until.call(7.5)
+	var ram = find.call("ram")
+	var cat = find.call("catapult")
+	if is_host:
+		request("haul", ram.id)
+	else:
+		print("TEST built: engines=%s hardwood=%d whose=%s prompt='%s'" % [engines.call(), player.count("Hardwood"), ram.civ == my_civ(), ram.prompt_text().replace("\n", " | ")])
+	await until.call(8.5)
+	if is_host:
+		print("TEST not theirs: '%s' in hand=%d" % [player.message, player.hauling])
+		_test_go(site + side * 9.0)
+	else:
+		player.look_at_point(site + Vector3(0.0, 1.5, 0.0))
+		request("haul", ram.id)
+	await until.call(9.3)
+	if not is_host:
+		print("TEST in hand: %s holder=%s solid=%s" % [player.hauling == ram.id, ram.holder == multiplayer.get_unique_id(), ram.collision_layer == 1])
+		# Towards the hall with no war on: it stops at the edge of their land.
+		await walk.call(site, radius - 9.0)
+	await until.call(12.0)
+	if not is_host:
+		print("TEST no war: the ram is %s their land, %.0f m from where it was built; in hand=%d; message='%s'" % ["outside" if claim_at(ram.position).is_empty() else "inside", ram.position.distance_to(park), player.hauling, player.message])
+		request("civ_rel", [theirs, "war"])
+	await until.call(12.6)
+	if is_host:
+		request("test_day", 4)
+	await until.call(13.6)
+	if not is_host:
+		request("civ_rel", [theirs, "war"])
+	await until.call(14.6)
+	if is_host:
+		request("test_day", 1)
+	await until.call(16.2)
+	if not is_host:
+		print("TEST at war: relation='%s'" % relation_text(theirs, my_civ()))
+		_test_go(ram.position + out * Balance.ENGINE_AHEAD)
+		player.look_at_point(site + Vector3(0.0, 1.5, 0.0))
+	await until.call(16.9)
+	if not is_host:
+		request("haul", ram.id)
+		await get_tree().create_timer(0.5).timeout
+		await walk.call(site, 8.8)
+	await until.call(23.0)
+	if not is_host:
+		request("engine_use", 0.0)
+		await get_tree().create_timer(1.9).timeout
+		request("engine_use", 0.0)
+	await until.call(26.0)
+	print("TEST rammed: the ram is %.1f m from the hall; hall=%.0f of %.0f" % [Vector2(ram.position.x - site.x, ram.position.z - site.z).length(), hall.health, hall.max_health()])
+	if not is_host:
+		# Let go of the ram, and go back for the catapult.
+		request("haul", ram.id)
+		_test_go(cat.position + out * Balance.ENGINE_AHEAD)
+		player.look_at_point(site + Vector3(0.0, 1.5, 0.0))
+	await until.call(27.0)
+	if is_host:
+		_test_go(ram.position + side * 2.5)
+	else:
+		request("haul", cat.id)
+	await until.call(28.0)
+	if is_host:
+		request_remove(ram.id)
+	else:
+		var far: float = Vector2(cat.position.x - site.x, cat.position.z - site.z).length()
+		request("engine_use", far)
+		await get_tree().create_timer(0.5).timeout
+		var first: String = player.message
+		request("engine_use", far)
+		await get_tree().create_timer(0.5).timeout
+		print("TEST thrown: from %.0f m; stone=%d; again at once '%s'; in hand=%s; first '%s'" % [far, player.count("Stone"), player.message, player.hauling == cat.id, first])
+	await until.call(29.2)
+	if is_host:
+		print("TEST struck by hand: ram=%.0f of %.0f; the client let go=%s solid=%s" % [ram.health, ram.max_health(), ram.holder == 0, ram.collision_layer == 1])
+		if shot_path != "":
+			_test_go(ram.position + side * 7.0 + out * 5.0)
+			player.look_at_point(ram.position + Vector3(0.0, 1.2, 0.0))
+			await get_tree().create_timer(0.7).timeout
+			get_viewport().get_texture().get_image().save_png(shot_path)
+			_test_go(cat.position + side * 5.0 + out * 5.5)
+			player.look_at_point(cat.position + Vector3(0.0, 1.4, 0.0))
+			await get_tree().create_timer(0.7).timeout
+			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-2.png"))
+	await until.call(33.0)
+	print("TEST landed: hall=%.0f of %.0f" % [hall.health, hall.max_health()])
+	if not is_host:
+		request("haul", cat.id)
+		await get_tree().create_timer(0.4).timeout
+		var had: int = player.count("Hardwood")
+		request_remove(cat.id)
+		await get_tree().create_timer(0.6).timeout
+		print("TEST taken apart: engines=%s hardwood %d more" % [engines.call(), player.count("Hardwood") - had])
+	await get_tree().create_timer(2.0 if is_host else 0.3).timeout
+	get_tree().quit()
+
+
 ## `--test-war` is run by a host and a client together: blows, blocking and
 ## arrows in the wild, land where nobody may fight, a declared war, a town
 ## hall broken down, and the spoils.
@@ -2024,7 +2196,7 @@ func _test_war(shot_path: String) -> void:
 	var other: int = remote_players.keys()[0]
 	var me: int = multiplayer.get_unique_id()
 	await until.call(1.0)
-	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 300, "Spear": 1, "Bow": 1, "Arrow": 10, "Stone Axe": 1, "Battering Ram": 1, "Copper Armor": 1})
+	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 300, "Spear": 1, "Bow": 1, "Arrow": 10, "Stone Axe": 1, "Copper Armor": 1})
 	if is_host:
 		request("test_time", 13.0)
 	var site: Vector3 = _test_site(towns[0].position, 100.0)
@@ -2129,7 +2301,7 @@ func _test_war(shot_path: String) -> void:
 			await get_tree().create_timer(0.6).timeout
 			get_viewport().get_texture().get_image().save_png(shot_path)
 			hud.toggle_menu()
-		structures[hall].health = 100.0
+		structures[hall].health = 10.0
 	else:
 		print("TEST fight on claimed land in a war: health_change=%.0f message='%s'" % [player.health - before, player.message])
 	await until.call(25.0)
@@ -2818,7 +2990,7 @@ func _test_realwar() -> void:
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
 	await get_tree().create_timer(1.0).timeout
-	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 300, "Stone Axe": 1, "Battering Ram": 1})
+	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 300, "Stone Axe": 1})
 	request("test_born")
 	if not is_host:
 		request("test_clock", [10.0, 0.0])

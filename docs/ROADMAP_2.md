@@ -929,7 +929,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - A new test with two players, `--test-works`, and the saving test now keeps a part-filled site and an open gate. There are 59 tests.
 - A rampart with a gate, a great forge, and staked sites were looked at in two screenshots.
 
-**Known gaps in these:**
+**Known gaps in the works:**
 
 - **One player can fill a work alone.** "Many hands" comes only from the amounts: a rampart is three full loads of stone for one player. Nothing asks for more than one giver, and who brought what is not kept.
 - **A ring of ramparts is far off.** The land of a level 1 hall is 226 m round, which is 38 ramparts, and level 1 allows 12. A wall that does not close keeps nobody out.
@@ -944,6 +944,35 @@ The plan above was for each game to send its keys and the server to do the walki
 - **The test asks the server directly;** nobody pressed E at a site or a gate.
 - **The amounts, the limits, and the forge's two bars are guesses.**
 - Not played by hand.
+
+**Built second, siege gear:**
+
+- **Two engines on wheels,** built from the build menu by a member of a civilization at Building level 6: a battering ram (30 hardwood, 6 iron bars, 12 fiber; 600 to break) and a catapult (40 hardwood, 8 iron bars, 20 fiber, 4 hide; 450). Two for each level of the civilization.
+- **Wheeled, not carried.** E at one takes its shafts. Each tick the server puts it 2.8 m ahead of whoever has it, facing as they face, and tells the other games ten times a second, which ease it there. Whoever has it walks at 2.2 m/s, and the server's check of movement holds them to that. E again, or getting 6 m from it, lets go.
+- **Where it will not go:** into water, into a market town, through anything that shuts a place in, or onto the land of a civilization its holder is neither at war with nor allied to. It turns where it stands and its holder is told why.
+- **The ram:** a click strikes the nearest thing an enemy owns within 2.5 m of its head for 150, at 20 stamina and a second and a half a blow. The rules are those of breaking by hand: a war, and the hours for it.
+- **The catapult:** a click throws 6 stone the way it faces, 20 to 60 m by how high the view is. It lands after 1 s and a thirtieth of a second for each metre, does 120 to every building of an enemy's within 3 m, and hits enemy players there for 45 before armor. Eight seconds between throws. Its stone flies over walls.
+- **Breaking by hand is now an axe's work only.** The carried battering ram can no longer be made and does nothing; it sells for 60.
+- **An engine belongs to its civilization wherever it stands.** Only its people wheel it, work it, or take it apart. Anyone at war with them can break it at any hour. Engines do not count towards what a player may build in the wilds.
+- While it is held an engine does not stand in anybody's way, so that its holder does not walk into it.
+- The network version is 24.
+- A new test with two players, `--test-siege`. There are 60 tests.
+- The ram at a hall, and the catapult with its arm up and its stone in the air, were looked at in two screenshots.
+
+**Known gaps in these:**
+
+- **Nobody walked one anywhere by hand.** The test moves its player in steps of 0.8 m with the movement check off, so how wheeling feels, how the engine looks as it follows, and whether the 2.2 m/s limit ever puts a player back were not seen.
+- **An engine sits flat** at the height of the ground under its middle, whatever the slope, and goes up any slope its holder can walk.
+- **Aiming a catapult is by the number in the prompt.** Nothing marks where the stone will land, and it throws the way the engine faces, which lags the view a little as it turns.
+- **A stone is not stopped by anything in its way,** a roof or a cliff included: only where it lands counts. It does nothing to animals.
+- **A ram strikes the nearest piece,** which under a roofed house may be the floor or the roof and not the wall.
+- **Engines cannot be captured,** and one whose civilization has ended can be wheeled or taken apart by anyone.
+- **Nothing on an engine shows whose it is** until it is aimed at.
+- **Against ramparts neither was run:** the test breaks a hall. Nor was a stone hitting a player, an engine broken to nothing, an ally's land, or water in the way.
+- **An engine can be left across a doorway or a gate.** Its own people can move it; anyone else has to be at war with them to break it.
+- **Held engines pass through everything but walls,** players and animals included.
+- **The numbers are guesses.** A catapult takes a hall in 21 stones and about three minutes from outside its walls, which may make ramparts matter too little.
+- The sounds were not listened to. Not played by hand.
 
 ### Throughout: art and sound
 

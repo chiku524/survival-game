@@ -111,6 +111,8 @@ var sneaking := false
 ## Riding a raft: one is carried and the water here is deep.
 var aboard := false
 var raft: Node3D
+## The siege engine whose shafts this player has, or -1.
+var hauling := -1
 ## Holding the right mouse button: blows from the front do far less.
 var blocking := false
 var eye_drop := 0.0
@@ -337,7 +339,7 @@ func _physics_process(delta: float) -> void:
 		show_message("You push off on your raft" if aboard else "You haul your raft ashore")
 
 	sneaking = Settings.down("sneak") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	var sprinting: bool = (Settings.down("sprint") or driven.get("sprint", false)) and stamina > 0.0 and input != Vector2.ZERO and not wading and not aboard and not sneaking and not overloaded() and not blocking
+	var sprinting: bool = (Settings.down("sprint") or driven.get("sprint", false)) and stamina > 0.0 and input != Vector2.ZERO and not wading and not aboard and not sneaking and not overloaded() and not blocking and hauling < 0
 	var speed: float = SPRINT_SPEED if sprinting else WALK_SPEED
 	if blocking:
 		speed *= 0.5
@@ -354,6 +356,8 @@ func _physics_process(delta: float) -> void:
 	if aboard:
 		# The raft bears the load, and goes at its own pace.
 		speed = Balance.RAFT_SPEED * (0.5 if blocking else 1.0)
+	if hauling >= 0:
+		speed = minf(speed, Balance.ENGINE_SPEED)
 
 	# Ease in and out of movement instead of snapping to full speed.
 	var dir: Vector3 = transform.basis * Vector3(input.x, 0.0, input.y)
@@ -620,6 +624,12 @@ func _update_prompt() -> void:
 		var piece: Dictionary = StructureScript.PIECES[build_kind]
 		prompt = "%s  (%s)\n[Click] place   [R] turn   [Wheel] change piece   [Right click] stop" % [piece["name"], Items.cost_text(piece["cost"])]
 		return
+	if hauling >= 0 and world.structures.has(hauling):
+		if world.structures[hauling].kind == "ram":
+			prompt = "Battering ram\n[Click] Strike what is in front of it   [E] Let go"
+		else:
+			prompt = "Catapult: it will throw %d m. Look higher to throw further\n[Click] Throw %d stone   [E] Let go" % [roundi(throw_reach()), Balance.CATAPULT_STONE]
+		return
 	if fishing == Fishing.WAITING:
 		prompt = "Waiting for a bite...\n[Esc] or move to reel in"
 		return
@@ -654,8 +664,9 @@ func _update_prompt() -> void:
 		if obj.has_method("structure_kind"):
 			var text: String = obj.prompt_text()
 			var land: Dictionary = world.claim_at(obj.global_position)
-			var mine: bool = land.is_empty() or land["id"] == world.my_civ()
-			prompt = (text + "\n" if text != "" else "") + ("[X] Take apart" if mine else "%s   [X] Break it down, in a war" % land["name"])
+			var engine: bool = obj.structure_kind() in StructureScript.ENGINES
+			var mine: bool = (obj.civ == 0 or obj.civ == world.my_civ()) if engine else (land.is_empty() or land["id"] == world.my_civ())
+			prompt = (text + "\n" if text != "" else "") + ("[X] Take apart" if mine else ("[X] Break it, in a war" if engine else "%s   [X] Break it down, in a war" % land["name"]))
 			var today: int = world.cal_day()
 			var whole: float = minf(obj.health, obj.sound(today))
 			if whole < obj.max_health():
@@ -681,6 +692,12 @@ func _update_prompt() -> void:
 func _primary() -> void:
 	if build_kind != "":
 		_place()
+		return
+	if hauling >= 0:
+		# With the shafts in hand a click works the engine.
+		if swing_timer <= 0.0:
+			swing_timer = 0.4
+			world.request("engine_use", throw_reach())
 		return
 	var hit: Dictionary = _aim(AIM_REACH)
 	# With the bow in hand a click looses an arrow, unless it is aimed at
@@ -708,6 +725,9 @@ func _primary() -> void:
 
 ## E: gather, cook, set a bed, or drink.
 func _interact() -> void:
+	if hauling >= 0:
+		world.request("haul", hauling)
+		return
 	var hit: Dictionary = _aim(AIM_REACH)
 	if not hit.is_empty():
 		var obj: Object = hit["collider"]
@@ -768,6 +788,10 @@ func _interact() -> void:
 					if hit["distance"] <= REACH + 2.5:
 						world.request("work_give", obj.id)
 					return
+				"ram", "catapult":
+					if hit["distance"] <= REACH + 2.5:
+						world.request("haul", obj.id)
+					return
 				"plot":
 					if hit["distance"] <= REACH + 1.0:
 						Sounds.play(self, "rustle", -9.0)
@@ -785,6 +809,11 @@ func _interact() -> void:
 	elif _near_water() or (count("Full Waterskin") > 0 and thirst < 95.0):
 		Sounds.play(self, "drink", -8.0)
 		world.request("drink")
+
+
+## How far a catapult in hand would throw: further the higher the view.
+func throw_reach() -> float:
+	return lerpf(Balance.CATAPULT_NEAR, Balance.CATAPULT_FAR, clampf((camera.rotation.x + 0.15) / 0.75, 0.0, 1.0))
 
 
 ## The first thing carried that this animal will eat, or "".
