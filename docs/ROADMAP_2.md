@@ -974,6 +974,23 @@ The plan above was for each game to send its keys and the server to do the walki
 - **The numbers are guesses.** A catapult takes a hall in 21 stones and about three minutes from outside its walls, which may make ramparts matter too little.
 - The sounds were not listened to. Not played by hand.
 
+**Built third, winning takes something:**
+
+- **When a hall is broken in a war,** every outpost, rampart, gate, great forge, unfinished site, and siege engine of the fallen civilization becomes the victor's, and an outpost of the victor's goes up where the hall stood. The land round the hall and round each outpost is then the victor's, and with it what stands there, by the rules that already go by whose land a thing is on.
+- The victor's people are told how much was taken. Half the treasury still goes to the victor and the rest is left in a bag.
+- The war test now gives the loser an outpost and checks that both it and the hall's ground are on the victor's land afterwards.
+
+**Known gaps in these:**
+
+- **The land held shrinks.** A hall's land reaches 36 m from it at level 1 and up to 60 m at higher levels; the outpost that replaces it reaches 22 m, so the outer houses of a big town are freed and not taken.
+- **Taken outposts count towards the victor's own limit** of one for each level, and towards its upkeep. A victor may be unable to build an outpost of its own until some are taken down.
+- **Taken works may be more than the victor's level allows.** They stand; no more can be staked until the count is under the limit.
+- **A taken outpost need not be beside the victor's land,** as one it builds must be.
+- **The losers keep nothing and get no warning beyond the war itself.** Their beds on that land still wake them there, among their conquerors.
+- **Yielding and peace are unchanged:** only a broken hall hands anything over.
+- **Only outposts were run in the test.** Works and engines changing hands go through the same lines and were not run. Nobody looked at the banner on a taken outpost.
+- Not played by hand.
+
 ### Throughout: art and sound
 
 Still the largest gap, and still not something code can close.

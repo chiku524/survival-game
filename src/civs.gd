@@ -578,7 +578,21 @@ func conquered(loser: int, winner: int, at: Vector3) -> void:
 		var share: int = int(lost["coins"] * CONQUER_SHARE)
 		lost["coins"] -= share
 		civs[winner]["coins"] += share
-		tell(winner, "%s has fallen. Your treasury takes %d coins." % [title, share])
+		# What the fallen held is the victor's: outposts and the land round
+		# them, works, and siege engines.
+		var taken := 0
+		for node in world.structures.values():
+			if node.civ == loser and node.kind != "townhall":
+				node.civ = winner
+				taken += 1
+				if node.kind in world.StructureScript.ENGINES:
+					world._let_go(node.id)
+		# And where the hall stood an outpost of the victor's goes up, so
+		# that the town round it is held and not simply freed.
+		world.cl_structure_add.rpc(world.next_structure_id, "outpost", at, 0.0, 1)
+		world.structures[world.next_structure_id].civ = winner
+		world.next_structure_id += 1
+		tell(winner, "%s has fallen. Your treasury takes %d coins, an outpost of yours stands where its hall stood%s." % [title, share, ", and %d of its outposts, works, and engines are yours" % taken if taken > 0 else ""])
 		disband(loser, "%s has fallen to %s." % [title, civs[winner]["name"]], at, true)
 	else:
 		disband(loser, "%s has fallen." % title, at, true)

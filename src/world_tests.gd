@@ -2251,8 +2251,20 @@ func _test_war(shot_path: String) -> void:
 		request_place("townhall", second, 0.0)
 	await until.call(12.5)
 	request("civ_give", ["Coins", 200])
+	# The host's town has an outpost as well, away from the other town.
+	var away: Vector3 = (site - second).normalized()
+	away.y = 0.0
+	var post: Vector3 = site + away.normalized() * (CivScript.hall_radius(1) + CivScript.OUTPOST_RADIUS)
+	post.y = terrain.height_at(post.x, post.z)
 	if not is_host:
 		_test_go(site + Vector3(1.5, 0.0, 7.0))
+	else:
+		_test_go(post + Vector3(0.0, 0.0, 4.0))
+		await get_tree().create_timer(0.5).timeout
+		request_place("outpost", post, 0.0)
+		await get_tree().create_timer(0.4).timeout
+		print("TEST outpost: '%s' outposts=%d" % [site_problem("outpost", post, my_civ()), structures.values().filter(func(n): return n.kind == "outpost").size()])
+		_test_go(site + Vector3(0.0, 0.0, 7.0))
 	await until.call(14.0)
 	var theirs: int = 0
 	for entry in civ_public["civs"]:
@@ -2310,6 +2322,7 @@ func _test_war(shot_path: String) -> void:
 	await until.call(26.5)
 	request("civ_open")
 	await get_tree().create_timer(0.5).timeout
+	print("TEST taken: outposts=%d; the land at the hall is '%s' and at the outpost '%s'; halls=%d" % [structures.values().filter(func(n): return n.kind == "outpost").size(), claim_at(site).get("name", ""), claim_at(post).get("name", ""), structures.values().filter(func(n): return n.kind == "townhall").size()])
 	print("TEST fallen: civs=%s my_civ=%d treasury=%s bags=%d halls=%d message='%s'" % [civ_public["civs"].map(func(e): return e["name"]), my_civ(), hud.civ.state.get("coins"), bags.size(), structures.values().filter(func(n): return n.kind == "townhall").size(), player.message])
 	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
 	get_tree().quit()
