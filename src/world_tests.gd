@@ -61,6 +61,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_kinds(shot_path)
 	elif on["finds"]:
 		_test_finds(shot_path)
+	elif on["talk"]:
+		_test_talk(shot_path)
 	elif on["places"]:
 		_test_places(shot_path)
 	elif on["house"]:
@@ -578,6 +580,158 @@ func _test_civ(shot_path: String) -> void:
 	await get_tree().create_timer(0.6).timeout
 	print("TEST hall down: civs=%d my_civ=%d bags=%d structures=%d message='%s'" % [civ_public["civs"].size(), my_civ(), bags.size(), structures.size(), player.message])
 	save_world()
+	get_tree().quit()
+
+
+## `--test-talk` is run by a host and a client together. They speak aloud, to
+## their civilization, and to the world; one mutes the other and undoes it;
+## one walks out of earshot; one talks too fast; and a line is typed by key.
+func _test_talk(shot_path: String) -> void:
+	while remote_players.is_empty():
+		await get_tree().create_timer(0.2).timeout
+	var began: int = Time.get_ticks_msec()
+	var until := func(t: float) -> void:
+		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
+	var other: int = remote_players.keys()[0]
+	var mark := [0]
+	# What has been heard since this was last asked, in a settled order.
+	var heard := func() -> Array:
+		var lines: Array = hud.chat_lines.slice(mark[0]).map(func(l): return "%s %s: %s" % [hud.CHAT_NAMES[l[0]], l[1], l[2]])
+		mark[0] = hud.chat_lines.size()
+		lines.sort()
+		return lines
+	await until.call(1.0)
+	if is_host:
+		_char(1)["name"] = "Ansel"
+		_char(other)["name"] = "Bryn"
+		request("test_set", {"Wood": 200, "Stone": 150, "Coins": 300})
+	var site: Vector3 = _test_site(towns[0].position, 100.0)
+	_test_go(site + Vector3(0.0 if is_host else 3.0, 0.0, 7.0))
+	await until.call(2.5)
+	if is_host:
+		request_place("townhall", site, 0.0)
+		hud.chat_send("  Hello\tthere  ")
+	var notes: Array = [""]
+	if not is_host:
+		hud.chat_send("/c Anyone of mine?")
+		await get_tree().create_timer(0.4).timeout
+		notes[0] = player.message
+	await until.call(3.5)
+	print("TEST aloud: heard=%s message='%s'" % [heard.call(), notes[0]])
+	hud.chat_send("/n")
+	await until.call(4.0)
+	if is_host:
+		request("civ_open")
+		request("civ_name", "Northwatch")
+		request("civ_invite", other)
+	await until.call(5.5)
+	if not is_host:
+		request("civ_open")
+		await get_tree().create_timer(0.4).timeout
+		request("civ_join", hud.civ.state["invites"][0][0])
+		hud.close_menu()
+	await until.call(7.0)
+	if is_host:
+		hud.close_menu()
+		hud.chat_send("/c Council at dusk")
+	else:
+		hud.chat_send("/w Good day, world")
+	await until.call(8.0)
+	print("TEST channels: heard=%s" % [heard.call()])
+	if not is_host:
+		hud.chat_send("/mute ansel")
+		await get_tree().create_timer(0.4).timeout
+		notes.append(player.message)
+	await until.call(9.5)
+	if is_host:
+		hud.chat_send("/n Can you hear me")
+		hud.chat_send("/w Or now")
+		hud.chat_send("/c Or this")
+	await until.call(10.5)
+	if is_host:
+		print("TEST muted: heard=%s muted by the other=%d" % [heard.call(), _char(other).get("muted", []).size()])
+	else:
+		hud.chat_send("/muted")
+		await get_tree().create_timer(0.4).timeout
+		print("TEST muted: heard=%s message='%s' then '%s'" % [heard.call(), notes[1], player.message])
+		hud.chat_send("/unmute Ansel")
+		await get_tree().create_timer(0.4).timeout
+		notes.append(player.message)
+		hud.chat_send("/mute Nobody")
+		await get_tree().create_timer(0.4).timeout
+		notes.append(player.message)
+	await until.call(13.5)
+	if is_host:
+		hud.chat_send("/n Back again")
+	await until.call(14.5)
+	if not is_host:
+		print("TEST unmuted: heard=%s message='%s' then '%s'" % [heard.call(), notes[2], notes[3]])
+		_test_go(site + Vector3(180.0, 0.0, 7.0))
+	await until.call(17.5)
+	if is_host:
+		heard.call()
+		hud.chat_send("x".repeat(300))
+		await get_tree().create_timer(0.3).timeout
+		var long: Array = hud.chat_lines.slice(mark[0])
+		print("TEST long: 300 letters came to %d" % (long[0][2].length() if long.size() > 0 else -1))
+	await until.call(20.0)
+	if is_host:
+		heard.call()
+		hud.chat_send("/n Where did you go")
+		hud.chat_send("/w Come back")
+	await until.call(21.0)
+	if not is_host:
+		print("TEST far: %d m apart, heard=%s" % [roundi(player.global_position.distance_to(site)), heard.call()])
+		for i in 8:
+			hud.chat_send("/w line %d" % i)
+		await get_tree().create_timer(0.4).timeout
+		notes.append(player.message)
+	await until.call(22.0)
+	if is_host:
+		print("TEST fast: heard %d of 8" % heard.call().filter(func(l): return l.begins_with("World Bryn")).size())
+		# A line typed key by key.
+		hud.open_chat()
+		await get_tree().process_frame
+		var open: bool = hud.chat_row.visible and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
+		for letter in "hi":
+			var key := InputEventKey.new()
+			key.pressed = true
+			key.unicode = letter.unicode_at(0)
+			key.keycode = OS.find_keycode_from_string(letter.to_upper())
+			key.physical_keycode = key.keycode
+			Input.parse_input_event(key)
+			await get_tree().process_frame
+		var typed: String = hud.chat_edit.text
+		var enter := InputEventKey.new()
+		enter.pressed = true
+		enter.keycode = KEY_ENTER
+		enter.physical_keycode = KEY_ENTER
+		Input.parse_input_event(enter)
+		await get_tree().create_timer(0.3).timeout
+		var got: Array = hud.chat_lines.slice(mark[0])
+		print("TEST typed: box open=%s typed='%s' box open after=%s heard='%s'" % [open, typed, hud.chat_row.visible, got[0][2] if got.size() > 0 else ""])
+		announce("The server stops soon")
+	else:
+		print("TEST fast: message='%s'" % notes[4])
+	await until.call(23.5)
+	if not is_host:
+		var last: Array = hud.chat_lines[-1]
+		print("TEST word: %s '%s' shown=%d" % [hud.CHAT_NAMES[last[0]], last[2], hud.chat_log.get_child_count()])
+		_test_go(site + Vector3(3.0, 0.0, 7.0))
+	# Once both may speak again, a few lines for the picture.
+	await until.call(31.0)
+	if is_host:
+		hud.chat_send("/n Meet me at the hall")
+		hud.chat_send("/c Northwatch, we ride at dawn")
+		hud.chat_send("/w Selling iron bars at Tinker's Rest")
+	await until.call(32.5)
+	if not is_host:
+		hud.open_chat()
+		hud.chat_edit.text = "On my way"
+	await until.call(33.5)
+	if shot_path != "":
+		get_viewport().get_texture().get_image().save_png(shot_path)
+	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
 	get_tree().quit()
 
 

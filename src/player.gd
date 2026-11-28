@@ -288,6 +288,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					Settings.third = third
 					Settings.save_file()
 					show_message("Third person" if third else "First person")
+			"chat":
+				if captured:
+					hud.open_chat()
 			"mute":
 				if captured:
 					var off: bool = not AudioServer.is_bus_mute(0)

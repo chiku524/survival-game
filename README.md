@@ -462,7 +462,7 @@ Add `--editor` to open the project in the Godot editor instead. If `godot` is on
 
 ### Checking that it still works
 
-`test.cmd` runs every self-test and prints PASS or FAIL for each, with the reason for a failure. It takes about four and a half minutes and opens no windows you need to touch.
+`test.cmd` runs every self-test and prints PASS or FAIL for each, with the reason for a failure. It takes about thirteen minutes and opens no windows you need to touch.
 
 ```
 .\test.cmd
@@ -532,6 +532,23 @@ The first time you host, Windows may ask whether to allow Godot through the fire
 What is shared: the island, the time of day, the weather, the animals, their health and who has tamed them, everything anyone has built, and which trees, rocks, and bushes have been used up. Other players do not see your fishing line or your raised guard.
 
 To try multiplayer on one PC, start the game twice, host in one window, and join `127.0.0.1` in the other. Both windows share this PC's player id, so the second one is given a separate character.
+
+### Talking
+
+![Lines said near, to a civilization, and to the world](docs/talk.png)
+
+Press **Enter**, type, and press **Enter** again. **Esc** puts the box away without saying anything. What is said shows at the lower left for fifteen seconds, and comes back while you type.
+
+| Who hears | How | Colour |
+| --- | --- | --- |
+| **Near:** everyone within 40 m of you | Begin the line with `/n` | White |
+| **Civ:** every member of your civilization who is playing | Begin it with `/c` | Green |
+| **World:** everyone playing | Begin it with `/w` | Amber |
+
+- The choice stays until you change it, and the button beside the box shows it; clicking the button changes it too.
+- **`/mute NAME`** stops you hearing a player who is playing now, on every channel. **`/unmute NAME`** undoes it, and **`/muted`** lists whom you have muted. It is their character that is remembered, with yours, so it holds after either of you leaves and comes back, and after they change their name.
+- A line is at most 120 letters, and a player may send five in ten seconds.
+- Word from whoever runs the world is shown in red, and a world that keeps a log writes down everything said.
 
 ### A server on its own
 
@@ -604,7 +621,7 @@ Whoever runs a world with `server.cmd` types into its window and presses Enter:
 | Typed | What it does |
 |---|---|
 | `players` | Who is playing, and the address each joined from |
-| `say WORDS` | Shows the words to everyone playing, for eight seconds |
+| `say WORDS` | Shows the words to everyone playing, for eight seconds, and puts them among what has been said |
 | `kick NAME [WHY]` | Puts a player out, telling them why. They can join again |
 | `ban NAME [WHY]` | Keeps a player out: the name, the character, and the address they last joined from. Puts them out if they are playing |
 | `unban NAME` | Lets them back |
@@ -650,6 +667,7 @@ Names are matched without regard to capitals, and may have spaces in them.
 | Right mouse (hold) | Block |
 | Q | Loose an arrow, or throw the spear in your hand |
 | M | Sound off / on |
+| Enter | Talk |
 | V | First or third person |
 
 Every key except Esc and the mouse buttons can be changed in Settings.
@@ -749,6 +767,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-civs` | Self-test for a host and a client together: inviting, ranks, land that keeps others out, a second town, and an alliance |
 | `--test-death` | Self-test: use a chest, wear out and mend a tool, die, and fetch the bag |
 | `--test-places` | Self-test: twenty places, one of each kind in each region, all on dry land in the right region, wrecks on a shore, none within 110 m of another or 70 m of a town; nothing grows through one; a newcomer has heard of the nearest; a strongbox is searched once, not twice, and not from afar, opens what is written there, and leads to the nearest place not yet heard of; a second character finds the same strongbox full; walking up to a place puts it on the map; and nothing is built beside one |
+| `--test-talk` | Self-test for two players: a line said aloud is heard by both, cleaned of tabs and spaces; a line to a civilization is refused to somebody with none and heard by its members; a line to the world is heard by all; one who mutes the other hears nothing from them on any channel until they undo it; at 180 m a line said aloud is not heard and a line to the world is; of eight lines sent at once five are passed on; a line of 300 letters is cut to 120; a line typed key by key into the box is sent and the box closes; and the server's word is shown |
 | `--test-finds` | Self-test: the seven things only found have no recipe, a picture, and a price; which strongboxes hold a relic is settled by the character's name and differs for another; one that holds a relic gives it and one that does not gives none; a compass uncovers four times the map, an ember stone keeps the rain's cold off, a star shard carries 20 more, a charm shortens what animals notice, a lodestone gives one more stone; and a gem and a pearl come only when the luck is there |
 | `--test-kinds` | Self-test: deer, rams, and elk are in herds and wolves in packs, each sharing its ground; a deer carried off thirty metres walks back to its herd; running at one deer makes the herd bolt; a bear is awake by day and asleep at its den by night and in winter, leaves alone a player standing beside it in the dark, and goes for them at noon; wolves range further by night; and every lot of tracks points nearer home |
 | `--test-weather` | Self-test: the seasons fall on the right days and move the snow; rain, storm, snow, and blizzard each cost the warmth they should, in the meadows and the red hills, in spring and winter; nights are colder in winter and milder in summer; a storm puts out a fire in the open and not one under a floor; a dead fire is not a fire, cannot be lit in the storm or without wood, and is lit with one piece; and fog halves what animals see |

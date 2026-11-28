@@ -749,6 +749,31 @@ The plan above was for each game to send its keys and the server to do the walki
 
 **Done when:** a newcomer arriving in a busy town can find work, company, and something to save up for.
 
+**Built so far, talking:**
+
+- **Three ways to speak.** Aloud, to everyone within 40 m; to the members of one's civilization who are playing; and to everyone playing. Enter opens a box at the lower left, Enter sends, and Esc puts it away. A line beginning `/n`, `/c`, or `/w` chooses who hears, and the choice stays; a button beside the box shows it and changes it.
+- **The server passes every line on.** It cuts a line to 120 letters, turns anything that is not print into a space, lets one player send five lines in ten seconds, and sends a line only to those who should hear it. Somebody with no civilization is told so.
+- **Muting.** `/mute NAME` stops a player hearing somebody who is playing, on every channel; `/unmute NAME` undoes it and `/muted` lists them. The server keeps the list with the character and does the leaving-out, so nothing a muted player's game does can get round it. It remembers the other's character, not their name. Fifty at most.
+- **What was said** shows for fifteen seconds, the last eight lines, coloured by who heard, and comes back while typing.
+- **The server's `say`** is now put among what has been said as well as shown across the screen.
+- **A world that keeps a log** writes down every line, with who it was to.
+- The key can be changed like any other. The network version is 17.
+- A new test for two players, `--test-talk`. There are 52 tests.
+- The box with eight lines above it was looked at in a screenshot. In the test two letters and Enter were given to the box as key presses and the line was sent, which is the nearest thing to typing that was tried.
+
+**Known gaps in these:**
+
+- **Nothing is filtered.** There is no list of words, and nothing stops a player saying anything in 120 letters, five times in ten seconds, to the whole world.
+- **Whoever runs the world cannot silence a player** short of putting them out. There is no report, and no way to mute everybody new.
+- **To mute somebody they must be playing,** and by name. Two players of one name (a world without accounts allows it) cannot be told apart, and the first found is the one muted.
+- **Words said aloud are not shown over the speaker's head,** and nothing shows which way they came from or how far.
+- **The whole world is one room.** With a great many players the world channel will be a flood; there is no channel for a region or a town, and no private word to one player.
+- **What was said is lost on leaving.** Nothing is kept for a player who was away, and the last eight lines are all that can be read back: the box does not scroll.
+- **A civilization's allies have no channel,** and joining a civilization does not say so in what has been said.
+- **The log holds what was said aloud and within civilizations too,** which a player might not expect. The README says so.
+- **Tried with two players, both of whom were games on this PC.** A crowd talking was not tried, nor a server with nobody at it. Muting was not checked across leaving and coming back, though the list is saved with the character like everything else on it.
+- **Enter to open the box was not pressed:** the test opens it and then types. The button was not clicked. Not played by hand.
+
 ### 2.7 Civilizations and war, second pass (L)
 
 - **New: works that need many hands.** Stone walls, gates, a great forge, each filled by members over time.

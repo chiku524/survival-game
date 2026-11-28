@@ -52,6 +52,16 @@ var chest_id := -1
 ## The box for writing on a sign, and the sign being written on.
 var sign_panel: Control
 var sign_box: LineEdit
+## Talking: the lines heard lately, the box for typing one, and who hears it.
+var chat_log: VBoxContainer
+var chat_back: PanelContainer
+var chat_row: HBoxContainer
+var chat_edit: LineEdit
+var chat_button: Button
+var chat_channel := 0
+## Every line heard, oldest first: [channel, speaker, words].
+var chat_lines: Array = []
+const CHAT_NAMES := ["Near", "Civ", "World", "Server"]
 var sign_id := -1
 ## What is read at a place to find.
 var note_panel: Control
@@ -135,6 +145,7 @@ func _ready() -> void:
 	meal_label.add_theme_color_override("font_color", Ui.GOOD)
 	meal_label.visible = false
 
+	_build_chat(root)
 	_build_quick(root)
 	_build_fishing()
 	_build_pause()
@@ -175,6 +186,15 @@ func _process(_delta: float) -> void:
 
 	prompt_label.text = Settings.show(player.prompt)
 	prompt_label.get_meta("pill").visible = not menu_open and player.prompt != ""
+	# What was said fades after a while, and comes back while typing.
+	var now: float = Time.get_ticks_msec() / 1000.0
+	var newest: float = 0.0
+	for line in chat_log.get_children():
+		line.modulate.a = 1.0 if chat_row.visible else clampf(Balance.CHAT_SHOWN_SECONDS - (now - float(line.get_meta("born"))), 0.0, 1.0)
+		line.visible = line.modulate.a > 0.0
+		newest = maxf(newest, line.modulate.a)
+	chat_back.visible = newest > 0.0 and (chat_row.visible or not menu_open)
+	chat_back.modulate.a = newest
 	message_label.text = player.message
 	message_label.get_meta("pill").visible = player.message != ""
 
@@ -225,7 +245,7 @@ func write_help() -> void:
 	help.text += "Click: attack / gather   Right click: block   %s: shoot, or throw a spear\n" % k.call("shoot")
 	help.text += "%s: use / feed / fish / drink   %s: take apart\n" % [k.call("use"), k.call("take_apart")]
 	help.text += "%s: craft, build, skills, settings   %s: eat   %s: bandage   %s: trade\n" % [k.call("menu"), k.call("eat"), k.call("bandage"), k.call("trade")]
-	help.text += "%s: civilization   %s: map   %s: view   %s: sound on/off\n" % [k.call("civ"), k.call("map"), k.call("view"), k.call("mute")]
+	help.text += "%s: civilization   %s: map   %s: view   %s: sound on/off   %s: talk\n" % [k.call("civ"), k.call("map"), k.call("view"), k.call("mute"), k.call("chat")]
 	help.text += "%s: what you carry   1 to 8: hold, eat, or use what is on that key\n" % k.call("inventory")
 	help.text += "Mouse wheel: change what you hold, or the piece being built\n"
 	help.text += "Esc: this menu, or close whatever is open"
@@ -392,6 +412,9 @@ func close_menu() -> void:
 	pack_panel.visible = false
 	sign_panel.visible = false
 	note_panel.visible = false
+	if chat_row.visible:
+		chat_row.visible = false
+		chat_edit.release_focus()
 	chest_id = -1
 	market.close()
 	civ.close()
@@ -635,6 +658,146 @@ func _build_quick(root: Control) -> void:
 		slot.key = str(i + 1)
 		quick_row.add_child(slot)
 		quick_slots.append(slot)
+
+
+## What has been said, over the bars at the foot of the screen, and under it
+## the box for saying something, which shows only while typing.
+func _build_chat(root: Control) -> void:
+	var stack := VBoxContainer.new()
+	stack.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	stack.size_flags_vertical = Control.SIZE_SHRINK_END
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_theme_constant_override("separation", 6)
+	root.add_child(stack)
+	chat_back = PanelContainer.new()
+	chat_back.add_theme_stylebox_override("panel", Ui.box(Color(Ui.INK, 0.5), 8, 10.0, 7.0))
+	chat_back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	chat_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_child(chat_back)
+	chat_log = VBoxContainer.new()
+	chat_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chat_log.add_theme_constant_override("separation", 2)
+	chat_back.add_child(chat_log)
+	chat_row = HBoxContainer.new()
+	chat_row.add_theme_constant_override("separation", 6)
+	chat_row.visible = false
+	stack.add_child(chat_row)
+	chat_button = Ui.small(chat_row, "Near", _next_channel)
+	chat_button.custom_minimum_size = Vector2(96.0, 38.0)
+	chat_button.tooltip_text = "Who hears you. Click to change, or begin a line with /n, /c, or /w"
+	chat_button.focus_mode = Control.FOCUS_NONE
+	chat_edit = LineEdit.new()
+	chat_edit.max_length = Balance.CHAT_LETTERS
+	chat_edit.custom_minimum_size = Vector2(420.0, 38.0)
+	chat_edit.placeholder_text = "Say something.  /mute NAME stops you hearing somebody"
+	chat_edit.text_submitted.connect(_chat_entered)
+	chat_edit.gui_input.connect(_chat_key)
+	chat_row.add_child(chat_edit)
+	# Room for the bars underneath.
+	var space := Control.new()
+	space.custom_minimum_size = Vector2(0.0, 196.0)
+	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_child(space)
+
+
+## Begin typing something to say.
+func open_chat() -> void:
+	close_menu()
+	menu_open = true
+	if chat_channel == 1 and player.world.my_civ() == 0:
+		chat_channel = 0
+	_show_channel()
+	chat_row.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	chat_edit.text = ""
+	chat_edit.grab_focus()
+	if chat_edit.has_method("edit"):
+		chat_edit.call("edit")
+
+
+func _chat_entered(text: String) -> void:
+	chat_send(text)
+	if chat_row.visible:
+		toggle_menu()
+
+
+## Escape puts the box away without saying anything.
+func _chat_key(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
+		chat_edit.accept_event()
+		toggle_menu()
+
+
+func _next_channel() -> void:
+	chat_channel = (chat_channel + 1) % 3
+	if chat_channel == 1 and player.world.my_civ() == 0:
+		chat_channel = 2
+	_show_channel()
+	chat_edit.grab_focus()
+
+
+func _show_channel() -> void:
+	chat_button.text = CHAT_NAMES[chat_channel]
+	chat_button.add_theme_color_override("font_color", _chat_color(chat_channel))
+
+
+func _chat_color(channel: int) -> Color:
+	return [Color.WHITE, Ui.GOOD, Ui.ACCENT, Ui.BAD][clampi(channel, 0, 3)]
+
+
+## Say a line, or do what a line beginning with a stroke asks.
+func chat_send(text: String) -> void:
+	text = text.strip_edges()
+	if text == "":
+		return
+	if text.begins_with("/"):
+		var word: String = text.get_slice(" ", 0).to_lower()
+		var rest: String = text.substr(word.length()).strip_edges()
+		match word:
+			"/n", "/near":
+				chat_channel = 0
+			"/c", "/civ":
+				chat_channel = 1
+			"/w", "/world":
+				chat_channel = 2
+			"/mute":
+				player.world.request("mute" if rest != "" else "muted", rest)
+				return
+			"/unmute":
+				player.world.request("unmute", rest)
+				return
+			"/muted":
+				player.world.request("muted", "")
+				return
+			_:
+				player.show_message("/n near, /c civilization, /w world, /mute NAME, /unmute NAME, /muted", 6.0)
+				return
+		_show_channel()
+		text = rest
+		if text == "":
+			return
+	player.world.request("say", [chat_channel, text])
+
+
+## Something was said that this player hears.
+func chat_add(channel: int, speaker: String, text: String) -> void:
+	channel = clampi(channel, 0, 3)
+	chat_lines.append([channel, speaker, text])
+	if chat_lines.size() > 200:
+		chat_lines.pop_front()
+	var line := Label.new()
+	line.text = "[%s] %s" % [CHAT_NAMES[channel], text] if speaker == "" else "[%s] %s: %s" % [CHAT_NAMES[channel], speaker, text]
+	line.custom_minimum_size = Vector2(520.0, 0.0)
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_theme_font_size_override("font_size", 15)
+	line.add_theme_color_override("font_color", _chat_color(channel))
+	line.set_meta("born", Time.get_ticks_msec() / 1000.0)
+	chat_log.add_child(line)
+	while chat_log.get_child_count() > Balance.CHAT_SHOWN:
+		var old: Node = chat_log.get_child(0)
+		chat_log.remove_child(old)
+		old.queue_free()
 
 
 ## The box for writing on a sign.

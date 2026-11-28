@@ -186,6 +186,10 @@ func cl_announce(text: String) -> void:
 	told = text
 
 
+func cl_said(_channel: int, _speaker: String, _text: String) -> void:
+	pass
+
+
 func cl_shown(_id: int, _item: String) -> void:
 	pass
 

@@ -283,6 +283,17 @@ const MAP_MARKS := 12
 const MARK_LETTERS := 20
 ## The most letters a sign holds.
 const SIGN_LETTERS := 24
+## Talking: how far words said aloud carry, how long a line may be, how many
+## lines one player may send in so many seconds, and how many others one
+## player may stop hearing.
+const CHAT_NEAR := 40.0
+const CHAT_LETTERS := 120
+const CHAT_BURST := 5
+const CHAT_WINDOW := 10.0
+const MUTE_MOST := 50
+## How long a line stays on screen, and how many are shown at once.
+const CHAT_SHOWN_SECONDS := 15.0
+const CHAT_SHOWN := 8
 ## What a place's strongbox holds in coins, for each tier of its region, and
 ## the Foraging experience for searching one in the first region.
 const PLACE_COINS := 30

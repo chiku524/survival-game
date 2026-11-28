@@ -265,6 +265,8 @@ var my_key := ""
 var characters := {}
 ## Server: the key each connected player joined with, by network id.
 var peer_key := {}
+## Server: when each player last spoke, to stop a flood. Network id to times.
+var talked := {}
 ## Server: lines in the water, by network id.
 var fishers := {}
 ## Bags dropped by dead players, by bag id.
@@ -376,6 +378,7 @@ func _ready() -> void:
 	var test_weather := false
 	var test_kinds := false
 	var test_finds := false
+	var test_talk := false
 	var test_places := false
 	var test_house := false
 	var third_view := false
@@ -482,6 +485,8 @@ func _ready() -> void:
 			test_kinds = true
 		elif arg == "--test-finds":
 			test_finds = true
+		elif arg == "--test-talk":
+			test_talk = true
 		elif arg == "--test-places":
 			test_places = true
 		elif arg == "--test-house":
@@ -639,7 +644,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -684,7 +689,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -2019,11 +2024,108 @@ func kick(id: int, reason: String) -> void:
 		multiplayer.multiplayer_peer.disconnect_peer(id)
 
 
+# --- Talking ------------------------------------------------------------------
+
+## Who hears a line: those in earshot, the speaker's civilization, or all.
+## The fourth is word from whoever runs the world.
+const SAY_NEAR := 0
+const SAY_CIV := 1
+const SAY_WORLD := 2
+const SAY_SERVER := 3
+const SAY_NAMES := ["near", "civ", "world", "server"]
+
+
+## What a player typed, made fit to show: print only, and no longer than
+## `most` letters.
+func clean_words(wanted: String, most: int) -> String:
+	var clean := ""
+	for i in mini(wanted.length(), most * 4):
+		clean += wanted[i] if wanted.unicode_at(i) >= 32 and wanted.unicode_at(i) != 127 else " "
+	return clean.strip_edges().left(most).strip_edges()
+
+
+## Server: a player says something. Nobody hears a player they have muted.
+func _say(peer: int, c: Dictionary, pos: Vector3, channel: int, wanted: String) -> void:
+	var text: String = clean_words(wanted, Balance.CHAT_LETTERS)
+	if text == "":
+		return
+	if channel == SAY_CIV and c.get("civ", 0) == 0:
+		_notice(peer, "You belong to no civilization to speak to")
+		return
+	var now: float = Time.get_ticks_msec() / 1000.0
+	var lately: Array = talked.get(peer, []).filter(func(t): return now - t < Balance.CHAT_WINDOW)
+	talked[peer] = lately
+	if lately.size() >= Balance.CHAT_BURST:
+		_notice(peer, "You are talking too fast. Wait a moment")
+		return
+	lately.append(now)
+	var to: Array = []
+	match channel:
+		SAY_NEAR:
+			to = _peers_near(pos, Balance.CHAT_NEAR)
+			if not peer in to:
+				to.append(peer)
+		SAY_CIV:
+			for id in peer_key:
+				if characters[peer_key[id]].get("civ", 0) == c["civ"]:
+					to.append(id)
+		SAY_WORLD:
+			to = peer_key.keys()
+	var key: String = peer_key[peer]
+	for id in to:
+		if not peer_key.has(id) or key in characters[peer_key[id]].get("muted", []):
+			continue
+		if _is_local(id):
+			hud.chat_add(channel, c["name"], text)
+		else:
+			cl_said.rpc_id(id, channel, c["name"], text)
+	admin.note("[%s] %s: %s" % [SAY_NAMES[channel], c["name"], text])
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_said(channel: int, speaker: String, text: String) -> void:
+	hud.chat_add(channel, speaker, text)
+
+
+## Server: stop hearing a player who is here, by name, or hear them again.
+## It is the character that is remembered, so a new name does not undo it.
+func _mute(peer: int, c: Dictionary, wanted: String, on: bool) -> void:
+	var who: String = clean_words(wanted, 40)
+	if who == "":
+		return
+	if not c.has("muted"):
+		c["muted"] = []
+	var muted: Array = c["muted"]
+	if not on:
+		for key in muted:
+			if _owner_name(key).to_lower() == who.to_lower():
+				muted.erase(key)
+				_notice(peer, "You can hear %s again" % _owner_name(key))
+				return
+		_notice(peer, "You have not muted anybody called %s" % who)
+		return
+	var found := ""
+	for id in peer_key:
+		if id != peer and str(characters[peer_key[id]].get("name", "")).to_lower() == who.to_lower():
+			found = peer_key[id]
+			break
+	if found == "":
+		_notice(peer, "Nobody called %s is here" % who)
+	elif found in muted:
+		_notice(peer, "You have already muted %s" % _owner_name(found))
+	elif muted.size() >= Balance.MUTE_MOST:
+		_notice(peer, "You have muted as many as you can. Unmute somebody first")
+	else:
+		muted.append(found)
+		_notice(peer, "You will not hear %s any more. /unmute %s undoes it" % [_owner_name(found), _owner_name(found)])
+
+
 ## Server: say something to everyone playing.
 func announce(text: String) -> void:
 	for id in peer_key:
 		if _is_local(id):
 			player.show_message(text, 8.0)
+			hud.chat_add(SAY_SERVER, "", text)
 		else:
 			cl_announce.rpc_id(id, text)
 
@@ -2032,6 +2134,7 @@ func announce(text: String) -> void:
 @rpc("authority", "call_remote", "reliable")
 func cl_announce(text: String) -> void:
 	player.show_message(text, 8.0)
+	hud.chat_add(SAY_SERVER, "", text)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -4117,6 +4220,15 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				_grant(peer, "Pearl", 1)
 				_notice(peer, "There is a pearl in it")
 			_xp(peer, "Fishing", 6.0 * f["keys"].length() * Skills.TIER_XP[f["tier"]])
+		"say":
+			if typeof(arg) == TYPE_ARRAY and arg.size() == 2 and typeof(arg[0]) == TYPE_INT and typeof(arg[1]) == TYPE_STRING and arg[0] >= SAY_NEAR and arg[0] <= SAY_WORLD:
+				_say(peer, c, pos, arg[0], arg[1])
+		"mute", "unmute":
+			if typeof(arg) == TYPE_STRING:
+				_mute(peer, c, arg, action == "mute")
+		"muted":
+			var names: Array = c.get("muted", []).map(func(key): return _owner_name(key))
+			_notice(peer, "You have muted nobody" if names.is_empty() else "Muted: %s" % ", ".join(PackedStringArray(names)))
 		"sign":
 			if typeof(arg) == TYPE_ARRAY and arg.size() == 2 and typeof(arg[0]) == TYPE_INT and typeof(arg[1]) == TYPE_STRING and structures.has(arg[0]) and structures[arg[0]].kind == "sign" and pos.distance_to(structures[arg[0]].position) < 8.0:
 				_write_sign(peer, c, structures[arg[0]], arg[1])
@@ -4522,6 +4634,7 @@ func _on_peer_disconnected(id: int) -> void:
 		if peer_key.has(id):
 			saving.soon(saving.char_part(peer_key[id]))
 		peer_key.erase(id)
+		talked.erase(id)
 		fishers.erase(id)
 		moves.erase(id)
 		for piece in watching.get(id, {}):
