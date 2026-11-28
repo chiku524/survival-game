@@ -65,6 +65,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_talk(shot_path)
 	elif on["town"]:
 		_test_town(shot_path)
+	elif on["jobs"]:
+		_test_jobs(shot_path)
 	elif on["places"]:
 		_test_places(shot_path)
 	elif on["house"]:
@@ -582,6 +584,102 @@ func _test_civ(shot_path: String) -> void:
 	await get_tree().create_timer(0.6).timeout
 	print("TEST hall down: civs=%d my_civ=%d bags=%d structures=%d message='%s'" % [civ_public["civs"].size(), my_civ(), bags.size(), structures.size(), player.message])
 	save_world()
+	get_tree().quit()
+
+
+## `--test-jobs`: a town's notice board has three jobs a day, the same
+## whenever it is asked and different the next day. Things are handed in for
+## coins, once; a hunt is taken, counted as the animals die, and paid at the
+## board; and nothing is paid to somebody who is not standing at it.
+func _test_jobs(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var town = towns[0]
+	var first: Array = jobs_at(town)
+	var texts := func(jobs: Array) -> Array:
+		return jobs.map(func(job): return "%s for %d" % [job["text"], job["pay"]])
+	var sound := true
+	for place in towns:
+		for d in 20:
+			var tier: int = terrain.region_at(place.position.x, place.position.z)
+			var jobs: Array = Jobs.today(place.town_name, tier, d)
+			if jobs.size() != 3 or jobs[0]["what"] == jobs[1]["what"]:
+				sound = false
+			for job in jobs:
+				if job["pay"] < Balance.JOB_LEAST or job["need"] < 1 or (job["kind"] == "bring" and not Items.ITEMS.has(job["what"])):
+					sound = false
+	print("TEST board: %s today %s; asked again the same=%s; tomorrow the same=%s; at %s %s; every town's on twenty days sound=%s" % [town.town_name, texts.call(first), texts.call(jobs_at(town)) == texts.call(first), texts.call(Jobs.today(town.town_name, 1, day + 1)) == texts.call(first), towns[1].town_name, texts.call(jobs_at(towns[1])), sound])
+
+	# Walk up to the board and read it.
+	var coins := func() -> int:
+		return int(_char(1)["inventory"].get("Coins", 0))
+	var stand: Vector3 = town.board.global_position + Vector3(0.0, 0.0, 2.0)
+	player.global_position = Vector3(stand.x, terrain.height_at(stand.x, stand.z) + 0.8, stand.z)
+	player.velocity = Vector3.ZERO
+	player.rotation.y = 0.0
+	player.camera.rotation.x = 0.0
+	await get_tree().create_timer(0.8).timeout
+	var asked: String = player.prompt
+	player._interact()
+	await get_tree().create_timer(0.4).timeout
+	print("TEST read: prompt='%s' open=%s title='%s' rows=%s" % [asked, hud.board_panel.visible, hud.board_title.text, hud.board_state["rows"].map(func(r): return "%s/%s/%s" % [r[1], r[3], r[4]])])
+
+	# Hand in with nothing, then with enough, then again.
+	var bring: Dictionary = first[0]
+	request("board_do", bring["key"])
+	await get_tree().create_timer(0.3).timeout
+	var short: String = player.message
+	request("test_set", {bring["what"]: bring["need"] + 3, "Coins": 5})
+	await get_tree().create_timer(0.3).timeout
+	request("board_do", bring["key"])
+	await get_tree().create_timer(0.3).timeout
+	var paid: String = player.message
+	var after: int = coins.call()
+	var left: int = int(_char(1)["inventory"].get(bring["what"], 0))
+	request("board_do", bring["key"])
+	await get_tree().create_timer(0.3).timeout
+	print("TEST brought: with none '%s'; with enough '%s' coins 5 to %d, %d left; again '%s' coins %d" % [short, paid, after, left, player.message, coins.call()])
+
+	# Take the hunt, kill what it asks for, and collect.
+	var hunt: Dictionary = first[2]
+	request("board_do", hunt["key"])
+	await get_tree().create_timer(0.3).timeout
+	var took: String = player.message
+	request("board_do", hunt["key"])
+	await get_tree().create_timer(0.3).timeout
+	var early: String = player.message
+	_job_kill(1, CreatureScript.Kind.HARE)
+	for i in hunt["need"]:
+		_job_kill(1, hunt["what"])
+	await get_tree().create_timer(0.3).timeout
+	var last: String = player.message
+	request("board_open")
+	await get_tree().create_timer(0.3).timeout
+	var row: Array = hud.board_state["rows"][2]
+	var before: int = coins.call()
+	# Not from the far side of the square.
+	var here: Vector3 = player.global_position
+	player.global_position = here + Vector3(0.0, 0.0, -14.0)
+	request("board_do", hunt["key"])
+	await get_tree().create_timer(0.3).timeout
+	var away: int = coins.call() - before
+	player.global_position = here
+	request("board_do", hunt["key"])
+	await get_tree().create_timer(0.3).timeout
+	print("TEST hunted: took '%s'; too soon '%s'; a hare counts=%s; after the last '%s'; the row then '%s/%s'; paid from 14 m off %d, at the board %d of %d, message '%s'" % [took, early, _char(1)["jobs"][town.town_name].get(hunt["key"], {}).get("have", 0) > hunt["need"], last, row[3], row[4], away, coins.call() - before, hunt["pay"], player.message])
+	if shot_path != "":
+		await get_tree().create_timer(0.5).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path)
+
+	# No more than three hunts in hand, and tomorrow the board is new.
+	var refused := ""
+	for i in 4:
+		day += 1
+		request("board_open")
+		request("board_do", "%d/2" % cal_day())
+		await get_tree().create_timer(0.3).timeout
+		refused = player.message
+	var rows: Array = hud.board_state["rows"]
+	print("TEST next days: after taking four more hunts, in hand %d, the last answer '%s'; rows on the board %d, of them from earlier days %d; today's first job open again=%s" % [_char(1)["jobs"][town.town_name].size(), refused, rows.size(), rows.filter(func(r): return r[1].ends_with("(taken earlier)")).size(), rows[0][3] == "Hand in"])
 	get_tree().quit()
 
 

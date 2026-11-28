@@ -52,6 +52,11 @@ var chest_id := -1
 ## The box for writing on a sign, and the sign being written on.
 var sign_panel: Control
 var sign_box: LineEdit
+## A town's notice board: its jobs, as the server last told them.
+var board_panel: Control
+var board_title: Label
+var board_list: VBoxContainer
+var board_state := {}
 ## Talking: the lines heard lately, the box for typing one, and who hears it.
 var chat_log: VBoxContainer
 var chat_back: PanelContainer
@@ -153,6 +158,7 @@ func _ready() -> void:
 	_build_pack()
 	_build_sign()
 	_build_note()
+	_build_board()
 	_build_chest()
 	market = MarketScript.new()
 	market.hud = self
@@ -412,6 +418,7 @@ func close_menu() -> void:
 	pack_panel.visible = false
 	sign_panel.visible = false
 	note_panel.visible = false
+	board_panel.visible = false
 	if chat_row.visible:
 		chat_row.visible = false
 		chat_edit.release_focus()
@@ -798,6 +805,51 @@ func chat_add(channel: int, speaker: String, text: String) -> void:
 		var old: Node = chat_log.get_child(0)
 		chat_log.remove_child(old)
 		old.queue_free()
+
+
+## A town's notice board: what it wants done, and what it pays.
+func _build_board() -> void:
+	var box := Ui.window(self, "Notice board", toggle_menu)
+	board_panel = box.get_meta("root")
+	board_title = box.get_meta("title")
+	board_list = VBoxContainer.new()
+	board_list.add_theme_constant_override("separation", 10)
+	board_list.custom_minimum_size = Vector2(640.0, 0.0)
+	box.add_child(board_list)
+	Ui.hint(box, "New work is posted every day. Things are handed in here; a hunt is taken here, done anywhere, and paid here.", 640.0)
+
+
+## The server says what is on the board the player is reading.
+func show_board(state: Dictionary) -> void:
+	board_state = state
+	if not board_panel.visible:
+		open_panel(board_panel)
+	board_title.text = "Notice board of %s" % state["town"]
+	for old in board_list.get_children():
+		board_list.remove_child(old)
+		old.queue_free()
+	for entry in state["rows"]:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		board_list.add_child(row)
+		var what := Label.new()
+		what.text = entry[1]
+		what.custom_minimum_size = Vector2(250.0, 0.0)
+		what.add_theme_color_override("font_color", Color.WHITE if entry[3] != "" or entry[4] != "Paid" else Ui.DIM)
+		row.add_child(what)
+		var pay := Label.new()
+		pay.text = "%d coins" % entry[2]
+		pay.custom_minimum_size = Vector2(100.0, 0.0)
+		pay.add_theme_color_override("font_color", Ui.ACCENT)
+		row.add_child(pay)
+		var note := Label.new()
+		note.text = entry[4]
+		note.custom_minimum_size = Vector2(150.0, 0.0)
+		note.add_theme_color_override("font_color", Ui.DIM)
+		row.add_child(note)
+		if entry[3] != "":
+			var key: String = entry[0]
+			Ui.small(row, entry[3], func(): player.world.request("board_do", key)).custom_minimum_size = Vector2(110.0, 36.0)
 
 
 ## The box for writing on a sign.

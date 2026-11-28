@@ -21,6 +21,7 @@ const NAMES := ["Marta", "Orrin", "Hesk", "Lida", "Bram", "Sela", "Tobin", "Wren
 var town_name := ""
 var exchange: StaticBody3D
 var bank: StaticBody3D
+var board: StaticBody3D
 ## The people of the town, each a body to walk up to.
 var folk: Array = []
 var terrain
@@ -47,14 +48,14 @@ func setup(title: String, ground) -> void:
 	# A tall banner in the middle, to be seen from far off.
 	Mat.add_mesh(self, Mat.box(Vector3(0.22, 9.0, 0.22)), wood, Vector3(0.0, 4.5, 0.0))
 	Mat.add_mesh(self, Mat.box(Vector3(1.8, 1.1, 0.06)), Mat.make(Color(0.85, 0.65, 0.15), 0.8), Vector3(1.0, 8.2, 0.0))
-	var board := Label3D.new()
-	board.text = title
-	board.position.y = 9.8
-	board.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	board.pixel_size = 0.012
-	board.font_size = 64
-	board.outline_size = 16
-	add_child(board)
+	var sign := Label3D.new()
+	sign.text = title
+	sign.position.y = 9.8
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign.pixel_size = 0.012
+	sign.font_size = 64
+	sign.outline_size = 16
+	add_child(sign)
 	var glow := OmniLight3D.new()
 	glow.position.y = 3.0
 	glow.light_color = Color(1.0, 0.8, 0.5)
@@ -64,6 +65,8 @@ func setup(title: String, ground) -> void:
 
 	exchange = _service("exchange", Vector3(-5.0, 0.0, 0.0))
 	bank = _service("bank", Vector3(6.0, 0.0, 0.0))
+	# The notice board faces whoever arrives.
+	board = _service("board", Vector3(0.0, 0.0, 4.0))
 
 	_build_wall()
 	_build_paving()
@@ -115,7 +118,7 @@ func setup(title: String, ground) -> void:
 	_person(names[5], "of %s" % title, door, atan2(door.x, door.z), [
 		"Wolves keep near their den by day and range far at night.",
 		"Found a civilization and you can build in stone, and call a piece of land your own.",
-		"There are four gates. The roads run a little way out and then you are on your own."])
+		"The board by the banner has work on it, new every day. The town pays better than the stall does."])
 
 
 ## A point on the ground, measured from the middle of the town.

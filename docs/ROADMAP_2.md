@@ -800,6 +800,30 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Stand-in players and the wall:** the crowd test passed, so the server's checks do not stop them, but whether they walk through the logs or round was not looked at.
 - Not played by hand.
 
+**Built next, the notice board:**
+
+- **A board in every town,** four metres south of the banner, facing whoever arrives. E opens a list of three jobs with what each pays.
+- **Three jobs a day, from nothing kept.** They are worked out from the town's name and the day on the calendar, so the server holds no list, every day's are different, and a server that goes by real days posts new work each real day.
+- **Two are things to bring:** a town asks for what its region yields, in one of three amounts, and pays one and a half times what the exchange stall gives, ten coins at least. They are handed in at the board from what is carried.
+- **One is a hunt:** so many of an animal of the region. It is taken at the board, counted on the character as the animals die anywhere, and paid at that board. Its pay is four fifths of the hunting experience of the kills, more in further regions: 120 coins for three wolves at Southport, 216 for three rams at Redgate.
+- **Once each.** A job is paid once to a player. A hunt taken stays good after its day; three may be in hand at once across all towns.
+- **One of the townsfolk now tells of the board.**
+- The network version is 19.
+- A new test, `--test-jobs`. There are 54 tests.
+- The board's panel was looked at in a screenshot, with one job paid, one open, and a hunt paid.
+
+**Known gaps in these:**
+
+- **This is new money.** Every job puts coins into the world that nobody paid, up to three jobs a town a day for every player, on top of what the town already pays at the stall. Nothing yet takes coins out but the exchange's fee; things to spend on are the next item.
+- **Only two kinds of job.** Nothing asks for a place to be found, a message carried to another town, something built, or one of the great beasts killed. "Clear a wolf den" is three wolves anywhere, not the wolves of a den.
+- **A hunt is counted only for whoever strikes the last blow** with a weapon or an arrow. A tame animal's kill does not count, and nor does helping.
+- **The kills in the test were told to the server, not fought:** the test says three wolves died and checks the count and the pay. That a real kill reaches the count is one line in the place where hunting experience is given, and was not run.
+- **Nothing shows a hunt in hand away from the board.** A player must remember what they took and where, or walk back and read it.
+- **The same goods can be sold to every town's board each day,** and the cheapest jobs (fifteen fiber) are a few seconds' work.
+- **A town can ask for what a newcomer cannot make,** and for bars in a town whose region's ore is far from it. The lists were written by hand and not checked against where things are found.
+- **With one player and on one PC only.** That the panel reaches a player who joined was written and not run.
+- Not played by hand.
+
 ### 2.7 Civilizations and war, second pass (L)
 
 - **New: works that need many hands.** Stone walls, gates, a great forge, each filled by members over time.

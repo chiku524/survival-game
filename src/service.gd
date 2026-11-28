@@ -1,5 +1,6 @@
 extends StaticBody3D
-## Something to use in a market town: the exchange stall or the bank.
+## Something to use in a market town: the exchange stall, the bank, or the
+## notice board.
 
 const Mat := preload("res://src/materials.gd")
 
@@ -19,6 +20,16 @@ func setup(k: String) -> void:
 		_box(Vector3(0.6, 0.08, 1.72), Vector3(0.0, 2.56, 0.0), Mat.make(Color(0.92, 0.9, 0.82), 0.9), false)
 		_box(Vector3(0.5, 0.5, 0.5), Vector3(1.9, 0.25, 0.3), wood)
 		_box(Vector3(0.4, 0.3, 0.4), Vector3(-0.6, 1.05, 0.0), Mat.make(Color(0.85, 0.65, 0.15), 0.4), false)
+	elif kind == "board":
+		# Two posts, a board between them under a little roof, and notices.
+		for x in [-1.0, 1.0]:
+			_box(Vector3(0.16, 2.5, 0.16), Vector3(x, 1.25, 0.0), Mat.timber())
+		_box(Vector3(2.0, 1.2, 0.1), Vector3(0.0, 1.55, 0.0), wood)
+		_box(Vector3(2.5, 0.1, 0.6), Vector3(0.0, 2.5, 0.0), Mat.timber(), false)
+		var paper: Material = Mat.make(Color(0.9, 0.86, 0.72), 0.95)
+		for note in [Vector3(-0.6, 1.7, 0.0), Vector3(0.05, 1.55, 0.0), Vector3(0.62, 1.72, 0.0)]:
+			for face in [-1.0, 1.0]:
+				_box(Vector3(0.42, 0.52, 0.02), note + Vector3(0.0, 0.0, 0.06 * face), paper, false)
 	else:
 		# A squat stone strongroom with an iron door.
 		var stone: Material = Mat.masonry()
@@ -33,7 +44,7 @@ func town_service() -> String:
 
 
 func prompt_text() -> String:
-	return "[E] Trade at the exchange" if kind == "exchange" else "[E] Open your bank box"
+	return {"exchange": "[E] Trade at the exchange", "bank": "[E] Open your bank box", "board": "[E] Read the notice board"}[kind]
 
 
 func _box(size: Vector3, pos: Vector3, material: Material, solid: bool = true) -> void:

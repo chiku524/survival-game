@@ -714,7 +714,7 @@ func _interact() -> void:
 			return
 		if obj.has_method("town_service"):
 			if hit["distance"] <= REACH + 1.0:
-				world.request("exchange_open" if obj.town_service() == "exchange" else "chest_open", -1)
+				world.request({"exchange": "exchange_open", "bank": "chest_open", "board": "board_open"}[obj.town_service()], -1)
 			return
 		if obj.has_method("bag_id"):
 			if hit["distance"] <= REACH + 1.0:

@@ -291,6 +291,14 @@ const CHAT_LETTERS := 120
 const CHAT_BURST := 5
 const CHAT_WINDOW := 10.0
 const MUTE_MOST := 50
+## Jobs on a town's notice board: what the town pays over the exchange's
+## price for things brought, the least it pays, the coins for a kill as a
+## share of the hunting experience it gives, and how many hunts one player
+## may have taken at once.
+const JOB_PREMIUM := 1.5
+const JOB_LEAST := 10
+const JOB_BOUNTY := 0.8
+const JOBS_HELD := 3
 ## How long a line stays on screen, and how many are shown at once.
 const CHAT_SHOWN_SECONDS := 15.0
 const CHAT_SHOWN := 8

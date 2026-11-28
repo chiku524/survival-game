@@ -48,7 +48,7 @@ var lan_test := -1.0
 ## yet; when somebody does, its address goes here.
 const LIST_ADDRESS := ""
 ## Games that cannot play together have different numbers here.
-const NET_VERSION := 18
+const NET_VERSION := 19
 const TELL_SECONDS := 60.0
 const ASK_SECONDS := 20.0
 var list_address := LIST_ADDRESS

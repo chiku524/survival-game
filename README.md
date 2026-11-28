@@ -140,6 +140,17 @@ There are nine market towns, each a ring of lanterns around a tall banner. New c
 - **Six people** live in each town, every one with a name: the keeper of the exchange, the bank's guard, two stallkeepers, and two townsfolk. They turn to look at you when you come near. **E** speaks to one, and each has three things to say, in turn, about how the world works.
 - The wall keeps nothing safe by itself: it is still the ring that it stands on that decides where nothing can be hurt.
 
+### The notice board
+
+![The notice board of Southport](docs/board.png)
+
+By the banner in every town stands a notice board. **E** reads it. Each town posts three jobs a day, paid in coins:
+
+- **Two of things to bring,** such as forty stone or six iron bars. Carry them to the board and hand them in. The town pays half as much again as the exchange stall would.
+- **One hunt,** such as three wolves. Take it at the board, kill them anywhere, and come back to the same board to be paid. Animals killed before you took it do not count.
+- A town asks for what its region has: wood, stone, and wolves in the Meadowlands; star bars, frostbloom, and snowcats in the Starfall Peaks. The further out, the more it pays.
+- Each job is paid once to each player, and the board is new the next day. A hunt already taken is still paid on a later day. You may have three hunts in hand at once, across all towns.
+
 ### Civilizations
 
 ![A town hall flying its civilization's colour](docs/town-hall.png)
@@ -777,6 +788,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-civs` | Self-test for a host and a client together: inviting, ranks, land that keeps others out, a second town, and an alliance |
 | `--test-death` | Self-test: use a chest, wear out and mend a tool, die, and fetch the bag |
 | `--test-places` | Self-test: twenty places, one of each kind in each region, all on dry land in the right region, wrecks on a shore, none within 110 m of another or 70 m of a town; nothing grows through one; a newcomer has heard of the nearest; a strongbox is searched once, not twice, and not from afar, opens what is written there, and leads to the nearest place not yet heard of; a second character finds the same strongbox full; walking up to a place puts it on the map; and nothing is built beside one |
+| `--test-jobs` | Self-test: a town's board has three jobs that are the same whenever asked and different the next day, and every town's are sound for twenty days; the board is walked up to and read; a job of things to bring is refused with none, paid with enough, and not paid twice; a hunt is taken, not paid early, not helped by a hare, counted to its end, not paid from across the square, and paid at the board; no more than three hunts are held; and the next day's board is new, with earlier hunts still on it |
 | `--test-town` | Self-test: in every town a walker is stopped by the wall between the gateways and not in them; nothing stands where newcomers arrive or where the exchange and the bank are used from; there are six people with six names; grass is kept off the square, the wall, and the roads and nowhere else; and the keeper of the exchange can be walked up to and spoken to twice, saying two different things, which go among what has been said |
 | `--test-talk` | Self-test for two players: a line said aloud is heard by both, cleaned of tabs and spaces; a line to a civilization is refused to somebody with none and heard by its members; a line to the world is heard by all; one who mutes the other hears nothing from them on any channel until they undo it; at 180 m a line said aloud is not heard and a line to the world is; of eight lines sent at once five are passed on; a line of 300 letters is cut to 120; a line typed key by key into the box is sent and the box closes; and the server's word is shown |
 | `--test-finds` | Self-test: the seven things only found have no recipe, a picture, and a price; which strongboxes hold a relic is settled by the character's name and differs for another; one that holds a relic gives it and one that does not gives none; a compass uncovers four times the map, an ember stone keeps the rain's cold off, a star shard carries 20 more, a charm shortens what animals notice, a lodestone gives one more stone; and a gem and a pearl come only when the luck is there |

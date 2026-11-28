@@ -33,6 +33,7 @@ const PlaceScript := preload("res://src/place.gd")
 const Chart := preload("res://src/chart.gd")
 const RaftScript := preload("res://src/raft.gd")
 const CivScript := preload("res://src/civs.gd")
+const Jobs := preload("res://src/jobs.gd")
 const CombatScript := preload("res://src/combat.gd")
 const Settings := preload("res://src/settings.gd")
 const AmbienceScript := preload("res://src/ambience.gd")
@@ -380,6 +381,7 @@ func _ready() -> void:
 	var test_finds := false
 	var test_talk := false
 	var test_town := false
+	var test_jobs := false
 	var test_places := false
 	var test_house := false
 	var third_view := false
@@ -490,6 +492,8 @@ func _ready() -> void:
 			test_talk = true
 		elif arg == "--test-town":
 			test_town = true
+		elif arg == "--test-jobs":
+			test_jobs = true
 		elif arg == "--test-places":
 			test_places = true
 		elif arg == "--test-house":
@@ -647,7 +651,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -692,7 +696,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -2977,6 +2981,7 @@ func _hit_creature(peer: int, c: Dictionary, creature, damage: float) -> void:
 			drops[item] += bonus
 		_grant_all(peer, drops)
 		_xp(peer, "Hunting", Balance.HUNT_XP[creature.kind] * (1.0 + 1.5 * (creature.tier - 1)))
+		_job_kill(peer, creature.kind)
 		if great:
 			_great_fallen(peer, creature)
 
@@ -3692,6 +3697,132 @@ func _show_chest(peer: int, id: int) -> void:
 		cl_chest.rpc_id(peer, id, box["items"], box["title"])
 
 
+# --- Notice boards (server) ---------------------------------------------------
+
+## The town whose notice board a point is beside, or null.
+func _board_town(point: Vector3) -> Variant:
+	for town in towns:
+		if town.board.global_position.distance_to(point) < 8.0:
+			return town
+	return null
+
+
+## What a town's board offers today.
+func jobs_at(town) -> Array:
+	return Jobs.today(town.town_name, terrain.region_at(town.position.x, town.position.z), cal_day())
+
+
+## What a character has to do with one town's board: the hunts taken there,
+## by key, and the keys of today's jobs already paid. Yesterday's are dropped.
+func _job_book(c: Dictionary, town) -> Array:
+	if not c.has("jobs"):
+		c["jobs"] = {}
+	if not c.has("jobs_done"):
+		c["jobs_done"] = {}
+	var title: String = town.town_name
+	if not c["jobs"].has(title):
+		c["jobs"][title] = {}
+	var today: String = "%d/" % cal_day()
+	c["jobs_done"][title] = c["jobs_done"].get(title, []).filter(func(key): return key.begins_with(today))
+	return [c["jobs"][title], c["jobs_done"][title]]
+
+
+## Server: tell a player what is on the board they are reading. Each row is
+## [key, what, pay, what the button says or "", a note].
+func _show_board(peer: int, c: Dictionary, town) -> void:
+	var book: Array = _job_book(c, town)
+	var held: Dictionary = book[0]
+	var rows: Array = []
+	var listed := {}
+	for job in jobs_at(town):
+		listed[job["key"]] = true
+		if held.has(job["key"]):
+			rows.append(_hunt_row(held[job["key"]], job["key"], ""))
+		elif job["key"] in book[1]:
+			rows.append([job["key"], job["text"], job["pay"], "", "Paid"])
+		elif job["kind"] == "bring":
+			rows.append([job["key"], job["text"], job["pay"], "Hand in", "You have %d" % int(c["inventory"].get(job["what"], 0))])
+		else:
+			rows.append([job["key"], job["text"], job["pay"], "Take", ""])
+	# Hunts taken on an earlier day are still paid.
+	for key in held:
+		if not listed.has(key):
+			rows.append(_hunt_row(held[key], key, " (taken earlier)"))
+	var state := {"town": town.town_name, "rows": rows}
+	if _is_local(peer):
+		hud.show_board(state)
+	else:
+		cl_board.rpc_id(peer, state)
+
+
+func _hunt_row(job: Dictionary, key: String, more: String) -> Array:
+	var done: bool = job["have"] >= job["need"]
+	return [key, job["text"] + more, job["pay"], "Collect" if done else "", "Done" if done else "%d of %d so far" % [job["have"], job["need"]]]
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_board(state: Dictionary) -> void:
+	hud.show_board(state)
+
+
+## Server: a player presses the button beside a job: hand in, take, or collect.
+func _board_do(peer: int, c: Dictionary, town, key: String) -> void:
+	var book: Array = _job_book(c, town)
+	var held: Dictionary = book[0]
+	if held.has(key):
+		var taken: Dictionary = held[key]
+		if taken["have"] < taken["need"]:
+			_notice(peer, "%d of %d so far" % [taken["have"], taken["need"]])
+			return
+		held.erase(key)
+		_job_paid(peer, town, taken["pay"])
+		return
+	for job in jobs_at(town):
+		if job["key"] != key:
+			continue
+		if key in book[1]:
+			_notice(peer, "%s has paid you for that already" % town.town_name)
+		elif job["kind"] == "bring":
+			var have: int = int(c["inventory"].get(job["what"], 0))
+			if have < job["need"]:
+				_notice(peer, "%s wants %d %s. You have %d" % [town.town_name, job["need"], job["what"].to_lower(), have])
+				return
+			c["inventory"][job["what"]] = have - job["need"]
+			book[1].append(key)
+			_job_paid(peer, town, job["pay"])
+		else:
+			var hunts := 0
+			for title in c["jobs"]:
+				hunts += c["jobs"][title].size()
+			if hunts >= Balance.JOBS_HELD:
+				_notice(peer, "You have %d hunts in hand already. Finish one first" % hunts)
+				return
+			held[key] = {"what": job["what"], "need": job["need"], "have": 0, "pay": job["pay"], "text": job["text"]}
+			book[1].append(key)
+			_notice(peer, "%s. Come back here to be paid" % job["text"])
+		return
+
+
+func _job_paid(peer: int, town, coins: int) -> void:
+	_grant(peer, "Coins", coins)
+	_notice(peer, "%s pays you %d coins" % [town.town_name, coins])
+
+
+## Server: a player has killed an animal. It counts towards every hunt they
+## have taken for that kind, wherever it was killed.
+func _job_kill(peer: int, kind: int) -> void:
+	var c = _char(peer)
+	if c == null or not c.has("jobs"):
+		return
+	for title in c["jobs"]:
+		for key in c["jobs"][title]:
+			var job: Dictionary = c["jobs"][title][key]
+			if job["what"] == kind and job["have"] < job["need"]:
+				job["have"] += 1
+				if job["have"] == job["need"]:
+					_notice(peer, "That is the last of them. The board at %s will pay you" % title)
+
+
 # --- The exchange (server) --------------------------------------------------
 
 ## What a player sees at the exchange: for each item the last price and the
@@ -3989,6 +4120,15 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		"exchange_open":
 			if _at_service(pos, "exchange"):
 				_show_exchange(peer)
+		"board_open":
+			var reading = _board_town(pos)
+			if reading != null:
+				_show_board(peer, c, reading)
+		"board_do":
+			var board_of = _board_town(pos)
+			if board_of != null and typeof(arg) == TYPE_STRING:
+				_board_do(peer, c, board_of, arg)
+				_show_board(peer, c, board_of)
 		"town_sell":
 			# arg is [item, how many]: the town buys anything, cheaply.
 			if not _at_service(pos, "exchange") or typeof(arg) != TYPE_ARRAY or arg.size() != 2 or typeof(arg[0]) != TYPE_STRING or typeof(arg[1]) != TYPE_INT:
