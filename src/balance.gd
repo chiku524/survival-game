@@ -358,6 +358,17 @@ const FADE_AFTER := 6
 ## Declaring war costs this from the treasury, and fighting begins this many
 ## hours later.
 const WAR_COST := 100
+## Works raised together. A civilization may have this many sites unfinished
+## at once, and this many ramparts and gates for each of its levels; a great
+## forge needs this level, and there is one.
+const WORK_SITES_MOST := 3
+const RAMPARTS_PER_LEVEL := 12
+const GATES_PER_LEVEL := 2
+const FORGE_LEVEL := 2
+## How many bars the people of a great forge smelt at it from one lot of ore.
+const FORGE_BARS := 2
+## How far from a great forge it serves as a furnace and a workbench.
+const FORGE_REACH := 6.0
 const WAR_NOTICE_HOURS := 24.0
 ## A town this young cannot have war declared on it.
 const NEW_TOWN_DAYS := 3

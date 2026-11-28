@@ -227,7 +227,63 @@ func remove_problem(peer: int, c: Dictionary, node) -> String:
 		return "This land belongs to %s" % land["name"]
 	if node.kind == "outpost" and civs.has(node.civ) and (c["civ"] != node.civ or rank(peer) < 1):
 		return "Only officers can take down an outpost"
+	if (node.kind in world.StructureScript.WORKS or node.kind in world.StructureScript.SITES) and civs.has(node.civ) and (c["civ"] != node.civ or rank(peer) < 1):
+		return "Only officers can take down a civilization's works"
 	return ""
+
+
+## How many of these kinds of building a civilization has.
+func count_of(id: int, kinds: Array) -> int:
+	var count := 0
+	for node in world.structures.values():
+		if node.civ == id and node.kind in kinds:
+			count += 1
+	return count
+
+
+## Why this player may not stake out a work here, or "".
+func work_problem(peer: int, c: Dictionary, kind: String, at: Vector3) -> String:
+	var S = world.StructureScript
+	if not civs.has(c["civ"]):
+		return "A civilization's works can only be raised on its own land"
+	if rank(peer) < 1:
+		return "Only officers can stake out a work"
+	var id: int = c["civ"]
+	var level: int = level_for(civs[id]["points"])
+	var work: String = S.PIECES[kind]["work"]
+	for node in world.structures.values():
+		if (node.kind in S.WORKS or node.kind in S.SITES) and Vector2(node.position.x - at.x, node.position.z - at.z).length() < 2.0:
+			return "A work stands there already"
+	if count_of(id, S.SITES) >= Balance.WORK_SITES_MOST:
+		return "Finish one of the %d works you have begun first" % Balance.WORK_SITES_MOST
+	match work:
+		"rampart":
+			if count_of(id, ["rampart", "rampartsite"]) >= Balance.RAMPARTS_PER_LEVEL * level:
+				return "Your civilization needs a higher level for more than %d ramparts" % (Balance.RAMPARTS_PER_LEVEL * level)
+		"gate":
+			if count_of(id, ["gate", "gatesite"]) >= Balance.GATES_PER_LEVEL * level:
+				return "Your civilization needs a higher level for more than %d gates" % (Balance.GATES_PER_LEVEL * level)
+		"forge":
+			if level < Balance.FORGE_LEVEL:
+				return "A great forge needs a civilization of level %d" % Balance.FORGE_LEVEL
+			if count_of(id, ["forge", "forgesite"]) >= 1:
+				return "Your civilization has its great forge"
+	return ""
+
+
+## Goods have gone into a civilization's works: they count towards its level.
+func credit(id: int, points: int) -> void:
+	var civ: Dictionary = civs[id]
+	var before: int = level_for(civ["points"])
+	civ["points"] += points
+	if level_for(civ["points"]) > before:
+		tell(id, "%s has reached level %d: more land, more members, and another outpost" % [civ["name"], level_for(civ["points"])])
+	push_soon()
+
+
+## Whether two civilizations are allies.
+func allied(a: int, b: int) -> bool:
+	return a != 0 and b != 0 and relations.get(pair(a, b), "") == "ally"
 
 
 ## A building has been taken apart. Without its town hall a civilization ends.

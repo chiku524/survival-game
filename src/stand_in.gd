@@ -214,6 +214,10 @@ func cl_meal(_kind: String, _seconds: float) -> void:
 	pass
 
 
+func cl_work(_id: int, _needs: Dictionary) -> void:
+	pass
+
+
 func cl_sign(_id: int, _text: String) -> void:
 	pass
 

@@ -914,6 +914,37 @@ The plan above was for each game to send its keys and the server to do the walki
 
 **Done when:** a war has a beginning, a siege, and an end that both sides remember.
 
+**Built first, works that need many hands:**
+
+- **Three works:** a rampart (120 stone, 20 wood; 4,000 to break), a gate (80 stone, 30 hardwood, 8 iron bars; 3,000), and a great forge (150 stone, 20 hardwood, 20 copper bars, 20 iron bars; 2,500).
+- **Staked out, then filled.** An officer stakes a site on the civilization's land for 4 wood. Any member presses E at it to add what they carry of what it needs. The site shows what is left, and its stonework rises as it is brought. With the last of it the site becomes the work, and the civilization is told who laid it.
+- **What is brought counts** towards the civilization's level, as goods given at the panel do, and gives Building experience.
+- **Ramparts and gates join in a line:** one aimed within 2.6 m of where the next would go is put there, straight on or at a square corner.
+- **A gate** opens and shuts for members and allies. Shut, it is a wall to the server's check of movement; open, it is not. Whether it is open is saved.
+- **A great forge** counts as a furnace and a workbench for anyone standing at it. Members of its civilization smelt two bars from one lot of ore there with no coal.
+- **Limits:** three unfinished sites, 12 ramparts and 2 gates per level, one forge at level 2 or above. Works do not weather.
+- **Taking down** is for officers; a site gives back half of what was brought as well as part of its stakes.
+- **Saved:** what a site still needs, and a gate's leaves.
+- The network version is 23.
+- A new test with two players, `--test-works`, and the saving test now keeps a part-filled site and an open gate. There are 59 tests.
+- A rampart with a gate, a great forge, and staked sites were looked at in two screenshots.
+
+**Known gaps in these:**
+
+- **One player can fill a work alone.** "Many hands" comes only from the amounts: a rampart is three full loads of stone for one player. Nothing asks for more than one giver, and who brought what is not kept.
+- **A ring of ramparts is far off.** The land of a level 1 hall is 226 m round, which is 38 ramparts, and level 1 allows 12. A wall that does not close keeps nobody out.
+- **Nobody can stand on a rampart.** It has teeth along the top and no walk behind them and no way up, so it cannot be defended from above.
+- **Each rampart sits at the height of the ground under its middle.** On a slope a line goes up in steps, and one end of a rampart on steep ground may stand clear of the ground or be buried. A square corner leaves a notch on the outside.
+- **Nothing shows whose a gate or rampart is:** no banner, and the words on aiming at one do not say.
+- **Whether a wall can be climbed over** from a house built against it, or from higher ground beside it, was not looked at. Nor was whether animals are stopped by one.
+- **Breaking a rampart or gate in a war was not run.** It is the code that breaks every other building. With the ram as it is, a rampart is 27 blows.
+- **An ally opening a gate was written and not run.**
+- **When a civilization ends its works stand,** belonging to nobody: the gate opens for anyone and anyone may take them apart.
+- **The preview while placing shows the stakes and footing,** not the finished work.
+- **The test asks the server directly;** nobody pressed E at a site or a gate.
+- **The amounts, the limits, and the forge's two bars are guesses.**
+- Not played by hand.
+
 ### Throughout: art and sound
 
 Still the largest gap, and still not something code can close.

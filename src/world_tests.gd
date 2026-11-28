@@ -75,6 +75,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_prices(shot_path)
 	elif on["party"]:
 		_test_party(shot_path)
+	elif on["works"]:
+		_test_works(shot_path)
 	elif on["places"]:
 		_test_places(shot_path)
 	elif on["house"]:
@@ -1335,6 +1337,204 @@ func _test_talk(shot_path: String) -> void:
 	get_tree().quit()
 
 
+## `--test-works` is run by a host and a client together. The host founds a
+## civilization and the client joins it. A rampart is staked out, and each
+## brings part of what it needs; a gate goes on its end and a great forge is
+## raised. Then the client leaves, and finds the gate and the works shut to
+## them.
+func _test_works(shot_path: String) -> void:
+	while remote_players.is_empty():
+		await get_tree().create_timer(0.2).timeout
+	var began: int = Time.get_ticks_msec()
+	var until := func(t: float) -> void:
+		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
+	var other: int = remote_players.keys()[0]
+	var kinds := func() -> Array:
+		var out: Array = []
+		for node in structures.values():
+			out.append(node.kind)
+		out.sort()
+		return out
+	var find := func(kind: String):
+		for node in structures.values():
+			if node.kind == kind:
+				return node
+		return null
+	await until.call(1.0)
+	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 300} if is_host else {"Stone": 50, "Iron Bar": 3})
+	var site: Vector3 = _test_site(towns[0].position, 100.0)
+	var wall: Vector3 = site + Vector3(0.0, 0.0, 16.0)
+	wall.y = terrain.height_at(wall.x, wall.z)
+	_test_go(site + Vector3(0.0 if is_host else 3.0, 0.0, 9.0))
+	await until.call(2.5)
+	if is_host:
+		request_place("townhall", site, 0.0)
+	await until.call(4.0)
+	if is_host:
+		request("civ_open")
+		request("civ_name", "Northwatch")
+		request("civ_invite", other)
+	await until.call(5.5)
+	if not is_host:
+		request("civ_open")
+		await get_tree().create_timer(0.4).timeout
+		request("civ_join", hud.civ.state["invites"][0][0])
+	await until.call(7.0)
+	if hud.menu_open:
+		hud.toggle_menu()
+	var off_land: String = site_problem("rampartsite", site + Vector3(90.0, 0.0, 0.0), my_civ())
+	if not is_host:
+		# A member who is no officer cannot stake one out.
+		request_place("rampartsite", wall, 0.0)
+		await get_tree().create_timer(0.5).timeout
+		print("TEST staking: off the land '%s'; a member '%s'; sites %d" % [off_land, player.message, structures.size() - 1])
+	await until.call(8.5)
+	if is_host:
+		request_place("rampartsite", wall, 0.0)
+	await until.call(9.5)
+	var first = find.call("rampartsite")
+	if is_host:
+		print("TEST staked: '%s'; needs %s; wood left %d; prompt '%s'" % [player.message, first.needs, player.count("Wood"), first.prompt_text().replace("\n", " / ")])
+	else:
+		request("work_give", first.id)
+	await until.call(10.5)
+	first = find.call("rampartsite")
+	if not is_host:
+		print("TEST first hands: '%s'; needs %s; %d%% raised, stonework %.2f m; carrying %s" % [player.message, first.needs, roundi(first.work_done() * 100.0), first.course.scale.y, player.inventory])
+	else:
+		request("test_set", {"Wood": 200, "Stone": 400, "Hardwood": 60, "Iron Bar": 30, "Copper Bar": 20, "Iron Ore": 4, "Coins": 300})
+	await until.call(11.0)
+	if is_host:
+		# With nothing it needs: nothing is taken. Then the rest.
+		var before: Dictionary = first.needs.duplicate()
+		request_place("forgesite", site + Vector3(-9.0, 0.0, 13.0), 0.0)
+		await get_tree().create_timer(0.3).timeout
+		var too_soon: String = player.message
+		request("work_give", first.id)
+		await get_tree().create_timer(0.4).timeout
+		var wall_now = find.call("rampart")
+		print("TEST raised: it needed %s; a forge at level 1 '%s'; now %s; health %d; civilization's points %d; stone left %d" % [before, too_soon, kinds.call(), wall_now.health if wall_now != null else -1, hud.civ.state.get("points", -1), player.count("Stone")])
+	await until.call(12.5)
+	if not is_host:
+		print("TEST seen by the other: %s; heard '%s'" % [kinds.call(), player.message])
+	if is_host:
+		# A gate aimed near the end of the rampart goes on the end of it.
+		var joined: Array = line_snap(wall + Vector3(5.2, 0.0, 0.7), 1.0)
+		var corner: Array = line_snap(wall + Vector3(-3.4, 0.0, 2.6), 1.0)
+		var apart: Array = line_snap(wall + Vector3(0.0, 0.0, 9.0), 1.0)
+		print("TEST line: on the end %.1f m along, turned %.2f, joined %s; a corner %.1f m along and %.1f across, turned %.2f; 9 m off joined %s" % [joined[0].x - wall.x, joined[1], joined[2], corner[0].x - wall.x, corner[0].z - wall.z, corner[1], apart[2]])
+		request_place("rampartsite", wall + Vector3(0.5, 0.0, 0.5), 0.0)
+		await get_tree().create_timer(0.3).timeout
+		var on_top: String = player.message
+		request_place("gatesite", joined[0], joined[1])
+		await get_tree().create_timer(0.4).timeout
+		request("work_give", find.call("gatesite").id)
+		await get_tree().create_timer(0.4).timeout
+		print("TEST gate: on top of the rampart '%s'; now %s; level %d; '%s'" % [on_top, kinds.call(), hud.civ.state.get("level", 0), player.message])
+	await until.call(14.5)
+	var gate = find.call("gate")
+	var through := func() -> bool:
+		return _wall_between(gate.position + Vector3(0.0, 0.0, -2.0), gate.position + Vector3(0.0, 0.0, 2.0))
+	if is_host:
+		var shut: bool = through.call()
+		_test_go(gate.position + Vector3(0.0, 0.0, -4.0))
+		await get_tree().create_timer(0.3).timeout
+		request("door", gate.id)
+		await get_tree().create_timer(0.5).timeout
+		print("TEST opened: way through blocked when shut %s, when open %s; open=%s leaves swung %s" % [shut, through.call(), gate.open, absf(gate.leaves[0].rotation.y) > 1.0])
+		_test_go(site + Vector3(-9.0, 0.0, 8.0))
+		await get_tree().create_timer(0.3).timeout
+		request_place("forgesite", site + Vector3(-9.0, 0.0, 13.0), 0.0)
+		await get_tree().create_timer(0.4).timeout
+		request("work_give", find.call("forgesite").id)
+	await until.call(16.5)
+	if not is_host:
+		# A member shuts the gate.
+		var was: bool = gate.open
+		_test_go(gate.position + Vector3(1.0, 0.0, -4.0))
+		await get_tree().create_timer(0.3).timeout
+		request("door", gate.id)
+		await get_tree().create_timer(0.5).timeout
+		print("TEST member at the gate: it was open=%s, now open=%s; forge standing %s" % [was, gate.open, find.call("forge") != null])
+	else:
+		var forge = find.call("forge")
+		_test_go(forge.position + Vector3(0.0, 0.0, -3.0))
+		await get_tree().create_timer(0.4).timeout
+		var bar := -1
+		var axe := -1
+		for i in Items.RECIPES.size():
+			if Items.RECIPES[i]["item"] == "Iron Bar":
+				bar = i
+			if Items.RECIPES[i]["item"] == "Iron Axe":
+				axe = i
+		var had: int = player.count("Iron Bar")
+		request("craft", bar)
+		await get_tree().create_timer(0.4).timeout
+		print("TEST forge: '%s'; iron bars from one smelting with no coal %d; a metal tool there: '%s'; prompt '%s'" % [player.message, player.count("Iron Bar") - had, craft_problem(Items.RECIPES[axe], {"Iron Bar": 9, "Redwood": 9, "Fiber": 9}, {"Crafting": 999999}, player.global_position), forge.prompt_text()])
+		_test_go(site + Vector3(0.0, 0.0, 9.0))
+	await until.call(18.0)
+	if is_host:
+		# Three sites may stand unfinished, and no more.
+		var said: Array = []
+		await get_tree().create_timer(0.8).timeout
+		for i in 4:
+			var at: Array = line_snap(wall + Vector3(-5.5 - 6.0 * i, 0.0, 0.0), 0.0)
+			_test_go(at[0] + Vector3(0.0, 0.0, -5.0))
+			await get_tree().create_timer(0.25).timeout
+			request_place("rampartsite", at[0], at[1])
+			await get_tree().create_timer(0.25).timeout
+			said.append(player.message.left(26))
+		print("TEST many sites: %s; now %s" % [said, kinds.call()])
+		_test_go(site + Vector3(0.0, 0.0, 9.0))
+	else:
+		request("civ_leave")
+	await until.call(22.0)
+	if not is_host:
+		# No longer one of them: the gate and the works are shut.
+		var open_was: bool = gate.open
+		_test_go(find.call("rampartsite").position + Vector3(0.0, 0.0, -4.0))
+		await get_tree().create_timer(0.5).timeout
+		request("work_give", find.call("rampartsite").id)
+		await get_tree().create_timer(0.4).timeout
+		var at_site: String = player.message
+		_test_go(gate.position + Vector3(1.0, 0.0, -4.0))
+		await get_tree().create_timer(0.3).timeout
+		request("door", gate.id)
+		await get_tree().create_timer(0.4).timeout
+		var at_gate: String = player.message
+		print("TEST a stranger: gate open=%s then %s '%s'; at a site '%s'; iron bars kept %d" % [open_was, gate.open, at_gate, at_site, player.count("Iron Bar")])
+	else:
+		# Part of what a site was brought comes back when it is taken apart.
+		var part = find.call("rampartsite")
+		request("test_set", {"Stone": 40})
+		_test_go(part.position + Vector3(0.0, 0.0, -5.0))
+		await get_tree().create_timer(1.6).timeout
+		request("work_give", part.id)
+		await get_tree().create_timer(0.4).timeout
+		var needs: Dictionary = part.needs.duplicate()
+		_test_go(part.position + Vector3(0.0, 0.0, -5.0))
+		await get_tree().create_timer(0.3).timeout
+		request_remove(part.id)
+		await get_tree().create_timer(0.4).timeout
+		print("TEST taken apart: it needed %s; back came %s; way through the shut gate blocked %s" % [needs, player.inventory, through.call()])
+	await until.call(25.5)
+	if is_host and shot_path != "":
+		request("door", gate.id)
+		_test_go(wall + Vector3(4.0, 0.0, -12.0))
+		await get_tree().create_timer(0.3).timeout
+		player.look_at_point(wall + Vector3(1.0, 2.0, 0.0))
+		await get_tree().create_timer(0.8).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_go(wall + Vector3(-12.0, 0.0, 12.0))
+		await get_tree().create_timer(0.3).timeout
+		player.look_at_point(site + Vector3(-9.0, 2.0, 13.0))
+		await get_tree().create_timer(0.8).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-forge.png"))
+	await until.call(28.5)
+	await get_tree().create_timer(1.0 if is_host else 0.2).timeout
+	get_tree().quit()
+
+
 ## `--test-civs` is run by a host and a client together: one founds a town
 ## and takes the other in; the other leaves, founds its own, is kept off
 ## the first one's land, and the two ally.
@@ -1552,6 +1752,11 @@ func _test_saving(stage: int) -> void:
 		for piece in structures.values():
 			if piece.kind == "sign":
 				print("TEST sign loaded: '%s' shown='%s'" % [piece.text, piece.faces[0].text])
+		for piece in structures.values():
+			if piece.kind == "rampartsite":
+				print("TEST site loaded: needs %s, %d%% raised, stonework shown %s" % [piece.needs, roundi(piece.work_done() * 100.0), piece.course.visible])
+			if piece.kind == "gate":
+				print("TEST gate loaded: open=%s swung=%s" % [piece.open, absf(piece.leaves[0].rotation.y) > 1.0])
 		var plot = plots.values()[0] if plots.size() == 1 else null
 		print("TEST plot loaded: %s" % ["planted=%s growth=%.2f wet=%.0f stage=%d" % [plot.planted, plot.growth, plot.wet, plot.crop_shown] if plot != null else "none"])
 		print("TEST loaded: structures=%s inventory=%s stock=%s day_time=%s chest=%s place=%s backups=%d" % [
@@ -1584,6 +1789,16 @@ func _test_saving(stage: int) -> void:
 	plots.values()[0].growth = 0.5
 	plots.values()[0].wet = 100.0
 	request_place("floor", camp + Vector3(6.0, 0.3, 0.0), 0.0)
+	# A civilization's works, put up here without one: a site part filled
+	# and a gate left open.
+	for work in ["rampartsite", "gate"]:
+		cl_structure_add.rpc(next_structure_id, work, camp + Vector3(-14.0 if work == "gate" else 14.0, 0.0, -9.0), 0.5, 1)
+		next_structure_id += 1
+	for piece in structures.values():
+		if piece.kind == "rampartsite":
+			piece.needs = {"Stone": 77, "Wood": 20}
+		if piece.kind == "gate":
+			piece.open = true
 	await get_tree().create_timer(0.5).timeout
 	var chest = structures.values().filter(func(piece): return piece.kind == "chest")[0]
 	chest.items = {"Stone": 5}

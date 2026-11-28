@@ -760,6 +760,14 @@ func _interact() -> void:
 					if hit["distance"] <= REACH + 1.0:
 						world.request("door", obj.id)
 					return
+				"gate":
+					if hit["distance"] <= REACH + 2.5:
+						world.request("door", obj.id)
+					return
+				"rampartsite", "gatesite", "forgesite":
+					if hit["distance"] <= REACH + 2.5:
+						world.request("work_give", obj.id)
+					return
 				"plot":
 					if hit["distance"] <= REACH + 1.0:
 						Sounds.play(self, "rustle", -9.0)

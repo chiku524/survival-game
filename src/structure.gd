@@ -12,7 +12,7 @@ const WALL_HEIGHT := 2.8
 const SKIRT := 1.5
 ## The pieces that shut a place in. They are on a layer of their own as well,
 ## so that the server can ask whether a player stepped through one.
-const ENCLOSING := ["floor", "wall", "doorway", "roof", "townhall", "outpost", "window", "stonewall", "stonedoorway", "door", "irondoor", "stairs"]
+const ENCLOSING := ["floor", "wall", "doorway", "roof", "townhall", "outpost", "window", "stonewall", "stonedoorway", "door", "irondoor", "stairs", "rampart", "gate"]
 ## Everything that stands on the edge of a square, and so shares its place.
 const WALLS := ["wall", "doorway", "window", "stonewall", "stonedoorway"]
 const DOORWAYS := ["doorway", "stonedoorway"]
@@ -29,7 +29,20 @@ const REBUILT := {"wall": "stonewall", "doorway": "stonedoorway", "door": "irond
 ## How far the foot of a flight of stairs runs on below its floor.
 const FOOT := 1.6
 
-const ORDER := ["floor", "wall", "window", "doorway", "door", "stairs", "roof", "stonewall", "stonedoorway", "irondoor", "campfire", "bed", "workbench", "furnace", "rack", "plot", "chest", "table", "sign", "townhall", "outpost"]
+## The works a civilization raises together, and the sites they begin as.
+## A site is staked out by an officer and filled by members until it is done.
+const WORKS := ["rampart", "gate", "forge"]
+const SITES := ["rampartsite", "gatesite", "forgesite"]
+## Works that stand in a line, so that a new one goes on the end of the last.
+const LINED := ["rampart", "gate", "rampartsite", "gatesite"]
+## What a civilization keeps up itself, and so does not weather.
+const KEPT := ["townhall", "outpost", "rampart", "gate", "forge", "rampartsite", "gatesite", "forgesite"]
+## How long, how high, and how thick each work is.
+const WORK_SIZE := {"rampart": Vector3(6.0, 4.2, 1.0), "gate": Vector3(6.0, 5.0, 1.2), "forge": Vector3(5.0, 3.6, 4.0)}
+## How far a rampart reaches below its foot, to cover sloping ground.
+const WORK_SKIRT := 2.0
+
+const ORDER := ["floor", "wall", "window", "doorway", "door", "stairs", "roof", "stonewall", "stonedoorway", "irondoor", "campfire", "bed", "workbench", "furnace", "rack", "plot", "chest", "table", "sign", "townhall", "outpost", "rampartsite", "gatesite", "forgesite"]
 const PIECES := {
 	"floor": {"health": 300, "name": "Floor", "cost": {"Wood": 4}, "grid": true, "info": "A level wooden floor on posts"},
 	"wall": {"health": 400, "name": "Wall", "cost": {"Wood": 4}, "grid": true, "info": "Snaps to the nearest edge of a floor square"},
@@ -52,6 +65,12 @@ const PIECES := {
 	"furnace": {"name": "Furnace", "cost": {"Stone": 12, "Wood": 2}, "grid": false, "info": "Stand close to smelt ore into bars"},
 	"townhall": {"health": 2500, "name": "Town Hall", "cost": {"Wood": 40, "Stone": 30}, "grid": false, "info": "Founds a civilization and claims the land around it"},
 	"outpost": {"health": 800, "name": "Outpost", "cost": {"Wood": 20, "Stone": 10}, "grid": false, "info": "Claims more land beside your civilization's own"},
+	"rampartsite": {"name": "Rampart", "work": "rampart", "cost": {"Wood": 4}, "grid": false, "info": "An officer stakes it out on your land; then its people bring 120 stone and 20 wood. Goes on the end of the last"},
+	"gatesite": {"name": "Gate", "work": "gate", "cost": {"Wood": 4}, "grid": false, "info": "Staked out like a rampart, and needs 80 stone, 30 hardwood, and 8 iron bars. Opens for your people and allies"},
+	"forgesite": {"name": "Great Forge", "work": "forge", "cost": {"Wood": 4}, "grid": false, "info": "Needs 150 stone, 20 hardwood, 20 copper and 20 iron bars. A furnace and workbench where your people smelt two bars without coal"},
+	"rampart": {"health": 4000, "name": "Rampart", "cost": {"Stone": 120, "Wood": 20}, "grid": false, "info": "A wall of a civilization, too high to climb"},
+	"gate": {"health": 3000, "name": "Gate", "cost": {"Stone": 80, "Hardwood": 30, "Iron Bar": 8}, "grid": false, "info": "Opens for its people and their allies"},
+	"forge": {"health": 2500, "name": "Great Forge", "cost": {"Stone": 150, "Hardwood": 20, "Copper Bar": 20, "Iron Bar": 20}, "grid": false, "info": "A furnace and a workbench in one"},
 }
 
 var id := -1
@@ -97,6 +116,12 @@ var open := false
 var locked := false
 var leaf: Node3D
 var leaf_shape: CollisionShape3D
+## A gate has two leaves.
+var leaves: Array = []
+## A site: what it still needs before it is done, and the stonework that
+## rises as it is brought.
+var needs := {}
+var course: MeshInstance3D
 var crop: Node3D
 var crop_shown := -1
 
@@ -306,6 +331,74 @@ func setup(k: String, ghost_material: Material = null) -> void:
 				name_label.font_size = 56
 				name_label.outline_size = 14
 				add_child(name_label)
+		"rampartsite", "gatesite", "forgesite":
+			_build_site(beam)
+		"rampart":
+			var size: Vector3 = WORK_SIZE[kind]
+			var rock: Material = _m(Mat.masonry())
+			var dark: Material = _m(Mat.masonry(Color(0.42, 0.41, 0.4)))
+			_box(Vector3(size.x, size.y + WORK_SKIRT, size.z), Vector3(0.0, (size.y - WORK_SKIRT) * 0.5, 0.0), rock)
+			_box(Vector3(size.x + 0.06, 0.22, size.z + 0.16), Vector3(0.0, size.y - 0.11, 0.0), dark, false)
+			# Teeth along the top, to stand behind.
+			for x in [-2.4, 0.0, 2.4]:
+				_box(Vector3(1.2, 0.75, size.z), Vector3(x, size.y + 0.37, 0.0), rock, false)
+		"gate":
+			var size: Vector3 = WORK_SIZE[kind]
+			var rock: Material = _m(Mat.masonry())
+			var dark: Material = _m(Mat.masonry(Color(0.42, 0.41, 0.4)))
+			# Two piers, a lintel over the way through, and a sill under it.
+			for side in [-1.0, 1.0]:
+				_box(Vector3(1.5, size.y + WORK_SKIRT, size.z), Vector3(side * 2.25, (size.y - WORK_SKIRT) * 0.5, 0.0), rock)
+				_box(Vector3(1.66, 0.24, size.z + 0.16), Vector3(side * 2.25, size.y - 0.12, 0.0), dark, false)
+				_box(Vector3(0.7, 0.7, size.z), Vector3(side * 2.25, size.y + 0.35, 0.0), rock, false)
+			_box(Vector3(3.0, 1.2, 1.0), Vector3(0.0, 4.0, 0.0), rock)
+			_box(Vector3(3.0, WORK_SKIRT, 1.0), Vector3(0.0, -WORK_SKIRT * 0.5, 0.0), rock)
+			var board: Material = _m(Mat.timber(Color(0.4, 0.28, 0.18)))
+			var band: Material = _m(Mat.make(Color(0.25, 0.25, 0.27), 0.5))
+			for side in [-1.0, 1.0]:
+				var hung := Node3D.new()
+				hung.position = Vector3(side * 1.5, 0.0, 0.0)
+				add_child(hung)
+				Mat.add_mesh(hung, Mat.box(Vector3(1.48, 3.36, 0.16)), board, Vector3(-side * 0.74, 1.7, 0.0))
+				for y in [0.6, 1.7, 2.8]:
+					Mat.add_mesh(hung, Mat.box(Vector3(1.5, 0.14, 0.2)), band, Vector3(-side * 0.74, y, 0.0))
+				leaves.append(hung)
+			if ghost == null:
+				leaf_shape = CollisionShape3D.new()
+				var slab := BoxShape3D.new()
+				slab.size = Vector3(3.0, 3.4, 0.3)
+				leaf_shape.shape = slab
+				leaf_shape.position = Vector3(0.0, 1.7, 0.0)
+				add_child(leaf_shape)
+		"forge":
+			var size: Vector3 = WORK_SIZE[kind]
+			var rock: Material = _m(Mat.masonry(Color(0.44, 0.43, 0.42)))
+			var iron: Material = _m(Mat.make(Color(0.2, 0.2, 0.22), 0.45))
+			_box(Vector3(size.x, 0.3 + SKIRT, size.z), Vector3(0.0, (0.3 - SKIRT) * 0.5, 0.0), rock)
+			# The hearth at the back, with its chimney going up through the roof.
+			_box(Vector3(2.4, 1.5, 1.6), Vector3(0.0, 1.05, 1.1), rock)
+			_box(Vector3(1.1, 4.2, 1.1), Vector3(0.0, 3.9, 1.3), rock)
+			for x in [-1.0, 1.0]:
+				for z in [-1.0, 1.0]:
+					_box(Vector3(0.26, size.y, 0.26), Vector3(x * 2.3, 0.3 + size.y * 0.5, z * 1.8), beam)
+			var top := PrismMesh.new()
+			top.size = Vector3(size.x + 0.8, 1.5, size.z + 0.6)
+			Mat.add_mesh(self, top, _m(Mat.thatch()), Vector3(0.0, 0.3 + size.y + 0.75, 0.0))
+			# An anvil on its block, a trough, and a bench of tools.
+			_box(Vector3(0.5, 0.6, 0.5), Vector3(-1.2, 0.6, -0.6), beam)
+			_box(Vector3(0.7, 0.2, 0.3), Vector3(-1.2, 1.0, -0.6), iron, false)
+			_box(Vector3(0.9, 0.5, 0.5), Vector3(1.5, 0.55, 0.4), wood)
+			_box(Vector3(1.5, 0.1, 0.7), Vector3(1.2, 1.2, -1.1), wood)
+			for x in [0.55, 1.85]:
+				_box(Vector3(0.1, 0.9, 0.6), Vector3(x, 0.75, -1.1), beam, false)
+			if ghost == null:
+				_box(Vector3(1.2, 0.7, 0.06), Vector3(0.0, 0.95, 0.28), Mat.glowing(Color(1.0, 0.5, 0.12), 3.0), false)
+				var glow := OmniLight3D.new()
+				glow.position = Vector3(0.0, 1.2, -0.5)
+				glow.light_color = Color(1.0, 0.55, 0.25)
+				glow.light_energy = 1.8
+				glow.omni_range = 8.0
+				add_child(glow)
 		"outpost":
 			for x in [-1.0, 1.0]:
 				for z in [-1.0, 1.0]:
@@ -315,6 +408,53 @@ func setup(k: String, ghost_material: Material = null) -> void:
 				_box(Vector3(0.12, 0.8, 2.4), Vector3(x * 1.14, 3.7, 0.0), wood, false)
 				_box(Vector3(2.4, 0.8, 0.12), Vector3(0.0, 3.7, x * 1.14), wood, false)
 			_flag(Vector3(0.0, 3.3, 0.0), 3.4)
+
+
+## A work that is not done: its ground staked and roped, a footing laid,
+## and stonework that rises as what it needs is brought.
+func _build_site(beam: Material) -> void:
+	var size: Vector3 = WORK_SIZE[PIECES[kind]["work"]]
+	var rope: Material = _m(Mat.make(Color(0.78, 0.7, 0.5), 0.9))
+	_box(Vector3(size.x, 0.3 + SKIRT, size.z), Vector3(0.0, (0.3 - SKIRT) * 0.5, 0.0), _m(Mat.masonry(Color(0.42, 0.41, 0.4))))
+	var out := Vector3(size.x * 0.5 + 0.3, 0.0, size.z * 0.5 + 0.3)
+	for x in [-1.0, 1.0]:
+		for z in [-1.0, 1.0]:
+			_box(Vector3(0.12, 1.3 + SKIRT, 0.12), Vector3(x * out.x, (1.3 - SKIRT) * 0.5, z * out.z), beam, false)
+		_box(Vector3(0.04, 0.04, out.z * 2.0), Vector3(x * out.x, 1.1, 0.0), rope, false)
+		_box(Vector3(out.x * 2.0, 0.04, 0.04), Vector3(0.0, 1.1, x * out.z), rope, false)
+	if ghost == null:
+		course = Mat.add_mesh(self, Mat.box(Vector3(size.x * 0.97, 1.0, size.z * 0.9)), Mat.masonry(), Vector3.ZERO)
+		show_work()
+
+
+## How far along a site is, from 0 to 1.
+func work_done() -> float:
+	var whole := 0
+	var left := 0
+	var cost: Dictionary = PIECES[PIECES[kind]["work"]]["cost"]
+	for item in cost:
+		whole += int(cost[item])
+		left += int(needs.get(item, 0))
+	return 1.0 - left / float(maxi(whole, 1))
+
+
+## Show a site's stonework as high as it has got.
+func show_work() -> void:
+	if course == null:
+		return
+	var high: float = work_done() * WORK_SIZE[PIECES[kind]["work"]].y * 0.9
+	course.visible = high > 0.02
+	course.scale.y = maxf(high, 0.02)
+	course.position.y = 0.3 + high * 0.5
+
+
+## What a site still needs, in words.
+func needs_text() -> String:
+	var parts := PackedStringArray()
+	for item in needs:
+		if int(needs[item]) > 0:
+			parts.append("%d %s" % [needs[item], item.to_lower()])
+	return ", ".join(parts)
 
 
 ## A pole with a flag in the civilization's colour.
@@ -381,6 +521,12 @@ func show_text() -> void:
 
 
 func show_door() -> void:
+	if kind == "gate":
+		for i in leaves.size():
+			leaves[i].rotation.y = (1.45 if open else 0.0) * (1.0 if i == 0 else -1.0)
+		if leaf_shape != null:
+			leaf_shape.set_deferred("disabled", open)
+		return
 	if leaf == null:
 		return
 	var swing: float = 1.45 if open else 0.0
@@ -395,7 +541,7 @@ func show_door() -> void:
 ## to be sent or saved as the days pass. Halls and outposts are kept up by
 ## their civilization and do not weather.
 func weathered(today: int) -> float:
-	if not PIECES[kind].has("health") or kind in ["townhall", "outpost"]:
+	if not PIECES[kind].has("health") or kind in KEPT:
 		return 0.0
 	var days: float = Balance.WEATHER_STONE_DAYS if kind in LASTING else Balance.WEATHER_WOOD_DAYS
 	return clampf((today - since) / days, 0.0, 1.0) * Balance.WEATHER_MOST
@@ -502,6 +648,12 @@ func prompt_text() -> String:
 			return "Tanning rack: stand here and press Tab to tan hides"
 		"townhall":
 			return "[E] Civilization"
+		"rampartsite", "gatesite", "forgesite":
+			return "%s, %d%% raised: it needs %s\n[E] Add what you carry of that" % [PIECES[kind]["name"], floori(work_done() * 100.0), needs_text()]
+		"gate":
+			return "[E] Shut the gate" if open else "[E] Open the gate"
+		"forge":
+			return "Great forge: stand here and press Tab to smelt ore and to craft metal tools"
 		"door", "irondoor":
 			return "%s   [R] %s" % ["[E] Shut the door" if open else ("[E] Open the door (locked)" if locked else "[E] Open the door"), "Unlock" if locked else "Lock"]
 		"plot":

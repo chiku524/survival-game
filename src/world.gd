@@ -398,6 +398,7 @@ func _ready() -> void:
 	var test_ride := false
 	var test_prices := false
 	var test_party := false
+	var test_works := false
 	var test_places := false
 	var test_house := false
 	var third_view := false
@@ -518,6 +519,8 @@ func _ready() -> void:
 			test_prices = true
 		elif arg == "--test-party":
 			test_party = true
+		elif arg == "--test-works":
+			test_works = true
 		elif arg == "--test-places":
 			test_places = true
 		elif arg == "--test-house":
@@ -677,7 +680,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_prices or test_party or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_prices or test_party or test_works or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -722,7 +725,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "spend": test_spend, "ride": test_ride, "prices": test_prices, "party": test_party, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "spend": test_spend, "ride": test_ride, "prices": test_prices, "party": test_party, "works": test_works, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -1123,10 +1126,20 @@ func near_fire(point: Vector3, radius: float) -> bool:
 
 
 func near_structure(kind: String, point: Vector3, radius: float) -> bool:
+	# A great forge is a furnace and a workbench both.
+	var forge: bool = kind in ["furnace", "workbench"]
 	for node in structures.values():
-		if node.kind == kind and node.position.distance_to(point) < radius:
+		if (node.kind == kind or (forge and node.kind == "forge")) and node.position.distance_to(point) < radius:
 			return true
 	return false
+
+
+## Server: the civilization whose great forge a point is at, or 0.
+func forge_at(point: Vector3) -> int:
+	for node in structures.values():
+		if node.kind == "forge" and node.civ != 0 and node.position.distance_to(point) < Balance.FORGE_REACH:
+			return node.civ
+	return 0
 
 
 ## The name of the market town a point is in, or "". `extra` widens the ring.
@@ -1201,6 +1214,8 @@ func site_problem(kind: String, pos: Vector3, mine: int) -> String:
 	var land: Dictionary = claim_at(pos)
 	if not land.is_empty() and land["id"] != mine:
 		return "This land belongs to %s" % land["name"]
+	if kind in StructureScript.SITES and (mine == 0 or land.is_empty()):
+		return "A civilization's works can only be raised on its own land"
 	if kind != "townhall" and kind != "outpost":
 		return ""
 	var hall: bool = kind == "townhall"
@@ -1837,6 +1852,11 @@ func snap_piece(kind: String, point: Vector3, forward: Vector3, has_hit: bool, n
 		ok = has_hit and normal.y > 0.7
 		if not has_hit:
 			pos.y = terrain.height_at(pos.x, pos.z)
+		if kind in StructureScript.LINED:
+			var joined: Array = line_snap(pos, yaw)
+			pos = joined[0]
+			yaw = joined[1]
+			ok = ok or joined[2]
 	else:
 		var g: float = StructureScript.GRID
 		var flat := Vector3(forward.x, 0.0, forward.z).normalized()
@@ -1939,6 +1959,29 @@ func build_level(pos: Vector3) -> float:
 			if down > 0.5 and absf(down - roundf(down)) < 0.01:
 				level = node.position.y
 	return level
+
+
+## Where a rampart or gate aimed at `pos` would go: on the end of one that
+## is near, straight on or turning a corner, or else where it was aimed.
+## Returns the place, the way it faces, and whether it joined a line.
+func line_snap(pos: Vector3, yaw: float) -> Array:
+	var best: float = 2.6
+	var out: Array = [pos, yaw, false]
+	for node in structures.values():
+		if not node.kind in StructureScript.LINED or node.position.distance_to(pos) > 14.0:
+			continue
+		var along := Vector3(cos(node.rotation.y), 0.0, -sin(node.rotation.y))
+		var across := Vector3(along.z, 0.0, -along.x)
+		for side in [-1.0, 1.0]:
+			var end: Vector3 = node.position + along * side * 3.0
+			for to in [[along * side, 0.0], [across, PI * 0.5], [-across, PI * 0.5]]:
+				var at: Vector3 = end + to[0] * 3.0
+				var far: float = Vector2(at.x - pos.x, at.z - pos.z).length()
+				if far < best:
+					best = far
+					at.y = terrain.height_at(at.x, at.z)
+					out = [at, node.rotation.y + to[1], true]
+	return out
 
 
 func _slot_key(kind: String, pos: Vector3) -> String:
@@ -2231,6 +2274,8 @@ func _admit(id: int, clean: String, key: String) -> void:
 			cl_door.rpc_id(id, node.id, node.open, node.locked)
 		if node.text != "":
 			cl_sign.rpc_id(id, node.id, node.text)
+		if not node.needs.is_empty():
+			cl_work.rpc_id(id, node.id, node.needs)
 	cl_player_joined.rpc(id, clean)
 	civ.push()
 	c["address"] = admin.address_of(id)
@@ -3156,6 +3201,8 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 		problem = fit_problem(kind, pos, yaw)
 	if problem == "" and kind == "outpost" and civ.rank(peer) < 1:
 		problem = "Only officers can build an outpost"
+	if problem == "" and kind in StructureScript.SITES:
+		problem = civ.work_problem(peer, c, kind, pos)
 	if Skills.level_of(c["skills"], "Building") < StructureScript.level_for(kind):
 		problem = "You need Building level %d for this" % StructureScript.level_for(kind)
 	# Outside claimed land one player can only build so much.
@@ -3178,6 +3225,10 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 		civ.founded(peer, c, built)
 	elif kind == "outpost":
 		built.civ = c["civ"]
+	elif kind in StructureScript.SITES:
+		built.civ = c["civ"]
+		_tell_work(built, StructureScript.PIECES[piece["work"]]["cost"].duplicate())
+		_notice(peer, "Staked out. It needs %s: anyone of %s can bring it" % [built.needs_text(), civ.civs[c["civ"]]["name"]])
 	if kind in ["townhall", "outpost"]:
 		civ.push()
 	# A piece is worth what went into it.
@@ -3192,6 +3243,81 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 		_notice(peer, "You will wake up here from now on")
 	elif wild and room - 1 in [0, 1, 2, 3, 5, 10]:
 		_notice(peer, "That is the last piece you can build in the wilds" if room == 1 else "You can build %d more piece%s in the wilds" % [room - 1, "" if room == 2 else "s"])
+
+
+## Server: say what a site still needs, to every game.
+func _tell_work(site, needs: Dictionary) -> void:
+	site.needs = needs
+	site.show_work()
+	cl_work.rpc(site.id, needs)
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_work(id: int, needs: Dictionary) -> void:
+	if structures.has(id):
+		structures[id].needs = needs
+		structures[id].show_work()
+		Sounds.play_at(self, structures[id].position + Vector3(0.0, 1.0, 0.0), "place", -7.0, 0.8)
+
+
+## Server: a member brings a site what they carry of what it needs. When it
+## has everything, the work stands.
+func _work_give(peer: int, c: Dictionary, site) -> void:
+	var title: String = StructureScript.PIECES[site.kind]["name"].to_lower()
+	if not civ.civs.has(site.civ):
+		_notice(peer, "Nobody is raising this any more. Take it apart")
+		return
+	if c["civ"] != site.civ:
+		_notice(peer, "Only the people of %s can work on this" % civ.civs[site.civ]["name"])
+		return
+	var inv: Dictionary = c["inventory"]
+	var left: Dictionary = site.needs.duplicate()
+	var gave := PackedStringArray()
+	var count := 0
+	var points := 0
+	for item in left:
+		var some: int = mini(int(left[item]), int(inv.get(item, 0)))
+		if some > 0:
+			inv[item] -= some
+			left[item] -= some
+			count += some
+			points += some * Items.value_of(item)
+			gave.append("%d %s" % [some, item.to_lower()])
+	if count == 0:
+		_notice(peer, "The %s needs %s, and you carry none of it" % [title, site.needs_text()])
+		return
+	_push_inventory(peer)
+	_xp(peer, "Building", count * Balance.BUILD_XP_EACH)
+	civ.credit(site.civ, points)
+	var more := 0
+	for item in left:
+		more += int(left[item])
+	if more > 0:
+		_tell_work(site, left)
+		_notice(peer, "You add %s. The %s still needs %s" % [", ".join(gave), title, site.needs_text()])
+		return
+	# Done: the work stands where the site was.
+	var kept: Array = [site.position, site.rotation.y, site.owner_key, site.civ]
+	var work: String = StructureScript.PIECES[site.kind]["work"]
+	cl_structure_remove.rpc(site.id)
+	cl_structure_add.rpc(next_structure_id, work, kept[0], kept[1], peer)
+	var built = structures[next_structure_id]
+	next_structure_id += 1
+	built.owner_key = kept[2]
+	built.civ = kept[3]
+	_notice(peer, "You add %s" % ", ".join(gave))
+	civ.tell(kept[3], "%s laid the last of a %s: it stands" % [c["name"], StructureScript.PIECES[work]["name"].to_lower()])
+
+
+## Server: a gate opens and shuts for the people of its civilization and
+## for their allies, and for anyone once that civilization is gone.
+func _use_gate(peer: int, c: Dictionary, gate) -> void:
+	if civ.civs.has(gate.civ) and c["civ"] != gate.civ and not civ.allied(c["civ"], gate.civ):
+		_notice(peer, "The gate of %s is shut to you" % civ.civs[gate.civ]["name"])
+		return
+	gate.open = not gate.open
+	gate.show_door()
+	cl_door.rpc(gate.id, gate.open, false)
 
 
 ## Server: a player writes on a sign. Only whoever put it up can, or on a
@@ -3421,9 +3547,17 @@ func _remove(peer: int, id: int) -> void:
 		_notice(peer, "Take the door out first")
 		return
 	var gone: Array = [node.kind, node.civ, node.position]
+	var back: Dictionary = _back_from(_char(peer), gone[0])
+	if node.kind in StructureScript.SITES:
+		# Half of what had been brought to it comes back as well.
+		var cost: Dictionary = StructureScript.PIECES[StructureScript.PIECES[node.kind]["work"]]["cost"]
+		for item in cost:
+			var half: int = (int(cost[item]) - int(node.needs.get(item, 0))) / 2
+			if half > 0:
+				back[item] = int(back.get(item, 0)) + half
 	cl_structure_remove.rpc(id)
 	civ.removed(gone[0], gone[1], gone[2])
-	_grant_all(peer, _back_from(_char(peer), gone[0]))
+	_grant_all(peer, back)
 
 
 func _grant(peer: int, item: String, amount: int) -> void:
@@ -4309,7 +4443,10 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			var makes: int = recipe.get("makes", 1)
 			# Something carried can better what comes of it: coal at the
 			# furnace, a flint for arrows. One is used up.
-			if recipe.has("boost") and Items.has(inv, recipe["boost"][0]):
+			# At their own great forge a civilization's people need no coal.
+			if recipe["station"] == "furnace" and c["civ"] != 0 and forge_at(pos) == c["civ"]:
+				makes = Balance.FORGE_BARS
+			elif recipe.has("boost") and Items.has(inv, recipe["boost"][0]):
 				inv[recipe["boost"][0]] = int(inv[recipe["boost"][0]]) - 1
 				makes = recipe["boost"][1]
 			_grant(peer, recipe["item"], makes)
@@ -4689,6 +4826,11 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		"door", "door_lock":
 			if typeof(arg) == TYPE_INT and structures.has(arg) and structures[arg].kind in StructureScript.DOORS and pos.distance_to(structures[arg].position) < 8.0:
 				_use_door(peer, c, structures[arg], action == "door_lock")
+			elif typeof(arg) == TYPE_INT and action == "door" and structures.has(arg) and structures[arg].kind == "gate" and pos.distance_to(structures[arg].position) < 9.0:
+				_use_gate(peer, c, structures[arg])
+		"work_give":
+			if typeof(arg) == TYPE_INT and structures.has(arg) and structures[arg].kind in StructureScript.SITES and pos.distance_to(structures[arg].position) < 10.0:
+				_work_give(peer, c, structures[arg])
 		"plot":
 			if typeof(arg) == TYPE_INT and plots.has(arg) and pos.distance_to(plots[arg].position) < 8.0:
 				_tend(peer, c, plots[arg])

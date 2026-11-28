@@ -28,6 +28,7 @@ Playable prototype, built with [Godot 4](https://godotengine.org/) (made on 4.7)
 - Fighting decided by the server: stamina, blocking, bows, armor tiers, and rules for who may fight where
 - Wars between civilizations: a day's notice, buildings broken in war hours, and town halls that fall
 - Civilizations: a town hall, claimed land, ranks, a treasury, levels, upkeep, alliances, and a map
+- Works a civilization raises together: ramparts, gates, and a great forge, staked out by an officer and filled by its people
 - Nine safe market towns with a bank, an exchange for buy and sell offers, coins, and hand-to-hand trade
 - Death that costs what you carry but never your skills, storage chests, carry weight, and tools that wear out
 - Deer to hunt, and boars and wolves that hunt you; wolves see further at night, and predators keep away from campfires
@@ -99,7 +100,7 @@ Press **Tab** for the craft and build menu.
 
   ![A stone room with a window, stairs up the side, and a wooden room above](docs/stone-house.png)
 
-  - **Weather:** house pieces and chests weather as the days pass, and moss shows on walls, doors, and floors that have. Wood is as weathered as it gets after 20 days and stone or iron after 100. A fully weathered piece is half as strong in a war. Nothing ever falls down from weather alone. Town halls and outposts do not weather.
+  - **Weather:** house pieces and chests weather as the days pass, and moss shows on walls, doors, and floors that have. Wood is as weathered as it gets after 20 days and stone or iron after 100. A fully weathered piece is half as strong in a war. Nothing ever falls down from weather alone. Town halls, outposts, and a civilization's works do not weather.
   - **Mending:** aim at a weathered piece and press **B**. It costs the piece's materials in proportion: a wooden wall ten days old takes 1 wood, and one left for twenty days or more takes 2. The prompt says what it will take.
   - **Rebuilding in stone:** aim at a sound wooden wall, doorway, or door and press **B** to rebuild it where it stands as a stone wall, a stone doorway, or an iron door. It costs the new piece and gives back what taking the old one apart would. It needs the Building level of the new piece. The door keeps its lock and its builder.
 
@@ -193,6 +194,24 @@ Build a **Town Hall** (Tab, then Build; 40 wood and 30 stone) to found a civiliz
 
 Press **N** for the map. It shows the regions, the market towns, every civilization's land in its colour, and the members of your own civilization. Other players are not shown.
 
+### Works raised together
+
+![A rampart with a gate on its end, and a great forge](docs/works.png)
+
+Three things are too big for one backpack. An officer or the leader stakes one out on the civilization's own land (Tab, then Build; 4 wood), and then anyone of the civilization brings what it needs: press **E** at the site to add whatever you carry of that. Its stonework rises as it is brought, and when the last of it is laid the work stands.
+
+| Work | Needs | What it does |
+|---|---|---|
+| **Rampart** | 120 stone, 20 wood | A wall 6 m long and 4.2 m high. Takes 4,000 to break, ten times a wooden wall |
+| **Gate** | 80 stone, 30 hardwood, 8 iron bars | A way through a line of ramparts. **E** opens and shuts it for the civilization's people and its allies, and for nobody else. Takes 3,000 to break |
+| **Great Forge** | 150 stone, 20 hardwood, 20 copper bars, 20 iron bars | A furnace and a workbench in one. The civilization's own people smelt two bars from each lot of ore there without burning coal. Needs level 2; one for each civilization |
+
+- **In a line:** a rampart or gate aimed near the end of another goes on the end of it, straight on or turning a square corner.
+- **How many:** 12 ramparts and 2 gates for each level of the civilization, and three sites unfinished at once.
+- **It all counts:** what is brought counts towards the civilization's level, at what a town would have paid for it, and gives Building experience.
+- **Taking one down** is for officers. A finished work gives back half of what went into it, as other buildings do; a site gives back half of what had been brought.
+- A stone load is about 53, so a rampart is three full loads for one player, or one each for three.
+
 ### Fighting and war
 
 Every blow is decided by the server, which knows where everyone is, what they carry, and whether they may fight at all.
@@ -226,7 +245,7 @@ Where you may fight another player:
 War between civilizations:
 
 - **Declaring** costs 100 coins from the treasury, and fighting begins a full day later. A town less than three days old cannot have war declared on it.
-- **Breaking buildings:** once the war has begun, and only between 12:00 and 24:00, press **X** at a building on the enemy's land to strike it. An axe does its full damage, anything else barely marks it, and a **Battering Ram** does 150 a blow but weighs 45, more than half of what you can carry. A wall takes 400, an outpost 800, and a town hall 2,500. Damage that does not finish a building is made good at the start of each day. A broken chest spills what it held.
+- **Breaking buildings:** once the war has begun, and only between 12:00 and 24:00, press **X** at a building on the enemy's land to strike it. An axe does its full damage, anything else barely marks it, and a **Battering Ram** does 150 a blow but weighs 45, more than half of what you can carry. A wall takes 400, an outpost 800, a town hall 2,500, a gate 3,000, and a rampart 4,000. Damage that does not finish a building is made good at the start of each day. A broken chest spills what it held.
 - **Winning:** break the enemy's town hall and their civilization is ended; half its treasury goes to yours and the rest is left where the hall stood.
 - **Ending it otherwise:** both leaders can agree to peace, or one can yield, which pays 30% of their treasury to the other and brings a three-day truce.
 - **On a server, all of this goes by the real clock.** A game day lasts eight minutes, which is no use to a world that never stops: nobody should lose a town while asleep. So in a world run by `server.cmd` a day is a real day. War begins 24 real hours after it is declared, buildings can be broken only between 19:00 and 22:00 by the server's clock, damage is made good at the server's midnight, a truce and a new town's and a newcomer's protection last three real days, and upkeep falls due every seven. The civilization window (**C**) shows the war hours and what the server's clock says now, since players may be in other time zones. The sun and the day counter still go by the game's days.
@@ -508,7 +527,7 @@ On Windows the game draws with Direct3D 12. With Vulkan, on the PC it is made on
 
 ### Checking that it still works
 
-`test.cmd` runs every self-test and prints PASS or FAIL for each, with the reason for a failure. It takes about thirteen minutes and opens no windows you need to touch.
+`test.cmd` runs every self-test and prints PASS or FAIL for each, with the reason for a failure. It takes about fifteen minutes and opens no windows you need to touch.
 
 ```
 .\test.cmd
@@ -638,7 +657,7 @@ Each game moves its own player, so that walking answers the keys at once, but th
 - further than the player's speed allows. Sprinting stops when the server's count of their stamina runs out, and wading, an overloaded pack, and a raised guard slow them as they should;
 - higher than a jump could have carried them, or a climb faster than any slope can be walked. Hanging in the air ends after the length of a jump;
 - under the ground;
-- through a wall, floor, roof, town hall, or outpost.
+- through a wall, floor, roof, town hall, outpost, rampart, or shut gate.
 
 A player whose step is refused is put back where they last stood, and other players never see the refused step. The server also works out how far each player fell and takes the cost from their health, where before their own game reported it. A character who joins, dies, or wakes at a bed is where the server put them, not where their game says.
 
@@ -772,6 +791,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--look=deer` | With `--screenshot`: stand beside the first deer, boar, or wolf, which holds still for it. Add `--walking` to see it stride |
 | `--test-market` | Self-test: the safe zone, selling to the town, offers, and the bank; an unused axe can be offered and a worn one cannot; and of two axes only the worn one breaks |
 | `--test-trade` | Self-test for a host and a client together: an exchange deal, which both then see in the day's prices, and a hand-to-hand trade |
+| `--test-works` | Self-test with two players: works cannot be staked out off the civilization's land or by a member who is no officer; an officer stakes out a rampart, one player brings part of what it needs and the other the rest, and it stands; a gate aimed near its end joins the line, and one aimed on top of it is refused; the gate blocks the way when shut and not when open; a great forge is refused at level 1, raised at level 2, and smelts two bars without coal; a fourth unfinished site is refused; a site taken apart gives back half of what was brought; and someone who has left the civilization can neither open the gate nor add to a site |
 | `--test-party` | Self-test with two players: a name nobody has is refused; one asks the other to be a friend, who sees it in the window and agrees, and each is then told where the other is; one asks the other into a party, who joins; experience earned by one is shared at 30% in Hunting and not at all in Crafting or when too little, and a kill counts towards the other's hunt; with the two 120 m apart neither is shared, and each sees the other on the map as friend and party; words to the party are heard; leaving ends the party, after which the party cannot be spoken to; and removing a friend removes it for both and from the map |
 | `--test-prices` | Self-test: nothing has sold at first; sales are made over six days and the window's days, words, chart, and rising and falling marks are read back; picking another thing shows its own days; days older than 14 are forgotten while the last price is kept; nothing is told from across the square or about coins; and what is kept survives being saved |
 | `--test-civ` | Self-test: founding a civilization, giving, an outpost, upkeep, and taking the hall down |
