@@ -30,6 +30,7 @@ const Skills := preload("res://src/skills.gd")
 const BagScript := preload("res://src/bag.gd")
 const TownScript := preload("res://src/town.gd")
 const PlaceScript := preload("res://src/place.gd")
+const Chart := preload("res://src/chart.gd")
 const CivScript := preload("res://src/civs.gd")
 const CombatScript := preload("res://src/combat.gd")
 const Settings := preload("res://src/settings.gd")
@@ -250,6 +251,14 @@ var towns: Array = []
 var places: Array = []
 var place_near := ""
 var place_timer := 0.0
+## This game: the player's own markers on the map, each [name, x, z]; where
+## they wake and whether that is a bed; and which of the island they have
+## seen (see chart.gd), with a count that goes up whenever more is.
+var marks: Array = []
+var wake := Vector3.ZERO
+var wake_bed := false
+var chart: PackedByteArray = Chart.blank()
+var chart_version := 0
 ## Server: offers waiting at the exchange, by offer id. Each is
 ## {id, key, kind ("sell" or "buy"), item, amount, price}.
 var offers := {}
@@ -331,6 +340,7 @@ func _ready() -> void:
 	var test_meals := false
 	var test_wilds := false
 	var test_gather := false
+	var test_chart := false
 	var test_places := false
 	var test_house := false
 	var third_view := false
@@ -427,6 +437,8 @@ func _ready() -> void:
 			test_wilds = true
 		elif arg == "--test-gather":
 			test_gather = true
+		elif arg == "--test-chart":
+			test_chart = true
 		elif arg == "--test-places":
 			test_places = true
 		elif arg == "--test-house":
@@ -561,7 +573,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -598,13 +610,15 @@ func _ready() -> void:
 			player.global_position = mine["pos"] if mine["has_pos"] else mine["spawn"]
 			player.set_inventory(mine["inventory"], {}, mine["wear"])
 			_set_found(mine["found"], mine["known"])
+			_set_map(mine["marks"], mine["spawn"], mine["bed"])
+			chart = mine["chart"].duplicate()
 			_tell_lead()
 			player.skills = mine["skills"]
 		civ.push()
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -1115,6 +1129,9 @@ func _near_places(delta: float) -> void:
 	if place_timer > 0.0:
 		return
 	place_timer = 0.5
+	# The map uncovers as the player goes.
+	if Chart.uncover(chart, player.global_position, terrain.SIZE):
+		chart_version += 1
 	var place = place_at(player.global_position, PlaceScript.NEAR)
 	var now: String = place.title if place != null else ""
 	if now != "" and now != place_near:
@@ -1137,6 +1154,26 @@ func _set_found(names: Array, known: Array) -> void:
 @rpc("authority", "call_remote", "reliable")
 func cl_found(names: Array, known: Array) -> void:
 	_set_found(names, known)
+
+
+## This game: the player's markers, and where they wake.
+func _set_map(mine: Array, at: Vector3, bed: bool) -> void:
+	marks = mine.duplicate(true)
+	wake = at
+	wake_bed = bed
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_map(mine: Array, at: Vector3, bed: bool) -> void:
+	_set_map(mine, at, bed)
+
+
+## Server: tell a player's game their markers and where they wake.
+func _push_map(peer: int, c: Dictionary) -> void:
+	if _is_local(peer):
+		_set_map(c["marks"], c["spawn"], c["bed"])
+	else:
+		cl_map.rpc_id(peer, c["marks"], c["spawn"], c["bed"])
 
 
 ## Server: tell a player's game what they have searched and know of.
@@ -1683,7 +1720,7 @@ func _admit(id: int, clean: String, key: String) -> void:
 	var dropped: Array = []
 	for bag in bags.values():
 		dropped.append([bag.id, bag.position, bag.label])
-	var you := {"inventory": c["inventory"], "wear": c["wear"], "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
+	var you := {"inventory": c["inventory"], "wear": c["wear"], "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "marks": c["marks"], "bed": c["bed"], "chart": c["chart"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
 	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "shown": shown, "built": built, "tamed": tamed, "rain": raining, "you": you, "civs": civ.public()})
 	for plot in plots.values():
 		cl_plot.rpc_id(id, plot.id, plot.planted, plot.growth, plot.wet > 0.0)
@@ -1724,6 +1761,10 @@ func cl_world_state(state: Dictionary) -> void:
 	player.set_inventory(you["inventory"], {}, you["wear"])
 	player.skills = you["skills"]
 	_set_found(you.get("found", []), you.get("known", []))
+	_set_map(you.get("marks", []), you["spawn"], you.get("bed", false))
+	if Chart.sound(you.get("chart")):
+		chart = you["chart"]
+		chart_version += 1
 	_tell_lead()
 	for entry in you["bags"]:
 		cl_bag_add(entry[0], entry[1], entry[2])
@@ -2618,6 +2659,8 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 	_xp(peer, "Building", maxf(Balance.BUILD_XP_LEAST, went_in * Balance.BUILD_XP_EACH))
 	if kind == "bed":
 		c["spawn"] = pos + Vector3(0.0, 0.8, 0.0)
+		c["bed"] = true
+		_push_map(peer, c)
 		_notice(peer, "You will wake up here from now on")
 	elif wild and room - 1 in [0, 1, 2, 3, 5, 10]:
 		_notice(peer, "That is the last piece you can build in the wilds" if room == 1 else "You can build %d more piece%s in the wilds" % [room - 1, "" if room == 2 else "s"])
@@ -2958,6 +3001,16 @@ func _enter(peer: int, player_name: String, key: String) -> Dictionary:
 		var heard = place_lead(c, c["spawn"]) if c["found"].is_empty() else null
 		if heard != null:
 			c["known"].append(heard.title)
+	if not c.has("marks"):
+		c["marks"] = []
+	if not c.has("bed"):
+		c["bed"] = false
+	if not Chart.sound(c.get("chart")):
+		# They know the country round where they begin.
+		c["chart"] = Chart.blank()
+		Chart.uncover(c["chart"], c["spawn"], terrain.SIZE, Chart.START)
+		if c["has_pos"]:
+			Chart.uncover(c["chart"], c["pos"], terrain.SIZE)
 	c["sheltered"] = false
 	c["shelter_timer"] = 0.0
 	c["stamina"] = 100.0
@@ -3034,6 +3087,8 @@ func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float) -> void:
 	c["shelter_timer"] -= delta
 	if c["shelter_timer"] <= 0.0:
 		c["shelter_timer"] = 0.5
+		# What they have seen of the island is kept with them.
+		Chart.uncover(c["chart"], pos, terrain.SIZE)
 		var from: Vector3 = pos + Vector3(0.0, 1.7, 0.0)
 		var query := PhysicsRayQueryParameters3D.create(from, from + Vector3(0.0, 7.0, 0.0))
 		query.exclude = [player.get_rid()]
@@ -3586,7 +3641,25 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		"bed":
 			if typeof(arg) == TYPE_INT and structures.has(arg) and structures[arg].kind == "bed" and pos.distance_to(structures[arg].position) < 8.0:
 				c["spawn"] = structures[arg].position + Vector3(0.0, 0.8, 0.0)
+				c["bed"] = true
+				_push_map(peer, c)
 				_notice(peer, "You will wake up here from now on")
+		"mark":
+			# arg is [name, x, z]: a marker of the player's own on their map.
+			if typeof(arg) != TYPE_ARRAY or arg.size() != 3 or typeof(arg[0]) != TYPE_STRING or typeof(arg[1]) != TYPE_FLOAT or typeof(arg[2]) != TYPE_FLOAT:
+				return
+			if absf(arg[1]) > terrain.SIZE * 0.5 or absf(arg[2]) > terrain.SIZE * 0.5:
+				return
+			if c["marks"].size() >= Balance.MAP_MARKS:
+				_notice(peer, "You have %d markers. Right-click one on the map to take it off" % Balance.MAP_MARKS)
+				return
+			var title: String = arg[0].strip_edges().substr(0, Balance.MARK_LETTERS)
+			c["marks"].append(["Marker" if title == "" else title, arg[1], arg[2]])
+			_push_map(peer, c)
+		"unmark":
+			if typeof(arg) == TYPE_INT and arg >= 0 and arg < c["marks"].size():
+				c["marks"].remove_at(arg)
+				_push_map(peer, c)
 		"fall":
 			# Only the game the server runs in says this of its own player.
 			# The server works out everyone else's falls (see _judge_move).

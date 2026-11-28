@@ -616,6 +616,29 @@ The plan above was for each game to send its keys and the server to do the walki
 - The making window was not looked at with the new recipes in view, and the new pictures in the pack were not looked at.
 - Not played by hand.
 
+**Built next, map markers:**
+
+- **The map uncovers as you travel.** The island is laid over with 80 by 80 squares, 32 m wide. A character begins knowing those within 220 m of where they start and uncovers those within 110 m as they go. One bit a square is kept with the character on the server, 800 bytes each. The player's game keeps its own copy and uncovers it by the same rule, so nothing is sent as they walk.
+- **Under the dark** the land and anybody's claim on it are not drawn. The market towns and the places a player has heard of are drawn over it, as before.
+- **Your bed** is marked once one has been built or chosen. **Your bag** is marked while it lies where you died.
+- **Markers of your own:** up to twelve, named with up to twenty letters, put down by clicking the map or with a button for where you stand, and taken off with a right-click. They are kept with the character and nobody else sees them.
+- The key for the map does nothing while a marker's name is being typed.
+- The network version is 12.
+- A new test, `--test-chart`. There are 47 tests.
+- The map was looked at in one screenshot, with the start uncovered, a second patch uncovered in the next region, two markers, a bed, and a bag.
+
+**Known gaps in these:**
+
+- **A character from before this starts dark** apart from round where they wake and where they stand, however far they had travelled.
+- **Nothing is shared.** A civilization's members do not see each other's uncovered land or markers, and a map cannot be given or sold.
+- **Names crowd each other** near the first towns: the bed, the bag, a place, and a town can lie on top of one another. The map cannot be zoomed or dragged.
+- **The shape of the island shows faintly through the dark**, as the picture is only dimmed. Its coast is not a secret, but the regions' colours can just be made out.
+- **Clicking and right-clicking the map were not tried.** The test asks the server for markers directly; the mouse was never moved over the map.
+- **Whether what is seen survives a save** was not tested on its own. Characters are saved whole, and the saving test passes, but no test reads the chart back.
+- A bed that has been taken apart is still marked, since a character goes on waking where it stood.
+- Only bags left by dying are marked, and only by their name: two players of one name would see each other's.
+- Not played by hand.
+
 ### 2.6 Towns that live (M)
 
 - **New: talking.** Chat nearby, to your civilization, and to the world, with a way to mute someone.

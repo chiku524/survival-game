@@ -6,6 +6,7 @@ const Items := preload("res://src/items.gd")
 const Civs := preload("res://src/civs.gd")
 const TownScript := preload("res://src/town.gd")
 const Ui := preload("res://src/ui.gd")
+const Balance := preload("res://src/balance.gd")
 
 const MAP_PIXELS := 620.0
 
@@ -14,6 +15,8 @@ var player
 var panel: Control
 var map_panel: Control
 var map_view: MapView
+## The name the next marker put on the map is given.
+var mark_box: LineEdit
 
 ## The server's latest word on this player's own civilization.
 var state := {"id": 0, "invites": [], "free": [], "asks": []}
@@ -113,13 +116,32 @@ func build() -> void:
 	var key := HBoxContainer.new()
 	key.add_theme_constant_override("separation", 18)
 	box.add_child(key)
-	for entry in [[Color.WHITE, "You"], [Color(1.0, 0.85, 0.3), "Market town"], [Ui.DIM, "Rings: claimed land"]]:
+	for entry in [[Color.WHITE, "You"], [Color(1.0, 0.85, 0.3), "Market town"], [Ui.DIM, "Rings: claimed land"], [MapView.BED, "Your bed"], [MapView.BAG, "Your bag"], [MapView.MARK, "Your markers"]]:
 		var mark := Label.new()
 		mark.text = entry[1]
 		mark.add_theme_font_size_override("font_size", 14)
 		mark.add_theme_color_override("font_color", entry[0])
 		key.add_child(mark)
 	Ui.hint(key, "North is up.")
+	var marking := HBoxContainer.new()
+	marking.add_theme_constant_override("separation", 8)
+	box.add_child(marking)
+	mark_box = LineEdit.new()
+	mark_box.max_length = Balance.MARK_LETTERS
+	mark_box.placeholder_text = "Name a marker"
+	mark_box.custom_minimum_size = Vector2(200.0, 36.0)
+	marking.add_child(mark_box)
+	Ui.small(marking, "Mark where I stand", func():
+		var at: Vector3 = player.global_position
+		_mark(at.x, at.z)).custom_minimum_size = Vector2(170.0, 36.0)
+	Ui.hint(marking, "Or click the map. Right-click a marker to take it off.")
+
+
+## Ask for a marker of your own at a spot, named from the box.
+func _mark(x: float, z: float) -> void:
+	player.world.request("mark", [mark_box.text, x, z])
+	mark_box.text = ""
+	mark_box.release_focus()
 
 
 func close() -> void:
@@ -251,10 +273,48 @@ func refresh() -> void:
 class MapView extends Control:
 	const Civs := preload("res://src/civs.gd")
 	const TownScript := preload("res://src/town.gd")
+	const Chart := preload("res://src/chart.gd")
 	const CELLS := 248
+	const BED := Color(0.55, 0.85, 1.0)
+	const BAG := Color(0.9, 0.62, 0.35)
+	const MARK := Color(1.0, 0.5, 0.42)
 
 	var ui
 	var picture: ImageTexture
+	## What has not been seen yet, drawn over the land, and which state of
+	## the chart it was made from.
+	var fog: ImageTexture
+	var fog_of := -1
+
+	## A click puts a marker there; a right-click on a marker takes it off.
+	func _gui_input(event: InputEvent) -> void:
+		if not (event is InputEventMouseButton and event.pressed):
+			return
+		var world = ui.player.world
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			var at: Vector2 = (event.position / size - Vector2(0.5, 0.5)) * ui.player.terrain.SIZE
+			ui._mark(at.x, at.y)
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			for i in world.marks.size():
+				if spot(world.marks[i][1], world.marks[i][2]).distance_to(event.position) < 12.0:
+					world.request("unmark", i)
+					return
+
+	func _label(at: Vector2, text: String, ink: Color, letters: int = 12) -> void:
+		var font: Font = ThemeDB.fallback_font
+		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, letters, 4, Color.BLACK)
+		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, letters, ink)
+
+	## Dark over every square not yet seen, with soft edges.
+	func _paint_fog() -> void:
+		var world = ui.player.world
+		var image := Image.create(Chart.CELLS, Chart.CELLS, false, Image.FORMAT_RGBA8)
+		for cy in Chart.CELLS:
+			for cx in Chart.CELLS:
+				image.set_pixel(cx, cy, Color(0.07, 0.09, 0.1, 0.0 if Chart.seen(world.chart, cx, cy) else 0.93))
+		image.resize(Chart.CELLS * 4, Chart.CELLS * 4, Image.INTERPOLATE_BILINEAR)
+		fog = ImageTexture.create_from_image(image)
+		fog_of = world.chart_version
 
 	func _process(_delta: float) -> void:
 		if is_visible_in_tree():
@@ -308,6 +368,12 @@ class MapView extends Control:
 					draw_string_outline(font, at + Vector2(8.0, -6.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color.BLACK)
 					draw_string(font, at + Vector2(8.0, -6.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
 
+		# What you have not been near is unknown, and so is who has claimed
+		# it. Towns are known to everybody.
+		if fog == null or fog_of != world.chart_version:
+			_paint_fog()
+		draw_texture_rect(fog, Rect2(Vector2.ZERO, size), false)
+
 		for town in world.towns:
 			var at: Vector2 = spot(town.position.x, town.position.z)
 			draw_arc(at, TownScript.RADIUS * scale_m, 0.0, TAU, 32, Color(1.0, 0.85, 0.3), 1.5)
@@ -337,6 +403,28 @@ class MapView extends Control:
 				draw_circle(spot(p.x, p.y), 4.0, Color.WHITE)
 				draw_string_outline(font, spot(p.x, p.y) + Vector2(7.0, 4.0), world.player_names.get(id, ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color.BLACK)
 				draw_string(font, spot(p.x, p.y) + Vector2(7.0, 4.0), world.player_names.get(id, ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
+
+		# What you dropped when you died, where you wake, and your own markers.
+		var own_bag: String = "%s's bag" % world.player_names.get(ui.player.multiplayer.get_unique_id(), "")
+		for bag in world.bags.values():
+			if bag.label == own_bag:
+				var at: Vector2 = spot(bag.position.x, bag.position.z)
+				draw_rect(Rect2(at - Vector2(5.0, 4.0), Vector2(10.0, 9.0)), Color.BLACK)
+				draw_rect(Rect2(at - Vector2(4.0, 3.0), Vector2(8.0, 7.0)), BAG)
+				_label(at + Vector2(8.0, 4.0), "Your bag", BAG)
+		if world.wake_bed:
+			var at: Vector2 = spot(world.wake.x, world.wake.z)
+			draw_rect(Rect2(at - Vector2(7.0, 3.0), Vector2(14.0, 7.0)), Color.BLACK)
+			draw_rect(Rect2(at - Vector2(6.0, 2.0), Vector2(12.0, 5.0)), BED)
+			draw_rect(Rect2(at - Vector2(6.0, 5.0), Vector2(3.0, 8.0)), BED)
+			_label(at + Vector2(10.0, 4.0), "Your bed", BED)
+		for mark in world.marks:
+			var at: Vector2 = spot(mark[1], mark[2])
+			draw_line(at, at + Vector2(0.0, -13.0), Color.BLACK, 4.0)
+			draw_colored_polygon(PackedVector2Array([at + Vector2(-1.0, -15.0), at + Vector2(11.0, -10.0), at + Vector2(-1.0, -5.0)]), Color.BLACK)
+			draw_line(at, at + Vector2(0.0, -13.0), MARK, 2.0)
+			draw_colored_polygon(PackedVector2Array([at + Vector2(0.0, -13.5), at + Vector2(9.0, -10.0), at + Vector2(0.0, -6.5)]), MARK)
+			_label(at + Vector2(8.0, 5.0), mark[0], MARK)
 
 		# You: an arrow pointing the way you face.
 		var me: Vector3 = ui.player.global_position

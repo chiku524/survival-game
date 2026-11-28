@@ -218,6 +218,10 @@ func cl_note(_title: String, _lead: String) -> void:
 	pass
 
 
+func cl_map(_marks: Array, _wake: Vector3, _bed: bool) -> void:
+	pass
+
+
 func cl_mended(_id: int, _day: int) -> void:
 	pass
 

@@ -51,6 +51,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_wilds()
 	elif on["gather"]:
 		_test_gather(shot_path)
+	elif on["chart"]:
+		_test_chart(shot_path)
 	elif on["places"]:
 		_test_places(shot_path)
 	elif on["house"]:
@@ -2708,6 +2710,61 @@ func _test_places(shot_path: String) -> void:
 			player.look_at_point(shown.position + Vector3(0.0, 1.2, 0.0))
 			await get_tree().create_timer(0.9).timeout
 			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-%d-%s.png" % [shown.tier, shown.kind]))
+	get_tree().quit()
+
+
+## `--test-chart`: the map uncovers as the player goes, and shows their
+## bed, the bag they dropped, and markers of their own.
+func _test_chart(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var c: Dictionary = _char(1)
+	var home: Vector2i = Chart.cell(player.global_position.x, player.global_position.z, terrain.SIZE)
+	var all: int = Chart.CELLS * Chart.CELLS
+	var begun: int = Chart.count(chart)
+	# Somewhere well away, in the second region.
+	var far: Vector3 = places[5].position + Vector3(30.0, 0.0, 0.0)
+	var there: Vector2i = Chart.cell(far.x, far.z, terrain.SIZE)
+	var before: String = "home=%s there=%s" % [Chart.seen(chart, home.x, home.y), Chart.seen(chart, there.x, there.y)]
+	player.global_position = Vector3(far.x, terrain.height_at(far.x, far.z) + 1.0, far.z)
+	await get_tree().create_timer(1.4).timeout
+	print("TEST uncover: squares %d m wide; at the start %d of %d seen, %s; after going there: there=%s on the server=%s, %d more seen; versions agree=%s" % [roundi(terrain.SIZE / Chart.CELLS), begun, all, before, Chart.seen(chart, there.x, there.y), Chart.seen(c["chart"], there.x, there.y), Chart.count(chart) - begun, Chart.count(chart) == Chart.count(c["chart"])])
+	# Markers: named, trimmed, counted, and taken off.
+	request("mark", ["  The good fishing  ", far.x, far.z])
+	request("mark", ["A name that is far too long to fit on any map", far.x + 200.0, far.z])
+	request("mark", ["", far.x, far.z + 200.0])
+	request("mark", ["Off the edge", terrain.SIZE, 0.0])
+	await get_tree().create_timer(0.3).timeout
+	var named: Array = marks.map(func(mark): return mark[0])
+	for i in Balance.MAP_MARKS:
+		request("mark", ["More", 10.0 * i, 0.0])
+	await get_tree().create_timer(0.3).timeout
+	var full: String = "%d message='%s'" % [marks.size(), player.message]
+	request("unmark", 1)
+	request("unmark", 99)
+	await get_tree().create_timer(0.3).timeout
+	print("TEST marks: %s; filled to %s; one taken off: %d, second is now '%s'" % [named, full, marks.size(), marks[1][0]])
+	for i in range(marks.size() - 1, 1, -1):
+		request("unmark", i)
+	# A bed, and the bag left by dying.
+	var camp: Vector3 = _test_camp()
+	player.global_position = camp + Vector3(0.0, 0.6, 3.0)
+	request("test_set", {"Wood": 20, "Fiber": 10, "Hide": 4, "Stone": 9})
+	await get_tree().create_timer(0.4).timeout
+	var no_bed: bool = wake_bed
+	request_place("bed", camp, 0.0)
+	await get_tree().create_timer(0.4).timeout
+	var bed: String = "before=%s after=%s at the bed=%s" % [no_bed, wake_bed, Vector2(wake.x - camp.x, wake.z - camp.z).length() < 0.1]
+	var fell: Vector3 = _test_inland(camp, 60.0) + camp
+	player.global_position = Vector3(fell.x, terrain.height_at(fell.x, fell.z) + 0.6, fell.z)
+	await get_tree().create_timer(0.4).timeout
+	request("test_die")
+	await get_tree().create_timer(0.7).timeout
+	var own: Array = bags.values().filter(func(bag): return bag.label == "%s's bag" % player_names[1])
+	print("TEST bed and bag: bed %s; bags of mine on the map %d, %d m from where I woke" % [bed, own.size(), roundi(own[0].position.distance_to(player.global_position)) if own.size() > 0 else -1])
+	if shot_path != "":
+		hud.civ.toggle_map()
+		await get_tree().create_timer(0.6).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path)
 	get_tree().quit()
 
 

@@ -273,7 +273,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif captured:
 					world.request("civ_open")
 			"map":
-				if captured or hud.civ.map_panel.visible:
+				# Not while the name of a marker is being typed.
+				if get_viewport().gui_get_focus_owner() is LineEdit:
+					pass
+				elif captured or hud.civ.map_panel.visible:
 					hud.civ.toggle_map()
 			"view":
 				if captured:

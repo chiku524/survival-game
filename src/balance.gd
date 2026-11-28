@@ -243,6 +243,10 @@ const WEATHER_MEND_FROM := 0.05
 const TABLE_REACH := 5.0
 const TABLE_FOOD := 1.25
 const TABLE_MEAL := 1.25
+## How many markers of their own a player can have on the map, and the most
+## letters in the name of one.
+const MAP_MARKS := 12
+const MARK_LETTERS := 20
 ## The most letters a sign holds.
 const SIGN_LETTERS := 24
 ## What a place's strongbox holds in coins, for each tier of its region, and
