@@ -774,6 +774,32 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Tried with two players, both of whom were games on this PC.** A crowd talking was not tried, nor a server with nobody at it. Muting was not checked across leaving and coming back, though the list is saved with the character like everything else on it.
 - **Enter to open the box was not pressed:** the test opens it and then types. The button was not clicked. Not played by hand.
 
+**Built next, towns that look like towns:**
+
+- **A palisade** of about 230 sharpened logs stands on the ring where the lanterns stood, solid, with a gateway seven metres wide to each quarter: two posts, a beam across, and a lantern on each post.
+- **Paving.** Flagstones cover the square for nine metres round the banner and run out through each gate, thinning to nothing nine metres beyond it. Each stone lies to the slope under it. None is laid on a beach or in the water.
+- **No grass** grows inside the wall or on a road. The ground asks the towns before it grows each blade; every other blade is where it was.
+- **Four houses,** one in each corner, of planks on a stone footing under thatch, with a door, a lit window, and a chimney. They are solid and cannot be gone into.
+- **Two more stalls** on the north side with coloured awnings and wares, a **well** under a little roof, two benches, and four lamps.
+- **Six people in each town,** fifty-four in all: the keeper of the exchange, the bank's guard, two stallkeepers, and two townsfolk. Each has a name dealt from a list of twenty-four so that no two in a town share one, a body like a player's in clothes of its own, and a label. They turn to face whoever comes within seven metres. E speaks to one: they say the next of three lines, which is shown and put among what has been said. The lines are true things about the game: the exchange's fee, herds, bears, storms, rafts, strongboxes.
+- **Everything is laid out from the town's name,** so every game agrees and nothing is sent. The exchange, the bank, and where newcomers arrive are where they were.
+- The network version is 18, since a game of the old version would not know the wall was there.
+- A new test, `--test-town`. There are 53 tests.
+- Southport was looked at in three screenshots: from inside its south gate, and twice from the shore outside it.
+
+**Known gaps in these:**
+
+- **Nobody moves.** The people stand where they were put for ever, day and night, in any weather. They do not walk, work, sleep, or go indoors, and they say the same nine or so things in every town.
+- **They buy and sell nothing.** The stallkeepers' stalls are scenery. The keeper of the exchange is beside the exchange, not part of it: the stall is still what is used.
+- **Only Southport was looked at.** The other eight towns were checked by the test for a wall that stops and gates that do not, and not seen. A town on a steep slope will have houses dug into the hill on one side and a wall of uneven height.
+- **Southport's south gate opens onto the beach,** a few steps from the sea, and its road stops at the sand.
+- **Animals and the wall.** Wild animals already turned away from a town before they reached it. Whether a tamed animal following its owner goes round to a gate or pushes at the logs was not tried.
+- **A way in can be blocked.** Nothing can be built inside the ring or within three metres of it, but a player could build across a road further out.
+- **The ground inside is the same green as outside,** with the grass gone: there is no trodden earth.
+- **Night was not looked at.** The lanterns and windows glow but only the one light in the middle lights anything.
+- **Stand-in players and the wall:** the crowd test passed, so the server's checks do not stop them, but whether they walk through the logs or round was not looked at.
+- Not played by hand.
+
 ### 2.7 Civilizations and war, second pass (L)
 
 - **New: works that need many hands.** Stone walls, gates, a great forge, each filled by members over time.

@@ -130,6 +130,16 @@ There are nine market towns, each a ring of lanterns around a tall banner. New c
 - **Tools, weapons, and armor at the exchange:** anything that wears out can be offered to other players, but only unused. One that has been used has to be mended first. The town itself does not buy them. If you buy one of something you already carry, the worn one breaks first and the other is then new.
 - **Hand to hand:** stand beside another player and both press **T**. Each puts goods or coins into the deal, and it happens only when both have confirmed; changing an offer clears both confirmations. This works anywhere and includes tools, with their wear.
 
+### What a town looks like
+
+![Inside the south gate of Southport](docs/town.png)
+
+- **A wall:** a ring of sharpened logs, twenty metres out from the banner, that cannot be walked through. There is a gateway to the north, south, east, and west, each with a beam across and a lantern on either post.
+- **Roads:** flagstones cover the square and run out through each gate for a few metres before they give out. No grass grows inside the wall or on a road.
+- **On the square:** the exchange stall, the bank, a well, two benches, and four lamps. Along the north side are two more stalls, which are only for show. In each corner is a plank house under thatch.
+- **Six people** live in each town, every one with a name: the keeper of the exchange, the bank's guard, two stallkeepers, and two townsfolk. They turn to look at you when you come near. **E** speaks to one, and each has three things to say, in turn, about how the world works.
+- The wall keeps nothing safe by itself: it is still the ring that it stands on that decides where nothing can be hurt.
+
 ### Civilizations
 
 ![A town hall flying its civilization's colour](docs/town-hall.png)
@@ -767,6 +777,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-civs` | Self-test for a host and a client together: inviting, ranks, land that keeps others out, a second town, and an alliance |
 | `--test-death` | Self-test: use a chest, wear out and mend a tool, die, and fetch the bag |
 | `--test-places` | Self-test: twenty places, one of each kind in each region, all on dry land in the right region, wrecks on a shore, none within 110 m of another or 70 m of a town; nothing grows through one; a newcomer has heard of the nearest; a strongbox is searched once, not twice, and not from afar, opens what is written there, and leads to the nearest place not yet heard of; a second character finds the same strongbox full; walking up to a place puts it on the map; and nothing is built beside one |
+| `--test-town` | Self-test: in every town a walker is stopped by the wall between the gateways and not in them; nothing stands where newcomers arrive or where the exchange and the bank are used from; there are six people with six names; grass is kept off the square, the wall, and the roads and nowhere else; and the keeper of the exchange can be walked up to and spoken to twice, saying two different things, which go among what has been said |
 | `--test-talk` | Self-test for two players: a line said aloud is heard by both, cleaned of tabs and spaces; a line to a civilization is refused to somebody with none and heard by its members; a line to the world is heard by all; one who mutes the other hears nothing from them on any channel until they undo it; at 180 m a line said aloud is not heard and a line to the world is; of eight lines sent at once five are passed on; a line of 300 letters is cut to 120; a line typed key by key into the box is sent and the box closes; and the server's word is shown |
 | `--test-finds` | Self-test: the seven things only found have no recipe, a picture, and a price; which strongboxes hold a relic is settled by the character's name and differs for another; one that holds a relic gives it and one that does not gives none; a compass uncovers four times the map, an ember stone keeps the rain's cold off, a star shard carries 20 more, a charm shortens what animals notice, a lodestone gives one more stone; and a gem and a pearl come only when the luck is there |
 | `--test-kinds` | Self-test: deer, rams, and elk are in herds and wolves in packs, each sharing its ground; a deer carried off thirty metres walks back to its herd; running at one deer makes the herd bolt; a bear is awake by day and asleep at its den by night and in winter, leaves alone a player standing beside it in the dark, and goes for them at noon; wolves range further by night; and every lot of tracks points nearer home |

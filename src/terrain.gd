@@ -47,6 +47,8 @@ var soil: ShaderMaterial
 var piece_indices := PackedInt32Array()
 ## Grass chunks made so far, by grid cell. Empty cells are kept as null.
 var grass_cells := {}
+## Asked of each blade: true where no grass is to grow, as in a town.
+var bare := Callable()
 var tuft: ArrayMesh
 var grass_mat: ShaderMaterial
 var tidy_timer := 0.0
@@ -348,8 +350,11 @@ func _build_grass_cell(cell: Vector2i) -> MultiMeshInstance3D:
 			continue
 		var s: float = rng.randf_range(0.7, 1.5)
 		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s))
+		var tint: Color = GRASS_FRESH[region].lerp(GRASS_DRY[region], rng.randf() * rng.randf())
+		if bare.is_valid() and bare.call(x, z):
+			continue
 		xforms.append(Transform3D(basis, Vector3(x - origin.x, h, z - origin.z)))
-		colors.append(GRASS_FRESH[region].lerp(GRASS_DRY[region], rng.randf() * rng.randf()))
+		colors.append(tint)
 	if xforms.is_empty():
 		return null
 

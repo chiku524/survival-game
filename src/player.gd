@@ -706,6 +706,12 @@ func _interact() -> void:
 		if obj.has_method("creature_name"):
 			_interact_creature(obj, hit["distance"])
 			return
+		if obj.has_method("speak"):
+			if hit["distance"] <= REACH + 1.0:
+				var line: String = obj.speak()
+				show_message(line, 6.0)
+				hud.chat_add(0, obj.folk_name(), line)
+			return
 		if obj.has_method("town_service"):
 			if hit["distance"] <= REACH + 1.0:
 				world.request("exchange_open" if obj.town_service() == "exchange" else "chest_open", -1)

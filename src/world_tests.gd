@@ -63,6 +63,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_finds(shot_path)
 	elif on["talk"]:
 		_test_talk(shot_path)
+	elif on["town"]:
+		_test_town(shot_path)
 	elif on["places"]:
 		_test_places(shot_path)
 	elif on["house"]:
@@ -580,6 +582,102 @@ func _test_civ(shot_path: String) -> void:
 	await get_tree().create_timer(0.6).timeout
 	print("TEST hall down: civs=%d my_civ=%d bags=%d structures=%d message='%s'" % [civ_public["civs"].size(), my_civ(), bags.size(), structures.size(), player.message])
 	save_world()
+	get_tree().quit()
+
+
+## `--test-town`: every market town has a wall that stops a walker and four
+## gateways that do not, six people with different names, room to stand
+## where newcomers arrive, and no grass inside; and one of its people can be
+## walked up to and spoken with.
+func _test_town(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var space := get_world_3d().direct_space_state
+	var walls := 0
+	var gates := 0
+	var crowded := 0
+	var people: Array = []
+	var named := true
+	for town in towns:
+		var mid: Vector3 = town.position
+		for i in 8:
+			# Between the gateways, a walker is stopped.
+			var a: float = (i + 0.5) * PI / 4.0
+			var out := Vector3(cos(a), 0.0, sin(a))
+			var foot: float = terrain.height_at(mid.x + out.x * 20.0, mid.z + out.z * 20.0) + 1.0
+			var across := PhysicsRayQueryParameters3D.create(Vector3(mid.x + out.x * 18.8, foot, mid.z + out.z * 18.8), Vector3(mid.x + out.x * 23.0, foot, mid.z + out.z * 23.0))
+			across.exclude = [player.get_rid()]
+			var struck: Dictionary = space.intersect_ray(across)
+			if not struck.is_empty() and town.is_ancestor_of(struck["collider"]):
+				walls += 1
+		for i in 4:
+			var a: float = i * PI / 2.0
+			var out := Vector3(cos(a), 0.0, sin(a))
+			var clear := true
+			for lane in [-2.6, 0.0, 2.6]:
+				var side: Vector3 = Vector3(-out.z, 0.0, out.x) * lane
+				var foot: float = terrain.height_at(mid.x + out.x * 20.0, mid.z + out.z * 20.0) + 1.0
+				var through := PhysicsRayQueryParameters3D.create(Vector3(mid.x + out.x * 15.0, foot, mid.z + out.z * 15.0) + side, Vector3(mid.x + out.x * 27.0, foot, mid.z + out.z * 27.0) + side)
+				through.exclude = [player.get_rid()]
+				var met: Dictionary = space.intersect_ray(through)
+				if not met.is_empty() and town.is_ancestor_of(met["collider"]):
+					clear = false
+			if clear:
+				gates += 1
+		# Where newcomers arrive, and where the market is used from.
+		var spots: Array = [town.exchange.global_position + Vector3(0.0, 0.0, -2.0), town.exchange.global_position + Vector3(0.0, 0.0, 2.0), town.bank.global_position + Vector3(0.0, 0.0, 3.0)]
+		for id in 12:
+			spots.append(_spawn_for(id, towns.find(town)))
+		for spot in spots:
+			var body := PhysicsShapeQueryParameters3D.new()
+			var capsule := CapsuleShape3D.new()
+			capsule.radius = 0.35
+			capsule.height = 1.6
+			body.shape = capsule
+			body.transform = Transform3D(Basis.IDENTITY, Vector3(spot.x, terrain.height_at(spot.x, spot.z) + 1.1, spot.z))
+			body.exclude = [player.get_rid()]
+			if not space.intersect_shape(body, 1).is_empty():
+				crowded += 1
+		var names := {}
+		for person in town.folk:
+			names[person.folk_name()] = true
+			if person.lines.is_empty() or person.prompt_text() == "":
+				named = false
+		people.append(town.folk.size())
+		if names.size() != town.folk.size():
+			named = false
+	print("TEST walls: %d towns; stopped at the wall %d of %d times; gateways clear %d of %d; places to stand that are taken %d" % [towns.size(), walls, towns.size() * 8, gates, towns.size() * 4, crowded])
+	print("TEST people: in each town %s; all named apart and with something to say=%s" % [people, named])
+
+	var town = towns[0]
+	var mid: Vector3 = town.position
+	print("TEST bare: in the square=%s under the wall=%s on the road out=%s beside the road=%s far off=%s" % [trodden(mid.x + 3.0, mid.z + 3.0), trodden(mid.x + 14.2, mid.z + 14.2), trodden(mid.x + 1.0, mid.z + 26.0), trodden(mid.x + 6.0, mid.z + 26.0), trodden(mid.x + 60.0, mid.z)])
+	# Walk up to the keeper of the exchange and speak.
+	var keeper = town.folk[0]
+	var stand: Vector3 = keeper.global_position + Vector3(0.0, 0.0, 1.8)
+	player.global_position = Vector3(stand.x, terrain.height_at(stand.x, stand.z) + 0.8, stand.z)
+	player.velocity = Vector3.ZERO
+	player.rotation.y = 0.0
+	player.camera.rotation.x = 0.0
+	await get_tree().create_timer(0.8).timeout
+	var asked: String = player.prompt
+	var before: int = hud.chat_lines.size()
+	player._interact()
+	await get_tree().create_timer(0.3).timeout
+	var first: String = player.message
+	player._interact()
+	await get_tree().create_timer(0.3).timeout
+	var said: Array = hud.chat_lines.slice(before)
+	print("TEST spoken to: prompt='%s' says '%s' then something else=%s; among what was said %d, from %s; they look at the player=%s" % [asked, first, player.message != first and player.message != "", said.size(), said[0][1] if said.size() > 0 else "", absf(angle_difference(keeper.rotation.y, PI)) < 0.3])
+	hud.close_menu()
+	# A look at the town from inside its south gate.
+	var view: Vector3 = mid + Vector3(1.5, 0.0, 17.0)
+	player.global_position = Vector3(view.x, terrain.height_at(view.x, view.z) + 0.8, view.z)
+	player.rotation.y = 0.0
+	player.camera.rotation.x = -0.02
+	time_of_day = 10.0
+	await get_tree().create_timer(1.5).timeout
+	if shot_path != "":
+		get_viewport().get_texture().get_image().save_png(shot_path)
 	get_tree().quit()
 
 
