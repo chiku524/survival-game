@@ -594,7 +594,8 @@ func _ready() -> void:
 			var mine: Dictionary = _enter(1, local_name, my_key)
 			player.global_position = mine["pos"] if mine["has_pos"] else mine["spawn"]
 			player.set_inventory(mine["inventory"], {}, mine["wear"])
-			_set_found(mine["found"])
+			_set_found(mine["found"], mine["known"])
+			_tell_lead()
 			player.skills = mine["skills"]
 		civ.push()
 	else:
@@ -1115,18 +1116,82 @@ func _near_places(delta: float) -> void:
 	var now: String = place.title if place != null else ""
 	if now != "" and now != place_near:
 		player.show_message("%s, %s" % [now, PlaceScript.WORDS[place.kind]], 4.0)
+		# Having seen it, it goes on the map.
+		if not place.known:
+			place.known = true
+			request("seen", now)
 	place_near = now
 
 
-## This game: which places the player here has searched.
-func _set_found(names: Array) -> void:
+## This game: which places the player here has searched, and which they
+## have seen or heard of.
+func _set_found(names: Array, known: Array) -> void:
 	for place in places:
 		place.searched = place.title in names
+		place.known = place.title in known
 
 
 @rpc("authority", "call_remote", "reliable")
-func cl_found(names: Array) -> void:
-	_set_found(names)
+func cl_found(names: Array, known: Array) -> void:
+	_set_found(names, known)
+
+
+## Server: tell a player's game what they have searched and know of.
+func _push_found(peer: int, c: Dictionary) -> void:
+	if _is_local(peer):
+		_set_found(c["found"], c["known"])
+	else:
+		cl_found.rpc_id(peer, c["found"], c["known"])
+
+
+## The nearest place to a spot that a player has neither searched nor
+## heard of, or null.
+func place_lead(c: Dictionary, from: Vector3):
+	var best = null
+	for place in places:
+		if place.title in c["found"] or place.title in c["known"]:
+			continue
+		if best == null or from.distance_squared_to(place.position) < from.distance_squared_to(best.position):
+			best = place
+	return best
+
+
+## Which way one spot lies from another, in words. North is up the map.
+static func compass(from: Vector3, to: Vector3) -> String:
+	var words := ["north", "north-west", "west", "south-west", "south", "south-east", "east", "north-east"]
+	return words[posmod(roundi(atan2(from.x - to.x, from.z - to.z) / (TAU / 8.0)), 8)]
+
+
+## This game: a newcomer who has searched nowhere is told of the place they
+## begin having heard of.
+func _tell_lead() -> void:
+	if testing:
+		return
+	for place in places:
+		if place.searched:
+			return
+	for place in places:
+		if place.known:
+			player.show_message("They speak in town of %s, %s to the %s. It is marked on your map" % [place.title, PlaceScript.WORDS[place.kind], compass(player.global_position, place.position)], 9.0)
+			return
+
+
+## This game: show what is written at a place and, when its strongbox has
+## just been searched, where the note inside it leads.
+func show_note(title: String, lead: String) -> void:
+	for place in places:
+		if place.title != title:
+			continue
+		var text: String = PlaceScript.LORE[place.kind][place.tier]
+		for other in places:
+			if other.title == lead:
+				text += "\n\nA note in the strongbox tells of %s, %s to the %s. It is marked on your map." % [lead, PlaceScript.WORDS[other.kind], compass(place.position, other.position)]
+		hud.open_note(title, text)
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_note(title: String, lead: String) -> void:
+	show_note(title, lead)
 
 
 ## Put each town on the nearest fairly level ground to where it is meant to
@@ -1615,7 +1680,7 @@ func _admit(id: int, clean: String, key: String) -> void:
 	var dropped: Array = []
 	for bag in bags.values():
 		dropped.append([bag.id, bag.position, bag.label])
-	var you := {"inventory": c["inventory"], "wear": c["wear"], "bags": dropped, "skills": c["skills"], "found": c["found"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
+	var you := {"inventory": c["inventory"], "wear": c["wear"], "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
 	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "shown": shown, "built": built, "tamed": tamed, "rain": raining, "you": you, "civs": civ.public()})
 	for plot in plots.values():
 		cl_plot.rpc_id(id, plot.id, plot.planted, plot.growth, plot.wet > 0.0)
@@ -1655,7 +1720,8 @@ func cl_world_state(state: Dictionary) -> void:
 	player.global_position = you["pos"] if you["has_pos"] else you["spawn"]
 	player.set_inventory(you["inventory"], {}, you["wear"])
 	player.skills = you["skills"]
-	_set_found(you.get("found", []))
+	_set_found(you.get("found", []), you.get("known", []))
+	_tell_lead()
 	for entry in you["bags"]:
 		cl_bag_add(entry[0], entry[1], entry[2])
 	var needs: Array = you["needs"]
@@ -2882,6 +2948,12 @@ func _enter(peer: int, player_name: String, key: String) -> Dictionary:
 			c[part] = {}
 	if not c.has("found"):
 		c["found"] = []
+	if not c.has("known"):
+		c["known"] = []
+		# A newcomer has heard of one place: the nearest to where they begin.
+		var heard = place_lead(c, c["spawn"]) if c["found"].is_empty() else null
+		if heard != null:
+			c["known"].append(heard.title)
 	c["sheltered"] = false
 	c["shelter_timer"] = 0.0
 	c["stamina"] = 100.0
@@ -3548,10 +3620,23 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				_grant_all(peer, place_loot(place.kind, place.tier))
 				_xp(peer, "Foraging", Balance.PLACE_XP * Skills.TIER_XP[place.tier])
 				_notice(peer, "You search the strongbox at %s" % place.title)
+				# A note inside leads on to the nearest place not yet heard of.
+				var lead = place_lead(c, place.position)
+				if lead != null:
+					c["known"].append(lead.title)
+				_push_found(peer, c)
 				if _is_local(peer):
-					_set_found(c["found"])
+					show_note(arg, lead.title if lead != null else "")
 				else:
-					cl_found.rpc_id(peer, c["found"])
+					cl_note.rpc_id(peer, arg, lead.title if lead != null else "")
+		"seen":
+			# arg is the name of a place the player has walked up to.
+			if typeof(arg) != TYPE_STRING or arg in c["known"]:
+				return
+			for place in places:
+				if place.title == arg and pos.distance_to(place.position) < PlaceScript.NEAR + 15.0:
+					c["known"].append(arg)
+					_push_found(peer, c)
 		"fish_done":
 			# The keys must be the ones asked for, and in time.
 			var f = fishers.get(peer)

@@ -2615,6 +2615,24 @@ func _test_places(shot_path: String) -> void:
 			from_town = minf(from_town, place.position.distance_to(town.position))
 	by_region.remove_at(0)
 	print("TEST places: %d; by region %s; kinds %s; misplaced %d; wrecks on a shore %d; nearest two %d m apart; nearest to a town %d m" % [places.size(), by_region, kinds, wrong, shores, int(apart), int(from_town)])
+	# Nothing grows through the middle of one.
+	var growing := 0
+	for spot in places:
+		var px: int = int((spot.position.x + terrain.SIZE * 0.5) / terrain.PIECE)
+		var pz: int = int((spot.position.z + terrain.SIZE * 0.5) / terrain.PIECE)
+		for dx in [-1, 0, 1]:
+			for dz in [-1, 0, 1]:
+				if px + dx < 0 or pz + dz < 0 or px + dx >= terrain.PIECES or pz + dz >= terrain.PIECES:
+					continue
+				for record in field.in_piece((pz + dz) * terrain.PIECES + px + dx):
+					if Vector2(record["pos"].x - spot.position.x, record["pos"].z - spot.position.z).length() < PlaceScript.BARE:
+						growing += 1
+	var heard: Array = _char(1)["known"].duplicate()
+	var heard_at: float = INF
+	for spot in places:
+		heard_at = minf(heard_at, spot.position.distance_to(_char(1)["spawn"]))
+	var nearest: bool = heard.size() == 1 and absf(place_at(Vector3.ZERO, INF).position.x) >= 0.0 and places.filter(func(p): return p.title == heard[0])[0].position.distance_to(_char(1)["spawn"]) <= heard_at + 0.01
+	print("TEST leads: growing through them %d; a newcomer has heard of %s, the nearest=%s; north of here is %s, east %s, south-west %s" % [growing, heard, nearest, compass(Vector3.ZERO, Vector3(0.0, 0.0, -9.0)), compass(Vector3.ZERO, Vector3(9.0, 0.0, 1.0)), compass(Vector3.ZERO, Vector3(-5.0, 0.0, 5.0))])
 	time_of_day = 12.0
 	request("test_set", {"Wood": 10, "Stone": 5})
 	var place = places[1]
@@ -2631,6 +2649,39 @@ func _test_places(shot_path: String) -> void:
 	player._interact()
 	await get_tree().create_timer(0.4).timeout
 	var first: String = "%s: '%s' aimed=%s prompt='%s' got=%s message='%s' prompt after='%s' on the map=%s" % [place.title, told, seen, prompt, player.inventory, player.message, place.cache.prompt_text(), place.searched]
+	# What there is to read, and where the note inside leads.
+	var known: Array = _char(1)["known"]
+	var lead = places.filter(func(p): return p.title == known[known.size() - 1])[0]
+	var others: Array = places.filter(func(p): return p != place and p.title not in heard and p != lead and p.position.distance_to(place.position) < lead.position.distance_to(place.position))
+	var note: String = "open=%s title='%s' text='%s'; known=%s, nearer ones passed over %d, on the map: searched=%s lead=%s outline only=%s" % [hud.note_panel.visible, hud.note_title.text, hud.note_text.text.replace("\n", " "), known, others.size(), place.searched, lead.known, not lead.searched]
+	hud.close_menu()
+	player._interact()
+	await get_tree().create_timer(0.3).timeout
+	note += "; read again: open=%s lead told again=%s" % [hud.note_panel.visible, "strongbox tells" in hud.note_text.text]
+	hud.close_menu()
+	print("TEST note: %s" % note)
+	if shot_path != "":
+		player._interact()
+		await get_tree().create_timer(0.5).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-note.png"))
+		hud.close_menu()
+		hud.civ.toggle_map()
+		await get_tree().create_timer(0.5).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-map.png"))
+		hud.close_menu()
+	# Somebody else at the same strongbox finds it as full as the first did.
+	var me: String = peer_key[1]
+	peer_key.erase(1)
+	var other: Dictionary = _enter(1, "Brannoch", "a second player")
+	request("search", place.title)
+	await get_tree().create_timer(0.4).timeout
+	var theirs: String = "coins=%d stone=%d found=%s message='%s'" % [int(other["inventory"].get("Coins", 0)), int(other["inventory"].get("Stone", 0)), other["found"], player.message]
+	hud.close_menu()
+	peer_key[1] = me
+	_push_inventory(1)
+	_push_found(1, _char(1))
+	await get_tree().create_timer(0.2).timeout
+	print("TEST second: theirs: %s; the first still has coins=%d found=%s" % [theirs, player.count("Coins"), _char(1)["found"]])
 	request("search", place.title)
 	request("search", places[5].title)
 	await get_tree().create_timer(0.4).timeout
@@ -2638,16 +2689,23 @@ func _test_places(shot_path: String) -> void:
 	request_place("campfire", place.position + Vector3(9.0, terrain.height_at(place.position.x + 9.0, place.position.z) - place.position.y, 0.0), 0.0)
 	await get_tree().create_timer(0.4).timeout
 	print("TEST search: %s; again and from afar: %s; building there: pieces=%d message='%s'; clock='%s'" % [first, again, structures.size(), player.message, place_near])
+	# Walking up to one puts it on the map; saying so from far away does not.
+	var camp = places[0]
+	request("seen", places[9].title)
+	player.global_position = Vector3(camp.position.x + 20.0, terrain.height_at(camp.position.x + 20.0, camp.position.z) + 1.0, camp.position.z)
+	await get_tree().create_timer(1.4).timeout
+	print("TEST walked up: %s known=%s outline on the map=%s; one claimed from afar known=%s" % [camp.title, camp.title in _char(1)["known"], camp.known and not camp.searched, places[9].title in _char(1)["known"]])
 	if shot_path != "":
-		for i in 4:
+		for i in places.size():
 			var shown = places[i]
 			var back: Vector3 = Vector3(3.5, 0.0, 9.0).rotated(Vector3.UP, shown.rotation.y)
 			var eye: Vector3 = shown.position + back
 			player.global_position = Vector3(eye.x, terrain.height_at(eye.x, eye.z) + 1.2, eye.z)
-			await get_tree().create_timer(0.5).timeout
+			await get_tree().create_timer(1.6).timeout
+			player.global_position = Vector3(eye.x, terrain.height_at(eye.x, eye.z) + 1.2, eye.z)
 			player.look_at_point(shown.position + Vector3(0.0, 1.2, 0.0))
-			await get_tree().create_timer(0.8).timeout
-			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-%s.png" % shown.kind))
+			await get_tree().create_timer(0.9).timeout
+			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-%d-%s.png" % [shown.tier, shown.kind]))
 	get_tree().quit()
 
 

@@ -315,13 +315,20 @@ class MapView extends Control:
 			draw_string_outline(font, at + Vector2(8.0, 5.0), town.town_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color.BLACK)
 			draw_string(font, at + Vector2(8.0, 5.0), town.town_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.92, 0.6))
 
-		# The places you have found and searched.
+		# The places you have searched, filled in, and those you have only
+		# seen or heard of, in outline.
 		for place in world.places:
-			if place.searched:
+			if place.searched or place.known:
 				var at: Vector2 = spot(place.position.x, place.position.z)
-				draw_colored_polygon(PackedVector2Array([at + Vector2(0.0, -5.0), at + Vector2(5.0, 0.0), at + Vector2(0.0, 5.0), at + Vector2(-5.0, 0.0)]), Color(0.86, 0.83, 0.76))
+				var corners := PackedVector2Array([at + Vector2(0.0, -5.0), at + Vector2(5.0, 0.0), at + Vector2(0.0, 5.0), at + Vector2(-5.0, 0.0), at + Vector2(0.0, -5.0)])
+				var ink: Color = Color(0.86, 0.83, 0.76) if place.searched else Color(1.0, 0.8, 0.45)
+				if place.searched:
+					draw_colored_polygon(corners, ink)
+				else:
+					draw_polyline(corners, Color.BLACK, 4.0)
+					draw_polyline(corners, ink, 2.0)
 				draw_string_outline(font, at + Vector2(8.0, 4.0), place.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color.BLACK)
-				draw_string(font, at + Vector2(8.0, 4.0), place.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.86, 0.83, 0.76))
+				draw_string(font, at + Vector2(8.0, 4.0), place.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ink)
 
 		# Only your own people are shown, so the map cannot be used to hunt.
 		for id in world.friends:

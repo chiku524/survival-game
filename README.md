@@ -309,10 +309,15 @@ Twenty places are set out across the island, the same in every game: an old camp
 
 - **The strongbox:** each place has one. Aim at it and press **E** to search it. It holds coins, 30 for each tier of its region, and goods of that region: dried meat and leather at a camp, stone or metal bars at a ruin, wood and fiber at a wreck, ore and hides in a hollow. Searching also trains Foraging.
 - **Once each:** every player can search every strongbox once. Nobody can empty one before you.
-- **The map** marks the places you have searched, by name.
-- Nothing can be built within 14 m of a place.
+- **Something to read:** searching opens what is written at the place, a line or two left by whoever was there. Press **E** on the strongbox afterwards to read it again.
+- **One leads to the next:** a note in each strongbox tells of the nearest place you have not heard of, and which way it lies. A new character begins having heard of the one nearest their town, and is told so on arriving.
+- **The map** shows the places you have heard of or walked up to in outline, and those you have searched filled in, each by name.
+- **Each region's look:** mossed in the Deepwood, red stone in the Red Hills, cold grey on the Ironmoor, and pale under snow in the Starfall Peaks. No two of a kind are quite the same shape.
+- Nothing can be built within 14 m of a place, and no tree, rock, or bush grows within 8 m of its middle.
 
 ![A ruin in the Meadowlands](docs/ruin.png)
+
+![The Star Chapel, a ruin under snow in the furthest region](docs/chapel.png)
 
 ### Fishing
 
@@ -647,7 +652,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-war` | Self-test for a host and a client together: blows, blocking, arrows, where fighting is refused, a declared war, and a town hall broken down |
 | `--test-civs` | Self-test for a host and a client together: inviting, ranks, land that keeps others out, a second town, and an alliance |
 | `--test-death` | Self-test: use a chest, wear out and mend a tool, die, and fetch the bag |
-| `--test-places` | Self-test: twenty places, one of each kind in each region, all on dry land in the right region, wrecks on a shore, none within 110 m of another or 70 m of a town; a strongbox is searched once, not twice, and not from afar; and nothing is built beside one |
+| `--test-places` | Self-test: twenty places, one of each kind in each region, all on dry land in the right region, wrecks on a shore, none within 110 m of another or 70 m of a town; nothing grows through one; a newcomer has heard of the nearest; a strongbox is searched once, not twice, and not from afar, opens what is written there, and leads to the nearest place not yet heard of; a second character finds the same strongbox full; walking up to a place puts it on the map; and nothing is built beside one |
 | `--test-wilds` | Self-test: a chest in the wilds opens for its builder and their civilization and for nobody else, who cannot take it apart either; and with room for two more pieces a third is refused until one is taken apart |
 | `--test-skills` | Self-test: check that better trees and ore are locked, then smelt a bar and make a copper axe |
 | `--test-cheat` | Self-test: ask the server for things the character cannot pay for |

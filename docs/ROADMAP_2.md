@@ -569,6 +569,30 @@ The plan above was for each game to send its keys and the server to do the walki
 - A second player's own count was not tested: one player searched one strongbox.
 - Not played by hand.
 
+**Built after that, to close some of those gaps:**
+
+- **Nothing grows through a place.** No tree, rock, or bush is set within 8 m of the middle of one. What grows elsewhere has not moved, since every spot still draws its numbers whether or not anything comes of them.
+- **Something to read.** Each of the twenty has a line or two of its own, left by whoever was there. Searching the strongbox opens it in a window, and pressing E on the strongbox afterwards opens it again.
+- **One leads to the next.** A note in each strongbox tells of the nearest place the player has neither searched nor heard of, by name, kind, and compass direction, and puts it on their map. A new character begins having heard of the place nearest where they start, and is told of it in a message on arriving. So the twenty can be followed as a chain from the first town outward.
+- **The map** shows places heard of or walked up to in outline and those searched filled in. Walking within 32 m of one puts it on the map; the server checks the player is really there.
+- **Each region's look.** The stone and timber are tinted by region, moss lies on the stones in the second region and snow in the fifth, and each place has its own run of chances: a ruin's walls break at different heights, a wreck leans differently and has lost different ribs, a camp has a wood pile or a second stump, a hollow has different stones fallen at its mouth.
+- **A second character** was tested at the same strongbox: it finds it full, and the first keeps what they had.
+- **All twenty were looked at** in screenshots, as were the window with the writing and the map with one place searched and one in outline.
+- The network version is 10.
+
+**Still gaps:**
+
+- **There are still no caves**, for the same reason.
+- **Still nothing to fight or work out.** There is now something to read and somewhere to go next, which is nearer a story than a walk and a reward, but no place has a guardian, a lock, or a puzzle.
+- **Still twenty**, one strongbox each, never refilled.
+- **Grass still grows inside**, through a ruin's floor and round a camp's fire. Animals still wander through.
+- **The differences between two of a kind are small.** A camp is still plainly the same camp. The red stone of the third region's hollow looks flat and brown.
+- **On the map a place's name can lie over a town's name** when the two are close, as Oldwall does over Southport.
+- The second character in the test was a second record under the same connection, not a second game joined over the network. The message to a newcomer is not shown in tests, so its wording was not seen on screen.
+- A character made before this has heard of nowhere until they search a strongbox or walk up to a place.
+- The chain follows nearness alone, so it can lead into a harder region before the easier one is finished.
+- Not played by hand.
+
 ### 2.6 Towns that live (M)
 
 - **New: talking.** Chat nearby, to your civilization, and to the world, with a way to mute someone.

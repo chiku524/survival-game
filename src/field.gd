@@ -56,6 +56,9 @@ func in_piece(piece: int) -> Array:
 			var pos := Vector3(x, h, z)
 			if world.town_at(pos, 2.0) != "":
 				continue
+			# Nor through the middle of a place to find.
+			if world.place_at(pos, world.PlaceScript.BARE) != null:
+				continue
 			var record := {"id": id, "kind": kind, "tier": world.tier_at(pos, id, kind), "pos": pos}
 			out.append(record)
 			by_id[id] = record

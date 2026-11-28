@@ -53,6 +53,10 @@ var chest_id := -1
 var sign_panel: Control
 var sign_box: LineEdit
 var sign_id := -1
+## What is read at a place to find.
+var note_panel: Control
+var note_title: Label
+var note_text: Label
 var chest_items := {}
 var chest_panel: Control
 var chest_columns: Array[VBoxContainer] = []
@@ -137,6 +141,7 @@ func _ready() -> void:
 	_build_menu()
 	_build_pack()
 	_build_sign()
+	_build_note()
 	_build_chest()
 	market = MarketScript.new()
 	market.hud = self
@@ -386,6 +391,7 @@ func close_menu() -> void:
 	chest_panel.visible = false
 	pack_panel.visible = false
 	sign_panel.visible = false
+	note_panel.visible = false
 	chest_id = -1
 	market.close()
 	civ.close()
@@ -645,6 +651,22 @@ func _build_sign() -> void:
 	sign_box.text_submitted.connect(func(_text): _write_sign())
 	row.add_child(sign_box)
 	Ui.small(row, "Write", _write_sign).custom_minimum_size = Vector2(90.0, 40.0)
+
+
+## What is written at a place to find, and what its strongbox had to say.
+func _build_note() -> void:
+	var box := Ui.window(self, "", toggle_menu)
+	note_panel = box.get_meta("root")
+	note_title = box.get_meta("title")
+	note_text = Ui.hint(box, "", 480.0)
+	note_text.add_theme_font_size_override("font_size", 17)
+	note_text.add_theme_color_override("font_color", Color(0.9, 0.88, 0.8))
+
+
+func open_note(title: String, text: String) -> void:
+	open_panel(note_panel)
+	note_title.text = title
+	note_text.text = text
 
 
 func open_sign(id: int, text: String) -> void:

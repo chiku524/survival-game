@@ -686,7 +686,10 @@ func _interact() -> void:
 			return
 		if obj.has_method("place_cache"):
 			if hit["distance"] <= REACH + 1.0:
-				world.request("search", obj.place.title)
+				if obj.place.searched:
+					world.show_note(obj.place.title, "")
+				else:
+					world.request("search", obj.place.title)
 			return
 		if obj.has_method("structure_kind"):
 			match obj.structure_kind():

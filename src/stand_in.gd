@@ -210,7 +210,11 @@ func cl_sign(_id: int, _text: String) -> void:
 	pass
 
 
-func cl_found(_names: Array) -> void:
+func cl_found(_names: Array, _known: Array) -> void:
+	pass
+
+
+func cl_note(_title: String, _lead: String) -> void:
 	pass
 
 
