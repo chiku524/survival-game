@@ -382,6 +382,8 @@ func _ready() -> void:
 	var test_talk := false
 	var test_town := false
 	var test_jobs := false
+	var test_spend := false
+	var test_ride := false
 	var test_places := false
 	var test_house := false
 	var third_view := false
@@ -494,6 +496,10 @@ func _ready() -> void:
 			test_town = true
 		elif arg == "--test-jobs":
 			test_jobs = true
+		elif arg == "--test-spend":
+			test_spend = true
+		elif arg == "--test-ride":
+			test_ride = true
 		elif arg == "--test-places":
 			test_places = true
 		elif arg == "--test-house":
@@ -651,7 +657,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -696,7 +702,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "spend": test_spend, "ride": test_ride, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -1114,10 +1120,17 @@ func town_at(point: Vector3, extra: float = 0.0) -> String:
 ## True if the point is beside the exchange stall or the bank of some town.
 func _at_service(point: Vector3, kind: String) -> bool:
 	for town in towns:
-		var service: Node3D = town.exchange if kind == "exchange" else town.bank
-		if service.global_position.distance_to(point) < 8.0:
+		if town.service(kind).global_position.distance_to(point) < 8.0:
 			return true
 	return false
+
+
+## The town whose smithy, wagon, or other service a point is beside, or null.
+func _town_with(point: Vector3, kind: String) -> Variant:
+	for town in towns:
+		if town.service(kind).global_position.distance_to(point) < 8.0:
+			return town
+	return null
 
 
 ## The civilization whose land a point is on, as its public entry, or {}.
@@ -2765,8 +2778,8 @@ func cl_bag_remove(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func cl_chest(id: int, items: Dictionary, title: String) -> void:
-	hud.show_chest(id, items, title)
+func cl_chest(id: int, items: Dictionary, title: String, more: Dictionary) -> void:
+	hud.show_chest(id, items, title, more)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -3473,6 +3486,9 @@ func _enter(peer: int, player_name: String, key: String) -> Dictionary:
 			c[part] = {}
 	if not c.has("found"):
 		c["found"] = []
+	# The towns they have walked into, which is where the carter will take them.
+	if not c.has("towns"):
+		c["towns"] = []
 	if not c.has("known"):
 		c["known"] = []
 		# A newcomer has heard of one place: the nearest to where they begin.
@@ -3517,6 +3533,10 @@ func _tick_characters(delta: float) -> void:
 		var pos: Vector3 = at
 		c["pos"] = pos
 		c["has_pos"] = true
+		if send:
+			var inside: String = town_at(pos)
+			if inside != "" and not inside in c["towns"]:
+				c["towns"].append(inside)
 		if torch_lit(peer):
 			# A torch in the hand burns down, a second at a time.
 			torch_time[peer] = torch_time.get(peer, 0.0) + delta
@@ -3667,7 +3687,7 @@ func _container(peer: int, id: int) -> Variant:
 	if id == -1:
 		if not _at_service(at, "bank"):
 			return null
-		return {"items": c["bank"], "wear": c["bank_wear"], "limit": BANK_LIMIT, "title": "Your bank box"}
+		return {"items": c["bank"], "wear": c["bank_wear"], "limit": _bank_room(c), "title": "Your bank box"}
 	if not structures.has(id) or structures[id].kind != "chest" or at.distance_to(structures[id].position) > 7.0:
 		return null
 	# A chest on a civilization's land is for its members only.
@@ -3691,10 +3711,160 @@ func _show_chest(peer: int, id: int) -> void:
 	var box = _container(peer, id)
 	if box == null:
 		return
+	var more: Dictionary = _bank_terms(_char(peer)) if id == -1 else {}
 	if _is_local(peer):
-		hud.show_chest(id, box["items"], box["title"])
+		hud.show_chest(id, box["items"], box["title"], more)
 	else:
-		cl_chest.rpc_id(peer, id, box["items"], box["title"])
+		cl_chest.rpc_id(peer, id, box["items"], box["title"], more)
+
+
+# --- Things to spend coins on (server) ----------------------------------------
+
+## Server: take coins from a character for good, or tell them they are short.
+func _charge(peer: int, c: Dictionary, coins: int, what: String) -> bool:
+	var have: int = int(c["inventory"].get("Coins", 0))
+	if have < coins:
+		_notice(peer, "%s costs %d coins. You have %d" % [what, coins, have])
+		return false
+	c["inventory"]["Coins"] = have - coins
+	return true
+
+
+## How much weight a character's bank box holds today: more while the rent on
+## a second box is paid.
+func _bank_room(c: Dictionary) -> float:
+	return BANK_LIMIT + (Balance.BANK_RENT_ROOM if cal_day() < int(c.get("bank_rent", 0)) else 0.0)
+
+
+## What the bank says about a second box, and what its button offers.
+func _bank_terms(c: Dictionary) -> Dictionary:
+	var days: int = int(c.get("bank_rent", 0)) - cal_day()
+	var held: float = Items.weight(c["bank"])
+	var room: String = "In it: %d of %d by weight. " % [roundi(held), roundi(_bank_room(c))]
+	if days > 0:
+		return {"text": room + "The second box is paid for %d more day%s." % [days, "" if days == 1 else "s"], "button": "Pay %d more days" % Balance.BANK_RENT_DAYS}
+	if held > BANK_LIMIT:
+		return {"text": room + "The rent on the second box has run out. Take out what you like; nothing more goes in.", "button": "Rent it again"}
+	return {"text": room + "A second box doubles the room: %d coins for %d days." % [Balance.BANK_RENT_COINS, Balance.BANK_RENT_DAYS], "button": "Rent"}
+
+
+## Server: a player pays for a second bank box, or for more days of one.
+func _bank_rent(peer: int, c: Dictionary) -> void:
+	var paid_to: int = maxi(int(c.get("bank_rent", 0)), cal_day())
+	if paid_to - cal_day() + Balance.BANK_RENT_DAYS > Balance.BANK_RENT_AHEAD:
+		_notice(peer, "The second box is paid for %d days already" % (paid_to - cal_day()))
+		return
+	if _charge(peer, c, Balance.BANK_RENT_COINS, "A second box"):
+		c["bank_rent"] = paid_to + Balance.BANK_RENT_DAYS
+		_push_inventory(peer)
+		_notice(peer, "The second box is yours for %d days" % (c["bank_rent"] - cal_day()))
+
+
+## What a smith would mend of what a character carries, as rows for the list:
+## [item, what, price, what the button says, a note]. With more than one worn
+## thing there is a last row for all of them.
+func _smith_rows(c: Dictionary) -> Array:
+	var rows: Array = []
+	var total := 0
+	for item in c["wear"]:
+		if not Items.has(c["inventory"], item):
+			continue
+		var price: int = Items.mend_price(item, int(c["wear"][item]))
+		if price <= 0:
+			continue
+		total += price
+		rows.append([item, "Mend your %s" % item.to_lower(), price, "Mend", "%d of %d uses left" % [int(c["wear"][item]), Items.max_uses(item)]])
+	if rows.size() > 1:
+		rows.append(["all", "Mend everything", total, "Mend all", ""])
+	return rows
+
+
+func _show_smith(peer: int, c: Dictionary, town) -> void:
+	_send_list(peer, {"title": "The smith of %s" % town.town_name, "action": "smith_do", "rows": _smith_rows(c), "empty": "Nothing you carry is worn.", "hint": "The smith mends for coin alone, and the more worn a thing is the more it costs. Mending it yourself takes half its materials, and the bench it was made at."})
+
+
+## Server: a player has the smith mend one thing, or everything.
+func _smith_do(peer: int, c: Dictionary, key: String) -> void:
+	var wanted: Array = _smith_rows(c).filter(func(row): return row[0] != "all" and (key == "all" or row[0] == key))
+	if wanted.is_empty():
+		return
+	var total := 0
+	for row in wanted:
+		total += row[2]
+	if not _charge(peer, c, total, "Mending that"):
+		return
+	for row in wanted:
+		c["wear"].erase(row[0])
+	_push_inventory(peer)
+	if wanted.size() == 1:
+		_notice(peer, "The smith mends your %s for %d coins" % [wanted[0][0].to_lower(), total])
+	else:
+		_notice(peer, "The smith mends %d things for %d coins" % [wanted.size(), total])
+
+
+## What the carter asks to take someone from one town to another.
+func carter_fare(from, to) -> int:
+	var gap: float = Vector2(to.position.x - from.position.x, to.position.z - from.position.z).length()
+	return maxi(ceili(gap / 100.0 * Balance.CARTER_PER_100), Balance.CARTER_LEAST)
+
+
+## The other towns, nearest first, as rows for the list. The carter goes only
+## to towns the character has walked into.
+func _carter_rows(c: Dictionary, town) -> Array:
+	var rows: Array = []
+	for other in towns:
+		if other == town:
+			continue
+		var gap: float = Vector2(other.position.x - town.position.x, other.position.z - town.position.z).length()
+		var been: bool = other.town_name in c["towns"]
+		rows.append([other.town_name, "%s, %d m %s" % [other.town_name, roundi(gap / 10.0) * 10, compass(town.position, other.position)], carter_fare(town, other), "Ride" if been else "", "" if been else "You have not been there", gap])
+	rows.sort_custom(func(a, b): return a[5] < b[5])
+	return rows.map(func(row): return row.slice(0, 5))
+
+
+func _show_carter(peer: int, c: Dictionary, town) -> void:
+	_send_list(peer, {"title": "The carter of %s" % town.town_name, "action": "carter_do", "rows": _carter_rows(c, town), "hint": "The carter takes you and what you carry to any town you have walked into before. The fare is %d coins for every hundred metres, and %d at the least." % [Balance.CARTER_PER_100, Balance.CARTER_LEAST]})
+
+
+## Server: a player pays the carter and is set down in another town.
+func _carter_do(peer: int, c: Dictionary, town, key: String) -> bool:
+	for i in towns.size():
+		var other = towns[i]
+		if other.town_name != key or other == town:
+			continue
+		if not key in c["towns"]:
+			_notice(peer, "The carter takes nobody to a town they have not walked to")
+			return false
+		if not _charge(peer, c, carter_fare(town, other), "The ride to %s" % key):
+			return false
+		if trades.has(peer):
+			_end_trade(peer, "The trade fell through: one of you rode away")
+		_push_inventory(peer)
+		var to: Vector3 = _spawn_for(peer, i)
+		c["pos"] = to
+		moves[peer] = _fresh_move(to)
+		# Word of where they were may still be on its way.
+		moves[peer]["told"] = Time.get_ticks_msec()
+		var text: String = "The carter sets you down in %s" % key
+		if _is_local(peer):
+			player.carried(to, text)
+		else:
+			cl_carried.rpc_id(peer, to, text)
+		return true
+	return false
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_carried(at: Vector3, text: String) -> void:
+	player.carried(at, text)
+
+
+## Server: show a player a list of things with prices: see hud.show_board.
+func _send_list(peer: int, state: Dictionary) -> void:
+	if _is_local(peer):
+		hud.show_board(state)
+	else:
+		cl_board.rpc_id(peer, state)
 
 
 # --- Notice boards (server) ---------------------------------------------------
@@ -3748,11 +3918,7 @@ func _show_board(peer: int, c: Dictionary, town) -> void:
 	for key in held:
 		if not listed.has(key):
 			rows.append(_hunt_row(held[key], key, " (taken earlier)"))
-	var state := {"town": town.town_name, "rows": rows}
-	if _is_local(peer):
-		hud.show_board(state)
-	else:
-		cl_board.rpc_id(peer, state)
+	_send_list(peer, {"title": "Notice board of %s" % town.town_name, "action": "board_do", "rows": rows, "hint": "New work is posted every day. Things are handed in here; a hunt is taken here, done anywhere, and paid here."})
 
 
 func _hunt_row(job: Dictionary, key: String, more: String) -> Array:
@@ -4129,6 +4295,27 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			if board_of != null and typeof(arg) == TYPE_STRING:
 				_board_do(peer, c, board_of, arg)
 				_show_board(peer, c, board_of)
+		"bank_rent":
+			if _at_service(pos, "bank"):
+				_bank_rent(peer, c)
+				_show_chest(peer, -1)
+		"smith_open":
+			var forge = _town_with(pos, "smith")
+			if forge != null:
+				_show_smith(peer, c, forge)
+		"smith_do":
+			var mender = _town_with(pos, "smith")
+			if mender != null and typeof(arg) == TYPE_STRING:
+				_smith_do(peer, c, arg)
+				_show_smith(peer, c, mender)
+		"carter_open":
+			var wagon = _town_with(pos, "carter")
+			if wagon != null:
+				_show_carter(peer, c, wagon)
+		"carter_do":
+			var leaving = _town_with(pos, "carter")
+			if leaving != null and typeof(arg) == TYPE_STRING and not _carter_do(peer, c, leaving, arg):
+				_show_carter(peer, c, leaving)
 		"town_sell":
 			# arg is [item, how many]: the town buys anything, cheaply.
 			if not _at_service(pos, "exchange") or typeof(arg) != TYPE_ARRAY or arg.size() != 2 or typeof(arg[0]) != TYPE_STRING or typeof(arg[1]) != TYPE_INT:

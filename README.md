@@ -151,6 +151,16 @@ By the banner in every town stands a notice board. **E** reads it. Each town pos
 - A town asks for what its region has: wood, stone, and wolves in the Meadowlands; star bars, frostbloom, and snowcats in the Starfall Peaks. The further out, the more it pays.
 - Each job is paid once to each player, and the board is new the next day. A hunt already taken is still paid on a later day. You may have three hunts in hand at once, across all towns.
 
+### Things to spend coins on
+
+![The carter's list at Southport](docs/carter.png)
+
+Three things in every town take coins and give nothing back to sell. What is paid is gone from the world.
+
+- **The smith,** under a roof at the back of the square. **E** lists what you carry that is worn, and mends it for coins alone: no materials and no bench. The price is what the thing's materials would fetch at the stall, in proportion to how worn it is, and 3 coins at the least: 4 for a stone axe half worn, 134 for an iron pickaxe on its last swing. Mending it yourself still costs half its materials and nothing else. A torch cannot be mended, and nor can anything that is found and not made.
+- **The carter,** beside a wagon across the square from the smith. **E** lists the other towns, nearest first. For 10 coins a hundred metres, 15 at the least, you and what you carry are set down in any town you have walked into before: 26 coins from Southport to Westmere, 138 to Highwatch. The carter goes nowhere you have not been.
+- **A second bank box.** Your box holds 1,000 by weight. At the bank, 120 coins rent a second for seven days, which doubles that; it can be paid up to four weeks ahead. When the rent runs out nothing is lost: what is in the boxes can be taken out, but nothing more goes in until it fits in one.
+
 ### Civilizations
 
 ![A town hall flying its civilization's colour](docs/town-hall.png)
@@ -788,6 +798,8 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-civs` | Self-test for a host and a client together: inviting, ranks, land that keeps others out, a second town, and an alliance |
 | `--test-death` | Self-test: use a chest, wear out and mend a tool, die, and fetch the bag |
 | `--test-places` | Self-test: twenty places, one of each kind in each region, all on dry land in the right region, wrecks on a shore, none within 110 m of another or 70 m of a town; nothing grows through one; a newcomer has heard of the nearest; a strongbox is searched once, not twice, and not from afar, opens what is written there, and leads to the nearest place not yet heard of; a second character finds the same strongbox full; walking up to a place puts it on the map; and nothing is built beside one |
+| `--test-spend` | Self-test: the smith's prices rise with wear and are nothing for a new tool, a torch, or a thing not made; the smithy is walked up to and its list read; mending is refused with too few coins, done for one thing and for all, and not done from across the square; one bank box fills, a second is rented and fills, the rent runs out so that nothing goes in but things come out, and it cannot be paid more than four weeks ahead; the wagon is walked up to and its list read; the carter refuses a town not walked to and a purse too light, then sets the player down in the other town for the fare shown; and walking into a third town adds it to where the carter goes |
+| `--test-ride` | Self-test with two players: the one who joined has the smith mend an axe, rents a second box, and rides to another town without being put back, and the host sees them there with the coins gone |
 | `--test-jobs` | Self-test: a town's board has three jobs that are the same whenever asked and different the next day, and every town's are sound for twenty days; the board is walked up to and read; a job of things to bring is refused with none, paid with enough, and not paid twice; a hunt is taken, not paid early, not helped by a hare, counted to its end, not paid from across the square, and paid at the board; no more than three hunts are held; and the next day's board is new, with earlier hunts still on it |
 | `--test-town` | Self-test: in every town a walker is stopped by the wall between the gateways and not in them; nothing stands where newcomers arrive or where the exchange and the bank are used from; there are six people with six names; grass is kept off the square, the wall, and the roads and nowhere else; and the keeper of the exchange can be walked up to and spoken to twice, saying two different things, which go among what has been said |
 | `--test-talk` | Self-test for two players: a line said aloud is heard by both, cleaned of tabs and spaces; a line to a civilization is refused to somebody with none and heard by its members; a line to the world is heard by all; one who mutes the other hears nothing from them on any channel until they undo it; at 180 m a line said aloud is not heard and a line to the world is; of eight lines sent at once five are passed on; a line of 300 letters is cut to 120; a line typed key by key into the box is sent and the box closes; and the server's word is shown |

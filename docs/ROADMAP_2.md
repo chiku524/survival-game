@@ -824,6 +824,33 @@ The plan above was for each game to send its keys and the server to do the walki
 - **With one player and on one PC only.** That the panel reaches a player who joined was written and not run.
 - Not played by hand.
 
+**Built next, things to spend on:**
+
+- **A smith in every town,** under a roof at the back of the square with a forge and an anvil. E lists what is carried and worn, each with a price, and a last row for all of it. The price is what the thing's materials sell for at the stall, times how worn it is, 3 coins at the least. It asks for no materials, no bench, and no skill, and gives no Crafting experience. Torches and things that have no recipe are not mended.
+- **A carter in every town,** by a wagon and a signpost. E lists the eight other towns, nearest first, with how far and which way each is. For 10 coins a hundred metres, 15 at the least, the player and what they carry are set down where newcomers to that town begin.
+- **The carter goes only where the player has walked.** The server marks a town on the character the first time they are inside its wall. The towns not yet walked to are listed, greyed, with their fares.
+- **A second bank box for rent:** 120 coins for seven days adds 1,000 to the 1,000 the box holds, and can be paid 28 days ahead. The bank's window now says how full the box is and what the rent stands at. When the rent runs out, what is in the box stays and can be taken out, and nothing goes in until it is under 1,000 again.
+- **The coins are gone.** None of the three pays anyone; what is spent leaves the world.
+- **One list for three things.** The notice board, the smith, and the carter share a window: rows with a price and a button.
+- **Two more townsfolk,** the smith and the carter, who say what they do. A town has eight people.
+- The network version is 20.
+- Two new tests, `--test-spend` and `--test-ride`. There are 56 tests.
+- **With two players:** `--test-ride` has a player who joined use all three, so the lists and the bank's terms reach a joined player, and the host sees them in the other town after the ride. This also runs the window the notice board uses for a joined player.
+- The carter's list and the back of the square were looked at in screenshots.
+
+**Known gaps in these:**
+
+- **Whether the prices are right is a guess.** A wolf hunt at the board pays 120 coins; the dearest ride is 138, a week's second box 120, a worn-out iron pickaxe 134. Nobody has played an economy with them. The numbers are in `balance.gd`.
+- **The smith is dear beside mending by hand** (about twice what the half share of materials would sell for) and saves only the walk to a bench and the carrying. Whether anyone uses it is not known.
+- **The carter is a way out of trouble at no risk:** it is in a town, where nothing can hurt, so it does not help anyone flee; but it does let goods cross the island with no danger on the road, which makes carrying things between towns for profit safe once each town has been walked to.
+- **Tame animals are not carried.** What an animal that follows does when its owner is suddenly a kilometre off was not looked at.
+- **No ferry over water and no ride to anywhere but a town.** The roadmap said "a ferry"; the towns are joined by land, so it is a wagon.
+- **Nobody is seen to travel.** The player is in one town and then in the other, with a line of words. There is no ride, no wait, and nothing for others to see but someone gone.
+- **A lapsed second box is never emptied or charged for.** A player can rent for a week, fill both boxes, and leave the goods there for good; they only cannot add to them.
+- **The check that stops a player moving too fast** is given the new place by the server, as it is after dying. In the test with two players the rider was not put back, but tests are let move freely, so that says less than it seems.
+- **Nothing counts what has been spent,** so a host cannot see how many coins the sinks take out against how many the boards and stalls put in.
+- Not played by hand.
+
 ### 2.7 Civilizations and war, second pass (L)
 
 - **New: works that need many hands.** Stone walls, gates, a great forge, each filled by members over time.

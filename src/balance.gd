@@ -299,6 +299,19 @@ const JOB_PREMIUM := 1.5
 const JOB_LEAST := 10
 const JOB_BOUNTY := 0.8
 const JOBS_HELD := 3
+## What the smith charges to mend something worn right through, as a share of
+## what its materials sell for at the stall, and the least for any mending.
+const SMITH_SHARE := 1.0
+const SMITH_LEAST := 3
+## What the carter charges for each hundred metres, and the least fare.
+const CARTER_PER_100 := 10
+const CARTER_LEAST := 15
+## A second bank box: the weight it adds, what it costs, for how many days,
+## and how far ahead it may be paid.
+const BANK_RENT_ROOM := 1000.0
+const BANK_RENT_COINS := 120
+const BANK_RENT_DAYS := 7
+const BANK_RENT_AHEAD := 28
 ## How long a line stays on screen, and how many are shown at once.
 const CHAT_SHOWN_SECONDS := 15.0
 const CHAT_SHOWN := 8

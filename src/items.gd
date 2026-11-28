@@ -519,6 +519,27 @@ static func repair_cost(recipe: Dictionary) -> Dictionary:
 	return cost
 
 
+## The recipe that makes something, or {} if nothing does.
+static func recipe_of(item: String) -> Dictionary:
+	for recipe in RECIPES:
+		if recipe["item"] == item:
+			return recipe
+	return {}
+
+
+## What a town's smith asks to mend something with `left` uses in it, or 0 if
+## it is not worn or is not a thing a smith can mend. The more worn, the more.
+static func mend_price(item: String, left: int) -> int:
+	var most: int = max_uses(item)
+	var recipe: Dictionary = recipe_of(item)
+	if most == 0 or left >= most or recipe.is_empty() or item == "Torch":
+		return 0
+	var worth := 0
+	for part in recipe["cost"]:
+		worth += value_of(part) * int(recipe["cost"][part])
+	return maxi(ceili(worth * Balance.SMITH_SHARE * (most - left) / most), Balance.SMITH_LEAST)
+
+
 ## True for goods that can be sold at the exchange: anything but coins and
 ## things that wear out.
 static func tradeable(item: String) -> bool:

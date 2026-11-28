@@ -262,8 +262,13 @@ func cl_bag_remove(_id: int) -> void:
 	pass
 
 
-func cl_chest(_id: int, _items: Dictionary, _title: String) -> void:
+func cl_chest(_id: int, _items: Dictionary, _title: String, _more: Dictionary) -> void:
 	pass
+
+
+func cl_carried(to: Vector3, _text: String) -> void:
+	here = to
+	goal = here
 
 
 func cl_exchange(_state: Dictionary) -> void:

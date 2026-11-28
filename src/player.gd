@@ -714,7 +714,7 @@ func _interact() -> void:
 			return
 		if obj.has_method("town_service"):
 			if hit["distance"] <= REACH + 1.0:
-				world.request({"exchange": "exchange_open", "bank": "chest_open", "board": "board_open"}[obj.town_service()], -1)
+				world.request({"exchange": "exchange_open", "bank": "chest_open", "board": "board_open", "smith": "smith_open", "carter": "carter_open"}[obj.town_service()], -1)
 			return
 		if obj.has_method("bag_id"):
 			if hit["distance"] <= REACH + 1.0:
@@ -1135,6 +1135,16 @@ func respawned(at: Vector3, reason: String) -> void:
 	blocking = false
 	stop_fishing("", false)
 	show_message((reason + " You wake up, rested").strip_edges() if reason != "" else "")
+
+
+## The server has set this player down somewhere else: a ride between towns.
+func carried(at: Vector3, text: String) -> void:
+	global_position = at
+	velocity = Vector3.ZERO
+	stop_fishing("", false)
+	if hud.menu_open:
+		hud.close_menu()
+	show_message(text)
 
 
 ## The server did not accept where this game said the player was.

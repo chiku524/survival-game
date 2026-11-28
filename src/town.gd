@@ -1,7 +1,7 @@
 extends Node3D
 ## A market town: a palisade with four gates round a paved square, with the
-## exchange stall and the bank on it, houses, stalls, a well, and the people
-## who live there. Inside the wall nothing can be hurt, built, or taken apart.
+## exchange stall, the bank, a smithy and a carter's wagon on it, houses,
+## stalls, a well, and the people who live there. Inside the wall nothing can be hurt, built, or taken apart.
 ## Everything is laid out from the town's name, so every game agrees.
 
 const Mat := preload("res://src/materials.gd")
@@ -22,6 +22,8 @@ var town_name := ""
 var exchange: StaticBody3D
 var bank: StaticBody3D
 var board: StaticBody3D
+var smith: StaticBody3D
+var carter: StaticBody3D
 ## The people of the town, each a body to walk up to.
 var folk: Array = []
 var terrain
@@ -67,6 +69,9 @@ func setup(title: String, ground) -> void:
 	bank = _service("bank", Vector3(6.0, 0.0, 0.0))
 	# The notice board faces whoever arrives.
 	board = _service("board", Vector3(0.0, 0.0, 4.0))
+	# Two that cost coins, at the back of the square.
+	smith = _service("smith", Vector3(-6.2, 0.0, -5.2))
+	carter = _service("carter", Vector3(6.6, 0.0, -5.4))
 
 	_build_wall()
 	_build_paving()
@@ -119,6 +124,19 @@ func setup(title: String, ground) -> void:
 		"Wolves keep near their den by day and range far at night.",
 		"Found a civilization and you can build in stone, and call a piece of land your own.",
 		"The board by the banner has work on it, new every day. The town pays better than the stall does."])
+	_person(names[6], "the smith", Vector3(-4.3, 0.0, -4.2), PI, [
+		"Whatever is worn, I mend for coin. No bench of yours, no bars of yours.",
+		"Mend a thing yourself and it costs half of what it took to make. I ask more, and nothing else.",
+		"A tool that breaks is gone. One that is only worn can be made new."])
+	_person(names[7], "the carter", Vector3(8.7, 0.0, -3.9), PI, [
+		"I go to every town, but I take nobody to one they have not walked to first.",
+		"The fare goes by the road: ten coins for every hundred paces.",
+		"What you carry rides with you."])
+
+
+## One of the things to use here, by its kind.
+func service(kind: String) -> StaticBody3D:
+	return {"exchange": exchange, "bank": bank, "board": board, "smith": smith, "carter": carter}[kind]
 
 
 ## A point on the ground, measured from the middle of the town.

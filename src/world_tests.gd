@@ -67,6 +67,10 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_town(shot_path)
 	elif on["jobs"]:
 		_test_jobs(shot_path)
+	elif on["spend"]:
+		_test_spend(shot_path)
+	elif on["ride"]:
+		_test_ride()
 	elif on["places"]:
 		_test_places(shot_path)
 	elif on["house"]:
@@ -591,6 +595,200 @@ func _test_civ(shot_path: String) -> void:
 ## whenever it is asked and different the next day. Things are handed in for
 ## coins, once; a hunt is taken, counted as the animals die, and paid at the
 ## board; and nothing is paid to somebody who is not standing at it.
+## `--test-spend` has the smith mend things, rents a second bank box and lets
+## the rent run out, and rides with the carter.
+func _test_spend(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var town = towns[0]
+	var c: Dictionary = _char(1)
+	var coins := func() -> int:
+		return int(c["inventory"].get("Coins", 0))
+	var pause := func() -> void:
+		await get_tree().create_timer(0.3).timeout
+	# Stand in front of something, looking a little down at it.
+	var face := func(thing: Node3D, back: float) -> void:
+		hud.close_menu()
+		_test_go(thing.global_position + Vector3(0.0, 0.0, back))
+		player.rotation.y = 0.0
+		player.camera.rotation.x = -0.6
+		await get_tree().create_timer(0.8).timeout
+	var axe: int = Items.max_uses("Stone Axe")
+	var pick: int = Items.max_uses("Iron Pickaxe")
+	print("TEST prices: a stone axe half worn %d, nearly gone %d, new %d; an iron pickaxe half worn %d; a torch %d; a pearl %d" % [Items.mend_price("Stone Axe", axe / 2), Items.mend_price("Stone Axe", 1), Items.mend_price("Stone Axe", axe), Items.mend_price("Iron Pickaxe", pick / 2), Items.mend_price("Torch", 5), Items.mend_price("Pearl", 0)])
+
+	if shot_path != "":
+		# The back of the square, where the smithy and the wagon stand.
+		_test_go(town.position + Vector3(0.0, 0.0, 1.5))
+		player.rotation.y = 0.0
+		player.camera.rotation.x = -0.12
+		await get_tree().create_timer(1.2).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-square.png"))
+
+	# The smith.
+	request("test_set", {"Stone Axe": 1, "Iron Pickaxe": 1, "Bow": 1, "Coins": 2})
+	request("test_wear", {"Stone Axe": axe / 2, "Iron Pickaxe": 1})
+	await face.call(town.smith, 1.8)
+	var asked: String = player.prompt
+	player._interact()
+	await pause.call()
+	var rows: Array = hud.board_state["rows"]
+	print("TEST smith: prompt='%s' open=%s title='%s' rows=%s" % [asked, hud.board_panel.visible, hud.board_title.text, rows.map(func(r): return "%s/%d/%s/%s" % [r[1], r[2], r[3], r[4]])])
+	request("smith_do", "Stone Axe")
+	await pause.call()
+	var short: String = player.message
+	c["inventory"]["Coins"] = 500
+	request("smith_do", "Stone Axe")
+	await pause.call()
+	var one: String = player.message
+	var after_one: int = coins.call()
+	var axe_new: bool = not c["wear"].has("Stone Axe") and c["wear"].has("Iron Pickaxe")
+	request("test_wear", {"Bow": 40})
+	request("smith_do", "all")
+	await pause.call()
+	var all: String = player.message
+	var after_all: int = coins.call()
+	var none_worn: bool = c["wear"].is_empty()
+	var list_now: int = hud.board_state["rows"].size()
+	# Not from the far side of the square.
+	request("test_wear", {"Bow": 40})
+	var here: Vector3 = player.global_position
+	_test_go(here + Vector3(0.0, 0.0, 14.0))
+	request("smith_do", "Bow")
+	await pause.call()
+	print("TEST mended: with 2 coins '%s'; with 500 '%s' coins to %d, axe as new and pickaxe not=%s; all '%s' coins to %d, nothing worn=%s, rows left %d; from 14 m off coins %d" % [short, one, after_one, axe_new, all, after_all, none_worn, list_now, coins.call() - after_all])
+
+	# The bank's second box.
+	var stone: float = Items.weight_of("Stone")
+	request("test_set", {"Stone": 1000, "Coins": 300})
+	await face.call(town.bank, 3.0)
+	request("chest_open", -1)
+	await pause.call()
+	var offer: String = "%s [%s]" % [hud.chest_rent_text.text, hud.chest_rent_button.text]
+	request("chest_put", [-1, "Stone", 1000])
+	await pause.call()
+	var first: float = int(c["bank"].get("Stone", 0)) * stone
+	request("bank_rent", -1)
+	await pause.call()
+	var rented: String = player.message
+	var rent_coins: int = coins.call()
+	request("chest_put", [-1, "Stone", 1000])
+	await pause.call()
+	var second: float = int(c["bank"].get("Stone", 0)) * stone
+	var terms: String = hud.chest_rent_text.text
+	print("TEST box: offered '%s'; one box took %d by weight; renting '%s' coins 300 to %d; two took %d; then '%s'" % [offer, roundi(first), rented, rent_coins, roundi(second), terms])
+	day += 8
+	request("test_set", {"Stone": 5, "Coins": 1000})
+	request("chest_open", -1)
+	await pause.call()
+	var lapsed: String = "%s [%s]" % [hud.chest_rent_text.text, hud.chest_rent_button.text]
+	request("chest_put", [-1, "Stone", 1])
+	await pause.call()
+	var full: String = player.message
+	request("chest_take", [-1, "Stone", 10])
+	await pause.call()
+	var taken: int = player.count("Stone")
+	var asked_for := 0
+	for i in 6:
+		request("bank_rent", -1)
+		await pause.call()
+		asked_for += 1
+		if player.message.ends_with("already"):
+			break
+	print("TEST lapsed: eight days on '%s'; one more stone '%s'; ten taken out, carrying %d; paid ahead %d times for %d coins, then '%s'" % [lapsed, full, taken, asked_for - 1, 1000 - coins.call(), player.message])
+
+	# The carter.
+	await face.call(town.carter, 2.3)
+	asked = player.prompt
+	player._interact()
+	await pause.call()
+	rows = hud.board_state["rows"]
+	print("TEST carter: prompt='%s' title='%s' rows=%s; been to %s" % [asked, hud.board_title.text, rows.map(func(r): return "%s/%d/%s/%s" % [r[1], r[2], r[3], r[4]]), c["towns"]])
+	var far = towns.filter(func(t): return t.town_name == "Highwatch")[0]
+	var near = towns.filter(func(t): return t.town_name == "Westmere")[0]
+	request("carter_do", "Westmere")
+	var stranger: String = player.message
+	# As if they had walked there once.
+	c["towns"].append("Westmere")
+	c["inventory"]["Coins"] = 5
+	request("carter_do", "Westmere")
+	var poor: String = player.message
+	c["inventory"]["Coins"] = 500
+	request("carter_open")
+	await pause.call()
+	if shot_path != "":
+		await get_tree().create_timer(0.5).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path)
+	var put_back: int = corrections
+	request("carter_do", "Westmere")
+	var set_down: String = player.message
+	await get_tree().create_timer(1.0).timeout
+	print("TEST rode: unknown town '%s'; with 5 coins '%s'; with 500 '%s', now in '%s', %.0f m from where they were, fare %d of %d, panel open=%s, put back %d times; to %s would be %d" % [stranger, poor, set_down, town_at(player.global_position), player.global_position.distance_to(town.carter.global_position), 500 - coins.call(), carter_fare(town, near), hud.menu_open, corrections - put_back, far.town_name, carter_fare(town, far)])
+	# Walking into a town is what makes the carter go there.
+	var east = towns.filter(func(t): return t.town_name == "Eastwick")[0]
+	_test_go(east.position + Vector3(3.0, 0.0, 3.0))
+	await get_tree().create_timer(1.0).timeout
+	await face.call(east.carter, 2.3)
+	request("carter_open")
+	await pause.call()
+	print("TEST walked: been to %s; from %s the carter goes to %s" % [c["towns"], east.town_name, hud.board_state["rows"].filter(func(r): return r[3] == "Ride").map(func(r): return r[0])])
+	get_tree().quit()
+
+
+## `--test-ride`, with two players: the one who joined has the smith mend an
+## axe, rents a second box, and rides to another town, and the host sees it.
+func _test_ride() -> void:
+	while remote_players.is_empty():
+		await get_tree().create_timer(0.2).timeout
+	var began: int = Time.get_ticks_msec()
+	var until := func(t: float) -> void:
+		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
+	var other: int = remote_players.keys()[0]
+	var town = towns[0]
+	await until.call(1.0)
+	request("test_set", {"Stone Axe": 1, "Coins": 400})
+	request("test_wear", {"Stone Axe": 10})
+	await until.call(2.5)
+	if is_host:
+		# As if the other had walked to Westmere once.
+		_char(other)["towns"].append("Westmere")
+		await until.call(15.0)
+		var them: Dictionary = _char(other)
+		print("TEST seen: the other is in '%s' with %d coins, an axe worn=%s, a box paid for %d days" % [town_at(player_position(other)), int(them["inventory"].get("Coins", 0)), them["wear"].has("Stone Axe"), int(them.get("bank_rent", 0)) - cal_day()])
+		await until.call(17.5)
+		get_tree().quit()
+		return
+	_test_go(town.smith.global_position + Vector3(0.0, 0.0, 2.0))
+	await until.call(4.0)
+	request("smith_open")
+	await until.call(5.0)
+	var title: String = hud.board_title.text
+	var rows: Array = hud.board_state.get("rows", [])
+	request("smith_do", "Stone Axe")
+	await until.call(6.0)
+	print("TEST smith: title='%s' rows=%d message='%s' worn after=%s rows after=%d" % [title, rows.size(), player.message, player.wear.has("Stone Axe"), hud.board_state.get("rows", []).size()])
+	hud.close_menu()
+	_test_go(town.bank.global_position + Vector3(0.0, 0.0, 3.0))
+	await until.call(7.5)
+	request("chest_open", -1)
+	await until.call(8.5)
+	var offer: String = hud.chest_rent_text.text
+	request("bank_rent", -1)
+	await until.call(9.5)
+	print("TEST box: offered '%s'; message '%s'; then '%s'" % [offer, player.message, hud.chest_rent_text.text])
+	hud.close_menu()
+	_test_go(town.carter.global_position + Vector3(0.0, 0.0, 2.3))
+	await until.call(11.0)
+	request("carter_open")
+	await until.call(12.0)
+	var rides: Array = hud.board_state.get("rows", []).filter(func(r): return r[3] == "Ride").map(func(r): return r[0])
+	var put_back: int = corrections
+	request("carter_do", "Westmere")
+	await until.call(14.0)
+	print("TEST rode: could ride to %s; now in '%s'; coins %d; panel open=%s; put back %d times" % [rides, town_at(player.global_position), player.count("Coins"), hud.menu_open, corrections - put_back])
+	await until.call(17.0)
+	get_tree().quit()
+
+
 func _test_jobs(shot_path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	var town = towns[0]

@@ -56,6 +56,10 @@ var sign_box: LineEdit
 var board_panel: Control
 var board_title: Label
 var board_list: VBoxContainer
+var board_hint: Label
+var chest_rent: HBoxContainer
+var chest_rent_text: Label
+var chest_rent_button: Button
 var board_state := {}
 ## Talking: the lines heard lately, the box for typing one, and who hears it.
 var chat_log: VBoxContainer
@@ -439,10 +443,15 @@ func open_panel(panel: Control) -> void:
 
 
 ## The server has sent what is in a chest: show it beside what you carry.
-func show_chest(id: int, items: Dictionary, title: String = "Chest") -> void:
+## `more` is what the bank has to say about renting a second box.
+func show_chest(id: int, items: Dictionary, title: String = "Chest", more: Dictionary = {}) -> void:
 	if id != chest_id and menu_open:
 		close_menu()
 	chest_title.text = title
+	chest_rent.visible = not more.is_empty()
+	if not more.is_empty():
+		chest_rent_text.text = more["text"]
+		chest_rent_button.text = more["button"]
 	chest_id = id
 	chest_items = items
 	menu_open = true
@@ -484,6 +493,17 @@ func _build_chest() -> void:
 	for heading in ["You carry", "Stored here"]:
 		chest_columns.append(Ui.list(Ui.column(columns, heading), Vector2(390.0, 420.0)))
 	Ui.hint(box, "Store or take one at a time, or all at once. What is stored stays here when you die.")
+	chest_rent = HBoxContainer.new()
+	chest_rent.add_theme_constant_override("separation", 14)
+	chest_rent.visible = false
+	box.add_child(chest_rent)
+	chest_rent_text = Label.new()
+	chest_rent_text.custom_minimum_size = Vector2(620.0, 0.0)
+	chest_rent_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	chest_rent_text.add_theme_color_override("font_color", Ui.ACCENT)
+	chest_rent.add_child(chest_rent_text)
+	chest_rent_button = Ui.small(chest_rent, "Rent", func(): player.world.request("bank_rent", -1))
+	chest_rent_button.custom_minimum_size = Vector2(170.0, 36.0)
 
 
 ## Grey out what the player cannot make right now, and say why.
@@ -807,7 +827,8 @@ func chat_add(channel: int, speaker: String, text: String) -> void:
 		old.queue_free()
 
 
-## A town's notice board: what it wants done, and what it pays.
+## A list of things a town offers, each with a price in coins and a button:
+## the notice board's work, the smith's mending, the carter's rides.
 func _build_board() -> void:
 	var box := Ui.window(self, "Notice board", toggle_menu)
 	board_panel = box.get_meta("root")
@@ -816,18 +837,27 @@ func _build_board() -> void:
 	board_list.add_theme_constant_override("separation", 10)
 	board_list.custom_minimum_size = Vector2(640.0, 0.0)
 	box.add_child(board_list)
-	Ui.hint(box, "New work is posted every day. Things are handed in here; a hunt is taken here, done anywhere, and paid here.", 640.0)
+	board_hint = Ui.hint(box, "", 640.0)
 
 
-## The server says what is on the board the player is reading.
+## The server says what is on the board the player is reading, or what the
+## smith or the carter asks. `state` has a title, rows, a hint, the request a
+## row's button sends, and what to say when there are no rows.
 func show_board(state: Dictionary) -> void:
 	board_state = state
 	if not board_panel.visible:
 		open_panel(board_panel)
-	board_title.text = "Notice board of %s" % state["town"]
+	board_title.text = state["title"]
+	board_hint.text = state["hint"]
+	var action: String = state["action"]
 	for old in board_list.get_children():
 		board_list.remove_child(old)
 		old.queue_free()
+	if state["rows"].is_empty():
+		var none := Label.new()
+		none.text = state.get("empty", "")
+		none.add_theme_color_override("font_color", Ui.DIM)
+		board_list.add_child(none)
 	for entry in state["rows"]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 14)
@@ -835,7 +865,7 @@ func show_board(state: Dictionary) -> void:
 		var what := Label.new()
 		what.text = entry[1]
 		what.custom_minimum_size = Vector2(250.0, 0.0)
-		what.add_theme_color_override("font_color", Color.WHITE if entry[3] != "" or entry[4] != "Paid" else Ui.DIM)
+		what.add_theme_color_override("font_color", Ui.DIM if entry[3] == "" and entry[4] in ["Paid", "You have not been there"] else Color.WHITE)
 		row.add_child(what)
 		var pay := Label.new()
 		pay.text = "%d coins" % entry[2]
@@ -844,12 +874,12 @@ func show_board(state: Dictionary) -> void:
 		row.add_child(pay)
 		var note := Label.new()
 		note.text = entry[4]
-		note.custom_minimum_size = Vector2(150.0, 0.0)
+		note.custom_minimum_size = Vector2(170.0, 0.0)
 		note.add_theme_color_override("font_color", Ui.DIM)
 		row.add_child(note)
 		if entry[3] != "":
 			var key: String = entry[0]
-			Ui.small(row, entry[3], func(): player.world.request("board_do", key)).custom_minimum_size = Vector2(110.0, 36.0)
+			Ui.small(row, entry[3], func(): player.world.request(action, key)).custom_minimum_size = Vector2(110.0, 36.0)
 
 
 ## The box for writing on a sign.
