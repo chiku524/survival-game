@@ -245,6 +245,10 @@ const TABLE_FOOD := 1.25
 const TABLE_MEAL := 1.25
 ## The most letters a sign holds.
 const SIGN_LETTERS := 24
+## What a place's strongbox holds in coins, for each tier of its region, and
+## the Foraging experience for searching one in the first region.
+const PLACE_COINS := 30
+const PLACE_XP := 60.0
 ## How many pieces one player can have standing outside claimed land, and how
 ## many more each Building level after the first allows.
 const WILD_PIECES := 60

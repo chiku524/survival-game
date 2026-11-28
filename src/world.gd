@@ -29,6 +29,7 @@ const Items := preload("res://src/items.gd")
 const Skills := preload("res://src/skills.gd")
 const BagScript := preload("res://src/bag.gd")
 const TownScript := preload("res://src/town.gd")
+const PlaceScript := preload("res://src/place.gd")
 const CivScript := preload("res://src/civs.gd")
 const CombatScript := preload("res://src/combat.gd")
 const Settings := preload("res://src/settings.gd")
@@ -244,6 +245,11 @@ var torch_time := {}
 var next_bag_id := 1
 ## The market towns, as nodes.
 var towns: Array = []
+## Places to find, the same in every game, and the name of the one the
+## player at this game is standing at.
+var places: Array = []
+var place_near := ""
+var place_timer := 0.0
 ## Server: offers waiting at the exchange, by offer id. Each is
 ## {id, key, kind ("sell" or "buy"), item, amount, price}.
 var offers := {}
@@ -324,6 +330,7 @@ func _ready() -> void:
 	var test_farm := false
 	var test_meals := false
 	var test_wilds := false
+	var test_places := false
 	var test_house := false
 	var third_view := false
 	var test_speed := false
@@ -417,6 +424,8 @@ func _ready() -> void:
 			test_meals = true
 		elif arg == "--test-wilds":
 			test_wilds = true
+		elif arg == "--test-places":
+			test_places = true
 		elif arg == "--test-house":
 			test_house = true
 		elif arg.begins_with("--password="):
@@ -473,6 +482,7 @@ func _ready() -> void:
 
 	# Everything placed with `rng` must happen in the same order in every game.
 	_build_towns()
+	_build_places()
 	civ = CivScript.new()
 	civ.world = self
 	combat = CombatScript.new()
@@ -548,7 +558,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -584,12 +594,13 @@ func _ready() -> void:
 			var mine: Dictionary = _enter(1, local_name, my_key)
 			player.global_position = mine["pos"] if mine["has_pos"] else mine["spawn"]
 			player.set_inventory(mine["inventory"], {}, mine["wear"])
+			_set_found(mine["found"])
 			player.skills = mine["skills"]
 		civ.push()
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -638,8 +649,11 @@ func _process(delta: float) -> void:
 		_update_sky()
 		var land: Dictionary = claim_at(player.global_position)
 		var place: String = terrain.REGION_NAME[maxi(player.region, 1)]
+		_near_places(delta)
 		if player.town != "":
 			place = player.town + " (safe)"
+		elif place_near != "":
+			place = place_near
 		elif not land.is_empty():
 			place = "Land of %s" % land["name"]
 		var where: String = "%s   facing %s" % [place, player.heading()]
@@ -929,6 +943,9 @@ func relation_text(a: int, b: int) -> String:
 func site_problem(kind: String, pos: Vector3, mine: int) -> String:
 	if town_at(pos, 3.0) != "":
 		return "Nothing can be built in a town"
+	var found = place_at(pos, PlaceScript.KEEP_CLEAR)
+	if found != null:
+		return "Nothing can be built at %s" % found.title
 	var land: Dictionary = claim_at(pos)
 	if not land.is_empty() and land["id"] != mine:
 		return "This land belongs to %s" % land["name"]
@@ -998,6 +1015,118 @@ func cl_civs(public: Dictionary) -> void:
 @rpc("authority", "call_remote", "reliable")
 func cl_civ(state: Dictionary, open: bool) -> void:
 	hud.civ.show_state(state, open)
+
+
+## Set out the places to find: one of each kind in each region. The spots
+## are picked with a generator of their own from a fixed start, so every
+## game agrees and nothing else placed by chance is disturbed.
+func _build_places() -> void:
+	var pick := RandomNumberGenerator.new()
+	pick.seed = 90417
+	var start: Vector2 = terrain.start_point()
+	var band: float = terrain.SIZE * 0.6 / terrain.REGIONS
+	for region in range(1, terrain.REGIONS + 1):
+		for kind in PlaceScript.KINDS:
+			var best := Vector2.ZERO
+			var best_score: float = INF
+			for attempt in 400:
+				var far: float = (region - 1 + pick.randf_range(0.1, 0.9)) * band
+				var a: float = pick.randf() * TAU
+				var at: Vector2 = start + Vector2(cos(a), sin(a)) * far
+				var score: float = _place_score(kind, at, region)
+				if score < best_score:
+					best_score = score
+					best = at
+			var turn: float = pick.randf() * TAU
+			if best_score >= 400.0:
+				continue
+			var place = PlaceScript.new()
+			add_child(place)
+			place.position = Vector3(best.x, terrain.height_at(best.x, best.y), best.y)
+			place.rotation.y = turn
+			place.setup(places.size(), kind, region, terrain)
+			places.append(place)
+
+
+## How poor a spot is for a place of this kind: under 400 will do, and less
+## is better. A wreck wants a shore; the others want dry and fairly level
+## ground.
+func _place_score(kind: String, at: Vector2, region: int) -> float:
+	if at.length() > terrain.SIZE * (0.48 if kind == "wreck" else 0.4) or terrain.region_at(at.x, at.y) != region or at.distance_to(terrain.start_point()) < 50.0:
+		return 1000.0
+	for town in towns:
+		if Vector2(town.position.x, town.position.z).distance_to(at) < 70.0:
+			return 1000.0
+	for other in places:
+		if Vector2(other.position.x, other.position.z).distance_to(at) < 110.0:
+			return 1000.0
+	var middle: float = terrain.height_at(at.x, at.y)
+	var low: float = middle
+	var high: float = middle
+	var wet := false
+	for n in 8:
+		var b: float = n * TAU / 8.0
+		var h: float = terrain.height_at(at.x + cos(b) * 4.5, at.y + sin(b) * 4.5)
+		low = minf(low, h)
+		high = maxf(high, h)
+		wet = wet or terrain.height_at(at.x + cos(b) * 12.0, at.y + sin(b) * 12.0) < terrain.water_level - 0.2
+	if kind == "wreck":
+		if middle < terrain.water_level + 0.25 or middle > terrain.water_level + 1.3 or low < terrain.water_level + 0.05 or not wet:
+			return 500.0
+		return high - low
+	if low < terrain.water_level + 1.8 or high > 22.0:
+		return 1000.0
+	return high - low
+
+
+## The place at a spot, or null.
+func place_at(point: Vector3, reach: float):
+	for place in places:
+		if Vector2(place.position.x - point.x, place.position.z - point.z).length() < reach:
+			return place
+	return null
+
+
+## What is in a place's strongbox: coins, and goods of its region.
+func place_loot(kind: String, tier: int) -> Dictionary:
+	var loot := {"Coins": Balance.PLACE_COINS * tier}
+	match kind:
+		"camp":
+			loot["Dried Meat"] = 2 + tier
+			loot["Leather"] = 2 * tier
+		"ruin":
+			loot["Stone" if tier == 1 else Items.BAR[tier]] = 12 if tier == 1 else 3
+		"wreck":
+			loot[Items.WOOD[tier]] = 10
+			loot["Fiber"] = 8
+		"hollow":
+			loot[Items.ORE[tier]] = 10 if tier == 1 else 6
+			loot["Hide"] = 3
+	return loot
+
+
+## This game: say so when the player walks into a place, once each visit.
+func _near_places(delta: float) -> void:
+	place_timer -= delta
+	if place_timer > 0.0:
+		return
+	place_timer = 0.5
+	var place = place_at(player.global_position, PlaceScript.NEAR)
+	var now: String = place.title if place != null else ""
+	if now != "" and now != place_near:
+		player.show_message("%s, %s" % [now, PlaceScript.WORDS[place.kind]], 4.0)
+	place_near = now
+
+
+## This game: which places the player here has searched.
+func _set_found(names: Array) -> void:
+	for place in places:
+		place.searched = place.title in names
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_found(names: Array) -> void:
+	_set_found(names)
 
 
 ## Put each town on the nearest fairly level ground to where it is meant to
@@ -1486,7 +1615,7 @@ func _admit(id: int, clean: String, key: String) -> void:
 	var dropped: Array = []
 	for bag in bags.values():
 		dropped.append([bag.id, bag.position, bag.label])
-	var you := {"inventory": c["inventory"], "wear": c["wear"], "bags": dropped, "skills": c["skills"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
+	var you := {"inventory": c["inventory"], "wear": c["wear"], "bags": dropped, "skills": c["skills"], "found": c["found"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
 	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "shown": shown, "built": built, "tamed": tamed, "rain": raining, "you": you, "civs": civ.public()})
 	for plot in plots.values():
 		cl_plot.rpc_id(id, plot.id, plot.planted, plot.growth, plot.wet > 0.0)
@@ -1526,6 +1655,7 @@ func cl_world_state(state: Dictionary) -> void:
 	player.global_position = you["pos"] if you["has_pos"] else you["spawn"]
 	player.set_inventory(you["inventory"], {}, you["wear"])
 	player.skills = you["skills"]
+	_set_found(you.get("found", []))
 	for entry in you["bags"]:
 		cl_bag_add(entry[0], entry[1], entry[2])
 	var needs: Array = you["needs"]
@@ -2750,6 +2880,8 @@ func _enter(peer: int, player_name: String, key: String) -> Dictionary:
 	for part in ["wear", "bank", "bank_wear", "collect"]:
 		if not c.has(part):
 			c[part] = {}
+	if not c.has("found"):
+		c["found"] = []
 	c["sheltered"] = false
 	c["shelter_timer"] = 0.0
 	c["stamina"] = 100.0
@@ -3402,6 +3534,24 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				_end_fishing(peer, "You can't fish there")
 		"fish_stop":
 			fishers.erase(peer)
+		"search":
+			# arg is the name of the place whose strongbox is searched.
+			if typeof(arg) != TYPE_STRING:
+				return
+			for place in places:
+				if place.title != arg or pos.distance_to(place.cache.global_position) > 6.0:
+					continue
+				if arg in c["found"]:
+					_notice(peer, "You have already searched here")
+					return
+				c["found"].append(arg)
+				_grant_all(peer, place_loot(place.kind, place.tier))
+				_xp(peer, "Foraging", Balance.PLACE_XP * Skills.TIER_XP[place.tier])
+				_notice(peer, "You search the strongbox at %s" % place.title)
+				if _is_local(peer):
+					_set_found(c["found"])
+				else:
+					cl_found.rpc_id(peer, c["found"])
 		"fish_done":
 			# The keys must be the ones asked for, and in time.
 			var f = fishers.get(peer)

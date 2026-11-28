@@ -301,6 +301,19 @@ There are five tiers of material:
 - **Fish:** half the time you hook the best fish your Fishing level allows and your rod will hold. Better fish ask for more keys with less time for each.
 - **Rods:** the plain fishing rod holds only the plainest fish. A copper, iron, cobalt, or star rod, made at a workbench from one bar, three of that tier's wood, and three fiber, holds the fish of its tier and below, and lasts longer: 60 casts for the plain rod, 100 for copper, up to 350 for star.
 
+### Places to find
+
+![A wreck on a lake shore, with its strongbox](docs/wreck.png)
+
+Twenty places are set out across the island, the same in every game: an old camp, a ruin, a wreck, and a hollow under great stones in each of the five regions. Walking into one shows its name, and the clock shows it while you are there.
+
+- **The strongbox:** each place has one. Aim at it and press **E** to search it. It holds coins, 30 for each tier of its region, and goods of that region: dried meat and leather at a camp, stone or metal bars at a ruin, wood and fiber at a wreck, ore and hides in a hollow. Searching also trains Foraging.
+- **Once each:** every player can search every strongbox once. Nobody can empty one before you.
+- **The map** marks the places you have searched, by name.
+- Nothing can be built within 14 m of a place.
+
+![A ruin in the Meadowlands](docs/ruin.png)
+
 ### Fishing
 
 ![Fishing: press the keys in order](docs/fishing.png)
@@ -634,6 +647,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-war` | Self-test for a host and a client together: blows, blocking, arrows, where fighting is refused, a declared war, and a town hall broken down |
 | `--test-civs` | Self-test for a host and a client together: inviting, ranks, land that keeps others out, a second town, and an alliance |
 | `--test-death` | Self-test: use a chest, wear out and mend a tool, die, and fetch the bag |
+| `--test-places` | Self-test: twenty places, one of each kind in each region, all on dry land in the right region, wrecks on a shore, none within 110 m of another or 70 m of a town; a strongbox is searched once, not twice, and not from afar; and nothing is built beside one |
 | `--test-wilds` | Self-test: a chest in the wilds opens for its builder and their civilization and for nobody else, who cannot take it apart either; and with room for two more pieces a third is refused until one is taken apart |
 | `--test-skills` | Self-test: check that better trees and ore are locked, then smelt a bar and make a copper axe |
 | `--test-cheat` | Self-test: ask the server for things the character cannot pay for |

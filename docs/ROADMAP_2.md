@@ -544,6 +544,31 @@ The plan above was for each game to send its keys and the server to do the walki
 
 **Done when:** a player sets out with no errand and comes back with a story.
 
+**Built so far, places to find:**
+
+- **Twenty places**, one old camp, one ruin, one wreck, and one hollow under great stones in each region, each with a name of its own. They are set out by a generator with a fixed start that nothing else uses, so every game agrees and nothing that was placed before has moved. A spot is the most level of 400 tried in the region's ring: dry ground for three kinds and a shore with water within 12 m for a wreck, 70 m clear of towns and 110 m of each other.
+- **A strongbox at each**, searched once by each player. It gives 30 coins for each tier of the region and goods of the region by kind, and Foraging experience. What a player has searched is kept with their character.
+- **Told on arrival:** a message with the place's name and kind within 32 m, and its name in the clock while there. The map marks the places a player has searched.
+- **Nothing can be built** within 14 m of one, so a strongbox cannot be walled in.
+- The network version is 9.
+- A new test, `--test-places`, counts them by region and kind, checks none is in the wrong region or in the water and that wrecks are on a shore, searches a strongbox by aiming and pressing E, searches it again, tries another from far away, and tries to build beside it. There are 45 tests.
+- All four kinds were looked at in screenshots in the first region.
+
+**Known gaps in these:**
+
+- **There are no caves.** The ground is a height map and cannot be hollowed, so the fourth kind is great stones leaning together under a capstone, which a player walks into. It is plain flat-sided blocks.
+- **Trees, rocks, and bushes grow through them.** Places are set out without clearing what grows; the ruin in the picture has a tree in it. Animals wander through too.
+- **Twenty is few for a map 2.5 km across**, and each is one strongbox. There is nothing to fight, read, or work out at any of them, so it is a walk and a reward and not yet a story.
+- **Nothing leads a player to one.** They are found by walking past within sight. The map shows only those already searched; uncovering the map is a later item.
+- **The same five shapes.** A camp in the Meadowlands is the camp in the Starfall Peaks with a different name; only what is in the strongbox differs.
+- The goods are ordinary ones. Things that can only be found are a later item.
+- On sloping ground pieces stand at the height of the ground under each, so a wall can step. The spots are the most level found, and only the first region's were looked at.
+- A wreck inland is on a lake shore, not the sea, as the one in the picture is; a small boat is what it is drawn as.
+- Each player can search each once for ever. Nothing comes back, so twenty strongboxes is all there is for a character.
+- The message on arrival was seen in the screenshots; the map's markers were not looked at.
+- A second player's own count was not tested: one player searched one strongbox.
+- Not played by hand.
+
 ### 2.6 Towns that live (M)
 
 - **New: talking.** Chat nearby, to your civilization, and to the world, with a way to mute someone.

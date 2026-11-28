@@ -315,6 +315,14 @@ class MapView extends Control:
 			draw_string_outline(font, at + Vector2(8.0, 5.0), town.town_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color.BLACK)
 			draw_string(font, at + Vector2(8.0, 5.0), town.town_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.92, 0.6))
 
+		# The places you have found and searched.
+		for place in world.places:
+			if place.searched:
+				var at: Vector2 = spot(place.position.x, place.position.z)
+				draw_colored_polygon(PackedVector2Array([at + Vector2(0.0, -5.0), at + Vector2(5.0, 0.0), at + Vector2(0.0, 5.0), at + Vector2(-5.0, 0.0)]), Color(0.86, 0.83, 0.76))
+				draw_string_outline(font, at + Vector2(8.0, 4.0), place.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color.BLACK)
+				draw_string(font, at + Vector2(8.0, 4.0), place.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.86, 0.83, 0.76))
+
 		# Only your own people are shown, so the map cannot be used to hunt.
 		for id in world.friends:
 			if mine != 0 and world.civ_public["who"].get(id, 0) == mine:

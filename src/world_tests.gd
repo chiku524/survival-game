@@ -49,6 +49,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_meals(shot_path)
 	elif on["wilds"]:
 		_test_wilds()
+	elif on["places"]:
+		_test_places(shot_path)
 	elif on["house"]:
 		_test_house(shot_path)
 	elif on["seen"]:
@@ -2587,6 +2589,66 @@ func _test_grown() -> Array:
 		if plot.planted:
 			return [plot.growth, plot]
 	return [0.0, null]
+
+
+## `--test-places`: the places to find are set out one of each kind in each
+## region, clear of towns and of each other, and a strongbox is searched once.
+func _test_places(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var by_region: Array = [0, 0, 0, 0, 0, 0]
+	var kinds := {}
+	var apart: float = INF
+	var from_town: float = INF
+	var wrong := 0
+	var shores := 0
+	for place in places:
+		by_region[place.tier] += 1
+		kinds[place.kind] = int(kinds.get(place.kind, 0)) + 1
+		if terrain.region_at(place.position.x, place.position.z) != place.tier or place.position.y < terrain.water_level:
+			wrong += 1
+		if place.kind == "wreck" and place.position.y < terrain.water_level + 1.4:
+			shores += 1
+		for other in places:
+			if other != place:
+				apart = minf(apart, place.position.distance_to(other.position))
+		for town in towns:
+			from_town = minf(from_town, place.position.distance_to(town.position))
+	by_region.remove_at(0)
+	print("TEST places: %d; by region %s; kinds %s; misplaced %d; wrecks on a shore %d; nearest two %d m apart; nearest to a town %d m" % [places.size(), by_region, kinds, wrong, shores, int(apart), int(from_town)])
+	time_of_day = 12.0
+	request("test_set", {"Wood": 10, "Stone": 5})
+	var place = places[1]
+	var out: Vector3 = place.position - place.cache.global_position
+	out.y = 0.0
+	player.global_position = place.cache.global_position + out.normalized() * 1.4 + Vector3(0.0, 0.7, 0.0)
+	await get_tree().create_timer(1.2).timeout
+	var told: String = player.message
+	player.look_at_point(place.cache.global_position + Vector3(0.0, 0.3, 0.0))
+	await get_tree().create_timer(0.4).timeout
+	var prompt: String = place.cache.prompt_text()
+	var aimed: Dictionary = player._aim(player.AIM_REACH)
+	var seen: bool = not aimed.is_empty() and aimed["collider"] == place.cache
+	player._interact()
+	await get_tree().create_timer(0.4).timeout
+	var first: String = "%s: '%s' aimed=%s prompt='%s' got=%s message='%s' prompt after='%s' on the map=%s" % [place.title, told, seen, prompt, player.inventory, player.message, place.cache.prompt_text(), place.searched]
+	request("search", place.title)
+	request("search", places[5].title)
+	await get_tree().create_timer(0.4).timeout
+	var again: String = "coins=%d message='%s' found=%s" % [player.count("Coins"), player.message, _char(1)["found"]]
+	request_place("campfire", place.position + Vector3(9.0, terrain.height_at(place.position.x + 9.0, place.position.z) - place.position.y, 0.0), 0.0)
+	await get_tree().create_timer(0.4).timeout
+	print("TEST search: %s; again and from afar: %s; building there: pieces=%d message='%s'; clock='%s'" % [first, again, structures.size(), player.message, place_near])
+	if shot_path != "":
+		for i in 4:
+			var shown = places[i]
+			var back: Vector3 = Vector3(3.5, 0.0, 9.0).rotated(Vector3.UP, shown.rotation.y)
+			var eye: Vector3 = shown.position + back
+			player.global_position = Vector3(eye.x, terrain.height_at(eye.x, eye.z) + 1.2, eye.z)
+			await get_tree().create_timer(0.5).timeout
+			player.look_at_point(shown.position + Vector3(0.0, 1.2, 0.0))
+			await get_tree().create_timer(0.8).timeout
+			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-%s.png" % shown.kind))
+	get_tree().quit()
 
 
 ## `--test-wilds`: a chest outside claimed land opens only for whoever built

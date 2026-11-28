@@ -210,6 +210,10 @@ func cl_sign(_id: int, _text: String) -> void:
 	pass
 
 
+func cl_found(_names: Array) -> void:
+	pass
+
+
 func cl_mended(_id: int, _day: int) -> void:
 	pass
 
