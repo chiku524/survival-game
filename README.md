@@ -504,6 +504,8 @@ On Windows, double-click `play.cmd`, or run it from a terminal in this folder:
 
 Add `--editor` to open the project in the Godot editor instead. If `godot` is on your PATH, `godot --path .` also works.
 
+On Windows the game draws with Direct3D 12. With Vulkan, on the PC it is made on (an NVIDIA RTX 5060 Ti), the graphics driver froze or crashed the game after some tens of seconds in an ordinary stretch of forest, about six times in ten in the test that found it; with Direct3D 12 it did not in ten runs. To use Vulkan anyway, start Godot with `--rendering-driver vulkan` before the `--`.
+
 ### Checking that it still works
 
 `test.cmd` runs every self-test and prints PASS or FAIL for each, with the reason for a failure. It takes about thirteen minutes and opens no windows you need to touch.
