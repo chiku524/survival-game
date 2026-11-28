@@ -4,6 +4,8 @@ extends Node
 
 const Items := preload("res://src/items.gd")
 const Ui := preload("res://src/ui.gd")
+const Balance := preload("res://src/balance.gd")
+const PriceChart := preload("res://src/price_chart.gd")
 
 var hud
 var player
@@ -17,6 +19,12 @@ var goods: VBoxContainer
 var purse: Label
 var detail_name: Label
 var detail: Label
+## What the picked thing sold for day by day, as the server last told it, and
+## which thing that was.
+var history: Array = []
+var history_of := ""
+var past: Label
+var chart: Control
 var amount_box: SpinBox
 var price_box: SpinBox
 var mine: VBoxContainer
@@ -55,6 +63,11 @@ func build() -> void:
 	detail = Label.new()
 	detail.add_theme_constant_override("line_spacing", 5)
 	middle.add_child(detail)
+	chart = PriceChart.new()
+	chart.custom_minimum_size = Vector2(330.0, 92.0)
+	chart.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	middle.add_child(chart)
+	past = Ui.hint(middle, "", 330.0)
 	middle.add_child(Ui.rule())
 	amount_box = _number(middle, "How many", 1, 9999)
 	price_box = _number(middle, "Coins each", 1, 100000)
@@ -118,6 +131,38 @@ func show_exchange(new_state: Dictionary) -> void:
 	if not exchange.visible:
 		hud.open_panel(exchange)
 	refresh()
+	# A sale may have just been made: ask again what it has sold for.
+	player.world.request("exchange_look", picked)
+
+
+## The server's answer to which days the picked thing sold on, and for what.
+func show_prices(item: String, rows: Array) -> void:
+	history_of = item
+	history = rows
+	if exchange.visible:
+		_fill_past()
+
+
+func _fill_past() -> void:
+	var rows: Array = history if history_of == picked else []
+	chart.show_rows(rows, Balance.PRICE_DAYS)
+	if rows.is_empty():
+		past.text = "Not sold between players in the last %d days." % Balance.PRICE_DAYS
+		return
+	var low: int = rows[0][1]
+	var high: int = rows[0][2]
+	var sold := 0
+	for row in rows:
+		low = mini(low, row[1])
+		high = maxi(high, row[2])
+		sold += int(row[4])
+	var last: Array = rows[-1]
+	var when: String = "Today" if last[0] == 0 else ("Yesterday" if last[0] == 1 else "%d days ago" % last[0])
+	past.text = "In %d days: %d sold, for %s each.\n%s: %d sold, for %s." % [Balance.PRICE_DAYS, sold, _between(low, high), when, last[4], "%d each" % last[1] if last[1] == last[2] else "%s, %d on average" % [_between(last[1], last[2]), last[3]]]
+
+
+func _between(low: int, high: int) -> String:
+	return str(low) if low == high else "%d to %d" % [low, high]
 
 
 ## Redraw whichever panel is showing, after the server or inventory changes.
@@ -138,7 +183,8 @@ func refresh() -> void:
 		b.button_pressed = item == picked
 		var last: int = book.get(item, {}).get("last", 0)
 		var have: int = player.count(item)
-		var note: String = ("you have %d" % have if have > 0 else "") + ("" if last == 0 else "%slast %d" % ["   " if have > 0 else "", last])
+		var trend: int = book.get(item, {}).get("trend", 0)
+		var note: String = ("you have %d" % have if have > 0 else "") + ("" if last == 0 else "%slast %d%s" % ["   " if have > 0 else "", last, [", falling", "", ", rising"][trend + 1]])
 		Ui.write_card(b, item, note, Ui.DIM, [], true)
 		b.tooltip_text = ""
 		b.pressed.connect(_on_pick.bind(item))
@@ -150,6 +196,7 @@ func refresh() -> void:
 	lines.append("Cheapest seller: %s" % ("%d each, %d on offer" % entry["sell"] if entry.has("sell") else "nobody"))
 	lines.append("Best buyer: %s" % ("%d each, wants %d" % entry["buy"] if entry.has("buy") else "nobody"))
 	detail.text = "\n".join(lines)
+	_fill_past()
 
 	var offers: Array = state.get("mine", [])
 	for offer in offers:
@@ -173,6 +220,7 @@ func _on_pick(item: String) -> void:
 	var entry: Dictionary = state.get("book", {}).get(item, {})
 	price_box.value = entry["sell"][0] if entry.has("sell") else maxi(entry.get("last", 0), Items.value_of(item))
 	refresh()
+	player.world.request("exchange_look", item)
 
 
 func _on_town_sell() -> void:

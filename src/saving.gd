@@ -183,7 +183,7 @@ func _make(part: String) -> Variant:
 			"version": VERSION, "day": world.day, "time": world.time_of_day, "age": world.age, "real": world.real_days, "cal": world.cal_hours(),
 			"raining": world.raining, "weather": world.weather, "weather_timer": world.weather_timer,
 			"next_structure_id": world.next_structure_id, "bags": dropped,
-			"offers": world.offers, "next_offer_id": world.next_offer_id, "last_price": world.last_price,
+			"offers": world.offers, "next_offer_id": world.next_offer_id, "last_price": world.last_price, "price_log": world.price_log,
 			"civs": world.civ.save(), "bans": world.admin.bans,
 		}
 	if part == "animals":
@@ -472,6 +472,7 @@ func _apply(head: Dictionary, characters: Dictionary, built: Array, stocks: Dict
 	world.offers = head.get("offers", {})
 	world.next_offer_id = head.get("next_offer_id", 1)
 	world.last_price = head.get("last_price", {})
+	world.price_log = head.get("price_log", {})
 	world.civ.restore(head.get("civs", {}))
 	# Wars, truces, and upkeep are kept by the game's days or by real ones.
 	# A world that changes from one to the other has them all moved across.

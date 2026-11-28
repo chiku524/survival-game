@@ -71,6 +71,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_spend(shot_path)
 	elif on["ride"]:
 		_test_ride()
+	elif on["prices"]:
+		_test_prices(shot_path)
 	elif on["places"]:
 		_test_places(shot_path)
 	elif on["house"]:
@@ -465,6 +467,88 @@ func _test_market(shot_path: String) -> void:
 	get_tree().quit()
 
 
+## `--test-prices` makes sales at the exchange over several days and reads
+## back what the window says each day sold for.
+func _test_prices(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var town = towns[0]
+	var market = hud.market
+	# Someone to buy from, who is not here.
+	characters["test-seller"] = {"collect": {}}
+	request("test_set", {"Coins": 5000, "Wood": 3})
+	player.global_position = town.exchange.global_position + Vector3(0.0, 0.6, -2.0)
+	await get_tree().create_timer(0.5).timeout
+	market.picked = "Stone"
+	request("exchange_open")
+	await get_tree().create_timer(0.4).timeout
+	print("TEST before: history of %s=%s words='%s' list='%s'" % [market.history_of, market.history, market.past.text, _test_goods_note("Stone")])
+
+	var first: int = day
+	time_of_day = 12.0
+	# The day, the thing, the price, and how many.
+	for deal in [[0, "Stone", 4, 10], [1, "Stone", 6, 5], [1, "Stone", 5, 5], [3, "Stone", 3, 20], [4, "Wood", 5, 6], [5, "Wood", 3, 6], [5, "Stone", 7, 8], [5, "Stone", 9, 2]]:
+		day = first + deal[0]
+		offers[next_offer_id] = {"id": next_offer_id, "key": "test-seller", "kind": "sell", "item": deal[1], "amount": deal[3], "price": deal[2]}
+		next_offer_id += 1
+		request("offer", ["buy", deal[1], deal[3], deal[2]])
+		await get_tree().create_timer(0.15).timeout
+	await get_tree().create_timer(0.4).timeout
+	print("TEST sold: stone %d, coins %d; history of %s=%s; book stone=%s wood=%s" % [player.count("Stone"), player.count("Coins"), market.history_of, market.history, market.state["book"].get("Stone", {}), market.state["book"].get("Wood", {})])
+	print("TEST words: '%s'; in the list stone '%s', wood '%s'; chart rows %d over %d days" % [market.past.text.replace("\n", " / "), _test_goods_note("Stone"), _test_goods_note("Wood"), market.chart.rows.size(), market.chart.span])
+	if shot_path != "":
+		await get_tree().create_timer(0.3).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path)
+
+	# Picking another thing asks for its days.
+	market._on_pick("Wood")
+	await get_tree().create_timer(0.4).timeout
+	var wood: String = "%s=%s '%s'" % [market.history_of, market.history, market.past.text.replace("\n", " / ")]
+	market._on_pick("Iron Bar")
+	await get_tree().create_timer(0.4).timeout
+	print("TEST picked: %s; then %s=%s '%s'" % [wood, market.history_of, market.history, market.past.text])
+	market._on_pick("Stone")
+
+	# Days go by and the old ones are forgotten; the last price is not.
+	day = first + 16
+	request("exchange_look", "Stone")
+	await get_tree().create_timer(0.4).timeout
+	var later: String = str(market.history)
+	day = first + 30
+	request("exchange_look", "Stone")
+	await get_tree().create_timer(0.4).timeout
+	var gone: String = "%s '%s'" % [market.history, market.past.text]
+	request("exchange_open")
+	await get_tree().create_timer(0.4).timeout
+	var last: int = market.state["book"]["Stone"]["last"]
+	# A sale then starts the log afresh.
+	offers[next_offer_id] = {"id": next_offer_id, "key": "test-seller", "kind": "sell", "item": "Stone", "amount": 1, "price": 8}
+	next_offer_id += 1
+	request("offer", ["buy", "Stone", 1, 8])
+	await get_tree().create_timer(0.4).timeout
+	print("TEST later: after 16 days %s; after 30 %s, last still %d; a sale then %s, kept on the server %s" % [later, gone, last, market.history, price_log["Stone"].size()])
+
+	# Not from across the square, and not for what the exchange does not take.
+	market.history = ["nothing"]
+	request("exchange_look", "Coins")
+	_test_go(town.exchange.global_position + Vector3(0.0, 0.0, -16.0))
+	await get_tree().create_timer(0.5).timeout
+	request("exchange_look", "Stone")
+	await get_tree().create_timer(0.4).timeout
+	# What is kept comes back the same from a save.
+	var kept: bool = bytes_to_var(var_to_bytes(price_log)) == price_log
+	print("TEST refused: for coins and from 16 m off the answer was %s; saved and read the same=%s" % [market.history, kept])
+	characters.erase("test-seller")
+	get_tree().quit()
+
+
+## What the exchange's list says beside a thing.
+func _test_goods_note(item: String) -> String:
+	for card in hud.market.goods.get_children():
+		if not card.is_queued_for_deletion() and card.get_meta("name").text == item:
+			return card.get_meta("tag").text
+	return "?"
+
+
 ## `--test-trade` is run by a host and a client together: one sells at the
 ## exchange, the other buys, and then they swap goods hand to hand.
 func _test_trade(shot_path: String) -> void:
@@ -474,6 +558,7 @@ func _test_trade(shot_path: String) -> void:
 	var town = towns[0]
 	var side: float = -1.0 if is_host else 1.0
 	request("test_set", {"Stone": 30} if is_host else {"Coins": 100, "Wood": 5})
+	hud.market.picked = "Stone"
 	player.global_position = town.exchange.global_position + Vector3(side, 0.6, -2.0)
 	await get_tree().create_timer(1.5 if is_host else 3.0).timeout
 	request("exchange_open")
@@ -484,7 +569,7 @@ func _test_trade(shot_path: String) -> void:
 	await get_tree().create_timer(3.0 if is_host else 1.5).timeout
 	request("collect")
 	await get_tree().create_timer(0.5).timeout
-	print("TEST exchange: inventory=%s offers=%s last_stone=%s" % [player.inventory, hud.market.state["mine"], hud.market.state["book"].get("Stone", {})])
+	print("TEST exchange: inventory=%s offers=%s last_stone=%s history of %s=%s" % [player.inventory, hud.market.state["mine"], hud.market.state["book"].get("Stone", {}), hud.market.history_of, hud.market.history])
 	hud.toggle_menu()
 
 	await get_tree().create_timer(0.5 if is_host else 1.0).timeout

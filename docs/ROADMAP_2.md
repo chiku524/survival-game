@@ -851,6 +851,27 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Nothing counts what has been spent,** so a host cannot see how many coins the sinks take out against how many the boards and stalls put in.
 - Not played by hand.
 
+**Built next, the exchange shows history:**
+
+- **The server keeps each thing's sales a day at a time:** the lowest price, the highest, the coins in all, and how many, for the last 14 days. It is saved with the world.
+- **The exchange window shows them** for the thing picked: a small chart with a bar from each day's lowest to highest and a line through the averages, and two lines of words under it (how many sold in 14 days and between what prices, and the same for the last day it sold).
+- **The list of goods says "rising" or "falling"** beside the last price, by the average of the last day a thing sold against the day it sold before.
+- **Asked for one thing at a time.** The window asks when a thing is picked and whenever the server sends the exchange anew, so a sale just made shows at once.
+- The network version is 21.
+- A new test, `--test-prices`, and `--test-trade` now checks that both players see their deal in the day's prices. There are 57 tests.
+- The window was looked at in a screenshot with four days of stone sales; it is the picture in the README.
+
+**Known gaps in these:**
+
+- **Only sales between players are counted.** What the town buys is not, so on a quiet world every chart is empty, and a thing nobody trades has no history however much of it is sold to the stall.
+- **Fourteen days of the game's calendar is a few hours** on a world that does not go by real days. A fixed span of real time was not built.
+- **A single small sale at a silly price moves the chart** as much as a large one moves the day's lowest or highest; only the average is weighted by how many sold.
+- **"Rising" and "falling" compare two days only,** however far apart, and say nothing of how much.
+- **The chart cannot be pointed at:** no day's figures show under the pointer. The words give only the whole span and the last day.
+- **The sales in the one-player test were against offers put straight into the server's book** for a seller who is not a player. The two-player test makes one real sale.
+- **The window is now about 830 pixels tall** and was looked at only at 1600 by 900. On a shorter screen it may not fit.
+- Not played by hand.
+
 ### 2.7 Civilizations and war, second pass (L)
 
 - **New: works that need many hands.** Stone walls, gates, a great forge, each filled by members over time.

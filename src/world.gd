@@ -299,6 +299,10 @@ var offers := {}
 var next_offer_id := 1
 ## Server: what each item last changed hands for.
 var last_price := {}
+## Server: what each thing sold for at the exchange, a day at a time. For an
+## item, a list of [day, lowest, highest, coins in all, how many], oldest
+## first, going back `Balance.PRICE_DAYS` days.
+var price_log := {}
 ## Server: who has asked whom to trade, and trades under way, by network id.
 var trade_asks := {}
 ## Server: what it last agreed about where each player is (see _judge_move).
@@ -384,6 +388,7 @@ func _ready() -> void:
 	var test_jobs := false
 	var test_spend := false
 	var test_ride := false
+	var test_prices := false
 	var test_places := false
 	var test_house := false
 	var third_view := false
@@ -500,6 +505,8 @@ func _ready() -> void:
 			test_spend = true
 		elif arg == "--test-ride":
 			test_ride = true
+		elif arg == "--test-prices":
+			test_prices = true
 		elif arg == "--test-places":
 			test_places = true
 		elif arg == "--test-house":
@@ -657,7 +664,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_prices or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -702,7 +709,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "spend": test_spend, "ride": test_ride, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "spend": test_spend, "ride": test_ride, "prices": test_prices, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -2788,6 +2795,11 @@ func cl_exchange(state: Dictionary) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
+func cl_prices(item: String, rows: Array) -> void:
+	hud.market.show_prices(item, rows)
+
+
+@rpc("authority", "call_remote", "reliable")
 func cl_trade(state: Dictionary) -> void:
 	hud.market.show_trade(state)
 
@@ -3998,6 +4010,9 @@ func _show_exchange(peer: int) -> void:
 	var book := {}
 	for item in last_price:
 		book[item] = {"last": last_price[item]}
+		var trend: int = _price_trend(item)
+		if trend != 0:
+			book[item]["trend"] = trend
 	var own: Array = []
 	for offer in offers.values():
 		if offer["key"] == peer_key[peer]:
@@ -4016,6 +4031,51 @@ func _show_exchange(peer: int) -> void:
 		hud.market.show_exchange(state)
 	else:
 		cl_exchange.rpc_id(peer, state)
+
+
+## Write a sale into the day's line of the price log, and forget the lines
+## that are too old.
+func _log_price(item: String, price: int, count: int) -> void:
+	var today: int = cal_day()
+	var days: Array = price_log.get(item, [])
+	while not days.is_empty() and (today - int(days[0][0]) >= Balance.PRICE_DAYS or int(days[0][0]) > today):
+		days.pop_front()
+	if days.is_empty() or int(days[-1][0]) != today:
+		days.append([today, price, price, 0, 0])
+	var line: Array = days[-1]
+	line[1] = mini(line[1], price)
+	line[2] = maxi(line[2], price)
+	line[3] += price * count
+	line[4] += count
+	price_log[item] = days
+
+
+## The price log of one thing as a player is shown it: for each day with a
+## sale, [days ago, lowest, highest, average, how many], oldest first.
+func price_days(item: String) -> Array:
+	var today: int = cal_day()
+	var rows: Array = []
+	for line in price_log.get(item, []):
+		var ago: int = today - int(line[0])
+		if ago >= 0 and ago < Balance.PRICE_DAYS and int(line[4]) > 0:
+			rows.append([ago, line[1], line[2], roundi(float(line[3]) / line[4]), line[4]])
+	return rows
+
+
+## Whether a thing sold for more (1) or less (-1) on the last day it sold
+## than on the day it sold before that, or 0 if it did not or cannot be said.
+func _price_trend(item: String) -> int:
+	var rows: Array = price_days(item)
+	if rows.size() < 2:
+		return 0
+	return signi(int(rows[-1][3]) - int(rows[-2][3]))
+
+
+func _show_prices(peer: int, item: String) -> void:
+	if _is_local(peer):
+		hud.market.show_prices(item, price_days(item))
+	else:
+		cl_prices.rpc_id(peer, item, price_days(item))
 
 
 ## Post an offer. Whatever it promises is set aside at once. It is matched
@@ -4072,6 +4132,7 @@ func _post_offer(peer: int, kind: String, item: String, amount: int, price: int)
 			gained["Coins"] = int(gained.get("Coins", 0)) + count * (price - best["price"])
 			other["collect"]["Coins"] = int(other["collect"].get("Coins", 0)) + paid
 		last_price[item] = best["price"]
+		_log_price(item, best["price"], count)
 		best["amount"] -= count
 		if best["amount"] <= 0:
 			offers.erase(best["id"])
@@ -4286,6 +4347,9 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		"exchange_open":
 			if _at_service(pos, "exchange"):
 				_show_exchange(peer)
+		"exchange_look":
+			if _at_service(pos, "exchange") and typeof(arg) == TYPE_STRING and Items.on_exchange(arg):
+				_show_prices(peer, arg)
 		"board_open":
 			var reading = _board_town(pos)
 			if reading != null:

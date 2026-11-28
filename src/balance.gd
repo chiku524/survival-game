@@ -55,6 +55,8 @@ const CHEST_LIMIT := 300.0
 const BANK_LIMIT := 1000.0
 ## The share of a sale the exchange keeps.
 const EXCHANGE_FEE := 0.05
+## How many days of what things sold for the exchange remembers.
+const PRICE_DAYS := 14
 const MAX_OFFERS := 10
 ## How much colder the last two regions are than anywhere else.
 const REGION_COLD := [0.0, 0.0, 0.0, 0.0, 0.15, 0.4]

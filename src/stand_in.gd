@@ -275,6 +275,10 @@ func cl_exchange(_state: Dictionary) -> void:
 	pass
 
 
+func cl_prices(_item: String, _rows: Array) -> void:
+	pass
+
+
 func cl_board(_state: Dictionary) -> void:
 	pass
 
