@@ -31,6 +31,7 @@ const BagScript := preload("res://src/bag.gd")
 const TownScript := preload("res://src/town.gd")
 const PlaceScript := preload("res://src/place.gd")
 const Chart := preload("res://src/chart.gd")
+const RaftScript := preload("res://src/raft.gd")
 const CivScript := preload("res://src/civs.gd")
 const CombatScript := preload("res://src/combat.gd")
 const Settings := preload("res://src/settings.gd")
@@ -341,6 +342,7 @@ func _ready() -> void:
 	var test_wilds := false
 	var test_gather := false
 	var test_chart := false
+	var test_raft := false
 	var test_places := false
 	var test_house := false
 	var third_view := false
@@ -439,6 +441,8 @@ func _ready() -> void:
 			test_gather = true
 		elif arg == "--test-chart":
 			test_chart = true
+		elif arg == "--test-raft":
+			test_raft = true
 		elif arg == "--test-places":
 			test_places = true
 		elif arg == "--test-house":
@@ -573,7 +577,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -618,7 +622,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -1852,7 +1856,11 @@ func _judge_move(id: int, pos: Vector3) -> bool:
 	var top: float = PlayerScript.SPRINT_SPEED if m["spent"] < 1.0 else WINDED_SPEED
 	var wading: bool = pos.y < terrain.water_level - 0.5
 	var heavy: bool = Items.weight(c["inventory"]) > Items.carry_limit(c["inventory"], c.get("meal", ""))
-	if wading or heavy or c["blocking"]:
+	# On a raft the load does not matter, and the raft sets the pace.
+	var rafting: bool = afloat(c, pos) and afloat(c, was)
+	if rafting:
+		top = Balance.RAFT_SPEED * (0.5 if c["blocking"] else 1.0)
+	elif wading or heavy or c["blocking"]:
 		top = PlayerScript.WALK_SPEED * (0.55 if wading else 1.0) * (0.45 if heavy else 1.0) * (0.5 if c["blocking"] else 1.0)
 	# Distance is allowed as time goes by, with a little saved up, so that
 	# messages arriving in a bunch are not mistaken for a dash.
@@ -1867,6 +1875,8 @@ func _judge_move(id: int, pos: Vector3) -> bool:
 	# jumps are rationed.
 	var steep: float = maxf(pos.y - was.y - flat * 1.2, 0.0)
 	var ground: float = maxf(terrain.height_at(pos.x, pos.z), terrain.water_level - 1.5)
+	if afloat(c, pos):
+		ground = terrain.water_level
 	var held_up: bool = pos.y <= ground + 0.8 or _stood_on(id, pos, ground)
 	var aloft: float = (now - m["air_ms"]) / 1000.0
 	var why := ""
@@ -3684,7 +3694,8 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				_wear(peer, rod)
 				_push_inventory(peer)
 				var tier: int = top if live_rng.randf() < 0.5 else live_rng.randi_range(1, top)
-				fishers[peer] = {"bite_in": live_rng.randf_range(2.5, 7.0), "keys": "", "time_left": 0.0, "tier": tier}
+				# Out on a raft the fish are less wary.
+				fishers[peer] = {"bite_in": live_rng.randf_range(2.5, 7.0) * (Balance.RAFT_BITE if afloat(c, pos) else 1.0), "keys": "", "time_left": 0.0, "tier": tier}
 			else:
 				_end_fishing(peer, "You can't fish there")
 		"fish_stop":
@@ -3826,6 +3837,12 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 func fish_top(c: Dictionary) -> int:
 	var rod: String = Items.best_rod(c["inventory"])
 	return mini(Skills.tier_for(Skills.level_of(c["skills"], "Fishing")), Items.ITEMS[rod]["tier"] if rod != "" else 1)
+
+
+## Server: whether a character at a spot is riding a raft: one is carried,
+## the water there is deep, and they are at its surface.
+func afloat(c: Dictionary, pos: Vector3) -> bool:
+	return Items.has(c["inventory"], "Raft") and pos.y > terrain.water_level - 0.4 and RaftScript.floats(terrain, pos, true)
 
 
 ## Fish bite when the server says so, and it picks the keys.
@@ -4095,6 +4112,7 @@ func _ensure_remote(id: int) -> Node3D:
 	var avatar = RemotePlayerScript.new()
 	# A server with nobody at it needs something to hit and nothing to look at.
 	avatar.setup(id, known_name, false, dedicated)
+	avatar.terrain = terrain
 	add_child(avatar)
 	avatar.hold(shown.get(id, ""))
 	remote_players[id] = avatar

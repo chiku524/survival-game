@@ -639,6 +639,28 @@ The plan above was for each game to send its keys and the server to do the walki
 - Only bags left by dying are marked, and only by their name: two players of one name would see each other's.
 - Not played by hand.
 
+**Built next, a raft:**
+
+- **A raft is something carried**, made at a workbench from 24 wood and 12 fiber and weighing 10. Whoever carries one into water more than a metre deep rides it; where the bottom comes within 0.7 m of the surface they step off. There is no boat left lying in the world, so there is nothing to moor, lose, steal, or save.
+- **Afloat:** 6.2 m a second whatever is carried, against about 2.7 swimming and 7.8 sprinting; standing just above the water, so the water's cold does not apply; no sprinting or jumping.
+- **Fishing from one:** the wait for a bite is six tenths of the usual.
+- **The server's check of movement** knows a raft: it allows the raft's pace to somebody overloaded and counts the surface of deep water as ground under somebody carrying one.
+- **Seen by others:** a game draws a raft under any other player standing at the surface of deep water, since nobody can be there without one. Nothing is sent to say so.
+- The network version is 13.
+- A new test, `--test-raft`. There are 48 tests.
+- A player on a raft was looked at in one screenshot, from behind.
+
+**Known gaps in these:**
+
+- **It is a raft in the pocket**, not a boat. It appears under the feet and vanishes ashore, cannot be left at a jetty, carries nobody else, and cannot be sunk, and it never wears out.
+- **No second island.** The map is one island as before, so a raft crosses lakes and follows the coast and goes nowhere new. Past the coast there is only the edge of the map.
+- **Nothing happens out there.** There are no waves, currents, or weather on the water, and no fish found only in deep water: fish bite sooner from a raft, not better.
+- **The server's check was run on the player's own steps in one game**, not on somebody who had joined, and another player's raft was never seen: nobody else was in the test.
+- **Fighting, throwing, and being attacked on a raft were not tried.** Animals do not swim after a rafter as far as is known; that was not looked at either.
+- Whether swimming animals or a player in the water can push through a raft was not looked at: the raft is a picture and nothing can stand on it but its owner.
+- The speed and the cost are guesses.
+- Not played by hand.
+
 ### 2.6 Towns that live (M)
 
 - **New: talking.** Chat nearby, to your civilization, and to the world, with a way to mute someone.

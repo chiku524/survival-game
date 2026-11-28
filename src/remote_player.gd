@@ -5,7 +5,14 @@ const Mat := preload("res://src/materials.gd")
 const Sounds := preload("res://src/sounds.gd")
 const Held := preload("res://src/held.gd")
 
+const RaftScript := preload("res://src/raft.gd")
+
 var target_pos := Vector3.ZERO
+## The land, so that somebody standing on deep water is seen to be on a
+## raft, and the raft itself.
+var terrain
+var raft: Node3D
+var afloat := false
 var target_yaw := 0.0
 var has_target := false
 ## Ground speed in metres per second, so deer can tell sneaking from running.
@@ -226,6 +233,15 @@ func _process(delta: float) -> void:
 	var before: Vector3 = global_position
 	global_position = global_position.lerp(target_pos, minf(12.0 * delta, 1.0))
 	rotation.y = lerp_angle(rotation.y, target_yaw, 12.0 * delta)
+	# Nobody stands on deep water without a raft under them: a swimmer is
+	# up to the neck.
+	if terrain != null and terrain.has_method("height_at"):
+		afloat = target_pos.y > terrain.water_level - 0.3 and RaftScript.floats(terrain, target_pos, afloat)
+		if afloat and raft == null:
+			raft = RaftScript.new()
+			add_child(raft)
+		if raft != null:
+			raft.ride(afloat, global_position, rotation.y, terrain.water_level, delta)
 
 	var step := Vector2(global_position.x - before.x, global_position.z - before.z)
 	speed = lerpf(speed, step.length() / maxf(delta, 0.0001), minf(8.0 * delta, 1.0))

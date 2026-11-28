@@ -56,6 +56,8 @@ static func look(item: String) -> Array:
 			return ["arrow", METAL[1], BONE]
 		"Torch":
 			return ["torch", Color(1.0, 0.55, 0.15), Color(1.0, 0.86, 0.4)]
+		"Raft":
+			return ["log", WOODS[1], WOODS[2]]
 		"Battering Ram":
 			return ["ram", WOODS[2], METAL[2]]
 		"Berries":

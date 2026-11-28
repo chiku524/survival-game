@@ -348,6 +348,18 @@ The map (**N**) begins dark. A new character knows the country about 220 m round
 - **Your bag:** if you die, the bag you dropped is marked until it is picked up or rots.
 - **Your own markers:** type a name and click the map, or press **Mark where I stand**. Right-click a marker to take it off. You can have twelve, with names up to twenty letters. Only you see them.
 
+### Rafts
+
+![On a raft on a lake in the Deepwood](docs/raft.png)
+
+A raft is made at a workbench from 24 wood and 12 fiber, and carried like anything else. It weighs 10, so it is a load on land. Walk into water more than about a metre deep with one and you are riding it.
+
+- **Fast:** a raft goes at 6.2 m a second, between a walk and a sprint and more than twice as fast as swimming.
+- **It bears the load:** whatever you carry, the raft goes at the same pace. It is the way to move more than you can walk with.
+- **Dry:** you are out of the water, so it does not chill you.
+- **Fishing:** a line cast from a raft waits about six tenths as long for a bite.
+- Where the water shallows you step off and are carrying it again. Others see a raft under anybody standing on deep water.
+
 ### Fishing
 
 ![Fishing: press the keys in order](docs/fishing.png)
@@ -682,6 +694,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-civs` | Self-test for a host and a client together: inviting, ranks, land that keeps others out, a second town, and an alliance |
 | `--test-death` | Self-test: use a chest, wear out and mend a tool, die, and fetch the bag |
 | `--test-places` | Self-test: twenty places, one of each kind in each region, all on dry land in the right region, wrecks on a shore, none within 110 m of another or 70 m of a town; nothing grows through one; a newcomer has heard of the nearest; a strongbox is searched once, not twice, and not from afar, opens what is written there, and leads to the nearest place not yet heard of; a second character finds the same strongbox full; walking up to a place puts it on the map; and nothing is built beside one |
+| `--test-raft` | Self-test: a raft needs a workbench and is made; the same stretch of deep water is swum, and then crossed with a raft and 80 stone at about twice the speed, standing above the water, without losing warmth, and without a step the server's check would refuse; and ashore it is only a load |
 | `--test-chart` | Self-test: the map starts with the country round the start seen and a far spot not; going there uncovers it for the game and the server alike; markers are named, trimmed to twenty letters, limited to twelve, refused off the island, and taken off; a bed built is marked as where you wake; and the bag left by dying is counted as yours |
 | `--test-gather` | Self-test: each region's own plant and mineral is found in that region and nowhere else; each is picked or mined bare handed and a pickaxe doubles a mineral; coal gives two bars for one, a flint ten arrows for five; the five new things are made; a poultice mends 90 and fireroot stew warms for ten minutes; and every item has a picture |
 | `--test-wilds` | Self-test: a chest in the wilds opens for its builder and their civilization and for nobody else, who cannot take it apart either; and with room for two more pieces a third is refused until one is taken apart |

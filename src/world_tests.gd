@@ -53,6 +53,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_gather(shot_path)
 	elif on["chart"]:
 		_test_chart(shot_path)
+	elif on["raft"]:
+		_test_raft(shot_path)
 	elif on["places"]:
 		_test_places(shot_path)
 	elif on["house"]:
@@ -2710,6 +2712,75 @@ func _test_places(shot_path: String) -> void:
 			player.look_at_point(shown.position + Vector3(0.0, 1.2, 0.0))
 			await get_tree().create_timer(0.9).timeout
 			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-%d-%s.png" % [shown.tier, shown.kind]))
+	get_tree().quit()
+
+
+## `--test-raft`: a raft is made, carries its owner over deep water faster
+## than they could swim it, keeps them dry, and is not there without one.
+func _test_raft(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	time_of_day = 12.0
+	var camp: Vector3 = _test_camp()
+	player.global_position = camp + Vector3(0.0, 0.6, 3.0)
+	request("test_set", {"Wood": 60, "Stone": 20, "Fiber": 12})
+	await get_tree().create_timer(0.3).timeout
+	var without: String = player.world.craft_problem(Items.RECIPES[_recipe("Raft")], player.inventory, player.skills, player.global_position)
+	request_place("workbench", camp, 0.0)
+	await get_tree().create_timer(0.4).timeout
+	request("craft", _recipe("Raft"))
+	await get_tree().create_timer(0.4).timeout
+	print("TEST raft made: without a workbench '%s'; rafts=%d weight %d; left %s" % [without, player.count("Raft"), roundi(Items.weight_of("Raft")), player.inventory])
+	# The nearest water deep enough, looking outward from the camp, with
+	# deep water for some way beyond it in one of eight directions.
+	var from := Vector3.ZERO
+	var way := Vector3.ZERO
+	for ring in range(1, 60):
+		for n in 16:
+			var at: Vector3 = camp + Vector3(cos(n * TAU / 16.0), 0.0, sin(n * TAU / 16.0)) * ring * 10.0
+			if terrain.height_at(at.x, at.z) > terrain.water_level - 2.0 or from != Vector3.ZERO:
+				continue
+			for m in 8:
+				var dir := Vector3(cos(m * TAU / 8.0), 0.0, sin(m * TAU / 8.0))
+				var clear := true
+				for step in range(0, 45, 3):
+					clear = clear and terrain.height_at(at.x + dir.x * step, at.z + dir.z * step) < terrain.water_level - 1.6
+				if clear:
+					from = at
+					way = dir
+					break
+	strict_moves = true
+	# Swum first, with no raft.
+	var results: Array = []
+	var put_back := 0
+	for carried in [false, true]:
+		request("test_set", {"Raft": 1, "Stone": 80} if carried else {"Stone": 20})
+		player.global_position = Vector3(from.x, terrain.water_level - 1.0, from.z)
+		player.rotation.y = atan2(-way.x, -way.z)
+		await get_tree().create_timer(1.2).timeout
+		var start: Vector3 = player.global_position
+		var warm: float = _char(1)["warmth"]
+		_char(1)["warmth"] = 100.0
+		player.driven = {"move": Vector2(0.0, -1.0)}
+		# The server's check of every step, as it would be for somebody
+		# who had joined, made on this player's own steps.
+		moves.erase(1)
+		for tick in 40:
+			await get_tree().create_timer(0.1).timeout
+			if not _judge_move(1, player.global_position):
+				put_back += 1
+		var went: float = Vector2(player.global_position.x - start.x, player.global_position.z - start.z).length()
+		results.append("%s: aboard=%s on the server=%s feet %.1f m above the water, %.1f m in 4 s, overloaded=%s, warmth lost=%s" % ["with a raft and 80 stone" if carried else "swimming", player.aboard, afloat(_char(1), player.global_position), player.global_position.y - terrain.water_level, went, player.overloaded(), _char(1)["warmth"] < 99.5])
+		if carried and shot_path != "":
+			player.third = true
+			await get_tree().create_timer(0.8).timeout
+			get_viewport().get_texture().get_image().save_png(shot_path)
+			player.third = false
+		player.driven = {}
+	print("TEST afloat: %s; %s; steps the server would refuse: %d" % [results[0], results[1], put_back])
+	# Ashore again it is only a load.
+	player.global_position = camp + Vector3(0.0, 0.6, 3.0)
+	await get_tree().create_timer(0.8).timeout
+	print("TEST ashore: aboard=%s raft shown=%s overloaded=%s; a bite from a raft comes in %d%% of the time" % [player.aboard, player.raft != null and player.raft.visible, player.overloaded(), roundi(Balance.RAFT_BITE * 100.0)])
 	get_tree().quit()
 
 

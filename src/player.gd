@@ -11,6 +11,7 @@ const StructureScript := preload("res://src/structure.gd")
 const Sounds := preload("res://src/sounds.gd")
 const Settings := preload("res://src/settings.gd")
 const Held := preload("res://src/held.gd")
+const RaftScript := preload("res://src/raft.gd")
 const RemotePlayerScript := preload("res://src/remote_player.gd")
 
 const WALK_SPEED := Balance.PLAYER_WALK_SPEED
@@ -107,6 +108,9 @@ var figure: Node3D
 ## The light of a torch in the hand.
 var torch: OmniLight3D
 var sneaking := false
+## Riding a raft: one is carried and the water here is deep.
+var aboard := false
+var raft: Node3D
 ## Holding the right mouse button: blows from the front do far less.
 var blocking := false
 var eye_drop := 0.0
@@ -312,9 +316,17 @@ func _physics_process(delta: float) -> void:
 	var wading: bool = depth > 0.5
 	var floating: bool = depth > 1.4
 	var was_on_floor: bool = is_on_floor()
+	# With a raft carried, deep water is ridden over and not swum.
+	var rode: bool = aboard
+	aboard = count("Raft") > 0 and RaftScript.floats(terrain, global_position, aboard)
+	if aboard:
+		wading = false
+		floating = false
+	if aboard != rode and not world.testing:
+		show_message("You push off on your raft" if aboard else "You haul your raft ashore")
 
 	sneaking = Settings.down("sneak") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	var sprinting: bool = (Settings.down("sprint") or driven.get("sprint", false)) and stamina > 0.0 and input != Vector2.ZERO and not wading and not sneaking and not overloaded() and not blocking
+	var sprinting: bool = (Settings.down("sprint") or driven.get("sprint", false)) and stamina > 0.0 and input != Vector2.ZERO and not wading and not aboard and not sneaking and not overloaded() and not blocking
 	var speed: float = SPRINT_SPEED if sprinting else WALK_SPEED
 	if blocking:
 		speed *= 0.5
@@ -328,15 +340,22 @@ func _physics_process(delta: float) -> void:
 		speed = SNEAK_SPEED
 	if wading:
 		speed *= 0.55
+	if aboard:
+		# The raft bears the load, and goes at its own pace.
+		speed = Balance.RAFT_SPEED * (0.5 if blocking else 1.0)
 
 	# Ease in and out of movement instead of snapping to full speed.
 	var dir: Vector3 = transform.basis * Vector3(input.x, 0.0, input.y)
 	var accel: float = 40.0 if was_on_floor or floating else 9.0
+	if aboard:
+		accel = 5.0
 	var flat := Vector2(velocity.x, velocity.z).move_toward(Vector2(dir.x, dir.z) * speed, accel * delta)
 	velocity.x = flat.x
 	velocity.z = flat.y
 
-	if floating:
+	if aboard:
+		velocity.y = (terrain.water_level + RaftScript.DECK - global_position.y) * 8.0
+	elif floating:
 		# Bob at the surface instead of walking along the sea floor.
 		velocity.y = move_toward(velocity.y, 1.5, 30.0 * delta)
 	elif not was_on_floor:
@@ -359,6 +378,11 @@ func _physics_process(delta: float) -> void:
 		show_message("That fall hurt")
 
 	_keep_in_bounds()
+	if aboard and raft == null:
+		raft = RaftScript.new()
+		add_child(raft)
+	if raft != null:
+		raft.ride(aboard, global_position, rotation.y, terrain.water_level, delta)
 	_update_camera(delta, flat.length(), sprinting)
 	_update_needs(delta, sprinting)
 	_update_ghost()

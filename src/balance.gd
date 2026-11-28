@@ -33,6 +33,10 @@ const REGION_COLD := [0.0, 0.0, 0.0, 0.0, 0.15, 0.4]
 
 const PLAYER_WALK_SPEED := 4.6
 const PLAYER_SPRINT_SPEED := 7.8
+## How fast a raft goes, whatever is carried on it. Swimming is about 2.5.
+const RAFT_SPEED := 6.2
+## A line cast from a raft waits this much of the usual time for a bite.
+const RAFT_BITE := 0.6
 const PLAYER_SNEAK_SPEED := 1.9
 const JUMP_VELOCITY := 5.5
 const REACH := 3.5
