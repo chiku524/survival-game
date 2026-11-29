@@ -43,6 +43,23 @@ history key. It is a list written by hand in `src/hud.gd`.
   see the list empty. Not kept over a restart, by choice: check the log
   line is written on a server.
 
+- **`/tell NAME WORDS`** (or `/t`) says something to one player who is
+  here; only the two see it, in pink, as "[Tell] to Robin: ..." and
+  "[Tell] Ann: ...". Nothing was run. Add to `talk` (a pair): a tell
+  reaches the other and nobody else's channel, a name nobody has is
+  refused, a tell with no words is refused, a name with a space in it
+  works, a muted speaker's tell does not arrive though the speaker sees
+  their own line, and the talking-too-fast limit counts tells. Look at the
+  colour in a screenshot. The network version went from 32 to 33.
+
+- **Silencing.** `silence NAME`, `unsilence NAME`, and `silenced` in the
+  server's window or after `/admin`. A silenced character cannot talk on
+  any channel, tell, or write on a sign, and is told so each time; it is
+  kept with the world. Nothing was run. Add to `admin`: silence a bot, its
+  line does not reach another bot, it is told why, unsilence and it does;
+  silence somebody who is away by name; the host cannot be silenced; and
+  the list survives a save and load.
+
 ## Still never run or seen
 
 - Wiping every sign of one player by name, a wiped sign seen from a joined

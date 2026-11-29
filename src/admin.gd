@@ -14,6 +14,9 @@ var world
 ## Who is kept out, by name in small letters: {name, reason, key, address}.
 ## Kept with the world.
 var bans := {}
+## Who may not talk or write on signs, by character: key -> name. Kept
+## with the world.
+var silenced := {}
 var log_path := ""
 ## Signs players have reported, oldest first: [sign id, who reported it by
 ## key, their name, the words then on it, why]. Not saved: the log has them.
@@ -189,6 +192,35 @@ func command(line: String) -> String:
 			bans.erase(who[0].to_lower())
 			note("Unbanned %s" % who[0])
 			return "%s may join again." % who[0]
+		"silence", "unsilence":
+			var who: Array = _split(rest)
+			var key := ""
+			for id in world.peer_key:
+				if world.player_names.get(id, "").to_lower() == who[0].to_lower():
+					key = world.peer_key[id]
+			if key == "":
+				for known in world.characters:
+					if str(world.characters[known].get("name", "")).to_lower() == who[0].to_lower():
+						key = known
+			if parts[0].to_lower() == "unsilence":
+				for held in silenced:
+					if held == key or str(silenced[held]).to_lower() == who[0].to_lower():
+						var freed: String = silenced[held]
+						silenced.erase(held)
+						world.saving.soon("world")
+						note("Unsilenced %s" % freed)
+						return "%s may talk again." % freed
+				return "%s is not silenced. Type silenced to see who is." % who[0]
+			if key == "":
+				return "Nobody called %s has played here." % who[0] if who[0] != "" else "Silence whom? For example: silence Robin"
+			if key == world.peer_key.get(1, "") and not world.dedicated:
+				return "That is the host."
+			silenced[key] = world._owner_name(key)
+			world.saving.soon("world")
+			note("Silenced %s%s" % [silenced[key], ": " + who[1] if who[1] != "" else ""])
+			return "%s can no longer talk, send a word to anybody, or write on signs. To undo it: unsilence %s" % [silenced[key], silenced[key]]
+		"silenced":
+			return "Nobody is silenced." if silenced.is_empty() else "%d silenced: %s" % [silenced.size(), ", ".join(PackedStringArray(silenced.values()))]
 		"bans":
 			var lines: Array = []
 			for ban in bans.values():
@@ -243,4 +275,4 @@ func command(line: String) -> String:
 			return "%s has a new password. Tell them it, and only them." % account["name"]
 		"stop", "quit", "exit":
 			return ""
-	return "Commands: players, say WORDS, kick NAME [WHY], ban NAME [WHY], unban NAME, bans, signs, reports, wipe NUMBER-OR-NAME, password NAME NEW-PASSWORD, save, stop"
+	return "Commands: players, say WORDS, kick NAME [WHY], ban NAME [WHY], unban NAME, bans, silence NAME, unsilence NAME, silenced, signs, reports, wipe NUMBER-OR-NAME, password NAME NEW-PASSWORD, save, stop"

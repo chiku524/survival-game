@@ -184,7 +184,7 @@ func _make(part: String) -> Variant:
 			"raining": world.raining, "weather": world.weather, "weather_timer": world.weather_timer,
 			"next_structure_id": world.next_structure_id, "bags": dropped,
 			"offers": world.offers, "next_offer_id": world.next_offer_id, "last_price": world.last_price, "price_log": world.price_log,
-			"civs": world.civ.save(), "bans": world.admin.bans,
+			"civs": world.civ.save(), "bans": world.admin.bans, "silenced": world.admin.silenced,
 		}
 	if part == "animals":
 		var animals: Array = []
@@ -492,6 +492,7 @@ func _apply(head: Dictionary, characters: Dictionary, built: Array, stocks: Dict
 			c["born"] = int(c.get("born", 0)) + roundi(hours / 24.0)
 		print("Wars and upkeep now go by %s." % ("the real clock" if world.real_days else "the game's days"))
 	world.admin.bans = head.get("bans", {})
+	world.admin.silenced = head.get("silenced", {})
 	for entry in head.get("bags", []):
 		world._drop_bag(entry[0], entry[1], entry[2], entry[3])
 	for i in mini(animals.size(), world.creatures.size()):

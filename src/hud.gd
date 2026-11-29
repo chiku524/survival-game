@@ -71,7 +71,7 @@ var chat_button: Button
 var chat_channel := 0
 ## Every line heard, oldest first: [channel, speaker, words].
 var chat_lines: Array = []
-const CHAT_NAMES := ["Near", "Civ", "World", "Server", "Party"]
+const CHAT_NAMES := ["Near", "Civ", "World", "Server", "Party", "Tell"]
 var sign_id := -1
 ## What is read at a place to find.
 var note_panel: Control
@@ -777,7 +777,7 @@ func _show_channel() -> void:
 
 
 func _chat_color(channel: int) -> Color:
-	return [Color.WHITE, Ui.GOOD, Ui.ACCENT, Ui.BAD, Color(0.62, 0.8, 1.0)][clampi(channel, 0, 4)]
+	return [Color.WHITE, Ui.GOOD, Ui.ACCENT, Ui.BAD, Color(0.62, 0.8, 1.0), Color(1.0, 0.72, 0.9)][clampi(channel, 0, 5)]
 
 
 ## Say a line, or do what a line beginning with a stroke asks.
@@ -821,6 +821,9 @@ func chat_send(text: String) -> void:
 			"/muted":
 				player.world.request("muted", "")
 				return
+			"/tell", "/t":
+				player.world.request("tell", rest)
+				return
 			"/room":
 				player.world.request("wild_room")
 				return
@@ -832,7 +835,7 @@ func chat_send(text: String) -> void:
 				if not player.world.is_host:
 					player.show_message("Only whoever hosts this world can do that", 5.0)
 				elif rest.to_lower() in ["stop", "quit", "exit", ""]:
-					player.show_message("/admin players, say WORDS, kick NAME [WHY], ban NAME [WHY], unban NAME, bans, signs, reports, wipe NUMBER-OR-NAME, save. To stop hosting, leave from the menu", 12.0)
+					player.show_message("/admin players, say WORDS, kick NAME [WHY], ban NAME [WHY], unban NAME, bans, silence NAME, unsilence NAME, silenced, signs, reports, wipe NUMBER-OR-NAME, save. To stop hosting, leave from the menu", 12.0)
 				else:
 					player.show_message(player.world.admin.command(rest), 12.0)
 				return
@@ -845,7 +848,7 @@ func chat_send(text: String) -> void:
 					player.world.change_password(words[0], words[1])
 				return
 			_:
-				player.show_message("/n near, /c civilization, /w world, /p party, /friend NAME, /unfriend NAME, /party NAME, /join, /leave, /mute NAME, /unmute NAME, /muted, /room (left to build in the wilds), /report (the sign beside you), /password OLD NEW, /admin (the host only)", 9.0)
+				player.show_message("/n near, /c civilization, /w world, /p party, /tell NAME WORDS, /friend NAME, /unfriend NAME, /party NAME, /join, /leave, /mute NAME, /unmute NAME, /muted, /room (left to build in the wilds), /report (the sign beside you), /password OLD NEW, /admin (the host only)", 9.0)
 				return
 		_show_channel()
 		text = rest
@@ -856,7 +859,7 @@ func chat_send(text: String) -> void:
 
 ## Something was said that this player hears.
 func chat_add(channel: int, speaker: String, text: String) -> void:
-	channel = clampi(channel, 0, 4)
+	channel = clampi(channel, 0, 5)
 	chat_lines.append([channel, speaker, text])
 	if chat_lines.size() > 200:
 		chat_lines.pop_front()

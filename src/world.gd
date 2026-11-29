@@ -2241,7 +2241,8 @@ const SAY_CIV := 1
 const SAY_WORLD := 2
 const SAY_SERVER := 3
 const SAY_PARTY := 4
-const SAY_NAMES := ["near", "civ", "world", "server", "party"]
+const SAY_TELL := 5
+const SAY_NAMES := ["near", "civ", "world", "server", "party", "tell"]
 
 
 ## What a player typed, made fit to show: print only, and no longer than
@@ -2257,6 +2258,9 @@ func clean_words(wanted: String, most: int) -> String:
 func _say(peer: int, c: Dictionary, pos: Vector3, channel: int, wanted: String) -> void:
 	var text: String = clean_words(wanted, Balance.CHAT_LETTERS)
 	if text == "":
+		return
+	if admin.silenced.has(peer_key[peer]):
+		_notice(peer, "Whoever runs this world has stopped you talking")
 		return
 	if channel == SAY_CIV and c.get("civ", 0) == 0:
 		_notice(peer, "You belong to no civilization to speak to")
@@ -2294,6 +2298,46 @@ func _say(peer: int, c: Dictionary, pos: Vector3, channel: int, wanted: String) 
 		else:
 			cl_said.rpc_id(id, channel, c["name"], text)
 	admin.note("[%s] %s: %s" % [SAY_NAMES[channel], c["name"], text])
+
+
+## Server: a word to one player who is here, heard by nobody else. What
+## was typed begins with the name, which may have spaces in it.
+func _tell(peer: int, c: Dictionary, wanted: String) -> void:
+	var typed: String = clean_words(wanted, Balance.CHAT_LETTERS + 40)
+	if admin.silenced.has(peer_key[peer]):
+		_notice(peer, "Whoever runs this world has stopped you talking")
+		return
+	var others: Array = peer_key.keys().filter(func(id): return id != peer)
+	others.sort_custom(func(a, b): return str(characters[peer_key[a]].get("name", "")).length() > str(characters[peer_key[b]].get("name", "")).length())
+	var to: int = 0
+	var text := ""
+	for id in others:
+		var called: String = str(characters[peer_key[id]].get("name", ""))
+		if called != "" and typed.to_lower().begins_with(called.to_lower() + " "):
+			to = id
+			text = typed.substr(called.length()).strip_edges().left(Balance.CHAT_LETTERS)
+			break
+	if to == 0 or text == "":
+		_notice(peer, "Type /tell, the name of somebody who is here, and the words")
+		return
+	var now: float = Time.get_ticks_msec() / 1000.0
+	var lately: Array = talked.get(peer, []).filter(func(t): return now - t < Balance.CHAT_WINDOW)
+	talked[peer] = lately
+	if lately.size() >= Balance.CHAT_BURST:
+		_notice(peer, "You are talking too fast. Wait a moment")
+		return
+	lately.append(now)
+	var hearer: Dictionary = characters[peer_key[to]]
+	# Somebody who has muted the speaker hears nothing, and is not given away.
+	var heard: Array = [[peer, "to %s" % hearer["name"]]]
+	if not peer_key[peer] in hearer.get("muted", []):
+		heard.append([to, c["name"]])
+	for one in heard:
+		if _is_local(one[0]):
+			hud.chat_add(SAY_TELL, one[1], text)
+		else:
+			cl_said.rpc_id(one[0], SAY_TELL, one[1], text)
+	admin.note("[tell] %s to %s: %s" % [c["name"], hearer["name"], text])
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -3735,6 +3779,9 @@ func _keep_chest(peer: int, c: Dictionary, chest) -> void:
 ## Server: a player writes on a sign. Only whoever put it up can, or on a
 ## civilization's land its members.
 func _write_sign(peer: int, c: Dictionary, node, wanted: String) -> void:
+	if admin.silenced.has(peer_key[peer]):
+		_notice(peer, "Whoever runs this world has stopped you writing")
+		return
 	var mine: bool = node.owner_key == peer_key[peer]
 	var land: Dictionary = claim_at(node.position)
 	if not land.is_empty():
@@ -5283,6 +5330,9 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		"say":
 			if typeof(arg) == TYPE_ARRAY and arg.size() == 2 and typeof(arg[0]) == TYPE_INT and typeof(arg[1]) == TYPE_STRING and arg[0] in [SAY_NEAR, SAY_CIV, SAY_WORLD, SAY_PARTY]:
 				_say(peer, c, pos, arg[0], arg[1])
+		"tell":
+			if typeof(arg) == TYPE_STRING:
+				_tell(peer, c, arg)
 		"mute", "unmute":
 			if typeof(arg) == TYPE_STRING:
 				_mute(peer, c, arg, action == "mute")

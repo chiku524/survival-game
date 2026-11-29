@@ -764,10 +764,10 @@ The plan above was for each game to send its keys and the server to do the walki
 **Known gaps in these:**
 
 - **Nothing is filtered.** There is no list of words, and nothing stops a player saying anything in 120 letters, five times in ten seconds, to the whole world.
-- **Whoever runs the world cannot silence a player** short of putting them out. There is no report, and no way to mute everybody new.
+- **Whoever runs the world can silence a player** (`silence NAME`): no talking, no word to anybody, no writing on signs, kept with the world. Signs can be reported; talk cannot, and there is no way to mute everybody new. Not yet run.
 - **To mute somebody they must be playing,** and by name. Two players of one name (a world without accounts allows it) cannot be told apart, and the first found is the one muted.
 - **Words said aloud are not shown over the speaker's head,** and nothing shows which way they came from or how far.
-- **The whole world is one room.** With a great many players the world channel will be a flood; there is no channel for a region or a town, and no private word to one player.
+- **The whole world is one room.** With a great many players the world channel will be a flood; there is no channel for a region or a town. `/tell NAME WORDS` is a word to one player who is here; it is written to the server's log like everything said, and is not yet run.
 - **What was said is lost on leaving.** Nothing is kept for a player who was away, and the last eight lines are all that can be read back: the box does not scroll.
 - **A civilization's allies have no channel,** and joining a civilization does not say so in what has been said.
 - **The log holds what was said aloud and within civilizations too,** which a player might not expect. The README says so.
