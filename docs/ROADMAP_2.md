@@ -704,7 +704,7 @@ The plan above was for each game to send its keys and the server to do the walki
 
 - **The tracks do not move.** They are where the animals began, not where they have been, and they never fade or freshen. A herd that has been hunted out still has its tracks, and nothing an animal does leaves a mark. They lead to a place, which the animals keep to, and not to the animals.
 - **Prints are small and the grass is long.** In the meadows they are mostly hidden under the blades, and it is the line of text on walking over them that a player will notice. They were looked at once, on short grass. Hooves and a bear's prints were not looked at.
-- **A sleeping bear looks like a standing bear.** It does not lie down, and nothing shows it is asleep except that it does not move.
+- **A sleeping bear lies down,** on its belly with its head lowered. The pose has not been seen.
 - **Dens can be anywhere a wolf or bear began,** including against the edge of a market town, as the one in the screenshot is, or on a slope, or beside one of the old places. They were not checked against anything.
 - **The land between herds is emptier.** There are as many deer as before, but in 52 places and not 260. Whether that makes hunting better or the meadows feel bare is not known.
 - **Four rams at once** is a harder fight than one, in a region where one was already a risk. It was not tried.

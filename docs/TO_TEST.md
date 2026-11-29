@@ -39,7 +39,15 @@ against the sky.
 
 ## Since the last pass
 
-Nothing yet.
+- **A sleeping bear lies down.** At its den, in den time, standing still
+  and wild, a bear sinks onto its belly over a second or so with its legs
+  out and its head down, and gets up quickly when it stirs. It is a pose
+  worked out from numbers and never seen: which way the legs fold, how
+  far the body drops (half its unscaled height), and whether the head
+  goes into the ground are all guesses. Add to `kinds`: at night by the
+  den `bear.down` reaches 1 and at noon it is 0, and take a picture of
+  each. Check the great bear (a larger scale) and that a tame bear and a
+  dead one are not affected. Where it can be hit from is unchanged.
 
 ## Still never run or seen
 

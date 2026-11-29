@@ -115,6 +115,8 @@ var chew_timer := 0.0
 var label: Label3D
 var collapse: Tween
 var model: Node3D
+## How far a bear has lain down to sleep, from 0 (standing) to 1.
+var down := 0.0
 var shape: CollisionShape3D
 var legs: Array[Node3D] = []
 var knees: Array[Node3D] = []
@@ -871,17 +873,25 @@ func _animate(delta: float) -> void:
 		knees[i].rotation.x = lerp_angle(knees[i].rotation.x, -maxf(cos(phase + offset), 0.0) * stride * 1.5, 12.0 * delta)
 	if gait >= Gait.DEAD:
 		return
+	# A bear at its den in den time, standing still, is asleep: it lies
+	# on its belly with its legs out and its head down. Each game works
+	# this out for itself from what it is already told.
+	var lying: bool = kind == Kind.BEAR and gait == Gait.IDLE and owner_id == 0 and den_time() and global_position.distance_to(lair) < 8.0
+	down = move_toward(down, 1.0 if lying else 0.0, delta * (0.8 if lying else 2.5))
+	if down > 0.0:
+		for i in legs.size():
+			legs[i].rotation.x = lerpf(legs[i].rotation.x, 1.35 if i < 2 else -1.35, down)
 	idle_time += delta
 	var moving: float = stride / 0.75
 	# The body rises and dips with each stride, the head nods against it,
 	# and the tail swings. Standing still, the animal looks about or grazes.
-	model.position.y = absf(sin(phase)) * 0.035 * moving
+	model.position.y = absf(sin(phase)) * 0.035 * moving - down * 0.5 * model.scale.y
 	var look: float = sin(idle_time * 0.31 + index) * sin(idle_time * 0.13 + index * 2.0)
 	var graze: float = 0.0
 	if kind in [Kind.DEER, Kind.BOAR, Kind.HARE, Kind.RAM, Kind.ELK] and gait == Gait.IDLE and sin(idle_time * 0.17 + index * 1.7) > 0.35:
 		graze = 0.95 if kind in [Kind.DEER, Kind.ELK] else 0.3
-	head.rotation.x = lerp_angle(head.rotation.x, sin(phase * 2.0) * 0.05 * moving - graze - (0.15 if gait == Gait.RUN else 0.0), 3.0 * delta)
-	head.rotation.y = lerp_angle(head.rotation.y, look * 0.5 * (1.0 - moving) * (1.0 - graze), 3.0 * delta)
+	head.rotation.x = lerp_angle(head.rotation.x, sin(phase * 2.0) * 0.05 * moving - graze - (0.15 if gait == Gait.RUN else 0.0) - 0.55 * down, 3.0 * delta)
+	head.rotation.y = lerp_angle(head.rotation.y, look * 0.5 * (1.0 - moving) * (1.0 - graze) * (1.0 - down), 3.0 * delta)
 	tail.rotation.y = sin(idle_time * (2.0 + 6.0 * moving) + index) * (0.25 + 0.2 * moving)
 	tail.rotation.x = 0.5 * moving if kind in [Kind.WOLF, Kind.CAT, Kind.SNOWCAT, Kind.PALE] else 0.0
 	for i in ears.size():
