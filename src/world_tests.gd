@@ -2101,6 +2101,7 @@ func _test_ranks(shot_path: String) -> void:
 		await get_tree().create_timer(0.5).timeout
 		s = hud.civ.state
 		print("TEST the leader: treasury %d, upkeep %d, may take %d; took %d; one more '%s'; gave back %d and treasury %d, points %d to %d" % [was[0], was[1], was[2], took, said, took + 70, s["coins"], was[3], s["points"]])
+		print("TEST ledger: %s" % [s.get("ledger", []).map(func(e): return "%s took %d" % [e[1], e[2]])])
 		hud.toggle_menu()
 		if shot_path != "":
 			_test_go(box.position + Vector3(1.4, 0.0, -2.2))
@@ -2323,6 +2324,16 @@ func _test_siege(shot_path: String) -> void:
 	await until.call(29.2)
 	if is_host:
 		print("TEST struck by hand: ram=%.0f of %.0f; the client let go=%s solid=%s" % [ram.health, ram.max_health(), ram.holder == 0, ram.collision_layer == 1])
+		# Sound, it cannot be taken; beaten down, it can.
+		request("haul", ram.id)
+		await get_tree().create_timer(0.4).timeout
+		var sound: String = player.message
+		ram.health = 100.0
+		request("haul", ram.id)
+		await get_tree().create_timer(0.4).timeout
+		print("TEST captured: sound '%s' in hand=%s; beaten down mine=%s in hand=%s" % [sound, false, ram.civ == my_civ(), player.hauling == ram.id])
+		request("haul", ram.id)
+		await get_tree().create_timer(0.2).timeout
 		if shot_path != "":
 			_test_go(ram.position + side * 7.0 + out * 5.0)
 			player.look_at_point(ram.position + Vector3(0.0, 1.2, 0.0))
@@ -2469,6 +2480,12 @@ func _test_war(shot_path: String) -> void:
 	await until.call(23.5)
 	if is_host:
 		print("TEST siege: hall=%.0f of %.0f" % [structures[hall].health, structures[hall].max_health()])
+		# A design is one civilization's alone on its colour; a plain one is not.
+		var rival: Dictionary = civ.civs[2]
+		var plain = rival.get("banner", [0, 0, 0])
+		rival["banner"] = [3, 2, 1]
+		print("TEST flown: by another '%s'; by itself '%s'; another colour '%s'; plain '%s'" % [civ.flown_by(int(rival["color"]), [3, 2, 1], 1), civ.flown_by(int(rival["color"]), [3, 2, 1], 2), civ.flown_by((int(rival["color"]) + 1) % 8, [3, 2, 1], 1), civ.flown_by(int(rival["color"]), [0, 0, 0], 1)])
+		rival["banner"] = plain
 		if shot_path != "":
 			hud.civ.toggle_map()
 			await get_tree().create_timer(0.6).timeout

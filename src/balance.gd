@@ -166,6 +166,8 @@ const ENGINE_SPEED := 2.2
 const ENGINE_AHEAD := 2.8
 ## Further from it than this, whoever had the shafts has let go.
 const ENGINE_LET_GO := 6.0
+## An enemy's engine at or below this share of its health can be captured.
+const ENGINE_CAPTURE := 0.34
 ## One blow of the ram, and how near its head must be to what it strikes.
 const RAM_DAMAGE := 150.0
 const RAM_REACH := 2.5

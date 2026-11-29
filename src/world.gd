@@ -3420,12 +3420,25 @@ func _haul(peer: int, c: Dictionary, id: int) -> void:
 	var at = player_position(peer)
 	if at == null or at.distance_to(node.position) > Balance.ENGINE_LET_GO:
 		return
-	if civ.civs.has(node.civ) and c["civ"] != node.civ:
-		_notice(peer, "This %s belongs to %s" % [StructureScript.PIECES[node.kind]["name"].to_lower(), civ.civs[node.civ]["name"]])
-		return
 	if hauled.has(id):
 		_notice(peer, "%s has its shafts" % player_names.get(hauled[id], "Somebody"))
 		return
+	if civ.civs.has(node.civ) and c["civ"] != node.civ:
+		var title: String = StructureScript.PIECES[node.kind]["name"].to_lower()
+		var theirs: String = civ.civs[node.civ]["name"]
+		if not civ.at_war(c["civ"], node.civ):
+			_notice(peer, "This %s belongs to %s" % [title, theirs])
+			return
+		# An enemy's engine that has been beaten down, with nobody at its
+		# shafts, is taken by whoever takes them.
+		if node.health > node.max_health() * Balance.ENGINE_CAPTURE:
+			_notice(peer, "This %s belongs to %s. Beaten below a third of its strength, it could be taken" % [title, theirs])
+			return
+		civ.tell(node.civ, "%s of %s has captured your %s" % [c["name"], civ.civs[c["civ"]]["name"], title])
+		civ.tell(c["civ"], "%s has captured a %s from %s" % [c["name"], title, theirs])
+		civ.record("%s captured a %s from %s" % [civ.civs[c["civ"]]["name"], title, theirs])
+		node.civ = c["civ"]
+		node.owner_key = peer_key[peer]
 	hauled[id] = peer
 	hauls[peer] = id
 	cl_haul.rpc(id, peer, node.position, node.rotation.y, node.civ)

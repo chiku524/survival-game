@@ -966,7 +966,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **A catapult throws the way the engine faces,** which lags the view a little as it turns. A ring on the ground now marks where the stone will come down; it is drawn at the height of the ground and does not show on a roof.
 - **A stone is not stopped by anything in its way,** a roof or a cliff included: only where it lands counts. It does nothing to animals.
 - **A ram strikes the nearest piece,** which under a roofed house may be the floor or the roof and not the wall.
-- **Engines cannot be captured,** and one whose civilization has ended can be wheeled or taken apart by anyone.
+- **An engine whose civilization has ended** can be wheeled or taken apart by anyone.
 - **Against ramparts neither was run:** the test breaks a hall. Nor was a stone hitting a player, an engine broken to nothing, an ally's land, or water in the way.
 - **An engine can be left across a doorway or a gate.** Its own people can move it; anyone else has to be at war with them to break it.
 - **Held engines pass through everything but walls,** players and animals included.
@@ -1054,6 +1054,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **A ledger of the treasury.** The last twelve takings are kept with the day and the name, and the panel shows the latest three to every member.
 - **Banners differ.** A design another civilization flies on the same colour is refused, as is a change of colour into such a clash. The buttons pass over designs that are taken, and go back with Shift held.
 - The network version is 31.
+- **Engines can be captured.** In a war, an enemy's engine beaten to a third of its strength or less, with nobody at its shafts, becomes the civilization's of whoever takes them. Both sides are told and the history says so. A captured engine may be more than the taker's level allows.
 
 ### Throughout: art and sound
 
