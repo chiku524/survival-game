@@ -2513,6 +2513,7 @@ func _admit(id: int, clean: String, key: String) -> void:
 	cl_player_joined.rpc(id, clean)
 	civ.push()
 	_catch_up(id, c)
+	social.passing(id, true)
 	c["address"] = admin.address_of(id)
 	admin.note("%s joined from %s" % [clean, c["address"]])
 	if not dedicated:
@@ -5933,6 +5934,7 @@ func _on_peer_disconnected(id: int) -> void:
 		pending.erase(id)
 		# Their character is written soon, not when its turn next comes.
 		if peer_key.has(id):
+			social.passing(id, false)
 			saving.soon(saving.char_part(peer_key[id]))
 		peer_key.erase(id)
 		talked.erase(id)

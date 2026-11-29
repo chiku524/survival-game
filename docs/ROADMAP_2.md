@@ -891,9 +891,9 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Shared experience is new experience.** A full party working side by side earns 2.2 times what the same five would apart. Whether that is too much was not played.
 - **Someone standing idle near a party earns from it.** Nothing asks that they did anything, only that they are within 60 m.
 - **Players are found by name, and two players may have the same name.** Then the first one found is meant. In the test both players are called "Player".
-- **A friend can only be made while both are playing,** and a player is not told when a friend arrives or leaves.
+- **A friend can only be made while both are playing.** Friends who are playing are told when one arrives or leaves (not yet run).
 - **Friends are of one world.** They are on the character, and a character is of one server.
-- **A party is lost when the server stops,** and one whose members have all gone away stays in memory until then.
+- **A party is lost when the server stops,** and forgotten when the last of its members playing leaves (not yet run).
 - **Whoever began a party leads it** and can put somebody out with `/putout`; the one in it longest leads after them. Anyone in it can still invite. Not yet run.
 - **The party is listed at the top left** with how far and which way each is (not yet run or seen). No health, which the others' games are not told, and no names over heads in another color.
 - **A friend at war with your civilization is not shown where you are** while the war lasts, unless you are in a party together. Not yet run.

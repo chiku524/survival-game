@@ -83,6 +83,29 @@ func tell(id: int, text: String) -> void:
 			world._notice(peer, text)
 
 
+## Somebody has come into the game or is going out of it: their friends
+## who are playing are told. A party with nobody left playing is forgotten.
+func passing(peer: int, coming: bool) -> void:
+	var c = world._char(peer)
+	if c == null:
+		return
+	var me: String = world.peer_key.get(peer, "")
+	for key in c.get("friends", []):
+		var other: int = peer_of(key)
+		if other != 0 and other != peer:
+			world._notice(other, "Your friend %s %s" % [c["name"], "is here" if coming else "has left"])
+	var id: int = party_of.get(me, 0)
+	if coming or id == 0:
+		return
+	for key in parties[id]:
+		if key != me and peer_of(key) != 0:
+			return
+	for key in parties[id]:
+		party_of.erase(key)
+		invites.erase(key)
+	parties.erase(id)
+
+
 # --- Friends ------------------------------------------------------------------
 
 ## Ask a player who is here to be a friend, or agree if they have asked.

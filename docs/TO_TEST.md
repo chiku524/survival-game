@@ -108,6 +108,17 @@ against the sky.
   it the party ends; the leader leaves a party of three and the next is
   named. A member who has left the game can be put out by name.
 
+- **Friends are told when one comes or goes:** "Your friend Bea is
+  here" and "Your friend Bea has left", to those of them playing. And a
+  party none of whose members is playing any more is forgotten when the
+  last goes. Nothing was run. Run `party`, `admin`, `house` (every join
+  and leave goes through the new lines). Add to `admin` with stand-ins:
+  two friends, one leaves and comes back, and the other's `noted` has
+  both lines; a party of two both leave and `social.parties` is empty,
+  while one leaving and coming back is still in it. Check `world._char`
+  still answers for somebody at the moment they disconnect, and that
+  `social` is what world.gd calls it.
+
 ## Still never run or seen
 
 - The build menu's line with the menu on screen: no test takes a picture
