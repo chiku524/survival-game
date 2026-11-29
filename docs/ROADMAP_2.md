@@ -894,8 +894,8 @@ The plan above was for each game to send its keys and the server to do the walki
 - **A friend can only be made while both are playing,** and a player is not told when a friend arrives or leaves.
 - **Friends are of one world.** They are on the character, and a character is of one server.
 - **A party is lost when the server stops,** and one whose members have all gone away stays in memory until then.
-- **A party has no leader:** anyone in it can invite, and nobody can be put out.
-- **Nothing shows the party away from the window and the map:** no names over heads in another color, no list of members and their health at the edge of the screen.
+- **Whoever began a party leads it** and can put somebody out with `/putout`; the one in it longest leads after them. Anyone in it can still invite. Not yet run.
+- **The party is listed at the top left** with how far and which way each is (not yet run or seen). No health, which the others' games are not told, and no names over heads in another color.
 - **A friend at war with your civilization is not shown where you are** while the war lasts, unless you are in a party together. Not yet run.
 - **The button that changes channel goes round them all,** party and allies included. Not yet run.
 - **The map's colors were not looked at.** The test checks that each game is told the other is friend and party; no screenshot of the map with them on it was taken.

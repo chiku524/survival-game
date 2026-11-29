@@ -211,16 +211,52 @@ func leave(peer: int, c: Dictionary) -> void:
 	if id == 0:
 		world._notice(peer, "You are in no party")
 		return
+	var led: bool = parties[id][0] == me
 	parties[id].erase(me)
 	party_of.erase(me)
 	world._notice(peer, "You have left the party")
 	tell(id, "%s has left the party" % c["name"])
-	# One alone is no party.
-	if parties[id].size() < 2:
-		tell(id, "The party is over")
-		for key in parties[id]:
-			party_of.erase(key)
-		parties.erase(id)
+	if not _over(id) and led:
+		tell(id, "%s leads the party now" % world._owner_name(parties[id][0]))
+
+
+## One alone is no party: whether this one has ended.
+func _over(id: int) -> bool:
+	if parties[id].size() >= 2:
+		return false
+	tell(id, "The party is over")
+	for key in parties[id]:
+		party_of.erase(key)
+	parties.erase(id)
+	return true
+
+
+## Whoever leads a party is the first in it: the one who began it, and after
+## them whoever has been in it longest. They alone can put somebody out.
+func put_out(peer: int, c: Dictionary, wanted: String) -> void:
+	var me: String = world.peer_key[peer]
+	var id: int = party_of.get(me, 0)
+	if id == 0:
+		world._notice(peer, "You are in no party")
+		return
+	if parties[id][0] != me:
+		world._notice(peer, "Only %s, who leads the party, can put somebody out" % world._owner_name(parties[id][0]))
+		return
+	var called: String = str(world.clean_words(wanted, 40)).strip_edges()
+	var gone: String = ""
+	for key in parties[id]:
+		if key != me and str(world._owner_name(key)).to_lower() == called.to_lower():
+			gone = key
+	if gone == "":
+		world._notice(peer, "Nobody called %s is in your party" % called)
+		return
+	parties[id].erase(gone)
+	party_of.erase(gone)
+	if peer_of(gone) != 0:
+		world._notice(peer_of(gone), "%s has put you out of the party" % c["name"])
+		show(peer_of(gone), false)
+	tell(id, "%s has been put out of the party" % world._owner_name(gone))
+	_over(id)
 
 
 # --- What a player is shown -----------------------------------------------------
@@ -297,6 +333,9 @@ func do(peer: int, c: Dictionary, action: String, arg) -> void:
 			refuse(peer, c)
 		"party_leave":
 			leave(peer, c)
+		"party_out":
+			if typeof(arg) == TYPE_STRING:
+				put_out(peer, c, arg)
 	show(peer, false)
 
 

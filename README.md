@@ -161,7 +161,7 @@ By the banner in every town stands a notice board. **E** reads it. Each town pos
 **O** opens the window for both. Everything in it can also be typed where you talk.
 
 - **Friends:** write the name of a player who is here and press **Befriend**, or type `/friend NAME`. They are asked, and you are friends when they agree. Friends are shown on each other's map in green wherever they are, and the window says where each one is: the town or region, how far, and which way. A friend is kept, on this world, until one of you removes the other (`/unfriend NAME`). You may have 50.
-- **A party** is up to five players who are out together. Anyone here can be asked, friend or not: **Invite** beside a friend, or `/party NAME`; they answer in the window or with `/join`. `/leave` leaves it. A party is shown on the map in gold.
+- **A party** is up to five players who are out together. Anyone here can be asked, friend or not: **Invite** beside a friend, or `/party NAME`; they answer in the window or with `/join`. `/leave` leaves it. Whoever began it leads, and can put somebody out with `/putout NAME`. A party is shown on the map in gold, and listed at the top left with how far and which way each is.
 - **What a party shares:** those of it within 60 m of each other. When one earns experience, each of the others has 30% of it as well, in the same skill, and the one who earned it loses nothing. Crafting, Cooking, and Building are not shared. A kill by one counts towards the hunts the others have taken at a notice board.
 - **`/p`** speaks to the party alone.
 - A party is not kept when the server is stopped. Friends are.

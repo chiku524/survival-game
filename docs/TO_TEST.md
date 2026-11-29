@@ -87,6 +87,27 @@ against the sky.
   `world.friends` no longer has the other; peace brings them back. Check
   `civ.at_war(0, n)` is false, or everybody in no civilization vanishes.
 
+- **The party is listed at the top left,** under the day and the place:
+  "Party" and a line for each member with how far and which way ("Bea
+  120 m north-east", or "beside you" within 30 m), in gold, looked at
+  twice a second. It is made from what the map is already told, so it
+  is as fresh as the map, and has no health (the client is not told
+  it). Nothing was run and it has not been seen. Add to `party`:
+  `hud.party_lines()` is "" before, names the other once joined, and is
+  "" again after leaving; take a picture. Check the card does not grow
+  over anything with five in a party, that the host (who is not sent
+  `cl_friends`) has `world.friends` filled too, and that
+  `world.player_names` is keyed the same way as `world.friends`.
+
+- **Whoever began a party leads it and can put somebody out:**
+  `/putout NAME`. Anybody else is told who leads. When the leader goes,
+  the one in it longest leads and the party is told. Anybody can still
+  invite. Nothing was run. Run `party` (leaving was rewritten around a
+  shared ending). Add: a member's `/putout` is refused, the leader's
+  works and the one put out is told and can be asked back; with two in
+  it the party ends; the leader leaves a party of three and the next is
+  named. A member who has left the game can be put out by name.
+
 ## Still never run or seen
 
 - The build menu's line with the menu on screen: no test takes a picture

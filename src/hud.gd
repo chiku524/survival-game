@@ -25,6 +25,9 @@ var player
 var bars := {}
 var clock_label: Label
 var place_label: Label
+## Under it: who is in the party, and how far off and which way each is.
+var party_label: Label
+var party_next := 0.0
 var weight_label: Label
 var meal_label: Label
 var weight_bar: ProgressBar
@@ -125,6 +128,9 @@ func _ready() -> void:
 	where.add_child(clock_label)
 	place_label = Ui.hint(where, "")
 	place_label.add_theme_color_override("font_color", Ui.TEXT.darkened(0.1))
+	party_label = Ui.hint(where, "")
+	party_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.35))
+	party_label.visible = false
 
 	# Top right: what is carried, and how heavy it is.
 	var pack := _card(root, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_BEGIN)
@@ -212,6 +218,10 @@ func _process(_delta: float) -> void:
 	prompt_label.get_meta("pill").visible = not menu_open and player.prompt != ""
 	# What was said fades after a while, and comes back while typing.
 	var now: float = Time.get_ticks_msec() / 1000.0
+	if now >= party_next:
+		party_next = now + 0.5
+		party_label.text = party_lines()
+		party_label.visible = party_label.text != ""
 	var newest: float = 0.0
 	if chat_back_by != 0 and not chat_row.visible:
 		chat_back_by = 0
@@ -253,6 +263,23 @@ func _process(_delta: float) -> void:
 	if pack_panel.visible:
 		pack_weight.text = weight_label.text
 		pack_weight.add_theme_color_override("font_color", Ui.BAD if heavy else Ui.DIM)
+
+
+## The party, a line each, from what the map is told of where they are.
+## Nothing for somebody in no party.
+func party_lines() -> String:
+	var world = player.world
+	var here: Vector3 = player.global_position
+	var lines: PackedStringArray = []
+	for id in world.friends:
+		if int(world.friend_kinds.get(id, 0)) & 4:
+			var at: Vector2 = world.friends[id]
+			var far: float = Vector2(at.x - here.x, at.y - here.z).length()
+			var spot: String = "beside you" if far < 30.0 else "%d m %s" % [roundi(far), world.compass(here, Vector3(at.x, 0.0, at.y))]
+			lines.append("%s  %s" % [world.player_names.get(id, "Somebody"), spot])
+	if lines.is_empty():
+		return ""
+	return "Party\n" + "\n".join(lines)
 
 
 func set_clock(day: int, time_of_day: float, status: String, season: String = "") -> void:
@@ -843,6 +870,9 @@ func chat_send(text: String) -> void:
 			"/leave":
 				player.world.request("party_leave")
 				return
+			"/putout":
+				player.world.request("party_out", rest)
+				return
 			"/mute":
 				player.world.request("mute" if rest != "" else "muted", rest)
 				return
@@ -882,7 +912,7 @@ func chat_send(text: String) -> void:
 					player.world.change_password(words[0], words[1])
 				return
 			_:
-				player.show_message("/n near, /c civilization, /a allies, /w world, /p party, /tell NAME WORDS, /friend NAME, /unfriend NAME, /party NAME, /join, /leave, /mute NAME, /unmute NAME, /muted, /room (left to build in the wilds), /hunts (taken from the boards), /report (the sign beside you), /password OLD NEW, /admin (the host only)", 9.0)
+				player.show_message("/n near, /c civilization, /a allies, /w world, /p party, /tell NAME WORDS, /friend NAME, /unfriend NAME, /party NAME, /join, /leave, /putout NAME, /mute NAME, /unmute NAME, /muted, /room (left to build in the wilds), /hunts (taken from the boards), /report (the sign beside you), /password OLD NEW, /admin (the host only)", 9.0)
 				return
 		_show_channel()
 		text = rest
