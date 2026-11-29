@@ -2260,7 +2260,7 @@ func clean_words(wanted: String, most: int) -> String:
 
 ## Server: a player says something. Nobody hears a player they have muted.
 func _say(peer: int, c: Dictionary, pos: Vector3, channel: int, wanted: String) -> void:
-	var text: String = clean_words(wanted, Balance.CHAT_LETTERS)
+	var text: String = admin.hush(clean_words(wanted, Balance.CHAT_LETTERS))
 	if text == "":
 		return
 	if admin.silenced.has(peer_key[peer]):
@@ -2355,7 +2355,7 @@ func _tell(peer: int, c: Dictionary, wanted: String) -> void:
 		var called: String = str(characters[peer_key[id]].get("name", ""))
 		if called != "" and typed.to_lower().begins_with(called.to_lower() + " "):
 			to = id
-			text = typed.substr(called.length()).strip_edges().left(Balance.CHAT_LETTERS)
+			text = admin.hush(typed.substr(called.length()).strip_edges().left(Balance.CHAT_LETTERS))
 			break
 	if to == 0 or text == "":
 		_notice(peer, "Type /tell, the name of somebody who is here, and the words")
@@ -3839,7 +3839,7 @@ func _write_sign(peer: int, c: Dictionary, node, wanted: String) -> void:
 	var clean := ""
 	for i in mini(wanted.length(), 200):
 		clean += wanted[i] if wanted.unicode_at(i) >= 32 and wanted.unicode_at(i) != 127 else " "
-	clean = clean.strip_edges().left(Balance.SIGN_LETTERS).strip_edges()
+	clean = admin.hush(clean.strip_edges().left(Balance.SIGN_LETTERS).strip_edges())
 	cl_sign.rpc(node.id, clean)
 
 

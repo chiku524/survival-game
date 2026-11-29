@@ -725,6 +725,7 @@ Whoever runs a world with `server.cmd` types into its window and presses Enter:
 | `bans` | Who is banned, and why |
 | `coins` | How many coins the towns, boards, and strongboxes have made, and how many rides, mending, rent, fees, upkeep, and wars have taken for good |
 | `silence NAME [WHY]` | Stops a character talking on any channel, sending a word to anybody, and writing on signs. They can still play. Kept with the world |
+| `filter WORD`, `unfilter WORD`, `filter` | Strikes a word out of everything said, told, and written on signs from then on (it shows as stars); takes one off; lists them. Whole words only, and the list starts empty |
 | `unsilence NAME`, `silenced` | Lets them talk again; who is silenced |
 | `signs` | Every sign with writing on it: its number, who put it up, and the words |
 | `reports` | The signs players have reported with `/report` that still read the same |

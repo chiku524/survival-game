@@ -302,6 +302,8 @@ const MEND_ALL_REACH := 12.0
 const REPORT_REACH := 6.0
 ## How many reports of signs are remembered, the oldest dropped first.
 const REPORTS_KEPT := 40
+## How many words whoever runs a world can have struck out.
+const FILTER_MOST := 300
 ## How many pieces taken apart are remembered against the next ones built:
 ## each of those teaches no Building.
 const UNBUILT_MOST := 20

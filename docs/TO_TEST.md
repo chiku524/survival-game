@@ -113,6 +113,19 @@ hard to read against a bright sky, as the names are.
   still gets the pointer inside its window (it now passes it on), and
   that `_ready` runs (the chart is made with `new()`).
 
+- **A list of words struck out.** `filter WORD` adds one, `unfilter WORD`
+  takes it off, `filter` alone lists them; up to 300, kept with the
+  world. A listed word, matched whole and in any capitals, shows as
+  stars in what is said on every channel, in a tell, and on a sign
+  written from then on. The list starts empty. Nothing was run. Add to
+  `admin`: filter "plum"; a stand-in says "Plum pudding, plums, PLUM!"
+  and the other hears "**** pudding, plums, ****!"; unfilter and it is
+  heard whole; a one-letter word is refused. Add to `house`: a sign
+  written with the word shows stars. Check the list after a save and
+  load, a word with an accent, and two listed words in one line.
+  Not covered by design: names of players and civilizations, marker
+  names, and words already on signs.
+
 ## Still never run or seen
 
 - A tell from somebody the hearer has muted; a tell with a name and no

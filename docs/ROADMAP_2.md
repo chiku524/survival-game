@@ -460,7 +460,7 @@ The plan above was for each game to send its keys and the server to do the walki
 
 - **Weather does not hurt a house enough to matter outside a war.** A weathered wall keeps the rain off and animals out as well as a new one. It is a look and a weakness in a siege, and nothing else. Making neglected huts fall down, which is what would clear a crowded map, was left out on purpose: losing a house while away is harsh, and the limit on building in the wilds is a later item.
 - **The strength in a war was not tested**, only the number the blow is reckoned from. The war tests still pass but none of them has a weathered piece.
-- **Mending is one piece at a time.** A big house is a lot of pressing B. A civilization's upkeep does not mend its buildings.
+- **Mending:** Shift with the mend key mends everything weathered nearby. A civilization's upkeep does not mend its buildings.
 - Roofs, stairs, and chests weather and can be mended, but show no moss. Campfires, beds, benches, furnaces, racks, and plots do not weather.
 - A roof does not shelter what is under it from weather, and rain does not hasten it.
 - The moss is flat blocks of one colour. It was looked at in two screenshots at the worst stage; the lighter stage was counted by the test and not looked at.
@@ -480,7 +480,7 @@ The plan above was for each game to send its keys and the server to do the walki
 **Known gaps in these:**
 
 - **The box for writing on a sign was never opened**, by me or by a test. The tests send the same request it sends. Whether typing in it leaks key presses to the game was not seen; the civilization name box, built the same way, was the model.
-- **Nothing checks what is written.** Any words can go on a sign for everyone to read. A game with strangers in it needs a filter, a way to report a sign, or a way for an admin to wipe one. Today the only remedy is to take the sign apart, by whoever the rules for taking apart allow.
+- **Nothing checks what is written.** Any words can go on a sign for everyone to read. Whoever runs the world can now list signs, wipe them, strike words out, and silence a player, and a player can report a sign.
 - A sign does not belong to a chest. It labels one only by standing next to it.
 - A table works through walls and floors, and for everyone, whoever built it: five metres is a plain distance. There is nothing to sit on and nobody sits.
 - Drying is at once, like tanning, not over time, and dried fish is made only from the plainest fish. It was not tested beyond the game starting with the recipe in it.
@@ -763,7 +763,7 @@ The plan above was for each game to send its keys and the server to do the walki
 
 **Known gaps in these:**
 
-- **Nothing is filtered.** There is no list of words, and nothing stops a player saying anything in 120 letters, five times in ten seconds, to the whole world.
+- **Whoever runs a world can strike words out** (`filter WORD`): they show as stars in talk, tells, and on signs. The list starts empty, matches whole words only, and does not cover names. Not yet run.
 - **Whoever runs the world can silence a player** (`silence NAME`): no talking, no word to anybody, no writing on signs, kept with the world. Signs can be reported; talk cannot, and there is no way to mute everybody new.
 - **Muting is by name,** of somebody playing or of anybody who has played here (the second is not yet run). Two players of one name (a world without accounts allows it) cannot be told apart, and the first found is the one muted.
 - **Words said aloud show over the speaker's head** for five seconds, to those near enough to hear. They are pale against a bright sky. One's own words are not shown over one's own head in third person.

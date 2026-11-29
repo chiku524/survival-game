@@ -17,6 +17,9 @@ var bans := {}
 ## Who may not talk or write on signs, by character: key -> name. Kept
 ## with the world.
 var silenced := {}
+## Words whoever runs the world will not have said or written, in small
+## letters. Kept with the world. There is no list to begin with.
+var unsaid: Array = []
 var log_path := ""
 ## Signs players have reported, oldest first: [sign id, who reported it by
 ## key, their name, the words then on it, why]. Not saved: the log has them.
@@ -53,6 +56,30 @@ func report(node, key: String, why: String) -> String:
 	if not world.dedicated and world.peer_key.get(1, "") != key:
 		world._notice(1, "%s reports sign %d. Type /admin reports" % [by, node.id])
 	return "Reported to whoever runs this world. You can also /mute whoever wrote it"
+
+
+## What somebody typed, with each word on the list struck out. A word is
+## matched whole and in any mix of capitals, so "ass" does not strike
+## "passage".
+func hush(text: String) -> String:
+	if unsaid.is_empty():
+		return text
+	var low: String = text.to_lower()
+	var out: String = text
+	for word in unsaid:
+		var from: int = low.find(word)
+		while from != -1:
+			var to: int = from + word.length()
+			var starts: bool = from == 0 or not _letter(low.unicode_at(from - 1))
+			var ends: bool = to >= low.length() or not _letter(low.unicode_at(to))
+			if starts and ends:
+				out = out.left(from) + "*".repeat(word.length()) + out.substr(to)
+			from = low.find(word, from + 1)
+	return out
+
+
+func _letter(code: int) -> bool:
+	return (code >= 97 and code <= 122) or (code >= 48 and code <= 57) or code > 127
 
 
 func note(text: String) -> void:
@@ -236,6 +263,27 @@ func command(line: String) -> String:
 			world.saving.soon("world")
 			note("Silenced %s%s" % [silenced[key], ": " + who[1] if who[1] != "" else ""])
 			return "%s can no longer talk, send a word to anybody, or write on signs. To undo it: unsilence %s" % [silenced[key], silenced[key]]
+		"filter", "unfilter":
+			var word: String = rest.to_lower().strip_edges()
+			if word == "":
+				return "No words are struck out. To add one: filter WORD" if unsaid.is_empty() else "%d struck out of what is said and written: %s. To add one: filter WORD. To take one off: unfilter WORD" % [unsaid.size(), ", ".join(PackedStringArray(unsaid))]
+			if parts[0].to_lower() == "unfilter":
+				if not word in unsaid:
+					return "%s is not on the list. Type filter to see it." % word
+				unsaid.erase(word)
+				world.saving.soon("world")
+				note("Unfiltered a word")
+				return "%s may be said again." % word
+			if word.length() < 2 or word.length() > 30 or word.contains("*"):
+				return "A word to strike out is 2 to 30 letters."
+			if word in unsaid:
+				return "%s is already struck out." % word
+			if unsaid.size() >= Balance.FILTER_MOST:
+				return "The list is full at %d words. Take one off first: unfilter WORD" % Balance.FILTER_MOST
+			unsaid.append(word)
+			world.saving.soon("world")
+			note("Filtered a word")
+			return "%s will show as %s in what is said, told, and written on signs from now on. What is already on a sign stays: see signs." % [word, "*".repeat(word.length())]
 		"silenced":
 			return "Nobody is silenced." if silenced.is_empty() else "%d silenced: %s" % [silenced.size(), ", ".join(PackedStringArray(silenced.values()))]
 		"bans":
@@ -292,4 +340,4 @@ func command(line: String) -> String:
 			return "%s has a new password. Tell them it, and only them." % account["name"]
 		"stop", "quit", "exit":
 			return ""
-	return "Commands: players, coins, say WORDS, kick NAME [WHY], ban NAME [WHY], unban NAME, bans, silence NAME, unsilence NAME, silenced, signs, reports, wipe NUMBER-OR-NAME, password NAME NEW-PASSWORD, save, stop"
+	return "Commands: players, coins, say WORDS, kick NAME [WHY], ban NAME [WHY], unban NAME, bans, silence NAME, unsilence NAME, silenced, filter [WORD], unfilter WORD, signs, reports, wipe NUMBER-OR-NAME, password NAME NEW-PASSWORD, save, stop"
