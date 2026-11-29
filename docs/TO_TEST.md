@@ -67,6 +67,26 @@ against the sky.
   after a kill, and when done. Check `Jobs` is the name world.gd knows
   jobs.gd by, and that the kinds line up with `Jobs.MANY`.
 
+- **A tame animal's kill counts towards its owner's hunts** (not their
+  party's, and it gives no Hunting experience, as before). Nothing was
+  run. Add to `taming` or `pack`: give the owner a hunt for the kind
+  their animal then kills, and the count goes up by one.
+
+- **The channel button goes round all the channels:** Near, Civ, Allies,
+  World, Party for somebody in a civilization; Near, World, Party
+  otherwise. Before it was Near, Civ, World. Nothing was run. Run `talk`
+  (it may press the button and expect the old order). Add: call
+  `hud._next_channel()` five times in a civilization and three times out
+  of one and read `hud.chat_channel` each time. Speaking on Party with no
+  party, or Allies with none, is refused by the server with a message.
+
+- **A friend at war with you is not on your map.** While two
+  civilizations are at war, friends across them are not told where each
+  other are; party members still are. Nothing was run. Add to `realwar`
+  or `party`: two friends, their civilizations go to war, and
+  `world.friends` no longer has the other; peace brings them back. Check
+  `civ.at_war(0, n)` is false, or everybody in no civilization vanishes.
+
 ## Still never run or seen
 
 - The build menu's line with the menu on screen: no test takes a picture

@@ -1027,6 +1027,8 @@ func pet_kill(owner_id: int, victim) -> void:
 	var drops: Dictionary = victim.drops()
 	drops.erase("Hide")
 	_grant_all(owner_id, drops)
+	# And it counts towards the owner's hunts, as their own kill would.
+	_job_kill(owner_id, victim.kind)
 
 
 ## Server: true if this player has a burning torch in their hand.
@@ -5851,6 +5853,12 @@ func _send_nearby(delta: float) -> void:
 			for mate in groups.get(civ_public["who"].get(id, 0), []):
 				if mate != id:
 					seen[mate] = int(seen.get(mate, 0)) | 1
+			# A friend whose civilization is at war with one's own is not
+			# shown: the map is not for hunting. A party is kept, being
+			# chosen afresh each time.
+			for mate in seen.keys():
+				if not int(seen[mate]) & 4 and civ.at_war(civ_public["who"].get(id, 0), civ_public["who"].get(mate, 0)):
+					seen.erase(mate)
 			# Someone with nobody to see is told so once, and then left alone.
 			if seen.is_empty():
 				if not friend_sent.has(id):

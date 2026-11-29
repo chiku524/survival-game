@@ -816,7 +816,7 @@ The plan above was for each game to send its keys and the server to do the walki
 
 - **This is new money.** Every job puts coins into the world that nobody paid, up to three jobs a town a day for every player, on top of what the town already pays at the stall. Nothing yet takes coins out but the exchange's fee; things to spend on are the next item.
 - **Only two kinds of job.** Nothing asks for a place to be found, a message carried to another town, something built, or one of the great beasts killed. "Clear a wolf den" is three wolves anywhere, not the wolves of a den.
-- **A hunt is counted only for whoever strikes the last blow** with a weapon or an arrow. A tame animal's kill does not count, and nor does helping.
+- **A hunt is counted for whoever strikes the last blow,** for their party near them, and for the owner of a tame animal that makes the kill (the last not yet run). Helping without the last blow, outside a party, does not count.
 - **The kills in the test were told to the server, not fought:** the test says three wolves died and checks the count and the pay. That a real kill reaches the count is one line in the place where hunting experience is given, and was not run.
 - **A hunt in hand can be asked for** with `/hunts`, and each kill that counts says how many of how many. Not yet run. Nothing on the screen shows it otherwise.
 - **The same goods can be sold to every town's board each day,** and the cheapest jobs (fifteen fiber) are a few seconds' work.
@@ -896,8 +896,8 @@ The plan above was for each game to send its keys and the server to do the walki
 - **A party is lost when the server stops,** and one whose members have all gone away stays in memory until then.
 - **A party has no leader:** anyone in it can invite, and nobody can be put out.
 - **Nothing shows the party away from the window and the map:** no names over heads in another color, no list of members and their health at the edge of the screen.
-- **A friend at war with your civilization still sees where you are.** Being friends is the consent; nothing ends it when war is declared.
-- **The party channel is not on the button that changes channel,** only on `/p`.
+- **A friend at war with your civilization is not shown where you are** while the war lasts, unless you are in a party together. Not yet run.
+- **The button that changes channel goes round them all,** party and allies included. Not yet run.
 - **The map's colors were not looked at.** The test checks that each game is told the other is friend and party; no screenshot of the map with them on it was taken.
 - **The muting rule was written and not run:** no test asks someone who has muted the asker.
 - **Great beasts' trophies and tame animals' kills** are as before: not shared by the party.

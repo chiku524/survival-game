@@ -737,7 +737,7 @@ func _build_chat(root: Control) -> void:
 	stack.add_child(chat_row)
 	chat_button = Ui.small(chat_row, "Near", _next_channel)
 	chat_button.custom_minimum_size = Vector2(96.0, 38.0)
-	chat_button.tooltip_text = "Who hears you. Click to change, or begin a line with /n, /c, or /w"
+	chat_button.tooltip_text = "Who hears you. Click to change, or begin a line with /n, /c, /a, /w, or /p"
 	chat_button.focus_mode = Control.FOCUS_NONE
 	chat_edit = LineEdit.new()
 	chat_edit.max_length = Balance.CHAT_LETTERS
@@ -791,10 +791,11 @@ func chat_page(pages: int) -> void:
 	_chat_fill()
 
 
+## The button goes round the channels: near, the civilization and its
+## allies for somebody in one, the world, and the party.
 func _next_channel() -> void:
-	chat_channel = (chat_channel + 1) % 3
-	if chat_channel == 1 and player.world.my_civ() == 0:
-		chat_channel = 2
+	var order: Array = [0, 1, 6, 2, 4] if player.world.my_civ() != 0 else [0, 2, 4]
+	chat_channel = order[(order.find(chat_channel) + 1) % order.size()]
 	_show_channel()
 	chat_edit.grab_focus()
 
