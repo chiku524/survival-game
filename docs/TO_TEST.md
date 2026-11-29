@@ -47,6 +47,15 @@ first in the list.
   happens, a bed on the outer land of a big hall that is freed and not
   taken (they lose the bed all the same), and the bed marker on the map.
 
+- **Putting up and pulling down no longer trains Building.** Each piece a
+  player takes apart (up to 20 remembered) means the next piece they build
+  gives no Building experience. Run `house`, `pieces`, `skills`, `wilds`,
+  `works`, and `saving`: any of them may build after taking apart and read
+  the experience, and would now see less. Add a check: build, take apart,
+  build again, and the second teaches nothing; a third does.
+  **A choice to look at:** somebody moving a house, or taking down a
+  stranger's hut in the wilds, also loses the experience of as many pieces.
+
 ## Still never run or seen
 
 - Typing in the exchange's search box, and a name that matches nothing.

@@ -3388,7 +3388,12 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 	var went_in := 0
 	for item in piece["cost"]:
 		went_in += int(piece["cost"][item])
-	_xp(peer, "Building", maxf(Balance.BUILD_XP_LEAST, went_in * Balance.BUILD_XP_EACH))
+	# A piece put up in place of one just taken apart teaches nothing, or
+	# one wall put up and pulled down all day would make a master builder.
+	if int(c.get("unbuilt", 0)) > 0:
+		c["unbuilt"] = int(c["unbuilt"]) - 1
+	else:
+		_xp(peer, "Building", maxf(Balance.BUILD_XP_LEAST, went_in * Balance.BUILD_XP_EACH))
 	if kind == "bed":
 		c["spawn"] = pos + Vector3(0.0, 0.8, 0.0)
 		c["bed"] = true
@@ -3989,6 +3994,7 @@ func _remove(peer: int, id: int) -> void:
 		return
 	var gone: Array = [node.kind, node.civ, node.position]
 	var back: Dictionary = _back_from(_char(peer), gone[0])
+	_char(peer)["unbuilt"] = mini(int(_char(peer).get("unbuilt", 0)) + 1, Balance.UNBUILT_MOST)
 	if node.kind in StructureScript.SITES:
 		# Half of what had been brought to it comes back as well.
 		var cost: Dictionary = StructureScript.PIECES[StructureScript.PIECES[node.kind]["work"]]["cost"]
