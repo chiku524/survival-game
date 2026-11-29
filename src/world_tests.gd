@@ -622,9 +622,15 @@ func _test_prices(shot_path: String) -> void:
 	await get_tree().create_timer(0.4).timeout
 	print("TEST sold: stone %d, coins %d; history of %s=%s; book stone=%s wood=%s" % [player.count("Stone"), player.count("Coins"), market.history_of, market.history, market.state["book"].get("Stone", {}), market.state["book"].get("Wood", {})])
 	print("TEST words: '%s'; in the list stone '%s', wood '%s'; chart rows %d over %d days" % [market.past.text.replace("\n", " / "), _test_goods_note("Stone"), _test_goods_note("Wood"), market.chart.rows.size(), market.chart.span])
+	var pointed: Array = []
+	for ago in [3, 2, 0]:
+		market.chart.point_at(34.0 + (market.chart.span - 1 - ago + 0.5) * (market.chart.size.x - 34.0) / market.chart.span)
+		pointed.append(market.chart.words_for(market.chart.pointed))
+	print("TEST pointed at: '%s'; '%s'; '%s'; off the chart '%s'" % [pointed[0], pointed[1], pointed[2], market.chart.words_for(-1)])
 	if shot_path != "":
 		await get_tree().create_timer(0.3).timeout
 		get_viewport().get_texture().get_image().save_png(shot_path)
+	market.chart.pointed = -1
 
 	# Picking another thing asks for its days.
 	market._on_pick("Wood")
@@ -947,6 +953,7 @@ func _test_spend(shot_path: String) -> void:
 	await face.call(east.carter, 2.3)
 	request("carter_open")
 	await pause.call()
+	print("TEST coins counted: %s; the command says '%s'" % [coin_flow, admin.command("coins")])
 	print("TEST walked: been to %s; from %s the carter goes to %s" % [c["towns"], east.town_name, hud.board_state["rows"].filter(func(r): return r[3] == "Ride").map(func(r): return r[0])])
 	get_tree().quit()
 
@@ -1655,7 +1662,12 @@ func _test_civs(shot_path: String) -> void:
 	for entry in civ_public["civs"]:
 		if entry["id"] != my_civ():
 			theirs = entry["id"]
+	var early := ""
 	if is_host:
+		# Nobody is an ally yet.
+		hud.chat_send("/a Too soon")
+		await get_tree().create_timer(0.3).timeout
+		early = player.message
 		request("civ_give", ["Coins", 150])
 		request("civ_rel", [theirs, "ally"])
 	await until.call(16.5)
@@ -1664,7 +1676,11 @@ func _test_civs(shot_path: String) -> void:
 		await get_tree().create_timer(0.3).timeout
 		print("TEST offer: asks=%s" % [hud.civ.state["asks"]])
 		request("civ_rel", [theirs, "ally"])
+	await until.call(17.3)
+	if not is_host:
+		hud.chat_send("/a Allies, hear me")
 	await until.call(18.0)
+	print("TEST allies channel: before '%s'; heard %s" % [early, hud.chat_lines.filter(func(l): return l[0] == 6).map(func(l): return "%s %s: %s" % [hud.CHAT_NAMES[l[0]], l[1], l[2]])])
 	print("TEST allied: relations=%s civs=%s message='%s'" % [civ_public["rel"], civ_public["civs"].map(func(e): return e["name"]), player.message])
 	if is_host:
 		_test_go((site + second) * 0.5)
@@ -3084,6 +3100,17 @@ func _test_torch() -> void:
 		beside.call()
 		await get_tree().create_timer(0.5).timeout
 	print("TEST torch lit beside a wolf: lit=%s health_change=%.0f seconds_left=%s of %d" % [torch_lit(1), player.health - began, player.wear.get("Torch", Items.max_uses("Torch")), Items.max_uses("Torch")])
+	# In a storm, in the open, it burns twice as fast.
+	var left := func() -> int: return int(_char(1)["wear"].get("Torch", Items.max_uses("Torch")))
+	var at_first: int = left.call()
+	await get_tree().create_timer(4.0).timeout
+	var calm: int = at_first - left.call()
+	weather = W_STORM
+	at_first = left.call()
+	await get_tree().create_timer(4.0).timeout
+	var stormy: int = at_first - left.call()
+	weather = W_CLEAR
+	print("TEST torch in a storm: four seconds burn %d in the calm and %d in a storm, under a roof=%s" % [calm, stormy, _char(1).get("sheltered", false)])
 	# Nearly burned down: it goes out, and the wolf comes on.
 	request("test_wear", {"Torch": 2})
 	var out := func() -> bool: return player.count("Torch") == 0
@@ -4644,10 +4671,29 @@ func _test_chart(shot_path: String) -> void:
 	await get_tree().create_timer(0.7).timeout
 	var own: Array = bags.values().filter(func(bag): return bag.label == "%s's bag" % player_names[1])
 	print("TEST bed and bag: bed %s; bags of mine on the map %d, %d m from where I woke" % [bed, own.size(), roundi(own[0].position.distance_to(player.global_position)) if own.size() > 0 else -1])
+	hud.civ.toggle_map()
+	await get_tree().create_timer(0.6).timeout
 	if shot_path != "":
-		hud.civ.toggle_map()
-		await get_tree().create_timer(0.6).timeout
 		get_viewport().get_texture().get_image().save_png(shot_path)
+	var view = hud.civ.map_view
+	var point: Vector2 = view.spot(player.global_position.x, player.global_position.z)
+	var under: Vector2 = view.part_at(point)
+	for i in 3:
+		view.zoom_at(point, true)
+	var same: bool = view.part_at(point).distance_to(under) < 0.001 and view.spot(player.global_position.x, player.global_position.z).distance_to(point) < 1.0
+	var corner: Vector2 = view.part_at(Vector2.ZERO)
+	var near: float = view.zoom
+	await get_tree().create_timer(0.4).timeout
+	if shot_path != "":
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-near.png"))
+	var was: Vector2 = view.centre
+	view.slide(Vector2(40.0, 0.0))
+	var slid: float = (was.x - view.centre.x) * view.size.x * view.zoom
+	view.slide(Vector2(100000.0, 100000.0))
+	var edge: Vector2 = view.centre
+	for i in 3:
+		view.zoom_at(point, false)
+	print("TEST map near: drawn %.0f times; the place under the pointer stayed=%s; the corner is inside=%s; slid %.0f of 40; at the edge the middle is %.3f, %.3f; back out %.0f times at %.2f, %.2f" % [near, same, corner.x >= 0.0 and corner.y >= 0.0 and corner.x <= 1.0, slid, edge.x, edge.y, view.zoom, view.centre.x, view.centre.y])
 	get_tree().quit()
 
 
@@ -4782,6 +4828,10 @@ func _test_wilds() -> void:
 	hud.chat_send("/room")
 	await get_tree().create_timer(0.3).timeout
 	var room_said: Array = [player.message]
+	hud.toggle_menu()
+	await get_tree().create_timer(0.3).timeout
+	var menu_said: Array = [hud.build_hint.text]
+	hud.toggle_menu()
 	var said: Array = []
 	for i in 3:
 		var at := Vector3(camp.x + 3.0 + i * 1.5, 0.0, camp.z - 4.0)
@@ -4792,6 +4842,11 @@ func _test_wilds() -> void:
 	await get_tree().create_timer(0.3).timeout
 	room_said.append(player.message)
 	print("TEST room: before '%s'; when full '%s'" % room_said)
+	hud.toggle_menu()
+	await get_tree().create_timer(0.3).timeout
+	menu_said.append(hud.build_hint.text)
+	hud.toggle_menu()
+	print("TEST room on the menu: before '%s'; when full '%s'" % menu_said)
 	var signs: Array = structures.values().filter(func(piece): return piece.kind == "sign")
 	var stood: int = signs.size()
 	var free: Vector3 = signs[0].position

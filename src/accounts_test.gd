@@ -69,6 +69,37 @@ func _run_admin() -> void:
 	print("TEST silence: '%s'; told '%s'; heard %s; list '%s'; '%s'; then heard %s" % [hushed.left(40), refused, heard_hushed, who, freed, heard_free])
 	print("TEST tell: she heard %s and Ann saw %s" % [forgiven.said, ann.said])
 
+	# A word struck out, by whoever runs the world.
+	var struck: String = await _order(ann, "filter Plum")
+	var too_short: String = await _order(ann, "filter x")
+	ann.said = []
+	forgiven.srv_do.rpc_id(1, "say", [2, "Plum pudding, plums, PLUM!"])
+	await get_tree().create_timer(0.5).timeout
+	var starred: Array = ann.said.duplicate()
+	var listed: String = await _order(ann, "filter")
+	await _order(ann, "unfilter plum")
+	forgiven.srv_do.rpc_id(1, "say", [2, "A plum"])
+	await get_tree().create_timer(0.5).timeout
+	print("TEST filter: '%s'; one letter '%s'; heard %s; list '%s'; taken off, heard %s" % [struck.left(22), too_short, starred, listed.left(48), ann.said])
+	# Somebody who comes in is given what was lately said to the world.
+	var dee = await _join("Dee", "dee-pass-1")
+	await get_tree().create_timer(0.5).timeout
+	var caught_up: Array = dee.said.duplicate()
+	# And somebody who has gone can still be muted by name.
+	_leave(dee)
+	await get_tree().create_timer(1.0).timeout
+	ann.noted = ""
+	ann.srv_do.rpc_id(1, "mute", "dee")
+	await get_tree().create_timer(0.5).timeout
+	var muted_away: String = ann.noted
+	dee = await _join("Dee", "dee-pass-1")
+	ann.said = []
+	dee.srv_do.rpc_id(1, "say", [2, "Can Ann hear Dee"])
+	await get_tree().create_timer(0.5).timeout
+	print("TEST caught up: a newcomer was given %s; muted while away '%s'; back, Ann heard %s and Bea heard %s" % [caught_up, muted_away.left(30), ann.said, forgiven.said])
+	print("TEST coins: '%s'" % await _order(ann, "coins"))
+	_leave(dee)
+
 	_leave(forgiven)
 	await get_tree().create_timer(1.0).timeout
 	var short: String = await _order(ann, "password Bea of the Hill abc")

@@ -5,147 +5,60 @@ entry once a pass has covered it.
 
 ## Last pass
 
-All 61 tests passed (1048 seconds), with the eight changes below in them.
-One fix was made after that run and only `talk` was run again (it passed):
-the words over a speaker's head sat on top of the name of anybody in a
-civilization, whose name is two lines, and now sit above it.
+All 61 tests passed (1002 seconds), with fifteen changes in them. Nothing
+needed fixing. In the run before the new checks went in, `kinds` failed
+once: the player lost 19 health at night beside a sleeping bear that left
+them alone. It passed twice afterwards with nothing changed; what hurt
+them is not known. It joins `raft` and `worlds` as a test that has failed
+once for no known reason.
 
 Checks added and passing:
 
-- `talk`: a tell reaches the other player and shows the teller "to Bryn";
-  a tell to a name nobody has is refused. A page up shows lines 5 to 12 of
-  20 with "7 newer below"; a new line does not move the place; two pages
-  down return to the latest. Words said nearby are over the speaker's head
-  in both games, and gone five seconds later; a civilization and a world
-  line said after them do not replace them. A civilization's news (a
-  joining, a new name) is among what was said.
-- `admin`: a silenced player's world line reaches nobody and they are told
-  why, so does their tell; the list names them; unsilenced, they are
-  heard. A tell between two stand-ins, one with spaces in the name.
-- `wilds`: `/room` answers "1 of your 3 ... can build 2 more" and, when
-  full, "can build no more there".
-- `house`: `/report` beside a sign; again (already reported); `reports`
-  lists it with who and why; once wiped the list is empty; with nothing
-  written, told to stand beside one.
+- `civs`: `/a` before any alliance is refused; once allied, a line on it
+  is heard by the ally and by the speaker.
+- `admin`: a filtered word is heard as stars, whole words only ("plums"
+  is left), a one-letter word is refused, and taken off the list it is
+  heard again. A newcomer is given the last thing said to the world.
+  Somebody who has left is muted by name, and back in the game is not
+  heard by the one who muted them but is by another. `coins` answers.
+- `wilds`: the build menu's line reads "Wilds: 1 of 3 built" and then
+  "3 of 3".
+- `chart`: drawn four times nearer, the place under the pointer stays
+  put and the corner stays on the map; a slide of 40 moves it 40; it
+  stops at the edge; three steps back out it is whole again.
+- `prices`: pointing at the chart gives "3 days ago: no sales",
+  "2 days ago: 20 sold at 3", "Today: 10 sold, from 7 to 9, about 7".
+- `spend`: mending, a second box, and a ride are counted as gone, and
+  the command adds them up.
+- `torch`: four seconds burn 4 in the calm and 8 in a storm.
 
-Seen in screenshots: the Controls page with "Y: history", which fits; the
-talk box paged back, with its "7 newer below. Page Down" line; the words
-"On my way" above a player's name and civilization. They are pale and
-hard to read against a bright sky, as the names are.
+Seen in screenshots: the map drawn near, clipped to its frame, the dark
+lined up with the land, names apart; the chart with a day lit and its
+figures under it; the words over a head in yellow, which now read well
+against the sky.
 
 ## Since the last pass
 
-- **A channel for allies:** `/a` (or `/allies`) and then the words reaches
-  the speaker's civilization and every allied one; somebody in no
-  civilization, or one with no allies, is told so. The network version is
-  34. Nothing was run. Add to `civs` (it makes an alliance): a line on
-  `/a` reaches the ally and the speaker and not a third party; before the
-  alliance it is refused; after it ends it is refused again. Check the
-  channel button shows "Allies" after `/a`, and what clicking it then
-  does (it cycles Near, Civ, World only). Check `civ.civs` is keyed by
-  the same numbers `civ.allied` takes.
-
-- **A relic found is told to everybody else playing,** as a Server line in
-  what has been said: who, what, and where. Nothing was run. Add to
-  `finds` (if it has a second player; otherwise a stand-in): the other
-  hears the line and the finder does not get a second one.
-
-- **Somebody who has left can be muted by name.** `/mute NAME` looks
-  among those playing first and then among every character the world
-  knows. Nothing was run. Add to `talk` or `admin`: one player leaves, the
-  other mutes them by name, they come back, and their line is not heard.
-  `talk` must still say "Nobody called Nobody is here".
-
-- **Words over a head are a stronger yellow with a heavier dark edge.**
-  Look at the `talk` screenshot: they should now read against the sky.
-
-- **The build menu says how much room is left in the wilds.** Opening the
-  menu asks the server, and the line over the pieces becomes "Click the
-  ground to place. Wilds: 12 of 60 built", orange with five or fewer
-  left. The network version is 35. Nothing was run. Every test that opens
-  the menu now sends one more request: run them all. Add to `wilds`: open
-  the menu and read `hud.build_hint.text` before and when full. Look at a
-  screenshot of the menu: the line must fit on one row (390 wide), and
-  check `Ui.hint` gives back a Label whose colour override takes. From a
-  joined game too (`cl_room`).
-
-- **Coins made and gone are counted.** `coins` in the server's window (or
-  `/admin coins`) lists what has made coins (town work, selling to a
-  town, strongboxes) and what has taken them for good (rides, the
-  smith's mending, a second box, the exchange's fee, upkeep, declaring
-  war), with the balance. Kept with the world. Nothing was run. Add to
-  `spend`, `jobs`, `market`: do one of each and read `coin_flow`; and to
-  `saving`: it is read back. Not counted, and worth a look: coins left in
-  a bag that rots away, a treasury dropped when a civilization ends and
-  never picked up, the pay for kills if the board pays through another
-  path than `_job_paid`, and anything a test grants.
-
-- **Coins left in a bag that rots are counted as gone.** Not run.
-
-- **The map can be drawn nearer.** The wheel over the map doubles it up to
-  four times, keeping what is under the pointer where it is, and halves
-  it back; it cannot be pushed off its edge. Clicks and markers follow.
-  Nothing was run. Run `chart`, `civ`, `war` (they take pictures of the
-  map or click it). Add to `chart`: `hud.civ.map_view.zoom_at(point,
-  true)` twice, then `spot()` of the place under the pointer is still the
-  pointer, `part_at` of a corner is inside 0 to 1, and a marker put with
-  a click lands where it would. Take a picture at four times: names
-  should be apart, nothing drawn outside the frame (it is clipped), and
-  the fog should line up with the land. Rings of claimed land grow with
-  the map; flags, beds, and the arrow stay the same size. The wheel was
-  not turned by hand, and the panel's own scrolling may take it first.
-
-- **The map can be dragged.** With the button held, moving more than six
-  pixels slides a map drawn near; a marker is now placed when the button
-  is let go without a drag, not when it goes down. Nothing was run. Run
-  `chart` (it may click the map: a press with no release now does
-  nothing). Add: `map_view.slide(Vector2(100, 0))` at twice moves `centre`
-  by 100 / size / 2 and stops at the edge; at once it does not move.
-  By hand: that a small shake of the hand while clicking still marks.
-
-- **The price chart can be pointed at.** The day under the pointer is lit
-  and its figures replace the words under the chart: "3 days ago: 40
-  sold, from 12 to 18, about 15", or "no sales". Nothing was run. Add to
-  `prices`: `chart.point_at(x)` for a day with sales and one without, and
-  read `chart.words_for(chart.pointed)`. Take a picture with a day
-  pointed at: the strip the words are on (drawn in the panel's colour)
-  must cover "14 days ago" and "today" and nothing else. Check the chart
-  still gets the pointer inside its window (it now passes it on), and
-  that `_ready` runs (the chart is made with `new()`).
-
-- **A list of words struck out.** `filter WORD` adds one, `unfilter WORD`
-  takes it off, `filter` alone lists them; up to 300, kept with the
-  world. A listed word, matched whole and in any capitals, shows as
-  stars in what is said on every channel, in a tell, and on a sign
-  written from then on. The list starts empty. Nothing was run. Add to
-  `admin`: filter "plum"; a stand-in says "Plum pudding, plums, PLUM!"
-  and the other hears "**** pudding, plums, ****!"; unfilter and it is
-  heard whole; a one-letter word is refused. Add to `house`: a sign
-  written with the word shows stars. Check the list after a save and
-  load, a word with an accent, and two listed words in one line.
-  Not covered by design: names of players and civilizations, marker
-  names, and words already on signs.
-
-- **Somebody who joins is given the last eight things said** to the world
-  and to their own civilization (of the last 40 the server holds), less
-  anything from somebody they have muted. Not kept over a restart. Nothing
-  was run. Add to `admin` (stand-ins come and go there): one says two
-  world lines, another joins and its `said` is the second line. Run every
-  pair test: a client that joins after the host has spoken to the world
-  now hears it, which may add lines to what `talk` and others print. The
-  lines arrive as if just said, with nothing to mark them as old.
-
-- **Upkeep mends a civilization's own works.** When upkeep is paid, every
-  weathered piece that is the civilization's (hall, outposts, ramparts,
-  gates, forge, engines) is as new, quietly, and the message says so.
-  Members' houses are not touched. The network version is 36. Nothing was
-  run. Check first that those kinds weather at all (`weathered()` above
-  0 after some days) and that `node.civ` is set on a hall and an outpost;
-  if not this does nothing. Add to `works` or `civ`: age a rampart, let
-  upkeep be paid, and it is unweathered in both games. Run `civ`, `civs`,
-  `ranks`, `works`: the upkeep message may have grown.
+Nothing yet.
 
 ## Still never run or seen
+
+- The build menu's line with the menu on screen: no test takes a picture
+  of it, so whether it fits one row is not known. From a joined game.
+- Upkeep mending a civilization's works: no test ages a rampart and pays.
+- A relic found being told to the others: `finds` has one player.
+- Coins made (town work, selling to a town, strongboxes), the exchange
+  fee, upkeep, war, and a bag that rots, in the count; the count after a
+  save and load.
+- A filtered word on a sign and in a tell; the list after a save and
+  load; two listed words in one line.
+- Fish biting sooner in rain. A torch in a storm under a roof.
+- The wheel turned and the map dragged by hand; a marker placed by
+  letting the button go; a small shake while clicking.
+- The pointer moved over the price chart by hand.
+- The channel button after `/a`; allies after the alliance ends.
+- More than one line given to somebody who joins; a civilization's lines
+  among them; what a restart forgets.
 
 - A tell from somebody the hearer has muted; a tell with a name and no
   words; tells counted against talking too fast; the pink of a tell line.

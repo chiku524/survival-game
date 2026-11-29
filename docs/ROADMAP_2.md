@@ -498,7 +498,7 @@ The plan above was for each game to send its keys and the server to do the walki
 **Known gaps in these:**
 
 - **Everything else in the wilds can still be taken apart by anyone**, who gets the materials. Only chests are protected. A hut in the wilds is safe only as long as nobody wants its wood. Whether that is right is a question of what the wilds are for; it does keep an abandoned camp from standing for ever.
-- **Room left in the wilds** is told at every tenth piece and the last few, and `/room` asks. The build menu says too, asking the server each time it opens (not yet run).
+- **Room left in the wilds** is told at every tenth piece and the last few, and `/room` asks. The build menu says too, asking the server each time it opens; nobody has seen the line on screen.
 - **Nothing makes room by itself.** Pieces of a player who never comes back count against nobody else, but they stand for ever unless somebody takes them apart. Weather does not bring them down.
 - A piece counts against whoever built it, even after the land under it is claimed by somebody else's civilization and then let go.
 - The count goes through every building in the world each time a piece is placed. That is quick for thousands and was not timed for hundreds of thousands.
@@ -631,7 +631,7 @@ The plan above was for each game to send its keys and the server to do the walki
 
 - **A character from before this starts dark** apart from round where they wake and where they stand, however far they had travelled.
 - **Nothing is shared.** A civilization's members do not see each other's uncovered land or markers, and a map cannot be given or sold.
-- **Names crowd each other** near the first towns: the bed, the bag, a place, and a town can lie on top of one another. The wheel now draws the map nearer, up to four times, and it can be dragged with the button held (neither yet run).
+- **Names crowd each other** near the first towns: the bed, the bag, a place, and a town can lie on top of one another. The wheel now draws the map nearer, up to four times, and it can be dragged with the button held; a test works both and neither was done by hand.
 - **The shape of the island shows faintly through the dark**, as the picture is only dimmed. Its coast is not a secret, but the regions' colours can just be made out.
 - **Clicking and right-clicking the map were not tried.** The test asks the server for markers directly; the mouse was never moved over the map.
 - **Whether what is seen survives a save** was not tested on its own. Characters are saved whole, and the saving test passes, but no test reads the chart back.
@@ -680,7 +680,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **The weather is one for the whole island.** A storm in the south is a storm in the north. Only what falls differs.
 - **A season changes little in the Meadowlands and the Deepwood:** the nights, and nothing else. Crops grow the same all year, animals do not change with the season, and the days are the same length.
 - **Lightning strikes nothing.** It is a flash and a sound. The thunder was made from noise and never listened to, like every sound here.
-- **A storm does nothing to a raft, a torch, or a furnace,** and fishing is the same in any weather.
+- **A storm does nothing to a raft or a furnace.** It burns a torch twice as fast in the open, and fish bite a fifth sooner in rain (the second never run).
 - **The message when a storm or fog comes in was never seen on screen,** since tests are told nothing, and the weather turning by itself was not waited for: the test sets it.
 - **Another player was never present.** That a fire going out reaches somebody who has joined, and one who joins later, was written and not run. The saving of a dead fire was not read back by a test either.
 - **A fire under a floor counts as roofed; a fire beside a wall does not.** A tree is no shelter.
@@ -732,7 +732,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Everybody named Player finds the compass at the first place they are told of.** That is the name a player has until they choose one.
 - **A character who searched a strongbox before this got no relic from it** and cannot search it again.
 - **The pictures are borrowed shapes:** a rock in other colours for four of them, coins for the compass, seeds for the charm and the pearl.
-- **Nothing is rare enough to be the only one.** There is no thing of which the world holds one, but everybody playing is told when somebody finds a relic (not yet run).
+- **Nothing is rare enough to be the only one.** There is no thing of which the world holds one, but everybody playing is told when somebody finds a relic (never run: the test has one player).
 - **The relics' sizes are guesses.** A lodestone is a quarter more stone from a pickaxe for ever; twenty more carried is a quarter of a load.
 - **The charm was checked as a number,** not by walking up to an animal with and without it. The pearl was checked by handing the server a finished catch, not by fishing.
 - **Not tried with a second player,** and the trade and exchange of a relic was not tried: nothing sets them apart from other goods there.
@@ -763,13 +763,13 @@ The plan above was for each game to send its keys and the server to do the walki
 
 **Known gaps in these:**
 
-- **Whoever runs a world can strike words out** (`filter WORD`): they show as stars in talk, tells, and on signs. The list starts empty, matches whole words only, and does not cover names. Not yet run.
+- **Whoever runs a world can strike words out** (`filter WORD`): they show as stars in talk, tells, and on signs. The list starts empty, matches whole words only, and does not cover names.
 - **Whoever runs the world can silence a player** (`silence NAME`): no talking, no word to anybody, no writing on signs, kept with the world. Signs can be reported; talk cannot, and there is no way to mute everybody new.
-- **Muting is by name,** of somebody playing or of anybody who has played here (the second is not yet run). Two players of one name (a world without accounts allows it) cannot be told apart, and the first found is the one muted.
+- **Muting is by name,** of somebody playing or of anybody who has played here. Two players of one name (a world without accounts allows it) cannot be told apart, and the first found is the one muted.
 - **Words said aloud show over the speaker's head** for five seconds, to those near enough to hear. They are pale against a bright sky. One's own words are not shown over one's own head in third person.
 - **The whole world is one room.** With a great many players the world channel will be a flood; there is no channel for a region or a town. `/tell NAME WORDS` is a word to one player who is here; it is written to the server's log like everything said.
-- **Somebody who joins is given the last eight things said** to the world and their civilization (not yet run). Nothing is kept over a restart, and the last 200 lines can be read back with Page Up while the box is open; the keys themselves were not pressed in a test.
-- **Allies have a channel,** `/a`, heard by one's own civilization and every allied one. Not yet run. What a civilization is told (a joining, a taking from the treasury, a war) is now among what has been said as well.
+- **Somebody who joins is given the last eight things said** to the world and their civilization. Nothing is kept over a restart, and the last 200 lines can be read back with Page Up while the box is open; the keys themselves were not pressed in a test.
+- **Allies have a channel,** `/a`, heard by one's own civilization and every allied one. What a civilization is told (a joining, a taking from the treasury, a war) is now among what has been said as well.
 - **The log holds what was said aloud and within civilizations too,** which a player might not expect. The README says so.
 - **Tried with two players, both of whom were games on this PC.** A crowd talking was not tried, nor a server with nobody at it. Muting was not checked across leaving and coming back, though the list is saved with the character like everything else on it.
 - **Enter to open the box was not pressed:** the test opens it and then types. The button was not clicked. Not played by hand.
@@ -848,7 +848,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Nobody is seen to travel.** The player is in one town and then in the other, with a line of words. There is no ride, no wait, and nothing for others to see but someone gone.
 - **A lapsed second box is never emptied or charged for.** A player can rent for a week, fill both boxes, and leave the goods there for good; they only cannot add to them.
 - **The check that stops a player moving too fast** is given the new place by the server, as it is after dying. In the test with two players the rider was not put back, but tests are let move freely, so that says less than it seems.
-- **What makes coins and what takes them is counted** from now on, and `coins` shows it to whoever runs the world. Not yet run. Coins in a bag that rots are counted as gone.
+- **What makes coins and what takes them is counted** from now on, and `coins` shows it to whoever runs the world. Only the town's services were run in a test. Coins in a bag that rots are counted as gone.
 - Not played by hand.
 
 **Built next, the exchange shows history:**
@@ -867,7 +867,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Fourteen days of the game's calendar is a few hours** on a world that does not go by real days. A fixed span of real time was not built.
 - **A single small sale at a silly price moves the chart** as much as a large one moves the day's lowest or highest; only the average is weighted by how many sold.
 - **"Rising" and "falling" compare two days only,** however far apart, and say nothing of how much.
-- **The chart can be pointed at:** the day under the pointer is lit and its figures are written under the chart. Not yet run.
+- **The chart can be pointed at:** the day under the pointer is lit and its figures are written under the chart.
 - **The sales in the one-player test were against offers put straight into the server's book** for a seller who is not a player. The two-player test makes one real sale.
 - **The window is now about 830 pixels tall** and was looked at only at 1600 by 900. On a shorter screen it may not fit.
 - Not played by hand.

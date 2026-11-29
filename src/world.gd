@@ -4295,7 +4295,8 @@ func _tick_characters(delta: float) -> void:
 				c["towns"].append(inside)
 		if torch_lit(peer):
 			# A torch in the hand burns down, a second at a time.
-			torch_time[peer] = torch_time.get(peer, 0.0) + delta
+			# In a storm, out from under a roof, it burns away faster.
+			torch_time[peer] = torch_time.get(peer, 0.0) + delta * (Balance.TORCH_STORM if weather == W_STORM and not c.get("sheltered", false) else 1.0)
 			if torch_time[peer] >= 1.0:
 				torch_time[peer] -= 1.0
 				_wear(peer, "Torch")
@@ -5363,7 +5364,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				_push_inventory(peer)
 				var tier: int = top if live_rng.randf() < 0.5 else live_rng.randi_range(1, top)
 				# Out on a raft the fish are less wary.
-				fishers[peer] = {"bite_in": live_rng.randf_range(2.5, 7.0) * (Balance.RAFT_BITE if afloat(c, pos) else 1.0), "keys": "", "time_left": 0.0, "tier": tier}
+				fishers[peer] = {"bite_in": live_rng.randf_range(2.5, 7.0) * (Balance.RAFT_BITE if afloat(c, pos) else 1.0) * (Balance.RAIN_BITE if raining else 1.0), "keys": "", "time_left": 0.0, "tier": tier}
 			else:
 				_end_fishing(peer, "You can't fish there")
 		"fish_stop":

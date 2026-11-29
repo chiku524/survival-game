@@ -69,6 +69,8 @@ const PLAYER_SPRINT_SPEED := 7.8
 const RAFT_SPEED := 6.2
 ## A line cast from a raft waits this much of the usual time for a bite.
 const RAFT_BITE := 0.6
+## Fish rise in the rain: the wait for a bite is this share of the usual.
+const RAIN_BITE := 0.8
 const PLAYER_SNEAK_SPEED := 1.9
 const JUMP_VELOCITY := 5.5
 const REACH := 3.5
@@ -236,6 +238,8 @@ const STAY_GUARD := 7.0
 const PET_WAR_SIGHT := 9.0
 ## Seconds a torch burns while it is the thing in the hand.
 const TORCH_SECONDS := 600
+## How many times as fast a torch burns in a storm with no roof over it.
+const TORCH_STORM := 2.0
 const CREATURE_RESPAWN_SECONDS := 150.0
 ## How long a body lies before it is gone, if nobody skins it.
 const BODY_SECONDS := 100.0
