@@ -60,7 +60,7 @@ const PIECES := {
 	"campfire": {"name": "Campfire", "cost": {"Wood": 5, "Stone": 3}, "grid": false, "info": "Cooks meat, lights the night, keeps predators away"},
 	"bed": {"name": "Bed", "cost": {"Wood": 6, "Fiber": 4, "Hide": 2}, "grid": false, "info": "You wake up here instead of where you started"},
 	"workbench": {"name": "Workbench", "cost": {"Wood": 8, "Stone": 2}, "grid": false, "info": "Stand close to craft metal tools"},
-	"chest": {"health": 200, "name": "Chest", "cost": {"Wood": 10}, "grid": false, "info": "Keeps things safe when you die"},
+	"chest": {"health": 200, "name": "Chest", "cost": {"Wood": 10}, "grid": false, "info": "Keeps things safe when you die. On your civilization's land an officer can press R to keep one for officers"},
 	"table": {"name": "Table", "cost": {"Wood": 8}, "grid": false, "info": "Food eaten beside it fills a quarter more, and a dish helps a quarter longer"},
 	"sign": {"name": "Sign", "cost": {"Wood": 2}, "grid": false, "info": "A board on a post. Press E to write on it"},
 	"rack": {"name": "Tanning Rack", "cost": {"Wood": 6, "Fiber": 4}, "grid": false, "info": "Stand close to tan hides into leather"},
@@ -772,7 +772,7 @@ func prompt_text() -> String:
 		"bed":
 			return "[E] Wake up here from now on"
 		"chest":
-			return "[E] Open chest"
+			return "[E] Open chest (kept for officers)   [R] Open it to all members" if locked else "[E] Open chest"
 		"table":
 			return "Table: food eaten here fills a quarter more"
 		"sign":

@@ -991,6 +991,23 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Only outposts were run in the test.** Works and engines changing hands go through the same lines and were not run. Nobody looked at the banner on a taken outpost.
 - Not played by hand.
 
+**Built fourth, ranks that matter:**
+
+- **Officers' chests.** R at a chest on the civilization's land, by an officer or the leader, keeps it for them; members are told so and cannot open it. It is saved.
+- **Taking coins from the treasury.** The leader takes anything above the next upkeep; an officer up to 50 coins a day. The civilization is told each time. What is taken is remembered as owed, and coins given later earn no points until that is made up, so giving and taking in turn cannot raise the level.
+- **Invitations run out** after 72 hours, real hours on a server. The panel shows what is left. One from an older save lasts 72 hours from when it is first looked at.
+- The network version is 25.
+- A new test with two players, `--test-ranks`. There are 61 tests. The panel with its new row was looked at in a screenshot.
+
+**Known gaps in these:**
+
+- **Nothing on a chest shows it is kept for officers** until it is aimed at.
+- **There is no record of who took what** beyond the message at the time: someone away when it happened never learns of it.
+- **An officer's 50 a day is by the game day** off a server, which is eight minutes.
+- **A leader can empty the treasury down to one upkeep** and leave. Nothing guards against that but choosing a leader well.
+- **Pressing R at a chest was not done by hand;** the test asks the server directly. A kept chest broken in a war spills like any other.
+- Not played by hand.
+
 ### Throughout: art and sound
 
 Still the largest gap, and still not something code can close.

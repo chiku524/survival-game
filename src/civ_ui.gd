@@ -185,7 +185,7 @@ func refresh() -> void:
 		standing.text = ""
 		info.text = "You belong to no civilization.\n\nTo found one, build a Town Hall (Tab, then Build) on open ground well away from a market town and from anyone else's land.\n\nOr ask the leader or an officer of one to invite you."
 		for invite in state["invites"]:
-			var row := Ui.row(people, invite[1], "invites you to join")
+			var row := Ui.row(people, invite[1], "invites you to join (%s left)" % ("%d days" % ceili(invite[2] / 24.0) if invite[2] > 24 else "%d hours" % invite[2]))
 			Ui.small(row, "Join", func(): world.request("civ_join", invite[0]))
 		if state["invites"].is_empty():
 			Ui.hint(people, "  Nobody has invited you yet.")
@@ -229,6 +229,14 @@ func refresh() -> void:
 			if state["free"].is_empty():
 				Ui.hint(guests, "  Nobody here is without a civilization.")
 
+		if rank >= 1:
+			var draw: int = state.get("draw", 0)
+			var row := Ui.row(gifts, "Take coins out", "you may take %d" % draw if draw > 0 else ("its next upkeep is kept back" if rank == 2 else "nothing more today"))
+			for amount in [10, 50]:
+				if draw >= amount:
+					Ui.small(row, str(amount), func(): world.request("civ_take", amount))
+			if draw > 0:
+				Ui.small(row, "All", func(): world.request("civ_take", draw))
 		var any := false
 		for item in player.inventory:
 			var have: int = player.count(item)

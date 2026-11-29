@@ -378,6 +378,11 @@ const FADE_AFTER := 6
 ## Declaring war costs this from the treasury, and fighting begins this many
 ## hours later.
 const WAR_COST := 100
+## An invitation to join a civilization lasts this many hours.
+const INVITE_HOURS := 72.0
+## What an officer may take from the treasury in a day. The leader may take
+## anything above the next upkeep.
+const OFFICER_DRAW := 50
 ## Works raised together. A civilization may have this many sites unfinished
 ## at once, and this many ramparts and gates for each of its levels; a great
 ## forge needs this level, and there is one.

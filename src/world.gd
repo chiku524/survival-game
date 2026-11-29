@@ -409,6 +409,7 @@ func _ready() -> void:
 	var test_party := false
 	var test_works := false
 	var test_siege := false
+	var test_ranks := false
 	var test_places := false
 	var test_house := false
 	var third_view := false
@@ -521,6 +522,8 @@ func _ready() -> void:
 			test_town = true
 		elif arg == "--test-siege":
 			test_siege = true
+		elif arg == "--test-ranks":
+			test_ranks = true
 		elif arg == "--test-jobs":
 			test_jobs = true
 		elif arg == "--test-spend":
@@ -692,7 +695,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_prices or test_party or test_works or test_siege or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_prices or test_party or test_works or test_siege or test_ranks or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
@@ -737,7 +740,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "spend": test_spend, "ride": test_ride, "prices": test_prices, "party": test_party, "works": test_works, "siege": test_siege, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "spend": test_spend, "ride": test_ride, "prices": test_prices, "party": test_party, "works": test_works, "siege": test_siege, "ranks": test_ranks, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -3548,6 +3551,21 @@ func _engine_use(peer: int, c: Dictionary, far: float) -> void:
 	cl_engine_work.rpc(node.id, to, seconds)
 
 
+## Server: an officer keeps a chest on their civilization's land for its
+## officers and leader, or opens it to every member again.
+func _keep_chest(peer: int, c: Dictionary, chest) -> void:
+	var land: Dictionary = claim_at(chest.position)
+	if land.is_empty() or land["id"] != c["civ"]:
+		_notice(peer, "Only a chest on your civilization's land can be kept for its officers")
+		return
+	if civ.rank(peer) < 1:
+		_notice(peer, "Only the leader and officers can do that")
+		return
+	chest.locked = not chest.locked
+	cl_door.rpc(chest.id, false, chest.locked)
+	_notice(peer, "This chest is now kept for the officers and leader of %s" % land["name"] if chest.locked else "This chest is open to every member of %s again" % land["name"])
+
+
 ## Server: a player writes on a sign. Only whoever put it up can, or on a
 ## civilization's land its members.
 func _write_sign(peer: int, c: Dictionary, node, wanted: String) -> void:
@@ -4105,6 +4123,10 @@ func _container(peer: int, id: int) -> Variant:
 	var land: Dictionary = claim_at(structures[id].position)
 	if not land.is_empty() and land["id"] != c["civ"]:
 		_notice(peer, "This chest belongs to %s" % land["name"])
+		return null
+	# And one kept for its officers is for them and the leader.
+	if not land.is_empty() and structures[id].locked and civ.rank(peer) < 1:
+		_notice(peer, "This chest is kept for the officers of %s" % land["name"])
 		return null
 	# Anywhere else it is for whoever built it, and their civilization.
 	var chest = structures[id]
@@ -5056,6 +5078,8 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				_use_door(peer, c, structures[arg], action == "door_lock")
 			elif typeof(arg) == TYPE_INT and action == "door" and structures.has(arg) and structures[arg].kind == "gate" and pos.distance_to(structures[arg].position) < 9.0:
 				_use_gate(peer, c, structures[arg])
+			elif typeof(arg) == TYPE_INT and action == "door_lock" and structures.has(arg) and structures[arg].kind == "chest" and pos.distance_to(structures[arg].position) < 8.0:
+				_keep_chest(peer, c, structures[arg])
 		"haul":
 			if typeof(arg) == TYPE_INT:
 				_haul(peer, c, arg)

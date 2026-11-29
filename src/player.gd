@@ -260,6 +260,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				var aimed: Dictionary = _aim(AIM_REACH) if captured and build_kind == "" else {}
 				if not aimed.is_empty() and aimed["collider"].has_method("structure_kind") and aimed["collider"].structure_kind() in StructureScript.DOORS:
 					world.request("door_lock", aimed["collider"].id)
+				elif not aimed.is_empty() and aimed["collider"].has_method("structure_kind") and aimed["collider"].structure_kind() == "chest":
+					world.request("door_lock", aimed["collider"].id)
 			"take_apart":
 				if captured:
 					_demolish()

@@ -139,8 +139,9 @@ func private(peer: int) -> Dictionary:
 	var key: String = world.peer_key[peer]
 	var state := {"id": 0, "invites": [], "free": [], "asks": []}
 	for civ in civs.values():
-		if civ["invites"].has(key):
-			state["invites"].append([civ["id"], civ["name"]])
+		var left: float = invite_left(civ, key)
+		if left > 0.0:
+			state["invites"].append([civ["id"], civ["name"], ceili(left)])
 	if c["civ"] == 0:
 		return state
 	var mine: Dictionary = civs[c["civ"]]
@@ -151,7 +152,7 @@ func private(peer: int) -> Dictionary:
 		members.append([ch.get("cid", 0), ch.get("name", "Someone"), mine["members"][k], k in world.peer_key.values(), k == key])
 	for other in world.peer_key:
 		var oc: Dictionary = world.characters[world.peer_key[other]]
-		if oc["civ"] == 0 and not mine["invites"].has(world.peer_key[other]):
+		if oc["civ"] == 0 and invite_left(mine, world.peer_key[other]) <= 0.0:
 			state["free"].append([other, oc["name"]])
 	for ask in asks:
 		var ends: PackedStringArray = ask.split(":")
@@ -162,10 +163,36 @@ func private(peer: int) -> Dictionary:
 		"id": mine["id"], "rank": mine["members"][key], "level": level,
 		"points": mine["points"], "next": LEVEL_POINTS[level + 1] if level < MAX_LEVEL else 0,
 		"coins": mine["coins"], "upkeep": upkeep(level, outposts), "unpaid": mine["unpaid"],
+		"draw": can_take(mine, key),
 		"due": maxi(upkeep_days() - (world.cal_day() - upkeep_day), 0),
 		"members": members, "limit": member_limit(level), "outposts": outposts,
 	}, true)
 	return state
+
+
+## How many hours an invitation has left, or 0 if there is none or it has
+## run out.
+func invite_left(civ: Dictionary, key: String) -> float:
+	if not civ["invites"].has(key):
+		return 0.0
+	# One from before invitations ran out lasts from now.
+	if typeof(civ["invites"][key]) == TYPE_BOOL:
+		civ["invites"][key] = now_hours() + Balance.INVITE_HOURS
+	return maxf(float(civ["invites"][key]) - now_hours(), 0.0)
+
+
+## How many coins this member could take from the treasury now. What the
+## next upkeep needs stays in it.
+func can_take(civ: Dictionary, key: String) -> int:
+	var rank_here: int = civ["members"].get(key, 0)
+	if rank_here < 1:
+		return 0
+	var free: int = maxi(int(civ["coins"]) - upkeep(level_for(civ["points"]), _outposts(civ["id"])), 0)
+	if rank_here == 1:
+		var drawn: Array = civ.get("drawn", {}).get(key, [0, 0])
+		var used: int = int(drawn[1]) if int(drawn[0]) == world.cal_day() else 0
+		free = mini(free, maxi(Balance.OFFICER_DRAW - used, 0))
+	return free
 
 
 ## Tell every game what has changed.
@@ -364,9 +391,14 @@ func handle(peer: int, c: Dictionary, action: String, arg: Variant) -> void:
 		world.send_civ(peer, private(peer), true)
 		return
 	if action == "civ_join":
-		if typeof(arg) != TYPE_INT or not civs.has(arg) or c["civ"] != 0 or not civs[arg]["invites"].has(key):
+		if typeof(arg) != TYPE_INT or not civs.has(arg) or c["civ"] != 0:
 			return
 		var joining: Dictionary = civs[arg]
+		if invite_left(joining, key) <= 0.0:
+			joining["invites"].erase(key)
+			world._notice(peer, "You have no invitation to %s, or it has run out. Ask for another" % joining["name"])
+			world.send_civ(peer, private(peer), false)
+			return
 		if joining["members"].size() >= member_limit(level_for(joining["points"])):
 			world._notice(peer, "%s has no room for more members yet" % joining["name"])
 			return
@@ -404,9 +436,9 @@ func handle(peer: int, c: Dictionary, action: String, arg: Variant) -> void:
 			if guest["civ"] != 0:
 				world._notice(peer, "%s already belongs to a civilization" % guest["name"])
 				return
-			civ["invites"][world.peer_key[arg]] = true
-			world._notice(peer, "You invited %s" % guest["name"])
-			world._notice(arg, "%s invites you to join %s. Press C to answer." % [c["name"], civ["name"]])
+			civ["invites"][world.peer_key[arg]] = now_hours() + Balance.INVITE_HOURS
+			world._notice(peer, "You invited %s. The invitation lasts %d days" % [guest["name"], int(Balance.INVITE_HOURS / 24.0)])
+			world._notice(arg, "%s invites you to join %s. Press C to answer within %d days." % [c["name"], civ["name"], int(Balance.INVITE_HOURS / 24.0)])
 		"civ_kick":
 			var out: String = _key_of(civ, arg) if typeof(arg) == TYPE_INT else ""
 			if out == "" or out == key or mine < 1 or civ["members"][out] >= mine:
@@ -442,7 +474,10 @@ func handle(peer: int, c: Dictionary, action: String, arg: Variant) -> void:
 			world._push_inventory(peer)
 			if item == "Coins":
 				civ["coins"] += amount
-				civ["points"] += amount
+				# Coins that only put back what was taken out earn nothing.
+				var back: int = mini(amount, int(civ.get("owed", 0)))
+				civ["owed"] = int(civ.get("owed", 0)) - back
+				civ["points"] += amount - back
 			else:
 				civ["points"] += amount * Items.value_of(item)
 			var level: int = level_for(civ["points"])
@@ -454,6 +489,30 @@ func handle(peer: int, c: Dictionary, action: String, arg: Variant) -> void:
 				civ["coins"] -= cost
 				civ["unpaid"] = 0
 				tell(civ["id"], "The upkeep of %s is paid and its land is protected" % civ["name"])
+		"civ_take":
+			# arg is how many coins to take from the treasury.
+			if typeof(arg) != TYPE_INT or arg < 1:
+				return
+			if mine < 1:
+				world._notice(peer, "Only the leader and officers can take coins from the treasury")
+				return
+			var keep: int = upkeep(level_for(civ["points"]), _outposts(civ["id"]))
+			var amount: int = mini(arg, can_take(civ, key))
+			if amount < 1:
+				if int(civ["coins"]) <= keep:
+					world._notice(peer, "The treasury has %d coins and keeps %d for its next upkeep" % [civ["coins"], keep])
+				else:
+					world._notice(peer, "An officer can take %d coins a day, and you have taken them" % Balance.OFFICER_DRAW)
+				return
+			civ["coins"] -= amount
+			civ["owed"] = int(civ.get("owed", 0)) + amount
+			if mine == 1:
+				if not civ.has("drawn"):
+					civ["drawn"] = {}
+				var drawn: Array = civ["drawn"].get(key, [0, 0])
+				civ["drawn"][key] = [world.cal_day(), amount + (int(drawn[1]) if int(drawn[0]) == world.cal_day() else 0)]
+			world._grant_all(peer, {"Coins": amount})
+			tell(civ["id"], "%s took %d coins from the treasury of %s" % [c["name"], amount, civ["name"]])
 		"civ_rel":
 			# arg is [the other civilization, "ally", "war", or "neutral"].
 			if mine < 2 or typeof(arg) != TYPE_ARRAY or arg.size() != 2 or typeof(arg[0]) != TYPE_INT or typeof(arg[1]) != TYPE_STRING:
@@ -601,6 +660,12 @@ func conquered(loser: int, winner: int, at: Vector3) -> void:
 
 ## Wars begin when their day's notice is up.
 func tick() -> void:
+	# Invitations that have run out are forgotten.
+	for civ in civs.values():
+		for key in civ["invites"].keys():
+			if invite_left(civ, key) <= 0.0:
+				civ["invites"].erase(key)
+				push_soon()
 	for k in wars:
 		if not wars[k]["on"] and now_hours() >= wars[k]["at"]:
 			wars[k]["on"] = true
