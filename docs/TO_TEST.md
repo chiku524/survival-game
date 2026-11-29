@@ -12,6 +12,21 @@ in screenshots: the pennants on a gate, a ram, and a catapult; the roll of
 the fallen; the ledger and "Hold Shift to step back" in the panel; the
 bands on a kept chest.
 
+## Since the last pass
+
+- **A site's preview is the finished work.** While placing a rampart, gate,
+  or great forge site the ghost is now the work itself, not the stakes.
+  Run `works` (it must still pass) and **look at the ghost by hand or in a
+  screenshot**: nothing takes a picture of a ghost today. Check that the
+  gate's ghost has its leaves, that the footprint check and the snapping to
+  the end of a wall still use the site, and that the staked site still
+  shows stakes once placed.
+- **Falling away from the blow.** A player killed within three seconds of
+  being struck by something with a place (a player, an arrow, an animal)
+  falls backwards away from it. Run `death` and `war`; `death` checks the
+  yaw of a fall, which should be unchanged for a death with no blow. Not
+  checked by any test: the direction after a blow.
+
 ## Still never run or seen
 
 - The pennant on a great forge, close up: it was only at the edge of one

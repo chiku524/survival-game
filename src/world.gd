@@ -119,6 +119,9 @@ var engine_next := {}
 var boulders: Array = []
 ## How many players this game has seen fall.
 var fallen := 0
+## Server: where the last blow on each player came from, and when, so that
+## one who is killed falls away from it.
+var struck := {}
 ## How much colder the last two regions are than anywhere else.
 const REGION_COLD := Balance.REGION_COLD
 
@@ -4174,6 +4177,14 @@ func _kill(peer: int, reason: String) -> void:
 	var fell_at: Vector3 = c["pos"]
 	fell_at.y = maxf(maxf(terrain.height_at(fell_at.x, fell_at.z), terrain.water_level), minf(fell_at.y, terrain.height_at(fell_at.x, fell_at.z) + 12.0))
 	var facing: float = combat._yaw(peer) if _is_local(peer) or remote_players.has(peer) else 0.0
+	# Killed by a blow, they go over backwards away from it, whichever way
+	# they were looking.
+	var blow = struck.get(peer)
+	struck.erase(peer)
+	if blow != null and Time.get_ticks_msec() - int(blow[1]) < 3000:
+		var d: Vector3 = blow[0] - fell_at
+		if Vector2(d.x, d.z).length() > 0.3:
+			facing = atan2(-d.x, -d.z)
 	for near in _peers_near(fell_at, EVENT_VIEW):
 		if _is_local(near):
 			cl_fell(peer, fell_at, facing)
@@ -5559,6 +5570,7 @@ func _ensure_remote(id: int) -> Node3D:
 
 
 func _on_peer_disconnected(id: int) -> void:
+	struck.erase(id)
 	if remote_players.has(id):
 		player.show_message("%s left" % player_names.get(id, "A player"))
 		remote_players[id].queue_free()

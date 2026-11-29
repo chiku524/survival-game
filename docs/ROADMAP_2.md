@@ -940,7 +940,6 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Breaking a rampart or gate in a war was not run.** It is the code that breaks every other building. With the ram as it is, a rampart is 27 blows.
 - **An ally opening a gate was written and not run.**
 - **When a civilization ends its works stand,** belonging to nobody: the gate opens for anyone and anyone may take them apart.
-- **The preview while placing shows the stakes and footing,** not the finished work.
 - **The test asks the server directly;** nobody pressed E at a site or a gate.
 - **The amounts, the limits, and the forge's two bars are guesses.**
 - Not played by hand.
@@ -1054,6 +1053,8 @@ The plan above was for each game to send its keys and the server to do the walki
 - **A ledger of the treasury.** The last twelve takings are kept with the day and the name, and the panel shows the latest three to every member.
 - **Banners differ.** A design another civilization flies on the same colour is refused, as is a change of colour into such a clash. The buttons pass over designs that are taken, and go back with Shift held.
 - The network version is 31.
+- **A site's preview is the finished work,** so a wall or gate can be lined up before it is staked. Not yet run.
+- **A player killed by a blow falls away from it.** Not yet run.
 - **Engines can be captured.** In a war, an enemy's engine beaten to a third of its strength or less, with nobody at its shafts, becomes the civilization's of whoever takes them. Both sides are told and the history says so. A captured engine may be more than the taker's level allows.
 
 ### Throughout: art and sound
@@ -1072,7 +1073,7 @@ Still the largest gap, and still not something code can close.
 **Known gaps in these:**
 
 - **The one who died does not see it:** they are already waking at home.
-- **Every death falls the same way,** backwards, whatever killed them and from wherever, and whatever was in the hand is not shown.
+- **Every death falls backwards,** away from the blow if there was one, and whatever was in the hand is not shown.
 - **In water the body lies on the surface.** On a slope it lies level, not along the ground.
 - **Running and walking** already have a stride for others to see; **turning** has none, and none was added.
 - **There is still no music,** and nobody has listened to the sounds. Music made in code could not be checked by ear here, so it was not started.

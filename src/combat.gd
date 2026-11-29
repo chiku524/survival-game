@@ -63,6 +63,8 @@ func hurt(id: int, amount: float, text: String, from: Variant, breaking: bool = 
 	var c = world._char(id)
 	if c == null or world.town_at(c["pos"]) != "":
 		return
+	if from is Vector3:
+		world.struck[id] = [from, Time.get_ticks_msec()]
 	amount *= Items.protection(c["inventory"], "armor")
 	var blocked := false
 	if c["blocking"] and from != null:

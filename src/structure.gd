@@ -160,7 +160,10 @@ func setup(k: String, ghost_material: Material = null) -> void:
 	var wall_h: float = WALL_HEIGHT + SKIRT
 	var wall_y: float = (WALL_HEIGHT - SKIRT) * 0.5
 
-	match kind:
+	# While a site is being placed it is shown as the work it will become,
+	# so that a wall can be lined up before anything is staked.
+	var shape: String = PIECES[kind]["work"] if ghost != null and kind in SITES else kind
+	match shape:
 		"floor":
 			_box(Vector3(GRID, 0.25, GRID), Vector3(0.0, -0.125, 0.0), wood)
 			for x in [-1.0, 1.0]:
@@ -359,7 +362,7 @@ func setup(k: String, ghost_material: Material = null) -> void:
 		"rampartsite", "gatesite", "forgesite":
 			_build_site(beam)
 		"rampart":
-			var size: Vector3 = WORK_SIZE[kind]
+			var size: Vector3 = WORK_SIZE[shape]
 			var rock: Material = _m(Mat.masonry())
 			var dark: Material = _m(Mat.masonry(Color(0.42, 0.41, 0.4)))
 			_box(Vector3(size.x, size.y + WORK_SKIRT, size.z), Vector3(0.0, (size.y - WORK_SKIRT) * 0.5, 0.0), rock)
@@ -368,7 +371,7 @@ func setup(k: String, ghost_material: Material = null) -> void:
 			for x in [-2.4, 0.0, 2.4]:
 				_box(Vector3(1.2, 0.75, size.z), Vector3(x, size.y + 0.37, 0.0), rock, false)
 		"gate":
-			var size: Vector3 = WORK_SIZE[kind]
+			var size: Vector3 = WORK_SIZE[shape]
 			var rock: Material = _m(Mat.masonry())
 			var dark: Material = _m(Mat.masonry(Color(0.42, 0.41, 0.4)))
 			# Two piers, a lintel over the way through, and a sill under it.
@@ -398,7 +401,7 @@ func setup(k: String, ghost_material: Material = null) -> void:
 				leaf_shape.position = Vector3(0.0, 1.7, 0.0)
 				add_child(leaf_shape)
 		"forge":
-			var size: Vector3 = WORK_SIZE[kind]
+			var size: Vector3 = WORK_SIZE[shape]
 			var rock: Material = _m(Mat.masonry(Color(0.44, 0.43, 0.42)))
 			var iron: Material = _m(Mat.make(Color(0.2, 0.2, 0.22), 0.45))
 			_box(Vector3(size.x, 0.3 + SKIRT, size.z), Vector3(0.0, (0.3 - SKIRT) * 0.5, 0.0), rock)
