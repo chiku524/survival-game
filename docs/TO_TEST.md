@@ -50,6 +50,15 @@ hard to read against a bright sky, as the names are.
   `finds` (if it has a second player; otherwise a stand-in): the other
   hears the line and the finder does not get a second one.
 
+- **Somebody who has left can be muted by name.** `/mute NAME` looks
+  among those playing first and then among every character the world
+  knows. Nothing was run. Add to `talk` or `admin`: one player leaves, the
+  other mutes them by name, they come back, and their line is not heard.
+  `talk` must still say "Nobody called Nobody is here".
+
+- **Words over a head are a stronger yellow with a heavier dark edge.**
+  Look at the `talk` screenshot: they should now read against the sky.
+
 ## Still never run or seen
 
 - A tell from somebody the hearer has muted; a tell with a name and no

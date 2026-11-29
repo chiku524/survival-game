@@ -2399,6 +2399,12 @@ func _mute(peer: int, c: Dictionary, wanted: String, on: bool) -> void:
 		if id != peer and str(characters[peer_key[id]].get("name", "")).to_lower() == who.to_lower():
 			found = peer_key[id]
 			break
+	# Somebody who has left can be muted too, before they come back.
+	if found == "":
+		for key in characters:
+			if key != peer_key[peer] and str(characters[key].get("name", "")).to_lower() == who.to_lower():
+				found = key
+				break
 	if found == "":
 		_notice(peer, "Nobody called %s is here" % who)
 	elif found in muted:

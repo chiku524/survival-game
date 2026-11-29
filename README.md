@@ -643,7 +643,7 @@ Press **Enter**, type, and press **Enter** again. **Esc** puts the box away with
 - **`/a`** speaks to your civilization and its allies together.
 - **Reading back:** with the box open, **Page Up** and **Page Down** go through the last 200 lines. Words said nearby also show over the speaker's head for a few seconds.
 - **`/tell NAME WORDS`** says something to one player who is here, and only the two of you see it. Whoever runs the world has it in the server's log, as with everything said.
-- **`/mute NAME`** stops you hearing a player who is playing now, on every channel. **`/unmute NAME`** undoes it, and **`/muted`** lists whom you have muted. It is their character that is remembered, with yours, so it holds after either of you leaves and comes back, and after they change their name.
+- **`/mute NAME`** stops you hearing a player, on every channel, whether they are playing now or have left. **`/unmute NAME`** undoes it, and **`/muted`** lists whom you have muted. It is their character that is remembered, with yours, so it holds after either of you leaves and comes back, and after they change their name.
 - A line is at most 120 letters, and a player may send five in ten seconds.
 - Word from whoever runs the world is shown in red, and a world that keeps a log writes down everything said.
 

@@ -377,7 +377,7 @@ The plan above was for each game to send its keys and the server to do the walki
 
 **Known gaps in these:**
 
-- **One crop.** There is nothing to choose between, and squash is not yet used in any dish. Cooking with a purpose is the next item and is where more crops belong.
+- **One crop.** There is nothing to choose between. Squash is now baked and goes into a hearty roast. Cooking with a purpose is the next item and is where more crops belong.
 - **Growth goes on with nobody near and nothing eats or tramples a crop.** A ripe plot waits for ever, and outside claimed land anyone can harvest anyone's plot.
 - A roof over a plot does not keep the rain off it.
 - Watering needs a waterskin even with the sea a step away.
@@ -498,7 +498,7 @@ The plan above was for each game to send its keys and the server to do the walki
 **Known gaps in these:**
 
 - **Everything else in the wilds can still be taken apart by anyone**, who gets the materials. Only chests are protected. A hut in the wilds is safe only as long as nobody wants its wood. Whether that is right is a question of what the wilds are for; it does keep an abandoned camp from standing for ever.
-- **A player cannot see how much room they have left** until the last ten pieces. Nothing on the build menu says, because a game is not told who built what.
+- **Room left in the wilds** is told at every tenth piece and the last few, and `/room` asks. Nothing on the build menu says, because a game is not told who built what.
 - **Nothing makes room by itself.** Pieces of a player who never comes back count against nobody else, but they stand for ever unless somebody takes them apart. Weather does not bring them down.
 - A piece counts against whoever built it, even after the land under it is claimed by somebody else's civilization and then let go.
 - The count goes through every building in the world each time a piece is placed. That is quick for thousands and was not timed for hundreds of thousands.
@@ -765,7 +765,7 @@ The plan above was for each game to send its keys and the server to do the walki
 
 - **Nothing is filtered.** There is no list of words, and nothing stops a player saying anything in 120 letters, five times in ten seconds, to the whole world.
 - **Whoever runs the world can silence a player** (`silence NAME`): no talking, no word to anybody, no writing on signs, kept with the world. Signs can be reported; talk cannot, and there is no way to mute everybody new.
-- **To mute somebody they must be playing,** and by name. Two players of one name (a world without accounts allows it) cannot be told apart, and the first found is the one muted.
+- **Muting is by name,** of somebody playing or of anybody who has played here (the second is not yet run). Two players of one name (a world without accounts allows it) cannot be told apart, and the first found is the one muted.
 - **Words said aloud show over the speaker's head** for five seconds, to those near enough to hear. They are pale against a bright sky. One's own words are not shown over one's own head in third person.
 - **The whole world is one room.** With a great many players the world channel will be a flood; there is no channel for a region or a town. `/tell NAME WORDS` is a word to one player who is here; it is written to the server's log like everything said.
 - **What was said is lost on leaving.** Nothing is kept for a player who was away, and the last 200 lines can be read back with Page Up while the box is open; the keys themselves were not pressed in a test.

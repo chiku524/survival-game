@@ -87,9 +87,11 @@ func setup(id: int, player_name: String, mine: bool = false, bare: bool = false)
 	words.position.y = 2.5
 	words.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	words.pixel_size = 0.004
-	words.font_size = 44
-	words.outline_size = 12
-	words.modulate = Color(1.0, 0.96, 0.8)
+	words.font_size = 46
+	words.outline_size = 18
+	# A warm yellow with a heavy dark edge, to be read against a bright sky.
+	words.modulate = Color(1.0, 0.86, 0.45)
+	words.outline_modulate = Color(0.05, 0.04, 0.02)
 	words.visible = false
 	add_child(words)
 
