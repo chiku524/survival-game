@@ -249,6 +249,8 @@ func tell(id: int, text: String) -> void:
 	for peer in world.peer_key:
 		if world.characters[world.peer_key[peer]]["civ"] == id:
 			world._notice(peer, text)
+			# And among what has been said, to be read back.
+			world.chat_to(peer, world.SAY_CIV, text)
 
 
 ## A town hall has gone up: its builder leads a new civilization.

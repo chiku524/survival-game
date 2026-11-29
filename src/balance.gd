@@ -358,6 +358,12 @@ const BANK_RENT_AHEAD := 28
 ## How long a line stays on screen, and how many are shown at once.
 const CHAT_SHOWN_SECONDS := 15.0
 const CHAT_SHOWN := 8
+## How many lines are kept to read back.
+const CHAT_KEPT := 200
+## How long words said nearby stay over the speaker's head, and how many
+## letters of them.
+const SPOKEN_SECONDS := 5.0
+const SPOKEN_LETTERS := 60
 ## What a place's strongbox holds in coins, for each tier of its region, and
 ## the Foraging experience for searching one in the first region.
 const PLACE_COINS := 30

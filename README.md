@@ -640,6 +640,7 @@ Press **Enter**, type, and press **Enter** again. **Esc** puts the box away with
 
 - The choice stays until you change it, and the button beside the box shows it; clicking the button changes it too.
 - **`/report`**, typed while standing beside a sign, tells whoever runs the world what is written on it. **`/room`** says how many more pieces you can build in the wilds.
+- **Reading back:** with the box open, **Page Up** and **Page Down** go through the last 200 lines. Words said nearby also show over the speaker's head for a few seconds.
 - **`/tell NAME WORDS`** says something to one player who is here, and only the two of you see it. Whoever runs the world has it in the server's log, as with everything said.
 - **`/mute NAME`** stops you hearing a player who is playing now, on every channel. **`/unmute NAME`** undoes it, and **`/muted`** lists whom you have muted. It is their character that is remembered, with yours, so it holds after either of you leaves and comes back, and after they change their name.
 - A line is at most 120 letters, and a player may send five in ten seconds.

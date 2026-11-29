@@ -4,6 +4,7 @@ extends Node3D
 const Mat := preload("res://src/materials.gd")
 const Sounds := preload("res://src/sounds.gd")
 const Held := preload("res://src/held.gd")
+const Balance := preload("res://src/balance.gd")
 
 const RaftScript := preload("res://src/raft.gd")
 
@@ -18,6 +19,9 @@ var has_target := false
 ## Ground speed in metres per second, so deer can tell sneaking from running.
 var speed := 0.0
 var label: Label3D
+## What was last said aloud, shown over the name, and for how much longer.
+var words: Label3D
+var words_left := 0.0
 var legs: Array[Node3D] = []
 var arms: Array[Node3D] = []
 var phase := 0.0
@@ -79,6 +83,15 @@ func setup(id: int, player_name: String, mine: bool = false, bare: bool = false)
 	label.outline_size = 14
 	add_child(label)
 	set_player_name(player_name)
+	words = Label3D.new()
+	words.position.y = 2.5
+	words.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	words.pixel_size = 0.004
+	words.font_size = 44
+	words.outline_size = 12
+	words.modulate = Color(1.0, 0.96, 0.8)
+	words.visible = false
+	add_child(words)
 
 
 ## The body itself: torso, head, arms, and legs.
@@ -227,7 +240,24 @@ func lose() -> void:
 	global_position.y = -500.0
 
 
+## Show what this player has just said aloud, over the name, for a while.
+func say(text: String) -> void:
+	if words == null:
+		return
+	words.text = text if text.length() <= Balance.SPOKEN_LETTERS else text.left(Balance.SPOKEN_LETTERS - 1) + "…"
+	# Clear of the name, which is two lines for somebody in a civilization.
+	words.position.y = label.position.y + 0.3 + 0.16 * (label.text.count("
+") + 1)
+	words.visible = true
+	words_left = Balance.SPOKEN_SECONDS
+
+
 func _process(delta: float) -> void:
+	if words_left > 0.0:
+		words_left -= delta
+		words.modulate.a = clampf(words_left, 0.0, 1.0)
+		if words_left <= 0.0:
+			words.visible = false
 	if not has_target:
 		return
 	var before: Vector3 = global_position

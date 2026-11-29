@@ -764,12 +764,12 @@ The plan above was for each game to send its keys and the server to do the walki
 **Known gaps in these:**
 
 - **Nothing is filtered.** There is no list of words, and nothing stops a player saying anything in 120 letters, five times in ten seconds, to the whole world.
-- **Whoever runs the world can silence a player** (`silence NAME`): no talking, no word to anybody, no writing on signs, kept with the world. Signs can be reported; talk cannot, and there is no way to mute everybody new. Not yet run.
+- **Whoever runs the world can silence a player** (`silence NAME`): no talking, no word to anybody, no writing on signs, kept with the world. Signs can be reported; talk cannot, and there is no way to mute everybody new.
 - **To mute somebody they must be playing,** and by name. Two players of one name (a world without accounts allows it) cannot be told apart, and the first found is the one muted.
-- **Words said aloud are not shown over the speaker's head,** and nothing shows which way they came from or how far.
-- **The whole world is one room.** With a great many players the world channel will be a flood; there is no channel for a region or a town. `/tell NAME WORDS` is a word to one player who is here; it is written to the server's log like everything said, and is not yet run.
-- **What was said is lost on leaving.** Nothing is kept for a player who was away, and the last eight lines are all that can be read back: the box does not scroll.
-- **A civilization's allies have no channel,** and joining a civilization does not say so in what has been said.
+- **Words said aloud show over the speaker's head** for five seconds, to those near enough to hear. They are pale against a bright sky. One's own words are not shown over one's own head in third person.
+- **The whole world is one room.** With a great many players the world channel will be a flood; there is no channel for a region or a town. `/tell NAME WORDS` is a word to one player who is here; it is written to the server's log like everything said.
+- **What was said is lost on leaving.** Nothing is kept for a player who was away, and the last 200 lines can be read back with Page Up while the box is open; the keys themselves were not pressed in a test.
+- **A civilization's allies have no channel.** What a civilization is told (a joining, a taking from the treasury, a war) is now among what has been said as well.
 - **The log holds what was said aloud and within civilizations too,** which a player might not expect. The README says so.
 - **Tried with two players, both of whom were games on this PC.** A crowd talking was not tried, nor a server with nobody at it. Muting was not checked across leaving and coming back, though the list is saved with the character like everything else on it.
 - **Enter to open the box was not pressed:** the test opens it and then types. The button was not clicked. Not played by hand.
@@ -1051,11 +1051,11 @@ The plan above was for each game to send its keys and the server to do the walki
 - **A ledger of the treasury.** The last twelve takings are kept with the day and the name, and the panel shows the latest three to every member.
 - **Banners differ.** A design another civilization flies on the same colour is refused, as is a change of colour into such a clash. The buttons pass over designs that are taken, and go back with Shift held.
 - The network version is 31.
-- **Signs can be dealt with by whoever runs the world:** `signs` lists what is written and `wipe` blanks one sign or all of a player's. A player standing by a sign can report it with `/report`, and `reports` lists those; reports are in the log and are not kept over a restart. There is still no filter. Reporting is not yet run.
+- **Signs can be dealt with by whoever runs the world:** `signs` lists what is written and `wipe` blanks one sign or all of a player's. A player standing by a sign can report it with `/report`, and `reports` lists those; reports are in the log and are not kept over a restart. There is still no filter.
 - **Putting a wall up and pulling it down no longer trains Building:** a piece built after one was taken apart teaches nothing, one for one. A test covers it.
-- **History and standing has a key of its own,** Y. The window is tested and the key was never pressed; the Controls page names it, not yet looked at.
+- **History and standing has a key of its own,** Y. The window is tested and the key was never pressed; the Controls page names it.
 - **Finding goods at the exchange:** a box narrows the list by name, and what the player carries, then what is on offer, comes first. Not yet run.
-- **Room left in the wilds** is told at every tenth piece as well as the last few, and `/room` in the talk box asks. Asking is not yet run.
+- **Room left in the wilds** is told at every tenth piece as well as the last few, and `/room` in the talk box asks.
 - **Mending everything near:** Shift with the mend key mends every weathered piece within 12 m that the player can pay for. Not yet run.
 - **An angler is told when the rod holds them back,** at most once in ten minutes. Not yet run.
 - **A ram goes for the wall:** a floor, roof, or stair within reach is struck only when nothing else is. Not yet run.

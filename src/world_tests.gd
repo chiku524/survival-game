@@ -1329,6 +1329,37 @@ func _test_talk(shot_path: String) -> void:
 		var last: Array = hud.chat_lines[-1]
 		print("TEST word: %s '%s' shown=%d" % [hud.CHAT_NAMES[last[0]], last[2], hud.chat_log.get_child_count()])
 		_test_go(site + Vector3(3.0, 0.0, 7.0))
+	# A word to one player, and to nobody.
+	await until.call(24.5)
+	if is_host:
+		heard.call()
+		hud.chat_send("/tell bryn A quiet word")
+		await get_tree().create_timer(0.4).timeout
+		hud.chat_send("/tell Nobody hello")
+		await get_tree().create_timer(0.4).timeout
+		print("TEST tell: heard=%s; to nobody '%s'" % [heard.call(), player.message])
+	await until.call(26.0)
+	if not is_host:
+		var word: Array = hud.chat_lines[-1]
+		print("TEST told: %s %s: %s" % [hud.CHAT_NAMES[word[0]], word[1], word[2]])
+	else:
+		# Reading back what was said.
+		for i in 20:
+			hud.chat_add(2, "", "back %d" % i)
+		hud.open_chat()
+		hud.chat_page(1)
+		await get_tree().create_timer(0.3).timeout
+		var rows: int = hud.chat_log.get_child_count()
+		var page: Array = [hud.chat_log.get_child(0).text, hud.chat_log.get_child(rows - 1).text, rows]
+		if shot_path != "":
+			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-back.png"))
+		hud.chat_add(2, "", "newer")
+		var kept: String = hud.chat_log.get_child(0).text
+		hud.chat_page(-1)
+		hud.chat_page(-1)
+		var latest: String = hud.chat_log.get_child(hud.chat_log.get_child_count() - 1).text
+		hud.toggle_menu()
+		print("TEST read back: a page up shows '%s' to '%s' in %d rows; a new line leaves '%s' first; back down ends with '%s' at %d" % [page[0], page[1], page[2], kept, latest, hud.chat_back_by])
 	# Once both may speak again, a few lines for the picture.
 	await until.call(31.0)
 	if is_host:
@@ -1337,11 +1368,20 @@ func _test_talk(shot_path: String) -> void:
 		hud.chat_send("/w Selling iron bars at Tinker's Rest")
 	await until.call(32.5)
 	if not is_host:
+		hud.chat_send("/n On my way")
 		hud.open_chat()
 		hud.chat_edit.text = "On my way"
+	else:
+		await until.call(33.0)
+		player.look_at_point(remote_players[other].global_position + Vector3(0.0, 1.9, 0.0))
 	await until.call(33.5)
+	# Words said aloud are over the head of whoever said them, for a while.
+	var over = remote_players[other].words
+	print("TEST spoken: over the other's head '%s' shown=%s" % [over.text, over.visible])
 	if shot_path != "":
 		get_viewport().get_texture().get_image().save_png(shot_path)
+	await until.call(38.8)
+	print("TEST spoken later: shown=%s" % over.visible)
 	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
 	get_tree().quit()
 
@@ -4739,12 +4779,19 @@ func _test_wilds() -> void:
 	# Room for two more pieces, and no more.
 	var allowed: int = wild_limit(_char(1))
 	wild_room = wild_built(me) + 2
+	hud.chat_send("/room")
+	await get_tree().create_timer(0.3).timeout
+	var room_said: Array = [player.message]
 	var said: Array = []
 	for i in 3:
 		var at := Vector3(camp.x + 3.0 + i * 1.5, 0.0, camp.z - 4.0)
 		request_place("sign", Vector3(at.x, terrain.height_at(at.x, at.z), at.z), 0.0)
 		await get_tree().create_timer(0.3).timeout
 		said.append(player.message)
+	hud.chat_send("/room")
+	await get_tree().create_timer(0.3).timeout
+	room_said.append(player.message)
+	print("TEST room: before '%s'; when full '%s'" % room_said)
 	var signs: Array = structures.values().filter(func(piece): return piece.kind == "sign")
 	var stood: int = signs.size()
 	var free: Vector3 = signs[0].position
@@ -5066,10 +5113,25 @@ func _test_house(shot_path: String) -> void:
 	print("TEST taking apart: a stone wall gave %d; wood back from a wall at level %d: %d; from a floor at level %d: %d" % [stone_xp, was, skilled, Skills.level_of(player.skills, "Building"), floor_back])
 	# Whoever runs the world reads what is on the signs and blanks one; the
 	# host of a game has the same through the talk box.
+	var stood_at: Vector3 = player.global_position
+	player.global_position = board.position + Vector3(0.6, 0.6, -2.4)
+	await get_tree().create_timer(0.2).timeout
+	var reports: Array = []
+	for i in 2:
+		hud.chat_send("/report a test")
+		await get_tree().create_timer(0.3).timeout
+		reports.append(player.message)
+	reports.append(admin.command("reports"))
 	var listed: String = admin.command("signs")
 	hud._chat_entered("/admin wipe %d" % board.id)
 	await get_tree().create_timer(0.3).timeout
 	var wiped: String = player.message
+	reports.append(admin.command("reports"))
+	hud.chat_send("/report")
+	await get_tree().create_timer(0.3).timeout
+	reports.append(player.message)
+	player.global_position = stood_at
+	print("TEST report: '%s'; again '%s'; listed '%s'; once wiped '%s'; with nothing written '%s'" % reports)
 	hud._chat_entered("/admin players")
 	await get_tree().create_timer(0.2).timeout
 	print("TEST signs: listed '%s'; wiped '%s' and it reads '%s'; again '%s'; players '%s'" % [listed.left(60), wiped.left(15), board.text, admin.command("wipe %d" % board.id).left(40), player.message])

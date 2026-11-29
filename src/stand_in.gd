@@ -37,6 +37,8 @@ var away := ""
 ## The last thing the server said to this stand-in alone, and to everyone.
 var noted := ""
 var told := ""
+## The last thing this stand-in heard said: [channel, speaker, words].
+var said: Array = []
 
 
 func _ready() -> void:
@@ -190,7 +192,11 @@ func cl_announce(text: String) -> void:
 	told = text
 
 
-func cl_said(_channel: int, _speaker: String, _text: String) -> void:
+func cl_said(channel: int, speaker: String, text: String) -> void:
+	said = [channel, speaker, text]
+
+
+func cl_spoke(_id: int, _text: String) -> void:
 	pass
 
 

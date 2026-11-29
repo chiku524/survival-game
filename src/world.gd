@@ -2297,7 +2297,27 @@ func _say(peer: int, c: Dictionary, pos: Vector3, channel: int, wanted: String) 
 			hud.chat_add(channel, c["name"], text)
 		else:
 			cl_said.rpc_id(id, channel, c["name"], text)
+		# Words said aloud are seen over the head of whoever said them.
+		if channel == SAY_NEAR and id != peer:
+			if _is_local(id):
+				cl_spoke(peer, text)
+			else:
+				cl_spoke.rpc_id(id, peer, text)
 	admin.note("[%s] %s: %s" % [SAY_NAMES[channel], c["name"], text])
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_spoke(id: int, text: String) -> void:
+	if remote_players.has(id):
+		remote_players[id].say(text)
+
+
+## Server: a line in what has been said, from nobody, for one player.
+func chat_to(peer: int, channel: int, text: String) -> void:
+	if _is_local(peer):
+		hud.chat_add(channel, "", text)
+	elif peer_key.has(peer):
+		cl_said.rpc_id(peer, channel, "", text)
 
 
 ## Server: a word to one player who is here, heard by nobody else. What

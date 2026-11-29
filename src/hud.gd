@@ -71,6 +71,10 @@ var chat_button: Button
 var chat_channel := 0
 ## Every line heard, oldest first: [channel, speaker, words].
 var chat_lines: Array = []
+## When each of those was heard, in seconds, and how many lines back from
+## the latest the box is showing (Page Up and Page Down while typing).
+var chat_born: Array = []
+var chat_back_by := 0
 const CHAT_NAMES := ["Near", "Civ", "World", "Server", "Party", "Tell"]
 var sign_id := -1
 ## What is read at a place to find.
@@ -206,6 +210,9 @@ func _process(_delta: float) -> void:
 	# What was said fades after a while, and comes back while typing.
 	var now: float = Time.get_ticks_msec() / 1000.0
 	var newest: float = 0.0
+	if chat_back_by != 0 and not chat_row.visible:
+		chat_back_by = 0
+		_chat_fill()
 	for line in chat_log.get_children():
 		line.modulate.a = 1.0 if chat_row.visible else clampf(Balance.CHAT_SHOWN_SECONDS - (now - float(line.get_meta("born"))), 0.0, 1.0)
 		line.visible = line.modulate.a > 0.0
@@ -724,7 +731,7 @@ func _build_chat(root: Control) -> void:
 	chat_edit = LineEdit.new()
 	chat_edit.max_length = Balance.CHAT_LETTERS
 	chat_edit.custom_minimum_size = Vector2(420.0, 38.0)
-	chat_edit.placeholder_text = "Say something.  /mute NAME stops you hearing somebody"
+	chat_edit.placeholder_text = "Say something.  Page Up reads back.  /mute NAME stops you hearing somebody"
 	chat_edit.text_submitted.connect(_chat_entered)
 	chat_edit.gui_input.connect(_chat_key)
 	chat_row.add_child(chat_edit)
@@ -761,6 +768,16 @@ func _chat_key(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
 		chat_edit.accept_event()
 		toggle_menu()
+	elif event is InputEventKey and event.pressed and event.physical_keycode in [KEY_PAGEUP, KEY_PAGEDOWN]:
+		chat_edit.accept_event()
+		chat_page(1 if event.physical_keycode == KEY_PAGEUP else -1)
+
+
+## Read back what was said: a page towards older lines, or towards newer.
+func chat_page(pages: int) -> void:
+	var step: int = Balance.CHAT_SHOWN - 1
+	chat_back_by = clampi(chat_back_by + pages * step, 0, maxi(chat_lines.size() - Balance.CHAT_SHOWN, 0))
+	_chat_fill()
 
 
 func _next_channel() -> void:
@@ -861,21 +878,41 @@ func chat_send(text: String) -> void:
 func chat_add(channel: int, speaker: String, text: String) -> void:
 	channel = clampi(channel, 0, 5)
 	chat_lines.append([channel, speaker, text])
-	if chat_lines.size() > 200:
+	chat_born.append(Time.get_ticks_msec() / 1000.0)
+	if chat_lines.size() > Balance.CHAT_KEPT:
 		chat_lines.pop_front()
-	var line := Label.new()
-	line.text = "[%s] %s" % [CHAT_NAMES[channel], text] if speaker == "" else "[%s] %s: %s" % [CHAT_NAMES[channel], speaker, text]
-	line.custom_minimum_size = Vector2(520.0, 0.0)
-	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	line.add_theme_font_size_override("font_size", 15)
-	line.add_theme_color_override("font_color", _chat_color(channel))
-	line.set_meta("born", Time.get_ticks_msec() / 1000.0)
-	chat_log.add_child(line)
-	while chat_log.get_child_count() > Balance.CHAT_SHOWN:
-		var old: Node = chat_log.get_child(0)
+		chat_born.pop_front()
+	elif chat_back_by > 0:
+		# Somebody reading back keeps their place.
+		chat_back_by += 1
+	_chat_fill()
+
+
+## Show the eight lines the box is at: the latest, or further back.
+func _chat_fill() -> void:
+	for old in chat_log.get_children():
 		chat_log.remove_child(old)
 		old.queue_free()
+	var last: int = chat_lines.size() - chat_back_by
+	for i in range(maxi(last - Balance.CHAT_SHOWN, 0), last):
+		var said: Array = chat_lines[i]
+		var line := Label.new()
+		line.text = "[%s] %s" % [CHAT_NAMES[said[0]], said[2]] if said[1] == "" else "[%s] %s: %s" % [CHAT_NAMES[said[0]], said[1], said[2]]
+		line.custom_minimum_size = Vector2(520.0, 0.0)
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line.add_theme_font_size_override("font_size", 15)
+		line.add_theme_color_override("font_color", _chat_color(said[0]))
+		line.set_meta("born", chat_born[i])
+		chat_log.add_child(line)
+	if chat_back_by > 0:
+		var where := Label.new()
+		where.text = "%d newer below. Page Down" % chat_back_by
+		where.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		where.add_theme_font_size_override("font_size", 13)
+		where.add_theme_color_override("font_color", Ui.DIM)
+		where.set_meta("born", Time.get_ticks_msec() / 1000.0)
+		chat_log.add_child(where)
 
 
 ## A list of things a town offers, each with a price in coins and a button:

@@ -49,6 +49,26 @@ func _run_admin() -> void:
 	var forgiven = await _join("Bea of the Hill", "bea-pass-1")
 	print("TEST ban: put_out='%s' barred='%s' other_name='%s' list='%s' forgiven=%s" % [back.away, barred.away, other.away.left(14), list, forgiven.inside])
 
+	# Somebody stopped from talking, and a word between two players.
+	var hushed: String = await _order(ann, "silence bea of the hill for shouting")
+	forgiven.noted = ""
+	ann.said = []
+	forgiven.srv_do.rpc_id(1, "say", [2, "Can anyone hear"])
+	await get_tree().create_timer(0.5).timeout
+	var refused: String = forgiven.noted
+	forgiven.srv_do.rpc_id(1, "tell", "Ann hello")
+	await get_tree().create_timer(0.5).timeout
+	var heard_hushed: Array = ann.said.duplicate()
+	var who: String = await _order(ann, "silenced")
+	var freed: String = await _order(ann, "unsilence Bea of the Hill")
+	forgiven.srv_do.rpc_id(1, "say", [2, "Free again"])
+	await get_tree().create_timer(0.5).timeout
+	var heard_free: Array = ann.said.duplicate()
+	ann.srv_do.rpc_id(1, "tell", "bea of the hill a word")
+	await get_tree().create_timer(0.5).timeout
+	print("TEST silence: '%s'; told '%s'; heard %s; list '%s'; '%s'; then heard %s" % [hushed.left(40), refused, heard_hushed, who, freed, heard_free])
+	print("TEST tell: she heard %s and Ann saw %s" % [forgiven.said, ann.said])
+
 	_leave(forgiven)
 	await get_tree().create_timer(1.0).timeout
 	var short: String = await _order(ann, "password Bea of the Hill abc")
