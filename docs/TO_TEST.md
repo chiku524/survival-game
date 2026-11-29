@@ -126,6 +126,25 @@ hard to read against a bright sky, as the names are.
   Not covered by design: names of players and civilizations, marker
   names, and words already on signs.
 
+- **Somebody who joins is given the last eight things said** to the world
+  and to their own civilization (of the last 40 the server holds), less
+  anything from somebody they have muted. Not kept over a restart. Nothing
+  was run. Add to `admin` (stand-ins come and go there): one says two
+  world lines, another joins and its `said` is the second line. Run every
+  pair test: a client that joins after the host has spoken to the world
+  now hears it, which may add lines to what `talk` and others print. The
+  lines arrive as if just said, with nothing to mark them as old.
+
+- **Upkeep mends a civilization's own works.** When upkeep is paid, every
+  weathered piece that is the civilization's (hall, outposts, ramparts,
+  gates, forge, engines) is as new, quietly, and the message says so.
+  Members' houses are not touched. The network version is 36. Nothing was
+  run. Check first that those kinds weather at all (`weathered()` above
+  0 after some days) and that `node.civ` is set on a hall and an outpost;
+  if not this does nothing. Add to `works` or `civ`: age a rampart, let
+  upkeep be paid, and it is unweathered in both games. Run `civ`, `civs`,
+  `ranks`, `works`: the upkeep message may have grown.
+
 ## Still never run or seen
 
 - A tell from somebody the hearer has muted; a tell with a name and no

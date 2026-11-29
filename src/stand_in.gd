@@ -264,6 +264,10 @@ func cl_map(_marks: Array, _wake: Vector3, _bed: bool) -> void:
 	pass
 
 
+func cl_mended_many(_ids: PackedInt32Array, _day: int) -> void:
+	pass
+
+
 func cl_mended(_id: int, _day: int) -> void:
 	pass
 

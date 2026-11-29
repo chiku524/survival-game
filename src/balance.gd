@@ -362,6 +362,10 @@ const CHAT_SHOWN_SECONDS := 15.0
 const CHAT_SHOWN := 8
 ## How many lines are kept to read back.
 const CHAT_KEPT := 200
+## How many lines said to the world or a civilization the server keeps for
+## whoever joins next, and how many of them one player is given.
+const SAID_KEPT := 40
+const SAID_GIVEN := 8
 ## How long words said nearby stay over the speaker's head, and how many
 ## letters of them.
 const SPOKEN_SECONDS := 5.0

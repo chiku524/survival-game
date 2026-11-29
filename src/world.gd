@@ -331,6 +331,10 @@ var offers := {}
 ## Server: coins that have come into the world (above nothing) and gone out
 ## of it (below), by what for. Kept with the world; see `count_coins`.
 var coin_flow := {}
+## Server: the latest lines said to the world or within a civilization, for
+## whoever joins next: [channel, who by key, their name, words, which
+## civilization]. Not saved.
+var said_lately: Array = []
 var next_offer_id := 1
 ## Server: what each item last changed hands for.
 var last_price := {}
@@ -2319,6 +2323,25 @@ func _say(peer: int, c: Dictionary, pos: Vector3, channel: int, wanted: String) 
 			else:
 				cl_spoke.rpc_id(id, peer, text)
 	admin.note("[%s] %s: %s" % [SAY_NAMES[channel], c["name"], text])
+	if channel == SAY_WORLD or channel == SAY_CIV:
+		said_lately.append([channel, key, c["name"], text, int(c.get("civ", 0))])
+		if said_lately.size() > Balance.SAID_KEPT:
+			said_lately.pop_front()
+
+
+## Server: somebody who has just come in is given the last few things said
+## to the world and to their civilization while they were away.
+func _catch_up(id: int, c: Dictionary) -> void:
+	var lines: Array = []
+	for said in said_lately:
+		if said[1] in c.get("muted", []) or (said[0] == SAY_CIV and (said[4] == 0 or said[4] != int(c.get("civ", 0)))):
+			continue
+		lines.append(said)
+	for said in lines.slice(maxi(lines.size() - Balance.SAID_GIVEN, 0)):
+		if _is_local(id):
+			hud.chat_add(said[0], said[2], said[3])
+		else:
+			cl_said.rpc_id(id, said[0], said[2], said[3])
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -2487,6 +2510,7 @@ func _admit(id: int, clean: String, key: String) -> void:
 			cl_whose.rpc_id(id, node.id, node.civ)
 	cl_player_joined.rpc(id, clean)
 	civ.push()
+	_catch_up(id, c)
 	c["address"] = admin.address_of(id)
 	admin.note("%s joined from %s" % [clean, c["address"]])
 	if not dedicated:
@@ -3953,6 +3977,15 @@ func _mend_all(peer: int, c: Dictionary, at: Vector3) -> void:
 		_notice(peer, "You do not carry what the weathered piece here needs" if left == 1 else "You do not carry what any of the %d weathered pieces here needs" % left)
 	else:
 		_notice(peer, "Mended %d piece%s%s" % [done, "" if done == 1 else "s", "" if left == 0 else "; %d more need%s materials you do not carry" % [left, "s" if left == 1 else ""]])
+
+
+## Many pieces mended at once, and quietly: a civilization's upkeep.
+@rpc("authority", "call_local", "reliable")
+func cl_mended_many(ids: PackedInt32Array, on_day: int) -> void:
+	for id in ids:
+		if structures.has(id):
+			structures[id].since = on_day
+			structures[id].show_wear(cal_day())
 
 
 @rpc("authority", "call_local", "reliable")

@@ -460,7 +460,7 @@ The plan above was for each game to send its keys and the server to do the walki
 
 - **Weather does not hurt a house enough to matter outside a war.** A weathered wall keeps the rain off and animals out as well as a new one. It is a look and a weakness in a siege, and nothing else. Making neglected huts fall down, which is what would clear a crowded map, was left out on purpose: losing a house while away is harsh, and the limit on building in the wilds is a later item.
 - **The strength in a war was not tested**, only the number the blow is reckoned from. The war tests still pass but none of them has a weathered piece.
-- **Mending:** Shift with the mend key mends everything weathered nearby. A civilization's upkeep does not mend its buildings.
+- **Mending:** Shift with the mend key mends everything weathered nearby. A civilization's upkeep mends its own works, not its members' houses (not yet run).
 - Roofs, stairs, and chests weather and can be mended, but show no moss. Campfires, beds, benches, furnaces, racks, and plots do not weather.
 - A roof does not shelter what is under it from weather, and rain does not hasten it.
 - The moss is flat blocks of one colour. It was looked at in two screenshots at the worst stage; the lighter stage was counted by the test and not looked at.
@@ -768,7 +768,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Muting is by name,** of somebody playing or of anybody who has played here (the second is not yet run). Two players of one name (a world without accounts allows it) cannot be told apart, and the first found is the one muted.
 - **Words said aloud show over the speaker's head** for five seconds, to those near enough to hear. They are pale against a bright sky. One's own words are not shown over one's own head in third person.
 - **The whole world is one room.** With a great many players the world channel will be a flood; there is no channel for a region or a town. `/tell NAME WORDS` is a word to one player who is here; it is written to the server's log like everything said.
-- **What was said is lost on leaving.** Nothing is kept for a player who was away, and the last 200 lines can be read back with Page Up while the box is open; the keys themselves were not pressed in a test.
+- **Somebody who joins is given the last eight things said** to the world and their civilization (not yet run). Nothing is kept over a restart, and the last 200 lines can be read back with Page Up while the box is open; the keys themselves were not pressed in a test.
 - **Allies have a channel,** `/a`, heard by one's own civilization and every allied one. Not yet run. What a civilization is told (a joining, a taking from the treasury, a war) is now among what has been said as well.
 - **The log holds what was said aloud and within civilizations too,** which a player might not expect. The README says so.
 - **Tried with two players, both of whom were games on this PC.** A crowd talking was not tried, nor a server with nobody at it. Muting was not checked across leaving and coming back, though the list is saved with the character like everything else on it.

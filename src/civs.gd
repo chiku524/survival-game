@@ -774,7 +774,16 @@ func daily() -> void:
 			civ["coins"] -= cost
 			world.count_coins("Upkeep of civilizations", -cost)
 			civ["unpaid"] = 0
-			tell(id, "%s paid %d coins in upkeep" % [civ["name"], cost])
+			# Upkeep keeps what is the civilization's own in repair: its
+			# halls, outposts, ramparts, gates, and forge. Members' houses
+			# are theirs to mend.
+			var mended := PackedInt32Array()
+			for node in world.structures.values():
+				if node.civ == id and node.weathered(world.cal_day()) > 0.0:
+					mended.append(node.id)
+			if not mended.is_empty():
+				world.cl_mended_many.rpc(mended, world.cal_day())
+			tell(id, "%s paid %d coins in upkeep%s" % [civ["name"], cost, ", and its works were mended" if not mended.is_empty() else ""])
 			continue
 		civ["unpaid"] += 1
 		if civ["unpaid"] >= FADE_AFTER:
