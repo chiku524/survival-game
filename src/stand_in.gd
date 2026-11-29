@@ -200,6 +200,10 @@ func cl_spoke(_id: int, _text: String) -> void:
 	pass
 
 
+func cl_room(_standing: int, _most: int) -> void:
+	pass
+
+
 func cl_shown(_id: int, _item: String) -> void:
 	pass
 

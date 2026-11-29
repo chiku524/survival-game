@@ -639,7 +639,7 @@ Press **Enter**, type, and press **Enter** again. **Esc** puts the box away with
 | **World:** everyone playing | Begin it with `/w` | Amber |
 
 - The choice stays until you change it, and the button beside the box shows it; clicking the button changes it too.
-- **`/report`**, typed while standing beside a sign, tells whoever runs the world what is written on it. **`/room`** says how many more pieces you can build in the wilds.
+- **`/report`**, typed while standing beside a sign, tells whoever runs the world what is written on it. **`/room`** says how many more pieces you can build in the wilds; the build menu shows the same over its list.
 - **`/a`** speaks to your civilization and its allies together.
 - **Reading back:** with the box open, **Page Up** and **Page Down** go through the last 200 lines. Words said nearby also show over the speaker's head for a few seconds.
 - **`/tell NAME WORDS`** says something to one player who is here, and only the two of you see it. Whoever runs the world has it in the server's log, as with everything said.

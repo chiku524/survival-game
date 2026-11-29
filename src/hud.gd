@@ -71,6 +71,9 @@ var chat_button: Button
 var chat_channel := 0
 ## Every line heard, oldest first: [channel, speaker, words].
 var chat_lines: Array = []
+## The line over the pieces to build, which also says how much room is left
+## in the wilds once the server has answered.
+var build_hint: Label
 ## When each of those was heard, in seconds, and how many lines back from
 ## the latest the box is showing (Page Up and Page Down while typing).
 var chat_born: Array = []
@@ -403,6 +406,14 @@ func toggle_menu() -> void:
 		menu.visible = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		refresh_menu()
+		player.world.request("wild_room_ask")
+
+
+## The server says how many pieces this player has standing in the wilds,
+## and how many they may have.
+func set_room(standing: int, most: int) -> void:
+	build_hint.text = "Click the ground to place. Wilds: %d of %d built" % [standing, most]
+	build_hint.add_theme_color_override("font_color", Ui.WARN if most - standing <= 5 else Ui.DIM)
 
 
 ## The wheel scrolls the open menu's list wherever the pointer is: the list
@@ -629,7 +640,7 @@ func _build_menu() -> void:
 	craft_none = Ui.hint(craft, "  Nothing of this kind can be made right now.")
 
 	var build_side := Ui.column(columns, "Build", 390.0)
-	Ui.hint(build_side, "Pick a piece, then click the ground to place it.")
+	build_hint = Ui.hint(build_side, "Pick a piece, then click the ground to place it.")
 	var build := Ui.list(build_side, Vector2(390.0, 477.0))
 	for kind in StructureScript.ORDER:
 		var b := Ui.card(build, 2, 74.0)

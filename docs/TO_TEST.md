@@ -59,6 +59,16 @@ hard to read against a bright sky, as the names are.
 - **Words over a head are a stronger yellow with a heavier dark edge.**
   Look at the `talk` screenshot: they should now read against the sky.
 
+- **The build menu says how much room is left in the wilds.** Opening the
+  menu asks the server, and the line over the pieces becomes "Click the
+  ground to place. Wilds: 12 of 60 built", orange with five or fewer
+  left. The network version is 35. Nothing was run. Every test that opens
+  the menu now sends one more request: run them all. Add to `wilds`: open
+  the menu and read `hud.build_hint.text` before and when full. Look at a
+  screenshot of the menu: the line must fit on one row (390 wide), and
+  check `Ui.hint` gives back a Label whose colour override takes. From a
+  joined game too (`cl_room`).
+
 ## Still never run or seen
 
 - A tell from somebody the hearer has muted; a tell with a name and no

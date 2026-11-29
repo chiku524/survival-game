@@ -498,7 +498,7 @@ The plan above was for each game to send its keys and the server to do the walki
 **Known gaps in these:**
 
 - **Everything else in the wilds can still be taken apart by anyone**, who gets the materials. Only chests are protected. A hut in the wilds is safe only as long as nobody wants its wood. Whether that is right is a question of what the wilds are for; it does keep an abandoned camp from standing for ever.
-- **Room left in the wilds** is told at every tenth piece and the last few, and `/room` asks. Nothing on the build menu says, because a game is not told who built what.
+- **Room left in the wilds** is told at every tenth piece and the last few, and `/room` asks. The build menu says too, asking the server each time it opens (not yet run).
 - **Nothing makes room by itself.** Pieces of a player who never comes back count against nobody else, but they stand for ever unless somebody takes them apart. Weather does not bring them down.
 - A piece counts against whoever built it, even after the land under it is claimed by somebody else's civilization and then let go.
 - The count goes through every building in the world each time a piece is placed. That is quick for thousands and was not timed for hundreds of thousands.

@@ -2319,6 +2319,11 @@ func _say(peer: int, c: Dictionary, pos: Vector3, channel: int, wanted: String) 
 
 
 @rpc("authority", "call_remote", "reliable")
+func cl_room(standing: int, most: int) -> void:
+	hud.set_room(standing, most)
+
+
+@rpc("authority", "call_remote", "reliable")
 func cl_spoke(id: int, text: String) -> void:
 	if remote_players.has(id):
 		remote_players[id].say(text)
@@ -5389,6 +5394,12 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				_mend(peer, c, structures[arg])
 		"mend_all":
 			_mend_all(peer, c, pos)
+		"wild_room_ask":
+			# The same, for the build menu, with no words.
+			if _is_local(peer):
+				hud.set_room(wild_built(peer_key[peer]), wild_limit(c))
+			else:
+				cl_room.rpc_id(peer, wild_built(peer_key[peer]), wild_limit(c))
 		"wild_room":
 			var standing: int = wild_built(peer_key[peer])
 			var most: int = wild_limit(c)
