@@ -218,6 +218,10 @@ func cl_work(_id: int, _needs: Dictionary) -> void:
 	pass
 
 
+func cl_repass(_salt: PackedByteArray, _stirs: int, _once: PackedByteArray) -> void:
+	pass
+
+
 func cl_whose(_id: int, _whose: int) -> void:
 	pass
 

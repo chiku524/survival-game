@@ -604,7 +604,8 @@ A world run by `server.cmd` keeps accounts: every name belongs to whoever chose 
 
 What accounts do not do, yet:
 
-- **A forgotten password cannot be got back, and a player cannot change their own.** Whoever runs the world can give the name a new one (see "Running a world").
+- **Changing yours:** in the talk box type `/password OLD NEW`. The server asks your game a question only the old password answers; neither is sent. Type the new one on the start menu from then on.
+- **A forgotten password cannot be got back.** Whoever runs the world can give the name a new one (see "Running a world").
 - **The connection is not secret.** Someone able to listen in on you joining could try guesses against what they heard, so a short or common password is a weak one. Do not use a password you use anywhere else.
 - **A character from before a world kept accounts** goes with the first name made from the PC that played it.
 

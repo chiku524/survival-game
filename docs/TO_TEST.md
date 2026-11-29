@@ -29,6 +29,14 @@ Checks added and passing: a player killed just after a blow falls facing it
   was never done; check that the letters do not also move the player or
   open other windows, and that a name matching nothing shows the line
   saying so.
+- **Changing your own password** (network version 32). `/password OLD NEW`
+  in the talk box, on a world that keeps accounts. Nothing of this was run.
+  Extend `accounts`: the right old password changes it and the new one
+  joins next time while the old is refused; a wrong old password changes
+  nothing and counts as a miss; a new one under six letters is refused in
+  the game; a world with no accounts says so. Check the typed line does
+  not appear in the talk shown to anyone, and that a name typed with
+  capitals still works (the proof is made with the name in small letters).
 - **Room left in the wilds** is now told at every tenth piece (50, 40, 30,
   20, 10 left) as well as the last few. Run `wilds`.
 

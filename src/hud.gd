@@ -821,8 +821,16 @@ func chat_send(text: String) -> void:
 			"/muted":
 				player.world.request("muted", "")
 				return
+			"/password":
+				# Worked out here and never sent: see change_password.
+				var words: PackedStringArray = rest.split(" ", false)
+				if words.size() != 2:
+					player.show_message("Type /password OLD NEW, with no spaces inside either", 6.0)
+				else:
+					player.world.change_password(words[0], words[1])
+				return
 			_:
-				player.show_message("/n near, /c civilization, /w world, /p party, /friend NAME, /unfriend NAME, /party NAME, /join, /leave, /mute NAME, /unmute NAME, /muted", 9.0)
+				player.show_message("/n near, /c civilization, /w world, /p party, /friend NAME, /unfriend NAME, /party NAME, /join, /leave, /mute NAME, /unmute NAME, /muted, /password OLD NEW", 9.0)
 				return
 		_show_channel()
 		text = rest

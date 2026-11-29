@@ -279,6 +279,11 @@ var accounts
 var accounts_on := false
 ## Server: games that have asked to join and not yet shown who they are.
 var pending := {}
+## Server: the question put to each player who has asked to change their
+## password, until they answer it.
+var repass := {}
+## This game: the old and new passwords typed, until the server asks.
+var repass_words: Array = []
 ## What this game answers with when a world asks whose name this is.
 var password := ""
 ## The server would not let this game in.
@@ -2096,6 +2101,70 @@ func cl_challenge(salt: PackedByteArray, stirs: int, once: PackedByteArray) -> v
 		srv_register.rpc_id(1, fresh, AccountsScript.STIRS, AccountsScript.scramble(AccountsScript.key_from(password, fresh, AccountsScript.STIRS)))
 	else:
 		srv_login.rpc_id(1, AccountsScript.answer(AccountsScript.key_from(password, salt, clampi(stirs, 1, 200000)), once, local_name.strip_edges().substr(0, 20)))
+
+
+## This game: change the password of the name being played. The server
+## asks a fresh question that only the old password answers, and is sent
+## what to keep of the new one. Neither password is sent.
+func change_password(old: String, new: String) -> void:
+	if new.length() < 6:
+		player.show_message("A password needs at least six letters")
+		return
+	if multiplayer.is_server():
+		player.show_message("This world keeps no accounts, so there is no password to change")
+		return
+	repass_words = [old, new]
+	srv_repass_ask.rpc_id(1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func srv_repass_ask() -> void:
+	var id: int = multiplayer.get_remote_sender_id()
+	if not multiplayer.is_server() or not peer_key.has(id):
+		return
+	var account: Dictionary = accounts.find(player_names.get(id, "")) if accounts_on else {}
+	if account.is_empty():
+		_notice(id, "This world keeps no accounts, so there is no password to change")
+		return
+	repass[id] = Crypto.new().generate_random_bytes(16)
+	cl_repass.rpc_id(id, account["salt"], account["stirs"], repass[id])
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_repass(salt: PackedByteArray, stirs: int, once: PackedByteArray) -> void:
+	if repass_words.size() != 2:
+		return
+	var words: Array = repass_words
+	repass_words = []
+	var fresh: PackedByteArray = Crypto.new().generate_random_bytes(16)
+	var proof: PackedByteArray = AccountsScript.answer(AccountsScript.key_from(words[0], salt, clampi(stirs, 1, 200000)), once, local_name.strip_edges().substr(0, 20).to_lower())
+	srv_repass.rpc_id(1, proof, fresh, AccountsScript.STIRS, AccountsScript.scramble(AccountsScript.key_from(words[1], fresh, AccountsScript.STIRS)))
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func srv_repass(reply: PackedByteArray, salt: PackedByteArray, stirs: int, stored: PackedByteArray) -> void:
+	var id: int = multiplayer.get_remote_sender_id()
+	if not multiplayer.is_server() or not repass.has(id) or not peer_key.has(id):
+		return
+	var once: PackedByteArray = repass[id]
+	repass.erase(id)
+	var title: String = player_names.get(id, "").to_lower()
+	var account: Dictionary = accounts.find(title)
+	if account.is_empty():
+		return
+	if accounts.shut(title) or not accounts.right(title, once, reply):
+		accounts.miss(title)
+		admin.note("%s gave a wrong password when changing it" % account["name"])
+		_notice(id, "That is not your password as it stands. Nothing was changed")
+		return
+	if salt.size() != 16 or stored.size() != 32 or stirs < 1 or stirs > 200000:
+		return
+	account["salt"] = salt
+	account["stirs"] = stirs
+	account["stored"] = stored
+	saving.soon(saving.name_part(title))
+	admin.note("%s changed their password" % account["name"])
+	_notice(id, "Your password is changed. Type the new one on the start screen next time you join")
 
 
 ## A free name and what to keep of a password for it.
@@ -5620,6 +5689,7 @@ func _ensure_remote(id: int) -> Node3D:
 
 func _on_peer_disconnected(id: int) -> void:
 	struck.erase(id)
+	repass.erase(id)
 	rod_told.erase(id)
 	if remote_players.has(id):
 		player.show_message("%s left" % player_names.get(id, "A player"))

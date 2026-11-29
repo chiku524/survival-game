@@ -133,7 +133,7 @@ The plan above was for each game to send its keys and the server to do the walki
 
 **Known gaps in these:**
 
-- A player cannot change their own password; whoever runs the world has to do it for them.
+- A player can now change their own password with `/password OLD NEW`; this is written and not yet run. A forgotten one still needs whoever runs the world.
 - The connection is not secret, so a listener could try guesses against a join they overheard, and someone able to change what is sent could take over a player who is already in.
 - A server cut off in the middle of a round can leave two files a minute apart, so one side of a trade made in that minute can be lost.
 - A game that connects and never says who it is stays connected, hearing what everyone is told.
