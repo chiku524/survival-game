@@ -719,6 +719,8 @@ Whoever runs a world with `server.cmd` types into its window and presses Enter:
 | `ban NAME [WHY]` | Keeps a player out: the name, the character, and the address they last joined from. Puts them out if they are playing |
 | `unban NAME` | Lets them back |
 | `bans` | Who is banned, and why |
+| `signs` | Every sign with writing on it: its number, who put it up, and the words |
+| `wipe NUMBER` or `wipe NAME` | Blanks that sign, or every sign that player put up. The boards stand |
 | `password NAME NEW-PASSWORD` | Gives an account a new password, for a player who has forgotten theirs. Tell them it some other way |
 | `save` | Writes everything now |
 | `stop` | Saves and ends the server |

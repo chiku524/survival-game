@@ -20,7 +20,13 @@ first in the list.
 
 ## Since the last pass
 
-Nothing yet.
+- **Signs, for whoever runs a world.** In the server's window `signs`
+  lists every sign with writing on it (number, who put it up, the words)
+  and `wipe NUMBER` or `wipe NAME` blanks one or all of a player's. Extend
+  `admin`: write on a sign, list it, wipe it by number and by name, and
+  see the words gone in a joined game and after a save and load. Nothing
+  of this was run. On a civilization's land any member may write on a
+  sign, so the name shown is whoever put it up and may not be the writer.
 
 ## Still never run or seen
 

@@ -173,6 +173,29 @@ func command(line: String) -> String:
 			for ban in bans.values():
 				lines.append("%s%s" % [ban["name"], " (%s)" % ban["reason"] if ban["reason"] != "" else ""])
 			return "%d banned: %s" % [lines.size(), ", ".join(PackedStringArray(lines))]
+		"signs":
+			# Every sign with writing on it: its number, who put it up, the words.
+			var lines: Array = []
+			for node in world.structures.values():
+				if node.kind == "sign" and node.text != "":
+					lines.append("%d by %s: %s" % [node.id, world._owner_name(node.owner_key), node.text])
+			if lines.size() > 40:
+				lines = lines.slice(lines.size() - 40)
+			return "No sign has anything written on it." if lines.is_empty() else "%d written, the latest last. %s. To blank one: wipe NUMBER. All of one player's: wipe NAME" % [lines.size(), "; ".join(PackedStringArray(lines))]
+		"wipe":
+			if rest == "":
+				return "Wipe which? For example: wipe 412, or wipe Robin for every sign Robin put up. Type signs to see them."
+			var wiped := 0
+			for node in world.structures.values():
+				if node.kind != "sign" or node.text == "":
+					continue
+				if (rest.is_valid_int() and node.id == int(rest)) or (not rest.is_valid_int() and world._owner_name(node.owner_key).to_lower() == rest.to_lower()):
+					world.cl_sign.rpc(node.id, "")
+					wiped += 1
+			if wiped == 0:
+				return "No written sign has the number %s." % rest if rest.is_valid_int() else "%s has put up no sign with writing on it." % rest
+			note("Wiped %d sign%s: %s" % [wiped, "" if wiped == 1 else "s", rest])
+			return "%d sign%s blanked. The board stands; ban whoever wrote it if they do it again." % [wiped, "" if wiped == 1 else "s"]
 		"password":
 			# The new password is the last word; the name is what comes before.
 			var cut: int = rest.rfind(" ")
@@ -192,4 +215,4 @@ func command(line: String) -> String:
 			return "%s has a new password. Tell them it, and only them." % account["name"]
 		"stop", "quit", "exit":
 			return ""
-	return "Commands: players, say WORDS, kick NAME [WHY], ban NAME [WHY], unban NAME, bans, password NAME NEW-PASSWORD, save, stop"
+	return "Commands: players, say WORDS, kick NAME [WHY], ban NAME [WHY], unban NAME, bans, signs, wipe NUMBER-OR-NAME, password NAME NEW-PASSWORD, save, stop"
