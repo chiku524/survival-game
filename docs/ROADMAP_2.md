@@ -818,7 +818,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Only two kinds of job.** Nothing asks for a place to be found, a message carried to another town, something built, or one of the great beasts killed. "Clear a wolf den" is three wolves anywhere, not the wolves of a den.
 - **A hunt is counted only for whoever strikes the last blow** with a weapon or an arrow. A tame animal's kill does not count, and nor does helping.
 - **The kills in the test were told to the server, not fought:** the test says three wolves died and checks the count and the pay. That a real kill reaches the count is one line in the place where hunting experience is given, and was not run.
-- **Nothing shows a hunt in hand away from the board.** A player must remember what they took and where, or walk back and read it.
+- **A hunt in hand can be asked for** with `/hunts`, and each kill that counts says how many of how many. Not yet run. Nothing on the screen shows it otherwise.
 - **The same goods can be sold to every town's board each day,** and the cheapest jobs (fifteen fiber) are a few seconds' work.
 - **A town can ask for what a newcomer cannot make,** and for bars in a town whose region's ore is far from it. The lists were written by hand and not checked against where things are found.
 - **With one player and on one PC only.** That the panel reaches a player who joined was written and not run.

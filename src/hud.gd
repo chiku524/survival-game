@@ -854,6 +854,9 @@ func chat_send(text: String) -> void:
 			"/tell", "/t":
 				player.world.request("tell", rest)
 				return
+			"/hunts", "/hunt":
+				player.world.request("hunts")
+				return
 			"/room":
 				player.world.request("wild_room")
 				return
@@ -878,7 +881,7 @@ func chat_send(text: String) -> void:
 					player.world.change_password(words[0], words[1])
 				return
 			_:
-				player.show_message("/n near, /c civilization, /a allies, /w world, /p party, /tell NAME WORDS, /friend NAME, /unfriend NAME, /party NAME, /join, /leave, /mute NAME, /unmute NAME, /muted, /room (left to build in the wilds), /report (the sign beside you), /password OLD NEW, /admin (the host only)", 9.0)
+				player.show_message("/n near, /c civilization, /a allies, /w world, /p party, /tell NAME WORDS, /friend NAME, /unfriend NAME, /party NAME, /join, /leave, /mute NAME, /unmute NAME, /muted, /room (left to build in the wilds), /hunts (taken from the boards), /report (the sign beside you), /password OLD NEW, /admin (the host only)", 9.0)
 				return
 		_show_channel()
 		text = rest

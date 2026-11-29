@@ -57,6 +57,16 @@ against the sky.
   hears the first line; move the host to the other town and ride again
   for the second. `spend` must still pass (one player: nobody to tell).
 
+- **Hunts in hand can be asked for:** `/hunts` lists each hunt taken from
+  a board, the town, and how it stands ("wolves for Southport, 1 of 3",
+  or "done: go and be paid"). And each kill that counts now says so ("2 of
+  3 for the board at Southport"), where only the last did. Nothing was
+  run. Run `jobs`, `party`, `hunt`, `beasts`, `pack`: the message after a
+  kill has changed, and tests that read `player.message` after one may
+  now see the count. Add to `jobs`: `/hunts` with none, after taking one,
+  after a kill, and when done. Check `Jobs` is the name world.gd knows
+  jobs.gd by, and that the kinds line up with `Jobs.MANY`.
+
 ## Still never run or seen
 
 - The build menu's line with the menu on screen: no test takes a picture

@@ -4790,6 +4790,8 @@ func _job_kill(peer: int, kind: int) -> void:
 				job["have"] += 1
 				if job["have"] == job["need"]:
 					_notice(peer, "That is the last of them. The board at %s will pay you" % title)
+				else:
+					_notice(peer, "%d of %d for the board at %s" % [job["have"], job["need"], title])
 
 
 # --- The exchange (server) --------------------------------------------------
@@ -5451,6 +5453,15 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				_mend(peer, c, structures[arg])
 		"mend_all":
 			_mend_all(peer, c, pos)
+		"hunts":
+			# What has been taken from the boards and how each stands.
+			var lines: Array = []
+			for title in c.get("jobs", {}):
+				for key in c["jobs"][title]:
+					var job: Dictionary = c["jobs"][title][key]
+					var many: String = Jobs.MANY[job["what"]] if int(job["what"]) < Jobs.MANY.size() else "animals"
+					lines.append("%s for %s, %s" % [many, title, "done: go and be paid" if job["have"] >= job["need"] else "%d of %d" % [job["have"], job["need"]]])
+			_notice(peer, "You have no hunt in hand. A town's notice board gives them" if lines.is_empty() else "In hand: %s" % "; ".join(PackedStringArray(lines)))
 		"wild_room_ask":
 			# The same, for the build menu, with no words.
 			if _is_local(peer):
