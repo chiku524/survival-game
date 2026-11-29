@@ -726,6 +726,8 @@ Whoever runs a world with `server.cmd` types into its window and presses Enter:
 | `stop` | Saves and ends the server |
 | `help` | Lists these |
 
+Whoever hosts a game for friends from the menu has the same commands, apart from `stop`: type `/admin` and the command in the talk box, as in `/admin kick Robin`. Nobody else in the game can.
+
 Names are matched without regard to capitals, and may have spaces in them.
 
 - **The log:** the server keeps `world.sav.log` beside the save, a line each with the time: who joined and from what address, who left, new accounts, wrong passwords, who was turned away, players killed by players, and every kick, ban, announcement, and new password. A player put back by the movement checks fifteen times in a minute gets a line too. At 4 MB the log is set aside as `world.sav.log.old` and a new one begun.

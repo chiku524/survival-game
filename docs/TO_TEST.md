@@ -28,6 +28,15 @@ first in the list.
   of this was run. On a civilization's land any member may write on a
   sign, so the name shown is whoever put it up and may not be the writer.
 
+- **A host has the server's commands.** In a game hosted for friends the
+  host types `/admin kick NAME`, `/admin ban NAME`, `/admin signs` and so
+  on in the talk box; anyone else is told only the host can. Nothing of
+  this was run. Check in a pair test that the host's `/admin players`
+  answers, that a kick from it puts the other player out, and that a
+  joined player typing `/admin` gets the refusal. Check that a long answer
+  (the list of signs or players) fits the message box, and that bans made
+  this way are kept when the host saves and loads.
+
 ## Still never run or seen
 
 - Typing in the exchange's search box, and a name that matches nothing.

@@ -147,7 +147,7 @@ The plan above was for each game to send its keys and the server to do the walki
 
 **Known gaps in these:**
 
-- Only the server's window has these powers. Nobody inside the game does, and a game hosted for friends has none.
+- A game hosted for friends now gives its host the same commands, typed as `/admin` in the talk box; this is written and not yet run. Nobody else inside a game has any powers.
 - A ban by address catches everyone behind one router and is lost when the address changes.
 - The test sends each line over the network to be run as if typed; typing into a real server's window was not tried, nor was the log growing past its limit.
 
