@@ -178,7 +178,7 @@ Three things in every town take coins and give nothing back to sell. What is pai
 
 ### Civilizations
 
-![A town hall flying its civilization's colour](docs/town-hall.png)
+![A town hall flying its civilization's banner](docs/town-hall.png)
 
 Build a **Town Hall** (Tab, then Build; 40 wood and 30 stone) to found a civilization. It must stand well away from a market town and from anyone else's land. Press **C**, or **E** at the hall, to run it.
 
@@ -189,9 +189,8 @@ Build a **Town Hall** (Tab, then Build; 40 wood and 30 stone) to found a civiliz
   - **Officers' chests:** on the civilization's land an officer or the leader aims at a chest and presses **R** to keep it for officers and the leader. Members cannot open it. **R** again opens it to everyone.
   - **Coins out of the treasury:** in the panel (**C**), the leader can take anything above the next upkeep, and an officer up to 50 coins a day. Everyone in the civilization is told who took how much. Coins given back only make up what was taken: they raise the level only once that is repaid.
   - **Invitations run out** after three days, and the panel says how long each has left.
-
-  ![The civilization panel, with the row for taking coins out](docs/ranks.png)
-- **Ranks:** the leader renames the civilization, picks its colour, promotes and removes people, hands over the leadership, and deals with other civilizations. Officers invite players, remove members, and build outposts. Members build and use the chests. If the leader leaves, the most senior member takes over.
+- **A banner of its own:** the leader picks a colour, and under **Banner** in the panel a pattern over it in a second colour (plain, split down or across, a band across or down, a cross, a saltire, a border, quarters, or a chevron) and an emblem in the middle (a disc, diamond, ring, tower, or star). Each button moves on to the next choice. The banner flies over the town hall and every outpost.
+- **Ranks:** the leader renames the civilization, picks its colour and banner, promotes and removes people, hands over the leadership, and deals with other civilizations. Officers invite players, remove members, and build outposts. Members build and use the chests. If the leader leaves, the most senior member takes over.
 - **Level:** members give coins and goods at the panel. Coins go into the treasury; goods are used up. Both count towards the level, at what the town would have paid for them. Levels come at 300, 1,200, 4,000 and 12,000 points, and each brings more land, four more members (8 at level 1), and another outpost.
 - **Upkeep:** every six days the treasury pays 10 coins per level and 10 per outpost. After two missed payments the land stops being protected until the debt is paid; after six the civilization is gone. Its buildings stay where they are.
 - **Others:** a leader can offer another civilization an alliance, which the other leader must accept, or declare war, which needs no agreement. Peace after a war needs both. What a war allows is under Fighting and war below.

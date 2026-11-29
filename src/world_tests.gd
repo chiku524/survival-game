@@ -751,10 +751,15 @@ func _test_civ(shot_path: String) -> void:
 	request("civ_open")
 	request("civ_name", "Northwatch")
 	request("civ_color", 1)
+	request("civ_banner", [5, 3, 4])
+	request("civ_banner", [99, 3, 4])
+	request("civ_banner", "a cross")
 	request("civ_give", ["Coins", 350])
 	request("civ_give", ["Iron Bar", 10])
 	await get_tree().create_timer(0.5).timeout
 	print("TEST given: %s  inventory=%s" % [hud.civ.state, player.inventory])
+	var cloth: Image = BannerScript.texture(1, civ_public["civs"][0]["banner"]).get_image()
+	print("TEST banner: %s '%s'; corner=%s arm=%s middle=%s; on the flag=%s" % [civ_public["civs"][0]["banner"], BannerScript.words(civ_public["civs"][0]["banner"]), cloth.get_pixel(2, 2).to_html(false), cloth.get_pixel(2, 19).to_html(false), cloth.get_pixel(30, 22).to_html(false), structures[hall].banner.albedo_texture != null])
 	hud.toggle_menu()
 
 	_test_go(site + Vector3(160.0, 0.0, 6.0))
@@ -2022,109 +2027,63 @@ func _animals_seen() -> String:
 func _test_ranks(shot_path: String) -> void:
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
-	var began: int = Time.get_ticks_msec()
-	var until := func(t: float) -> void:
-		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
 	var other: int = remote_players.keys()[0]
 	var chest := func():
 		for node in structures.values():
 			if node.kind == "chest":
 				return node
 		return null
-	await until.call(1.0)
+	await get_tree().create_timer(1.0).timeout
 	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 400} if is_host else {"Wood": 5})
 	var site: Vector3 = _test_site(towns[0].position, 100.0)
-	_test_go(site + Vector3(0.0 if is_host else 3.0, 0.0, 7.0))
-	await until.call(2.5)
+	# Each game tells the other it is ready for the next step by where it
+	# stands: neither goes by the clock.
+	var mark := func(step: int) -> Vector3:
+		return site + Vector3(-3.0 if is_host else 3.0, 0.0, 7.0 + step * 0.8)
+	var theirs := func(step: int) -> bool:
+		var at: Vector3 = remote_players[other].global_position - (site + Vector3(3.0 if is_host else -3.0, 0.0, 7.0 + step * 0.8))
+		return remote_players.has(other) and Vector2(at.x, at.z).length() < 0.35
+	_test_go(mark.call(0))
+	await get_tree().create_timer(1.5).timeout
 	if is_host:
 		request_place("townhall", site, 0.0)
-	await until.call(3.5)
-	if is_host:
+		await _test_until(func(): return my_civ() != 0)
 		request("civ_name", "Northwatch")
 		request("civ_give", ["Coins", 300])
 		request("civ_invite", other)
-		var at: Vector3 = site + Vector3(5.0, 0.0, 6.0)
+		var at: Vector3 = site + Vector3(0.0, 0.0, 10.0)
 		request_place("chest", Vector3(at.x, terrain.height_at(at.x, at.z), at.z), 0.0)
-	await until.call(4.8)
-	if not is_host:
 		request("civ_open")
-		await get_tree().create_timer(0.4).timeout
-		print("TEST invited: %s message='%s'" % [hud.civ.state["invites"], player.message])
-		hud.toggle_menu()
-	else:
+		await get_tree().create_timer(0.6).timeout
 		print("TEST asked: message='%s' still to ask %d" % [player.message, hud.civ.state["free"].size()])
-	await until.call(5.8)
-	if is_host:
+		hud.toggle_menu()
 		# Four days go by, and the invitation with them.
+		await _test_until(func(): return theirs.call(1))
 		request("test_day", 4)
-	await until.call(6.8)
-	if not is_host:
-		var had: Array = hud.civ.state["invites"]
-		request("civ_join", civ_public["civs"][0]["id"])
-		await get_tree().create_timer(0.5).timeout
-		print("TEST run out: shown after four days %s; my_civ=%d message='%s'" % [had, my_civ(), player.message])
-	else:
+		await get_tree().create_timer(0.8).timeout
 		request("civ_open")
-		await get_tree().create_timer(0.4).timeout
+		await get_tree().create_timer(0.5).timeout
 		print("TEST to ask again: %d" % hud.civ.state["free"].size())
 		hud.toggle_menu()
-	await until.call(9.0)
-	if is_host:
+		_test_go(mark.call(1))
+		await _test_until(func(): return theirs.call(2))
 		request("civ_invite", other)
-	await until.call(10.0)
-	if not is_host:
-		request("civ_join", civ_public["civs"][0]["id"])
-	await until.call(11.0)
-	var box = chest.call()
-	if is_host:
+		await _test_until(func(): return theirs.call(3))
+		var box = chest.call()
 		request("door_lock", box.id)
-	else:
-		print("TEST joined: my_civ=%d rank=%s" % [my_civ(), hud.civ.state.get("rank")])
-	await until.call(12.0)
-	if not is_host:
-		# A member: the chest is shut to them, and so is the treasury.
-		request("chest_open", box.id)
-		await get_tree().create_timer(0.4).timeout
-		var first: String = player.message
-		request("door_lock", box.id)
-		await get_tree().create_timer(0.4).timeout
-		var second: String = player.message
-		request("civ_take", 10)
-		await get_tree().create_timer(0.4).timeout
-		print("TEST a member: chest '%s' open=%s; unlocking it '%s'; coins '%s' have %d; prompt '%s'" % [first, hud.chest_panel.visible, second, player.message, player.count("Coins"), box.prompt_text()])
-	else:
+		await _test_until(func(): return player.message.begins_with("This chest"))
 		print("TEST kept: locked=%s message='%s'" % [box.locked, player.message])
-	await until.call(14.0)
-	if is_host:
+		await _test_until(func(): return theirs.call(4))
+		request("civ_open")
+		await get_tree().create_timer(0.5).timeout
 		for m in hud.civ.state["members"]:
 			if not m[4]:
 				request("civ_rank", [m[0], 1])
-	await until.call(15.0)
-	if not is_host:
-		# An officer: the chest opens, and fifty coins a day come out.
-		request("chest_open", box.id)
-		await get_tree().create_timer(0.4).timeout
-		var opened: bool = hud.chest_panel.visible
 		hud.toggle_menu()
-		request("civ_open")
-		await get_tree().create_timer(0.4).timeout
-		var may: int = hud.civ.state["draw"]
-		if shot_path == "":
-			hud.toggle_menu()
-		request("civ_take", 30)
-		await get_tree().create_timer(0.4).timeout
-		var one: int = player.count("Coins")
-		request("civ_take", 50)
-		await get_tree().create_timer(0.4).timeout
-		var two: int = player.count("Coins")
-		request("civ_take", 5)
-		await get_tree().create_timer(0.4).timeout
-		print("TEST an officer: chest open=%s; may take %d; coins %d then %d then %d; message='%s'; may take now %d" % [opened, may, one, two, player.count("Coins"), player.message, hud.civ.state["draw"]])
-	await until.call(18.5)
-	if is_host:
+		await _test_until(func(): return theirs.call(5))
 		# The leader: everything but the next upkeep.
 		request("civ_open")
-		await get_tree().create_timer(0.4).timeout
+		await get_tree().create_timer(0.5).timeout
 		var s: Dictionary = hud.civ.state
 		var was: Array = [s["coins"], s["upkeep"], s["draw"], s["points"], player.count("Coins")]
 		if shot_path != "":
@@ -2141,10 +2100,68 @@ func _test_ranks(shot_path: String) -> void:
 		s = hud.civ.state
 		print("TEST the leader: treasury %d, upkeep %d, may take %d; took %d; one more '%s'; gave back %d and treasury %d, points %d to %d" % [was[0], was[1], was[2], took, said, took + 70, s["coins"], was[3], s["points"]])
 		hud.toggle_menu()
-	await until.call(21.0)
-	if is_host:
 		save_world()
-	await get_tree().create_timer(1.5 if is_host else 0.3).timeout
+		await get_tree().create_timer(2.0).timeout
+		get_tree().quit()
+		return
+	await _test_until(func(): return player.message.contains("invites you"))
+	request("civ_open")
+	await get_tree().create_timer(0.5).timeout
+	print("TEST invited: %s message='%s'" % [hud.civ.state["invites"], player.message])
+	hud.toggle_menu()
+	_test_go(mark.call(1))
+	await _test_until(func(): return theirs.call(1))
+	request("civ_open")
+	await get_tree().create_timer(0.5).timeout
+	var had: Array = hud.civ.state["invites"]
+	hud.toggle_menu()
+	request("civ_join", civ_public["civs"][0]["id"])
+	await _test_until(func(): return player.message.contains("run out"))
+	print("TEST run out: shown after four days %s; my_civ=%d message='%s'" % [had, my_civ(), player.message])
+	_test_go(mark.call(2))
+	await _test_until(func(): return player.message.contains("invites you"))
+	request("civ_join", civ_public["civs"][0]["id"])
+	await _test_until(func(): return my_civ() != 0)
+	request("civ_open")
+	await get_tree().create_timer(0.5).timeout
+	print("TEST joined: my_civ=%d rank=%s" % [my_civ(), hud.civ.state.get("rank")])
+	hud.toggle_menu()
+	_test_go(mark.call(3))
+	var box = chest.call()
+	await _test_until(func(): return box.locked)
+	# A member: the chest is shut to them, and so is the treasury.
+	request("chest_open", box.id)
+	await get_tree().create_timer(0.4).timeout
+	var first: String = player.message
+	request("door_lock", box.id)
+	await get_tree().create_timer(0.4).timeout
+	var second: String = player.message
+	request("civ_take", 10)
+	await get_tree().create_timer(0.4).timeout
+	print("TEST a member: chest '%s' open=%s; unlocking it '%s'; coins '%s' have %d; prompt '%s'" % [first, hud.chest_panel.visible, second, player.message, player.count("Coins"), box.prompt_text()])
+	_test_go(mark.call(4))
+	await _test_until(func(): return player.message.contains("is now officer"))
+	# An officer: the chest opens, and fifty coins a day come out.
+	request("chest_open", box.id)
+	await get_tree().create_timer(0.4).timeout
+	var opened: bool = hud.chest_panel.visible
+	hud.toggle_menu()
+	request("civ_open")
+	await get_tree().create_timer(0.5).timeout
+	var may: int = hud.civ.state["draw"]
+	hud.toggle_menu()
+	request("civ_take", 30)
+	await get_tree().create_timer(0.4).timeout
+	var one: int = player.count("Coins")
+	request("civ_take", 50)
+	await get_tree().create_timer(0.4).timeout
+	var two: int = player.count("Coins")
+	request("civ_take", 5)
+	await get_tree().create_timer(0.4).timeout
+	print("TEST an officer: chest open=%s; may take %d; coins %d then %d then %d; message='%s'; may take now %d" % [opened, may, one, two, player.count("Coins"), player.message, hud.civ.state["draw"]])
+	_test_go(mark.call(5))
+	await _test_until(func(): return player.message.contains("took 230"))
+	await get_tree().create_timer(0.5).timeout
 	get_tree().quit()
 
 

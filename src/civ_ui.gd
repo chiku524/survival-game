@@ -7,6 +7,7 @@ const Civs := preload("res://src/civs.gd")
 const TownScript := preload("res://src/town.gd")
 const Ui := preload("res://src/ui.gd")
 const Balance := preload("res://src/balance.gd")
+const Banner := preload("res://src/banner.gd")
 
 const MAP_PIXELS := 620.0
 
@@ -28,6 +29,10 @@ var guests_heading: Label
 var gifts_side: Control
 var name_box: LineEdit
 var leader_tools: Control
+## The banner as it is now, shown to everyone in the civilization, and the
+## words beside it.
+var banner_view: TextureRect
+var banner_words: Label
 var leave: Button
 var people: VBoxContainer
 var guests: VBoxContainer
@@ -79,6 +84,26 @@ func build() -> void:
 		swatch.add_theme_stylebox_override("normal", Ui.box(Civs.COLORS[i], 16, 0.0, 0.0))
 		swatch.add_theme_stylebox_override("hover", Ui.box(Civs.COLORS[i].lightened(0.2), 16, 0.0, 0.0, Color.WHITE, 2))
 		swatch.add_theme_stylebox_override("pressed", Ui.box(Civs.COLORS[i], 16, 0.0, 0.0, Color.WHITE, 2))
+	Ui.heading(leader_tools, "Banner")
+	row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	leader_tools.add_child(row)
+	banner_view = TextureRect.new()
+	banner_view.custom_minimum_size = Vector2(90.0, 57.0)
+	banner_view.stretch_mode = TextureRect.STRETCH_SCALE
+	banner_view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	row.add_child(banner_view)
+	var turns := VBoxContainer.new()
+	turns.add_theme_constant_override("separation", 4)
+	row.add_child(turns)
+	var picks := HBoxContainer.new()
+	picks.add_theme_constant_override("separation", 6)
+	turns.add_child(picks)
+	# Each button moves one part of the design on to its next choice.
+	Ui.small(picks, "Pattern", func(): _next_banner(0, Banner.PATTERNS.size()))
+	Ui.small(picks, "Color", func(): _next_banner(1, Civs.COLORS.size()))
+	Ui.small(picks, "Emblem", func(): _next_banner(2, Banner.EMBLEMS.size()))
+	banner_words = Ui.hint(turns, "")
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(gap)
@@ -164,6 +189,18 @@ func show_state(new_state: Dictionary, open: bool) -> void:
 	refresh()
 
 
+## The banner of this player's civilization as the server last gave it.
+func my_banner() -> Array:
+	var design: Array = Banner.clean(player.world.civ_entry(state["id"]).get("banner", []))
+	return design if not design.is_empty() else [0, 0, 0]
+
+
+func _next_banner(part: int, choices: int) -> void:
+	var design: Array = my_banner()
+	design[part] = (design[part] + 1) % choices
+	player.world.request("civ_banner", design)
+
+
 func refresh() -> void:
 	if not panel.visible:
 		return
@@ -175,6 +212,9 @@ func refresh() -> void:
 	var member: bool = not mine.is_empty()
 	var rank: int = state.get("rank", -1) if member else -1
 	leader_tools.visible = rank == 2
+	if member:
+		banner_view.texture = Banner.texture(mine["color"], my_banner())
+		banner_words.text = Banner.words(my_banner())
 	leave.visible = member
 	people_heading.text = "MEMBERS" if member else "INVITATIONS"
 	guests_heading.get_parent().get_child(guests_heading.get_index() + 1).visible = rank >= 1

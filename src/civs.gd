@@ -121,7 +121,7 @@ func public() -> Dictionary:
 			if node.civ == civ["id"] and node.kind in ["townhall", "outpost"]:
 				var hall: bool = node.kind == "townhall"
 				claims.append([node.id, node.position.x, node.position.z, hall_radius(level) if hall else OUTPOST_RADIUS, hall])
-		list.append({"id": civ["id"], "name": civ["name"], "color": civ["color"], "level": level, "lapsed": civ["unpaid"] >= LAPSE_AFTER, "claims": claims, "members": civ["members"].size()})
+		list.append({"id": civ["id"], "name": civ["name"], "color": civ["color"], "banner": civ.get("banner", [0, 0, 0]), "level": level, "lapsed": civ["unpaid"] >= LAPSE_AFTER, "claims": claims, "members": civ["members"].size()})
 	var who := {}
 	for peer in world.peer_key:
 		var c: Dictionary = world.characters[world.peer_key[peer]]
@@ -429,6 +429,12 @@ func handle(peer: int, c: Dictionary, action: String, arg: Variant) -> void:
 			if mine < 2 or typeof(arg) != TYPE_INT or arg < 0 or arg >= COLORS.size():
 				return
 			civ["color"] = arg
+		"civ_banner":
+			# arg is [pattern, second colour, emblem].
+			var design: Array = load("res://src/banner.gd").clean(arg)
+			if mine < 2 or design.is_empty():
+				return
+			civ["banner"] = design
 		"civ_invite":
 			if mine < 1 or typeof(arg) != TYPE_INT or not world.peer_key.has(arg):
 				return

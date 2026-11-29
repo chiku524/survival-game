@@ -1008,6 +1008,22 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Pressing R at a chest was not done by hand;** the test asks the server directly. A kept chest broken in a war spills like any other.
 - Not played by hand.
 
+**Built fifth, banners with a design:**
+
+- **A design is a pattern, a second colour, and an emblem:** ten patterns, the eight colours, and five emblems or none, so 480 banners for each field colour. An emblem is drawn pale on a dark colour and dark on a pale one.
+- The leader steps through each part with three buttons in the panel, beside a picture of the banner as it is. The server keeps the design; a request that is not a design is ignored.
+- The picture is made in code, 60 by 38, once for each design, and put on the flags of the town hall and outposts, which are now a sheet and not a slab.
+- The network version is 26. The civilization test sets a banner, sends two that are not designs, and checks three pixels of the result. The flag and the panel were looked at in screenshots.
+
+**Known gaps in these:**
+
+- **Only the leader sees the banner in the panel.** Members see it on the flags.
+- **The banner is on flags and nowhere else:** not on the map, not beside names, not on gates or siege engines.
+- **Two civilizations can fly the same banner.** Nothing stops it.
+- **From behind, a flag shows its design mirrored.** Flags do not move in the wind.
+- **The buttons only go forwards:** ten presses to come back round the patterns.
+- Nobody pressed the buttons by hand; the test asks the server directly.
+
 ### Throughout: art and sound
 
 Still the largest gap, and still not something code can close.

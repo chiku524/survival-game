@@ -602,12 +602,17 @@ func _flag(at: Vector3, height: float) -> void:
 		banner.albedo_color = Color(0.6, 0.6, 0.6)
 		banner.roughness = 0.85
 		banner.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_box(Vector3(1.5, 0.95, 0.05), at + Vector3(0.8, height - 0.6, 0.0), banner if ghost == null else ghost, false)
+	# A sheet, so that a design on it reads the same from both sides.
+	var cloth := QuadMesh.new()
+	cloth.size = Vector2(1.5, 0.95)
+	Mat.add_mesh(self, cloth, banner if ghost == null else ghost, at + Vector3(0.8, height - 0.6, 0.0))
 
 
-func set_banner(color: Color, title: String) -> void:
+## The flag's colour, or its design if it has one, and the name under it.
+func set_banner(color: Color, title: String, design: Texture2D = null) -> void:
 	if banner != null:
-		banner.albedo_color = color
+		banner.albedo_color = color if design == null else Color.WHITE
+		banner.albedo_texture = design
 	if name_label != null:
 		name_label.text = title
 

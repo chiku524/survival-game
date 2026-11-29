@@ -34,6 +34,7 @@ const PlaceScript := preload("res://src/place.gd")
 const Chart := preload("res://src/chart.gd")
 const RaftScript := preload("res://src/raft.gd")
 const CivScript := preload("res://src/civs.gd")
+const BannerScript := preload("res://src/banner.gd")
 const Jobs := preload("res://src/jobs.gd")
 const CombatScript := preload("res://src/combat.gd")
 const Settings := preload("res://src/settings.gd")
@@ -1289,7 +1290,8 @@ func cl_civs(public: Dictionary) -> void:
 	for entry in public["civs"]:
 		for claim in entry["claims"]:
 			if structures.has(claim[0]):
-				structures[claim[0]].set_banner(CivScript.COLORS[entry["color"]], entry["name"] if claim[4] else "")
+				var design: Array = BannerScript.clean(entry.get("banner", []))
+				structures[claim[0]].set_banner(CivScript.COLORS[entry["color"]], entry["name"] if claim[4] else "", null if dedicated or design.is_empty() else BannerScript.texture(entry["color"], design))
 	for id in remote_players:
 		remote_players[id].set_player_name(_display_name(id))
 	hud.civ.refresh()
