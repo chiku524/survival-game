@@ -75,7 +75,7 @@ var chat_lines: Array = []
 ## the latest the box is showing (Page Up and Page Down while typing).
 var chat_born: Array = []
 var chat_back_by := 0
-const CHAT_NAMES := ["Near", "Civ", "World", "Server", "Party", "Tell"]
+const CHAT_NAMES := ["Near", "Civ", "World", "Server", "Party", "Tell", "Allies"]
 var sign_id := -1
 ## What is read at a place to find.
 var note_panel: Control
@@ -794,7 +794,7 @@ func _show_channel() -> void:
 
 
 func _chat_color(channel: int) -> Color:
-	return [Color.WHITE, Ui.GOOD, Ui.ACCENT, Ui.BAD, Color(0.62, 0.8, 1.0), Color(1.0, 0.72, 0.9)][clampi(channel, 0, 5)]
+	return [Color.WHITE, Ui.GOOD, Ui.ACCENT, Ui.BAD, Color(0.62, 0.8, 1.0), Color(1.0, 0.72, 0.9), Color(0.55, 0.9, 0.85)][clampi(channel, 0, 6)]
 
 
 ## Say a line, or do what a line beginning with a stroke asks.
@@ -814,6 +814,8 @@ func chat_send(text: String) -> void:
 				chat_channel = 2
 			"/p":
 				chat_channel = 4
+			"/a", "/allies":
+				chat_channel = 6
 			"/friend":
 				player.world.request("friend_ask", rest)
 				return
@@ -865,7 +867,7 @@ func chat_send(text: String) -> void:
 					player.world.change_password(words[0], words[1])
 				return
 			_:
-				player.show_message("/n near, /c civilization, /w world, /p party, /tell NAME WORDS, /friend NAME, /unfriend NAME, /party NAME, /join, /leave, /mute NAME, /unmute NAME, /muted, /room (left to build in the wilds), /report (the sign beside you), /password OLD NEW, /admin (the host only)", 9.0)
+				player.show_message("/n near, /c civilization, /a allies, /w world, /p party, /tell NAME WORDS, /friend NAME, /unfriend NAME, /party NAME, /join, /leave, /mute NAME, /unmute NAME, /muted, /room (left to build in the wilds), /report (the sign beside you), /password OLD NEW, /admin (the host only)", 9.0)
 				return
 		_show_channel()
 		text = rest
@@ -876,7 +878,7 @@ func chat_send(text: String) -> void:
 
 ## Something was said that this player hears.
 func chat_add(channel: int, speaker: String, text: String) -> void:
-	channel = clampi(channel, 0, 5)
+	channel = clampi(channel, 0, 6)
 	chat_lines.append([channel, speaker, text])
 	chat_born.append(Time.get_ticks_msec() / 1000.0)
 	if chat_lines.size() > Balance.CHAT_KEPT:

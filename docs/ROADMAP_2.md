@@ -732,7 +732,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Everybody named Player finds the compass at the first place they are told of.** That is the name a player has until they choose one.
 - **A character who searched a strongbox before this got no relic from it** and cannot search it again.
 - **The pictures are borrowed shapes:** a rock in other colours for four of them, coins for the compass, seeds for the charm and the pearl.
-- **Nothing is rare enough to be the only one.** There is no thing of which the world holds one, and nothing tells the server's players that somebody has found something.
+- **Nothing is rare enough to be the only one.** There is no thing of which the world holds one, but everybody playing is told when somebody finds a relic (not yet run).
 - **The relics' sizes are guesses.** A lodestone is a quarter more stone from a pickaxe for ever; twenty more carried is a quarter of a load.
 - **The charm was checked as a number,** not by walking up to an animal with and without it. The pearl was checked by handing the server a finished catch, not by fishing.
 - **Not tried with a second player,** and the trade and exchange of a relic was not tried: nothing sets them apart from other goods there.
@@ -769,7 +769,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Words said aloud show over the speaker's head** for five seconds, to those near enough to hear. They are pale against a bright sky. One's own words are not shown over one's own head in third person.
 - **The whole world is one room.** With a great many players the world channel will be a flood; there is no channel for a region or a town. `/tell NAME WORDS` is a word to one player who is here; it is written to the server's log like everything said.
 - **What was said is lost on leaving.** Nothing is kept for a player who was away, and the last 200 lines can be read back with Page Up while the box is open; the keys themselves were not pressed in a test.
-- **A civilization's allies have no channel.** What a civilization is told (a joining, a taking from the treasury, a war) is now among what has been said as well.
+- **Allies have a channel,** `/a`, heard by one's own civilization and every allied one. Not yet run. What a civilization is told (a joining, a taking from the treasury, a war) is now among what has been said as well.
 - **The log holds what was said aloud and within civilizations too,** which a player might not expect. The README says so.
 - **Tried with two players, both of whom were games on this PC.** A crowd talking was not tried, nor a server with nobody at it. Muting was not checked across leaving and coming back, though the list is saved with the character like everything else on it.
 - **Enter to open the box was not pressed:** the test opens it and then types. The button was not clicked. Not played by hand.

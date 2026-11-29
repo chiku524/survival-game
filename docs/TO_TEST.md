@@ -35,7 +35,20 @@ hard to read against a bright sky, as the names are.
 
 ## Since the last pass
 
-Nothing yet.
+- **A channel for allies:** `/a` (or `/allies`) and then the words reaches
+  the speaker's civilization and every allied one; somebody in no
+  civilization, or one with no allies, is told so. The network version is
+  34. Nothing was run. Add to `civs` (it makes an alliance): a line on
+  `/a` reaches the ally and the speaker and not a third party; before the
+  alliance it is refused; after it ends it is refused again. Check the
+  channel button shows "Allies" after `/a`, and what clicking it then
+  does (it cycles Near, Civ, World only). Check `civ.civs` is keyed by
+  the same numbers `civ.allied` takes.
+
+- **A relic found is told to everybody else playing,** as a Server line in
+  what has been said: who, what, and where. Nothing was run. Add to
+  `finds` (if it has a second player; otherwise a stand-in): the other
+  hears the line and the finder does not get a second one.
 
 ## Still never run or seen
 

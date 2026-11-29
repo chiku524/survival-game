@@ -2242,7 +2242,8 @@ const SAY_WORLD := 2
 const SAY_SERVER := 3
 const SAY_PARTY := 4
 const SAY_TELL := 5
-const SAY_NAMES := ["near", "civ", "world", "server", "party", "tell"]
+const SAY_ALLY := 6
+const SAY_NAMES := ["near", "civ", "world", "server", "party", "tell", "allies"]
 
 
 ## What a player typed, made fit to show: print only, and no longer than
@@ -2265,6 +2266,11 @@ func _say(peer: int, c: Dictionary, pos: Vector3, channel: int, wanted: String) 
 	if channel == SAY_CIV and c.get("civ", 0) == 0:
 		_notice(peer, "You belong to no civilization to speak to")
 		return
+	if channel == SAY_ALLY:
+		var mine: int = c.get("civ", 0)
+		if mine == 0 or not civ.civs.keys().any(func(id): return civ.allied(mine, id)):
+			_notice(peer, "You belong to no civilization to speak for" if mine == 0 else "Your civilization has no allies to speak to")
+			return
 	if channel == SAY_PARTY and social.party(peer_key[peer]).is_empty():
 		_notice(peer, "You are in no party to speak to")
 		return
@@ -2289,6 +2295,12 @@ func _say(peer: int, c: Dictionary, pos: Vector3, channel: int, wanted: String) 
 			to = peer_key.keys()
 		SAY_PARTY:
 			to = social.mates(peer) + [peer]
+		SAY_ALLY:
+			# One's own people and those of every ally.
+			for id in peer_key:
+				var theirs: int = characters[peer_key[id]].get("civ", 0)
+				if theirs == c["civ"] or civ.allied(theirs, c["civ"]):
+					to.append(id)
 	var key: String = peer_key[peer]
 	for id in to:
 		if not peer_key.has(id) or key in characters[peer_key[id]].get("muted", []):
@@ -5312,6 +5324,10 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				var relic: String = relic_at(player_names.get(peer, ""), place)
 				if relic != "":
 					loot[relic] = 1
+					# A find worth a word to everybody else.
+					for id in peer_key:
+						if id != peer:
+							chat_to(id, SAY_SERVER, "%s has found %s at %s" % [c["name"], relic.to_lower(), place.title])
 				_grant_all(peer, loot)
 				_xp(peer, "Foraging", Balance.PLACE_XP * Skills.TIER_XP[place.tier])
 				_notice(peer, "You search the strongbox at %s" % place.title if relic == "" else "Under everything else in the strongbox at %s: %s" % [place.title, relic.to_lower()])
@@ -5348,7 +5364,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				_notice(peer, "There is a pearl in it")
 			_xp(peer, "Fishing", 6.0 * f["keys"].length() * Skills.TIER_XP[f["tier"]])
 		"say":
-			if typeof(arg) == TYPE_ARRAY and arg.size() == 2 and typeof(arg[0]) == TYPE_INT and typeof(arg[1]) == TYPE_STRING and arg[0] in [SAY_NEAR, SAY_CIV, SAY_WORLD, SAY_PARTY]:
+			if typeof(arg) == TYPE_ARRAY and arg.size() == 2 and typeof(arg[0]) == TYPE_INT and typeof(arg[1]) == TYPE_STRING and arg[0] in [SAY_NEAR, SAY_CIV, SAY_WORLD, SAY_PARTY, SAY_ALLY]:
 				_say(peer, c, pos, arg[0], arg[1])
 		"tell":
 			if typeof(arg) == TYPE_STRING:
