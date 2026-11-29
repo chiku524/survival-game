@@ -983,7 +983,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Taken outposts still add to the victor's upkeep.** They no longer count towards how many outposts it may build.
 - **Taken works may be more than the victor's level allows.** They stand; no more can be staked until the count is under the limit.
 - **A taken outpost need not be beside the victor's land,** as one it builds must be.
-- **The losers keep nothing and get no warning beyond the war itself.** Their beds on that land still wake them there, among their conquerors.
+- **The losers keep nothing and get no warning beyond the war itself.** A bed on the land that was taken is lost, and they wake in the nearest market town; this is written and not yet run.
 - **Yielding and peace are unchanged:** only a broken hall hands anything over.
 - **Only outposts were run in the test.** Works and engines changing hands go through the same lines and were not run. Nobody looked at the banner on a taken outpost.
 - Not played by hand.

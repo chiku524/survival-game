@@ -703,12 +703,15 @@ func conquered(loser: int, winner: int, at: Vector3) -> void:
 		# What the fallen held is the victor's: outposts and the land round
 		# them, works, and siege engines.
 		var taken := 0
+		# The middles of the land that changes hands, and how far each reaches.
+		var lost_land: Array = [[at, hall_radius(level_for(lost["points"]))]]
 		for node in world.structures.values():
 			if node.civ == loser and node.kind != "townhall":
 				node.civ = winner
 				taken += 1
 				if node.kind == "outpost":
 					node.taken = true
+					lost_land.append([node.position, OUTPOST_RADIUS])
 				elif node.kind in world.StructureScript.ENGINES:
 					world._let_go(node.id)
 				else:
@@ -720,6 +723,9 @@ func conquered(loser: int, winner: int, at: Vector3) -> void:
 		world.structures[world.next_structure_id].taken = true
 		world.next_structure_id += 1
 		tell(winner, "%s has fallen. Your treasury takes %d coins, an outpost of yours stands where its hall stood%s." % [title, share, ", and %d of its outposts, works, and engines are yours" % taken if taken > 0 else ""])
+		# The fallen do not go on waking among their conquerors.
+		for key in lost["members"]:
+			world.unbed(key, lost_land)
 		disband(loser, "%s has fallen to %s." % [title, civs[winner]["name"]], at, true)
 	else:
 		disband(loser, "%s has fallen." % title, at, true)

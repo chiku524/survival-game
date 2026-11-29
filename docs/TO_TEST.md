@@ -37,6 +37,16 @@ first in the list.
   (the list of signs or players) fits the message box, and that bans made
   this way are kept when the host saves and loads.
 
+- **The fallen do not wake among their conquerors.** When a hall is broken
+  in a war, each member of the fallen civilization whose bed is on the
+  land that changed hands (the hall's, or an outpost's) loses that bed and
+  wakes in the nearest market town from then on; those in the game are
+  told. Run `war` and `realwar` (they must still pass). Add to `war`: the
+  loser builds a bed by the hall beforehand and afterwards has no bed and
+  a waking place in a town. Not looked at: a member who is away when it
+  happens, a bed on the outer land of a big hall that is freed and not
+  taken (they lose the bed all the same), and the bed marker on the map.
+
 ## Still never run or seen
 
 - Typing in the exchange's search box, and a name that matches nothing.

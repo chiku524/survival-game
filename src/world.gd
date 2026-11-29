@@ -5945,6 +5945,36 @@ func _build_snow() -> void:
 
 
 ## Players start in a ring around the spawn so they do not overlap.
+## Server: a character whose bed is on land that has just been taken in a
+## war wakes in the nearest market town from now on. `land` is a list of
+## [middle, reach].
+func unbed(key: String, land: Array) -> void:
+	var c = characters.get(key)
+	if c == null or not c.get("bed", false) or typeof(c.get("spawn")) != TYPE_VECTOR3:
+		return
+	var bed: Vector3 = c["spawn"]
+	var on_it := false
+	for patch in land:
+		if Vector2(bed.x - patch[0].x, bed.z - patch[0].z).length() <= patch[1]:
+			on_it = true
+	if not on_it or towns.is_empty():
+		return
+	var nearest := 0
+	for i in towns.size():
+		if towns[i].position.distance_to(bed) < towns[nearest].position.distance_to(bed):
+			nearest = i
+	var peer: int = 0
+	for id in peer_key:
+		if peer_key[id] == key:
+			peer = id
+	c["bed"] = false
+	c["spawn"] = _spawn_for(peer, nearest)
+	saving.soon(saving.char_part(key))
+	if peer != 0:
+		_push_map(peer, c)
+		_notice(peer, "Your bed is on land that was taken. You will wake in %s from now on" % towns[nearest].town_name)
+
+
 func _spawn_for(id: int, town: int = 0) -> Vector3:
 	var a: float = float(id % 12) / 12.0 * TAU
 	var x: float = towns[town].position.x + cos(a) * 2.5
