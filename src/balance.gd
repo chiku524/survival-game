@@ -383,6 +383,10 @@ const INVITE_HOURS := 72.0
 ## What an officer may take from the treasury in a day. The leader may take
 ## anything above the next upkeep.
 const OFFICER_DRAW := 50
+## How long somebody killed takes to fall, and how long the body is seen
+## lying there before it is gone.
+const FALL_SECONDS := 0.55
+const FALLEN_SECONDS := 8.0
 ## How much of the island's history is kept, and how much of it is sent to
 ## a game to read.
 const ANNALS_KEPT := 300

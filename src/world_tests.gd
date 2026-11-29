@@ -129,7 +129,7 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 		await get_tree().create_timer(1.0).timeout
 		print("TEST cheat: inventory=%s structures=%d" % [player.inventory, structures.size()])
 	if test_death:
-		await _test_death()
+		await _test_death(shot_path)
 	elif look_region > 0:
 		# `--region=N` stands at the nearest tree of that region's own tier.
 		var tree: Dictionary = _nearest_resource(ResourceScript.Kind.TREE, look_region)
@@ -3606,7 +3606,7 @@ func _test_settings(shot_path: String) -> void:
 
 ## `--test-death` stores things in a chest, wears and mends a tool, dies,
 ## and goes back for the bag.
-func _test_death() -> void:
+func _test_death(shot_path: String = "") -> void:
 	request("test_set", {"Wood": 30, "Stone": 6, "Fiber": 10, "Raw Meat": 2})
 	player.global_position = _test_camp() + Vector3(0.0, 0.6, 0.0)
 	await get_tree().create_timer(0.4).timeout
@@ -3641,7 +3641,18 @@ func _test_death() -> void:
 
 	var fell_at: Vector3 = player.global_position
 	request("test_die")
+	await get_tree().create_timer(0.3).timeout
+	if shot_path != "":
+		# Back to look at the body from a few steps off.
+		var home: Vector3 = player.global_position
+		player.global_position = fell_at + Vector3(2.6, 0.3, 2.2)
+		player.look_at_point(fell_at + Vector3(0.0, 0.4, 0.0))
+		await get_tree().create_timer(0.9).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-fallen.png"))
+		player.global_position = home
 	await get_tree().create_timer(0.6).timeout
+	var bodies: Array = get_children().filter(func(n): return n is Node3D and n.get_script() == RemotePlayerScript and n.own)
+	print("TEST fell: seen=%d bodies=%d lying=%s on the ground=%s" % [fallen, bodies.size(), bodies.size() > 0 and absf(bodies[-1].rotation.x - PI * 0.5) < 0.05, bodies.size() > 0 and absf(bodies[-1].position.y - terrain.height_at(fell_at.x, fell_at.z)) < 0.5])
 	print("TEST died: kept=%s bags=%d back_at_start=%s message='%s'" % [player.inventory, bags.size(), player.global_position.distance_to(fell_at) > 5.0 or fell_at.distance_to(_spawn_for(multiplayer.get_unique_id())) < 5.0, player.message])
 	var bag = bags.values()[0]
 	player.global_position = bag.position + Vector3(1.0, 0.6, 0.0)

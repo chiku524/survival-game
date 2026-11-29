@@ -43,7 +43,7 @@ $tests = @(
     @{ Name = "harvest"; Expect = @('TEST harvest: inventory=\{ "Wood": [1-9]') }
     @{ Name = "cheat"; Expect = @('TEST cheat: inventory=\{\s*\} structures=0') }
     @{ Name = "skills"; Expect = @('locked by skill: hardwood=0', 'locked by tool: hardwood=0', 'unlocked: hardwood=[1-9]', 'no furnace: bars=0', 'copper axe: owned=1') }
-    @{ Name = "death"; Expect = @('TEST repair: axe_condition=1\.00', 'TEST broke: axe=0', 'TEST died: .*bags=1 back_at_start=true', 'TEST looted: .*bags=0', 'TEST heavy: .*overloaded=true') }
+    @{ Name = "death"; Expect = @('TEST repair: axe_condition=1\.00', 'TEST broke: axe=0', 'TEST fell: seen=1 bodies=1 lying=true on the ground=true', 'TEST died: .*bags=1 back_at_start=true', 'TEST looted: .*bags=0', 'TEST heavy: .*overloaded=true') }
     @{ Name = "survival"; Expect = @('TEST combat: wolf_alive=false', 'TEST build: structures=12 .*near_fire=true', 'TEST character: day=1 health=[1-9]') }
     @{ Name = "taming"; Expect = @('TEST tame: owner=1 me=1', 'gap_after_follow=\d\.\d ', 'staying=true', 'TEST stays put: pushed=1\d back_gap=[0-6]\.\d') }
     @{ Name = "fishing"; Expect = @('TEST rods: Fishing level 3[5-9]: a plain rod lands tier 1, Copper Rod tier 2, Star Rod tier 3; uses 60, 100, 350', 'TEST fishing: rod=1 can_cast=true', 'TEST catch: .*"Raw Fish": [1-9]', 'TEST wrong key: fishing=0') }

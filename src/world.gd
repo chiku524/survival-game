@@ -117,6 +117,8 @@ var engine_told := {}
 var engine_said := {}
 var engine_next := {}
 var boulders: Array = []
+## How many players this game has seen fall.
+var fallen := 0
 ## How much colder the last two regions are than anywhere else.
 const REGION_COLD := Balance.REGION_COLD
 
@@ -2911,6 +2913,29 @@ func cl_needs(health: float, hunger: float, thirst: float, warmth: float, shelte
 	player.set_needs(health, hunger, thirst, warmth, sheltered, stamina)
 
 
+## Somebody has been killed: their body topples over where they stood and
+## lies there a while. It is only to look at.
+@rpc("authority", "call_remote", "reliable")
+func cl_fell(id: int, at: Vector3, yaw: float) -> void:
+	fallen += 1
+	if dedicated:
+		return
+	var corpse = RemotePlayerScript.new()
+	corpse.setup(id, "", true)
+	add_child(corpse)
+	corpse.global_position = at
+	corpse.rotation.y = yaw
+	Sounds.play_at(self, at + Vector3(0.0, 0.5, 0.0), "hit", -6.0, 0.7)
+	var t := corpse.create_tween()
+	# Back and down, a knee giving first, then flat on the ground.
+	t.tween_property(corpse, "rotation:x", 0.35, Balance.FALL_SECONDS * 0.35).set_trans(Tween.TRANS_SINE)
+	t.tween_property(corpse, "rotation:x", PI * 0.5, Balance.FALL_SECONDS * 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.parallel().tween_property(corpse, "position:y", at.y + 0.13, Balance.FALL_SECONDS * 0.65)
+	t.tween_interval(Balance.FALLEN_SECONDS)
+	t.tween_property(corpse, "position:y", at.y - 0.6, 1.5)
+	t.tween_callback(corpse.queue_free)
+
+
 @rpc("authority", "call_remote", "reliable")
 func cl_respawn(at: Vector3, reason: String) -> void:
 	player.respawned(at, reason)
@@ -4097,6 +4122,15 @@ func _kill(peer: int, reason: String) -> void:
 	c["blocking"] = false
 	fishers.erase(peer)
 	_push_inventory(peer)
+	# They are seen to fall where they stood, by everyone near.
+	var fell_at: Vector3 = c["pos"]
+	fell_at.y = maxf(maxf(terrain.height_at(fell_at.x, fell_at.z), terrain.water_level), minf(fell_at.y, terrain.height_at(fell_at.x, fell_at.z) + 12.0))
+	var facing: float = combat._yaw(peer) if _is_local(peer) or remote_players.has(peer) else 0.0
+	for near in _peers_near(fell_at, EVENT_VIEW):
+		if _is_local(near):
+			cl_fell(peer, fell_at, facing)
+		else:
+			cl_fell.rpc_id(near, peer, fell_at, facing)
 	_send_home(peer, reason)
 
 

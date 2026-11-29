@@ -278,7 +278,7 @@ War between civilizations:
 
 ![A chest beside what you carry](docs/chest.png)
 
-- **Dying:** you keep your skills, your tools, and your armor, and wake at your bed or the starting shore. Everything else you carried is left in a bag where you fell. The bag lasts five minutes and anyone can pick it up.
+- **Dying:** anyone near sees you fall where you stood, and your body lies there for a few seconds. You keep your skills, your tools, and your armor, and wake at your bed or the starting shore. Everything else you carried is left in a bag where you fell. The bag lasts five minutes and anyone can pick it up.
 - **Chests:** build a chest and press **E** on it to move things in and out. What is in a chest stays there when you die. A chest holds 300 weight and cannot be taken apart until it is empty.
 - **Whose chest:** a chest outside claimed land opens only for whoever built it and for the others of their civilization. Nobody else can open it or take it apart. On a civilization's land a chest is for its members.
 - **Building in the wilds:** one player can have 60 pieces standing outside claimed land, and 2 more for each Building level after the first. Taking a piece apart makes room for another, and a message counts down the last few. There is no limit on a civilization's own land.

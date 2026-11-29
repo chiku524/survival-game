@@ -1050,6 +1050,20 @@ Still the largest gap, and still not something code can close.
 - Models, animation, and music need an artist or a pack of free assets.
 - Until then: running, turning, and dying animations made in code; a pass on the sounds once someone has listened to them; and music made the way the sounds are.
 
+**Built first, a fall for the dead:**
+
+- **A player who is killed is seen to fall.** Every game within 120 m is told, and shows that player's figure buckling and going over onto its back in a little over half a second, where they stood and facing as they faced. It lies there eight seconds beside the bag of what they carried, then sinks away. It cannot be aimed at, searched, or bumped into.
+- Animals already fell over when killed; players used to vanish.
+- The network version is 28. The death test counts the fall and checks the body is flat and on the ground, and the body was looked at in a screenshot.
+
+**Known gaps in these:**
+
+- **The one who died does not see it:** they are already waking at home.
+- **Every death falls the same way,** backwards, whatever killed them and from wherever, and whatever was in the hand is not shown.
+- **In water the body lies on the surface.** On a slope it lies level, not along the ground.
+- **Running and walking** already have a stride for others to see; **turning** has none, and none was added.
+- **There is still no music,** and nobody has listened to the sounds. Music made in code could not be checked by ear here, so it was not started.
+
 ## Suggested order
 
 1. **2.1 first.** It is small and makes everything after it cheaper.

@@ -218,6 +218,10 @@ func cl_work(_id: int, _needs: Dictionary) -> void:
 	pass
 
 
+func cl_fell(_id: int, _at: Vector3, _yaw: float) -> void:
+	pass
+
+
 func cl_haul(_id: int, _peer: int, _pos: Vector3, _yaw: float, _whose: int) -> void:
 	pass
 
