@@ -135,6 +135,11 @@ var holder := 0
 var goal := Vector3.ZERO
 var goal_yaw := 0.0
 var arm: Node3D
+## An outpost taken in a war: it does not count against how many its new
+## owners may build.
+var taken := false
+## The iron band on a chest that is kept for officers.
+var band: Node3D
 
 
 func max_health() -> float:
@@ -255,6 +260,15 @@ func setup(k: String, ghost_material: Material = null) -> void:
 			_box(Vector3(1.0, 0.55, 0.6), Vector3(0.0, 0.275, 0.0), wood)
 			_box(Vector3(1.06, 0.16, 0.66), Vector3(0.0, 0.63, 0.0), beam)
 			_box(Vector3(0.14, 0.2, 0.05), Vector3(0.0, 0.5, -0.32), _m(Mat.make(Color(0.6, 0.6, 0.62), 0.4)), false)
+			if ghost == null:
+				# Two iron bands and a padlock, seen only when it is kept for officers.
+				band = Node3D.new()
+				band.visible = false
+				add_child(band)
+				var iron: Material = Mat.make(Color(0.2, 0.2, 0.22), 0.45)
+				for x in [-0.3, 0.3]:
+					Mat.add_mesh(band, Mat.box(Vector3(0.12, 0.76, 0.72)), iron, Vector3(x, 0.37, 0.0))
+				Mat.add_mesh(band, Mat.box(Vector3(0.24, 0.28, 0.1)), iron, Vector3(0.0, 0.46, -0.35))
 		"table":
 			_box(Vector3(1.8, 0.1, 1.0), Vector3(0.0, 0.8, 0.0), wood)
 			for x in [-1.0, 1.0]:
@@ -663,6 +677,10 @@ func show_text() -> void:
 
 
 func show_door() -> void:
+	if kind == "chest":
+		if band != null:
+			band.visible = locked
+		return
 	if kind == "gate":
 		for i in leaves.size():
 			leaves[i].rotation.y = (1.45 if open else 0.0) * (1.0 if i == 0 else -1.0)
@@ -770,6 +788,16 @@ func structure_kind() -> String:
 	return kind
 
 
+## " of Northwatch" for something that belongs to a civilization this game
+## has been told of, or "".
+func whose() -> String:
+	var world = get_parent()
+	if civ == 0 or world == null or not world.has_method("civ_entry"):
+		return ""
+	var title: String = world.civ_entry(civ).get("name", "")
+	return " of %s" % title if title != "" else ""
+
+
 func prompt_text() -> String:
 	match kind:
 		"campfire":
@@ -791,14 +819,15 @@ func prompt_text() -> String:
 		"townhall":
 			return "[E] Civilization"
 		"rampartsite", "gatesite", "forgesite":
-			return "%s, %d%% raised: it needs %s\n[E] Add what you carry of that" % [PIECES[kind]["name"], floori(work_done() * 100.0), needs_text()]
+			return "%s%s, %d%% raised: it needs %s\n[E] Add what you carry of that" % [PIECES[kind]["name"], whose(), floori(work_done() * 100.0), needs_text()]
 		"gate":
-			return "[E] Shut the gate" if open else "[E] Open the gate"
+			return "Gate%s\n%s" % [whose(), "[E] Shut the gate" if open else "[E] Open the gate"]
+		"rampart":
+			return "Rampart%s" % whose()
 		"forge":
-			return "Great forge: stand here and press Tab to smelt ore and to craft metal tools"
+			return "Great forge%s: stand here and press Tab to smelt ore and to craft metal tools" % whose()
 		"ram", "catapult":
-			var whose: String = get_parent().civ_entry(civ).get("name", "") if get_parent() != null and get_parent().has_method("civ_entry") else ""
-			return "%s%s\n%s" % [PIECES[kind]["name"], " of %s" % whose if whose != "" else "", "Somebody has its shafts" if holder != 0 else "[E] Take its shafts and wheel it"]
+			return "%s%s\n%s" % [PIECES[kind]["name"], whose(), "Somebody has its shafts" if holder != 0 else "[E] Take its shafts and wheel it"]
 		"door", "irondoor":
 			return "%s   [R] %s" % ["[E] Shut the door" if open else ("[E] Open the door (locked)" if locked else "[E] Open the door"), "Unlock" if locked else "Lock"]
 		"plot":

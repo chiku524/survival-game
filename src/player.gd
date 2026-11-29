@@ -113,6 +113,8 @@ var aboard := false
 var raft: Node3D
 ## The siege engine whose shafts this player has, or -1.
 var hauling := -1
+## A ring on the ground where a catapult in hand would land its stone.
+var landing: MeshInstance3D
 ## Holding the right mouse button: blows from the front do far less.
 var blocking := false
 var eye_drop := 0.0
@@ -405,6 +407,7 @@ func _physics_process(delta: float) -> void:
 	_update_ghost()
 	_update_fishing(delta)
 	_update_prompt()
+	_update_landing()
 
 	swing_timer = maxf(swing_timer - delta, 0.0)
 	stagger_timer = maxf(stagger_timer - delta, 0.0)
@@ -630,7 +633,7 @@ func _update_prompt() -> void:
 		if world.structures[hauling].kind == "ram":
 			prompt = "Battering ram\n[Click] Strike what is in front of it   [E] Let go"
 		else:
-			prompt = "Catapult: it will throw %d m. Look higher to throw further\n[Click] Throw %d stone   [E] Let go" % [roundi(throw_reach()), Balance.CATAPULT_STONE]
+			prompt = "Catapult: it will throw %d m, to the ring. Look higher to throw further\n[Click] Throw %d stone   [E] Let go" % [roundi(throw_reach()), Balance.CATAPULT_STONE]
 		return
 	if fishing == Fishing.WAITING:
 		prompt = "Waiting for a bite...\n[Esc] or move to reel in"
@@ -811,6 +814,28 @@ func _interact() -> void:
 	elif _near_water() or (count("Full Waterskin") > 0 and thirst < 95.0):
 		Sounds.play(self, "drink", -8.0)
 		world.request("drink")
+
+
+## Show where the stone of a catapult in hand would come down.
+func _update_landing() -> void:
+	var engine = world.structures.get(hauling) if hauling >= 0 else null
+	var on: bool = engine != null and engine.kind == "catapult"
+	if landing == null:
+		if not on:
+			return
+		landing = MeshInstance3D.new()
+		var ring := TorusMesh.new()
+		ring.inner_radius = Balance.CATAPULT_BURST - 0.12
+		ring.outer_radius = Balance.CATAPULT_BURST
+		landing.mesh = ring
+		landing.material_override = Mat.glowing(Color(1.0, 0.75, 0.25), 1.6)
+		landing.top_level = true
+		landing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(landing)
+	landing.visible = on
+	if on:
+		var at: Vector3 = engine.position + Vector3(-sin(engine.rotation.y), 0.0, -cos(engine.rotation.y)) * throw_reach()
+		landing.global_position = Vector3(at.x, maxf(terrain.height_at(at.x, at.z), terrain.water_level) + 0.15, at.z)
 
 
 ## How far a catapult in hand would throw: further the higher the view.

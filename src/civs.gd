@@ -107,10 +107,10 @@ func rank(peer: int) -> int:
 	return civs[c["civ"]]["members"].get(world.peer_key[peer], -1)
 
 
-func _outposts(id: int) -> int:
+func _outposts(id: int, taken_too: bool = true) -> int:
 	var count := 0
 	for node in world.structures.values():
-		if node.civ == id and node.kind == "outpost":
+		if node.civ == id and node.kind == "outpost" and (taken_too or not node.taken):
 			count += 1
 	return count
 
@@ -124,7 +124,7 @@ func public() -> Dictionary:
 		for node in world.structures.values():
 			if node.civ == civ["id"] and node.kind in ["townhall", "outpost"]:
 				var hall: bool = node.kind == "townhall"
-				claims.append([node.id, node.position.x, node.position.z, hall_radius(level) if hall else OUTPOST_RADIUS, hall])
+				claims.append([node.id, node.position.x, node.position.z, hall_radius(level) if hall else OUTPOST_RADIUS, hall, node.taken])
 		list.append({"id": civ["id"], "name": civ["name"], "color": civ["color"], "banner": civ.get("banner", [0, 0, 0]), "points": civ["points"], "won": int(civ.get("won", 0)), "founded": civ["founded"], "level": level, "lapsed": civ["unpaid"] >= LAPSE_AFTER, "claims": claims, "members": civ["members"].size()})
 	var who := {}
 	for peer in world.peer_key:
@@ -169,7 +169,7 @@ func private(peer: int) -> Dictionary:
 		"coins": mine["coins"], "upkeep": upkeep(level, outposts), "unpaid": mine["unpaid"],
 		"draw": can_take(mine, key),
 		"due": maxi(upkeep_days() - (world.cal_day() - upkeep_day), 0),
-		"members": members, "limit": member_limit(level), "outposts": outposts,
+		"members": members, "limit": member_limit(level), "outposts": outposts, "built": _outposts(mine["id"], false),
 	}, true)
 	return state
 
@@ -673,12 +673,17 @@ func conquered(loser: int, winner: int, at: Vector3) -> void:
 			if node.civ == loser and node.kind != "townhall":
 				node.civ = winner
 				taken += 1
-				if node.kind in world.StructureScript.ENGINES:
+				if node.kind == "outpost":
+					node.taken = true
+				elif node.kind in world.StructureScript.ENGINES:
 					world._let_go(node.id)
+				else:
+					world._tell_whose(node)
 		# And where the hall stood an outpost of the victor's goes up, so
 		# that the town round it is held and not simply freed.
 		world.cl_structure_add.rpc(world.next_structure_id, "outpost", at, 0.0, 1)
 		world.structures[world.next_structure_id].civ = winner
+		world.structures[world.next_structure_id].taken = true
 		world.next_structure_id += 1
 		tell(winner, "%s has fallen. Your treasury takes %d coins, an outpost of yours stands where its hall stood%s." % [title, share, ", and %d of its outposts, works, and engines are yours" % taken if taken > 0 else ""])
 		disband(loser, "%s has fallen to %s." % [title, civs[winner]["name"]], at, true)

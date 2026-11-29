@@ -935,7 +935,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **A ring of ramparts is far off.** The land of a level 1 hall is 226 m round, which is 38 ramparts, and level 1 allows 12. A wall that does not close keeps nobody out.
 - **Nobody can stand on a rampart.** It has teeth along the top and no walk behind them and no way up, so it cannot be defended from above.
 - **Each rampart sits at the height of the ground under its middle.** On a slope a line goes up in steps, and one end of a rampart on steep ground may stand clear of the ground or be buried. A square corner leaves a notch on the outside.
-- **Nothing shows whose a gate or rampart is:** no banner, and the words on aiming at one do not say.
+- **No banner flies on a gate or rampart.** The words on aiming at one now say whose it is; from a distance nothing does.
 - **Whether a wall can be climbed over** from a house built against it, or from higher ground beside it, was not looked at. Nor was whether animals are stopped by one.
 - **Breaking a rampart or gate in a war was not run.** It is the code that breaks every other building. With the ram as it is, a rampart is 27 blows.
 - **An ally opening a gate was written and not run.**
@@ -963,7 +963,7 @@ The plan above was for each game to send its keys and the server to do the walki
 
 - **Nobody walked one anywhere by hand.** The test moves its player in steps of 0.8 m with the movement check off, so how wheeling feels, how the engine looks as it follows, and whether the 2.2 m/s limit ever puts a player back were not seen.
 - **An engine sits flat** at the height of the ground under its middle, whatever the slope, and goes up any slope its holder can walk.
-- **Aiming a catapult is by the number in the prompt.** Nothing marks where the stone will land, and it throws the way the engine faces, which lags the view a little as it turns.
+- **A catapult throws the way the engine faces,** which lags the view a little as it turns. A ring on the ground now marks where the stone will come down; it is drawn at the height of the ground and does not show on a roof.
 - **A stone is not stopped by anything in its way,** a roof or a cliff included: only where it lands counts. It does nothing to animals.
 - **A ram strikes the nearest piece,** which under a roofed house may be the floor or the roof and not the wall.
 - **Engines cannot be captured,** and one whose civilization has ended can be wheeled or taken apart by anyone.
@@ -983,7 +983,7 @@ The plan above was for each game to send its keys and the server to do the walki
 **Known gaps in these:**
 
 - **The land held shrinks.** A hall's land reaches 36 m from it at level 1 and up to 60 m at higher levels; the outpost that replaces it reaches 22 m, so the outer houses of a big town are freed and not taken.
-- **Taken outposts count towards the victor's own limit** of one for each level, and towards its upkeep. A victor may be unable to build an outpost of its own until some are taken down.
+- **Taken outposts still add to the victor's upkeep.** They no longer count towards how many outposts it may build.
 - **Taken works may be more than the victor's level allows.** They stand; no more can be staked until the count is under the limit.
 - **A taken outpost need not be beside the victor's land,** as one it builds must be.
 - **The losers keep nothing and get no warning beyond the war itself.** Their beds on that land still wake them there, among their conquerors.
@@ -1001,7 +1001,6 @@ The plan above was for each game to send its keys and the server to do the walki
 
 **Known gaps in these:**
 
-- **Nothing on a chest shows it is kept for officers** until it is aimed at.
 - **There is no record of who took what** beyond the message at the time: someone away when it happened never learns of it.
 - **An officer's 50 a day is by the game day** off a server, which is eight minutes.
 - **A leader can empty the treasury down to one upkeep** and leave. Nothing guards against that but choosing a leader well.
@@ -1017,7 +1016,6 @@ The plan above was for each game to send its keys and the server to do the walki
 
 **Known gaps in these:**
 
-- **Only the leader sees the banner in the panel.** Members see it on the flags.
 - **The banner is on flags and nowhere else:** not on the map, not beside names, not on gates or siege engines.
 - **Two civilizations can fly the same banner.** Nothing stops it.
 - **From behind, a flag shows its design mirrored.** Flags do not move in the wind.
@@ -1042,6 +1040,15 @@ The plan above was for each game to send its keys and the server to do the walki
 - Nobody clicked the button by hand; the test calls it. Only three kinds of entry were seen in a test: a founding, a declared war, and a fall.
 
 **2.7 is built** as far as its six items go. Its "done when" is met in the tests: a war has a beginning, a siege with engines, and an end both sides can read afterwards. None of it has been played by hand.
+
+**Gaps closed afterwards:**
+
+- **Whose a work is.** Aiming at a gate, a rampart, a great forge, or a staked site says "of" and the civilization's name. Every game is told when one is staked, finished, or changes hands in a war, and on joining. Checked from the second game in the works test.
+- **Taken outposts are outside the limit.** An outpost taken in a war, and the one raised where a hall stood, are marked as taken, saved as such, and not counted against one outpost for each level. The war test checks the mark and the count; building a further outpost afterwards was not run, nor was loading a save with a taken outpost.
+- **A ring where a catapult's stone will land,** three metres across like the burst, moving as the view is raised. The siege test checks that it is shown and how far off; nobody has seen it, since only the host's game takes screenshots and the client holds the catapult.
+- **Every member sees the banner in the panel;** only the leader has the buttons that change it. Checked for an officer in the ranks test.
+- **A chest kept for officers wears two iron bands and a padlock.** Looked at in a screenshot.
+- The network version is 29.
 
 ### Throughout: art and sound
 

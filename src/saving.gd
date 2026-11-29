@@ -212,6 +212,8 @@ func _make(part: String) -> Variant:
 					entry.append([node.open, node.locked])
 				elif not node.needs.is_empty():
 					entry.append([node.needs])
+				elif node.kind == "outpost":
+					entry.append([node.taken])
 				elif node.kind == "sign":
 					entry.append([node.text])
 				elif node.kind == "campfire":
@@ -461,6 +463,8 @@ func _apply(head: Dictionary, characters: Dictionary, built: Array, stocks: Dict
 			node.open = entry[9][0]
 			node.locked = entry[9][1]
 			node.show_door()
+		elif entry.size() > 9 and entry[9] != null and node.kind == "outpost":
+			node.taken = entry[9][0]
 		elif entry.size() > 9 and entry[9] != null and node.kind == "sign":
 			node.text = entry[9][0]
 			node.show_text()

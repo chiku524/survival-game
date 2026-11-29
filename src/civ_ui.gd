@@ -33,6 +33,8 @@ var leader_tools: Control
 ## words beside it.
 var banner_view: TextureRect
 var banner_words: Label
+var banner_box: Control
+var banner_picks: Control
 ## The island's history and the table of its civilizations.
 var annals_panel: Control
 var table: VBoxContainer
@@ -88,10 +90,14 @@ func build() -> void:
 		swatch.add_theme_stylebox_override("normal", Ui.box(Civs.COLORS[i], 16, 0.0, 0.0))
 		swatch.add_theme_stylebox_override("hover", Ui.box(Civs.COLORS[i].lightened(0.2), 16, 0.0, 0.0, Color.WHITE, 2))
 		swatch.add_theme_stylebox_override("pressed", Ui.box(Civs.COLORS[i], 16, 0.0, 0.0, Color.WHITE, 2))
-	Ui.heading(leader_tools, "Banner")
+	# The banner is for every member to see; only the leader changes it.
+	banner_box = VBoxContainer.new()
+	banner_box.add_theme_constant_override("separation", 8)
+	left.add_child(banner_box)
+	Ui.heading(banner_box, "Banner")
 	row = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
-	leader_tools.add_child(row)
+	banner_box.add_child(row)
 	banner_view = TextureRect.new()
 	banner_view.custom_minimum_size = Vector2(90.0, 57.0)
 	banner_view.stretch_mode = TextureRect.STRETCH_SCALE
@@ -103,6 +109,7 @@ func build() -> void:
 	var picks := HBoxContainer.new()
 	picks.add_theme_constant_override("separation", 6)
 	turns.add_child(picks)
+	banner_picks = picks
 	# Each button moves one part of the design on to its next choice.
 	Ui.small(picks, "Pattern", func(): _next_banner(0, Banner.PATTERNS.size()))
 	Ui.small(picks, "Color", func(): _next_banner(1, Civs.COLORS.size()))
@@ -267,6 +274,8 @@ func refresh() -> void:
 	var member: bool = not mine.is_empty()
 	var rank: int = state.get("rank", -1) if member else -1
 	leader_tools.visible = rank == 2
+	banner_box.visible = member
+	banner_picks.visible = rank == 2
 	if member:
 		banner_view.texture = Banner.texture(mine["color"], my_banner())
 		banner_words.text = Banner.words(my_banner())
@@ -294,7 +303,8 @@ func refresh() -> void:
 		else:
 			lines.append("At the highest level")
 		lines.append("Members: %d of %d" % [state["members"].size(), state["limit"]])
-		lines.append("Outposts: %d of %d" % [state["outposts"], state["level"]])
+		var won: int = state["outposts"] - state.get("built", state["outposts"])
+		lines.append("Outposts: %d of %d%s" % [state["outposts"] - won, state["level"], "" if won == 0 else ", and %d taken in war" % won])
 		lines.append("Land reaches %d m from the town hall" % int(Civs.hall_radius(state["level"])))
 		lines.append("Treasury: %d coins" % state["coins"])
 		lines.append("Upkeep: %d coins, due in %d days" % [state["upkeep"], state["due"]])

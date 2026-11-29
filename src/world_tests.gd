@@ -1410,6 +1410,7 @@ func _test_works(shot_path: String) -> void:
 	first = find.call("rampartsite")
 	if not is_host:
 		print("TEST first hands: '%s'; needs %s; %d%% raised, stonework %.2f m; carrying %s" % [player.message, first.needs, roundi(first.work_done() * 100.0), first.course.scale.y, player.inventory])
+		print("TEST whose: a member reads '%s'" % first.prompt_text().split("\n")[0].split(",")[0])
 	else:
 		request("test_set", {"Wood": 200, "Stone": 400, "Hardwood": 60, "Iron Bar": 30, "Copper Bar": 20, "Iron Ore": 4, "Coins": 300})
 	await until.call(11.0)
@@ -1465,6 +1466,7 @@ func _test_works(shot_path: String) -> void:
 		request("door", gate.id)
 		await get_tree().create_timer(0.5).timeout
 		print("TEST member at the gate: it was open=%s, now open=%s; forge standing %s" % [was, gate.open, find.call("forge") != null])
+		print("TEST whose gate: '%s'" % gate.prompt_text().split("\n")[0])
 	else:
 		var forge = find.call("forge")
 		_test_go(forge.position + Vector3(0.0, 0.0, -3.0))
@@ -2100,6 +2102,11 @@ func _test_ranks(shot_path: String) -> void:
 		s = hud.civ.state
 		print("TEST the leader: treasury %d, upkeep %d, may take %d; took %d; one more '%s'; gave back %d and treasury %d, points %d to %d" % [was[0], was[1], was[2], took, said, took + 70, s["coins"], was[3], s["points"]])
 		hud.toggle_menu()
+		if shot_path != "":
+			_test_go(box.position + Vector3(1.4, 0.0, -2.2))
+			player.look_at_point(box.position + Vector3(0.0, 0.4, 0.0))
+			await get_tree().create_timer(0.7).timeout
+			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-chest.png"))
 		save_world()
 		await get_tree().create_timer(2.0).timeout
 		get_tree().quit()
@@ -2138,6 +2145,7 @@ func _test_ranks(shot_path: String) -> void:
 	var second: String = player.message
 	request("civ_take", 10)
 	await get_tree().create_timer(0.4).timeout
+	print("TEST banded: %s" % box.band.visible)
 	print("TEST a member: chest '%s' open=%s; unlocking it '%s'; coins '%s' have %d; prompt '%s'" % [first, hud.chest_panel.visible, second, player.message, player.count("Coins"), box.prompt_text()])
 	_test_go(mark.call(4))
 	await _test_until(func(): return player.message.contains("is now officer"))
@@ -2148,6 +2156,7 @@ func _test_ranks(shot_path: String) -> void:
 	hud.toggle_menu()
 	request("civ_open")
 	await get_tree().create_timer(0.5).timeout
+	print("TEST banner seen: an officer sees it=%s and its choices=%s" % [hud.civ.banner_box.visible and hud.civ.banner_view.texture != null, hud.civ.banner_picks.visible])
 	var may: int = hud.civ.state["draw"]
 	hud.toggle_menu()
 	request("civ_take", 30)
@@ -2309,6 +2318,7 @@ func _test_siege(shot_path: String) -> void:
 		var first: String = player.message
 		request("engine_use", far)
 		await get_tree().create_timer(0.5).timeout
+		print("TEST ring: shown=%s, %.0f m from the catapult and %.1f m from the hall" % [player.landing != null and player.landing.visible, Vector2(player.landing.global_position.x - cat.position.x, player.landing.global_position.z - cat.position.z).length() if player.landing != null else -1.0, Vector2(player.landing.global_position.x - site.x, player.landing.global_position.z - site.z).length() if player.landing != null else -1.0])
 		print("TEST thrown: from %.0f m; stone=%d; again at once '%s'; in hand=%s; first '%s'" % [far, player.count("Stone"), player.message, player.hauling == cat.id, first])
 	await until.call(29.2)
 	if is_host:
@@ -2480,6 +2490,8 @@ func _test_war(shot_path: String) -> void:
 		await get_tree().create_timer(0.5).timeout
 		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-annals.png"))
 		hud.toggle_menu()
+	if is_host:
+		print("TEST not counted: taken=%s; counted for the victor %d of %d; told as %s" % [structures.values().filter(func(n): return n.kind == "outpost").map(func(n): return n.taken), civ._outposts(2, false), civ._outposts(2), civ_public["civs"][0]["claims"].filter(func(e): return not e[4]).map(func(e): return e[5])])
 	print("TEST taken: outposts=%d; the land at the hall is '%s' and at the outpost '%s'; halls=%d" % [structures.values().filter(func(n): return n.kind == "outpost").size(), claim_at(site).get("name", ""), claim_at(post).get("name", ""), structures.values().filter(func(n): return n.kind == "townhall").size()])
 	print("TEST fallen: civs=%s my_civ=%d treasury=%s bags=%d halls=%d message='%s'" % [civ_public["civs"].map(func(e): return e["name"]), my_civ(), hud.civ.state.get("coins"), bags.size(), structures.values().filter(func(n): return n.kind == "townhall").size(), player.message])
 	await get_tree().create_timer(1.5 if is_host else 0.2).timeout

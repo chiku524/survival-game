@@ -1254,7 +1254,8 @@ func site_problem(kind: String, pos: Vector3, mine: int) -> String:
 			if entry["id"] == mine:
 				level = entry["level"]
 				beside = beside or d < claim[3] + reach + 8.0
-				if not claim[4]:
+				# One taken in a war is not one of those it may build.
+				if not claim[4] and not (claim.size() > 5 and claim[5]):
 					outposts += 1
 			elif d < (CivScript.MAX_HALL_RADIUS if claim[4] else claim[3]) + reach + 10.0:
 				return "Too close to the land of %s" % entry["name"]
@@ -2298,6 +2299,8 @@ func _admit(id: int, clean: String, key: String) -> void:
 			cl_work.rpc_id(id, node.id, node.needs)
 		if node.kind in StructureScript.ENGINES:
 			cl_haul.rpc_id(id, node.id, hauled.get(node.id, 0), node.position, node.rotation.y, node.civ)
+		elif node.civ != 0 and (node.kind in StructureScript.WORKS or node.kind in StructureScript.SITES):
+			cl_whose.rpc_id(id, node.id, node.civ)
 	cl_player_joined.rpc(id, clean)
 	civ.push()
 	c["address"] = admin.address_of(id)
@@ -3279,6 +3282,7 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 		built.civ = c["civ"]
 	elif kind in StructureScript.SITES:
 		built.civ = c["civ"]
+		_tell_whose(built)
 		_tell_work(built, StructureScript.PIECES[piece["work"]]["cost"].duplicate())
 		_notice(peer, "Staked out. It needs %s: anyone of %s can bring it" % [built.needs_text(), civ.civs[c["civ"]]["name"]])
 	elif kind in StructureScript.ENGINES:
@@ -3298,6 +3302,18 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 		_notice(peer, "You will wake up here from now on")
 	elif wild and room - 1 in [0, 1, 2, 3, 5, 10]:
 		_notice(peer, "That is the last piece you can build in the wilds" if room == 1 else "You can build %d more piece%s in the wilds" % [room - 1, "" if room == 2 else "s"])
+
+
+## Server: say whose a work or a site is, to every game, so that its name
+## can be read on it.
+func _tell_whose(node) -> void:
+	cl_whose.rpc(node.id, node.civ)
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_whose(id: int, whose: int) -> void:
+	if structures.has(id):
+		structures[id].civ = whose
 
 
 ## Server: say what a site still needs, to every game.
@@ -3360,6 +3376,7 @@ func _work_give(peer: int, c: Dictionary, site) -> void:
 	next_structure_id += 1
 	built.owner_key = kept[2]
 	built.civ = kept[3]
+	_tell_whose(built)
 	_notice(peer, "You add %s" % ", ".join(gave))
 	civ.tell(kept[3], "%s laid the last of a %s: it stands" % [c["name"], StructureScript.PIECES[work]["name"].to_lower()])
 
@@ -3589,6 +3606,7 @@ func _keep_chest(peer: int, c: Dictionary, chest) -> void:
 		_notice(peer, "Only the leader and officers can do that")
 		return
 	chest.locked = not chest.locked
+	chest.show_door()
 	cl_door.rpc(chest.id, false, chest.locked)
 	_notice(peer, "This chest is now kept for the officers and leader of %s" % land["name"] if chest.locked else "This chest is open to every member of %s again" % land["name"])
 
