@@ -49,6 +49,14 @@ against the sky.
   each. Check the great bear (a larger scale) and that a tame bear and a
   dead one are not affected. Where it can be hit from is unchanged.
 
+- **A ride with the carter is told to those in either town:** a Near line
+  with no speaker, "Robin rides off with the carter, bound for Eastwick"
+  and "Robin climbs down from the carter's wagon, come from Southport",
+  to everybody within 60 m of each town's middle but the rider. Nothing
+  was run. Add to `ride` (two players): the host, in the town left,
+  hears the first line; move the host to the other town and ride again
+  for the second. `spend` must still pass (one player: nobody to tell).
+
 ## Still never run or seen
 
 - The build menu's line with the menu on screen: no test takes a picture

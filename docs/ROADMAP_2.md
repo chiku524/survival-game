@@ -845,7 +845,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **The carter is a way out of trouble at no risk:** it is in a town, where nothing can hurt, so it does not help anyone flee; but it does let goods cross the island with no danger on the road, which makes carrying things between towns for profit safe once each town has been walked to.
 - **Tame animals are not carried.** What an animal that follows does when its owner is suddenly a kilometre off was not looked at.
 - **No ferry over water and no ride to anywhere but a town.** The roadmap said "a ferry"; the towns are joined by land, so it is a wagon.
-- **Nobody is seen to travel.** The player is in one town and then in the other, with a line of words. There is no ride, no wait, and nothing for others to see but someone gone.
+- **Nobody is seen to travel.** The player is in one town and then in the other, with a line of words. There is no ride and no wait; those in either town are told in words who went and who came (not yet run).
 - **A lapsed second box is never emptied or charged for.** A player can rent for a week, fill both boxes, and leave the goods there for good; they only cannot add to them.
 - **The check that stops a player moving too fast** is given the new place by the server, as it is after dying. In the test with two players the rider was not put back, but tests are let move freely, so that says less than it seems.
 - **What makes coins and what takes them is counted** from now on, and `coins` shows it to whoever runs the world. Only the town's services were run in a test. Coins in a bag that rots are counted as gone.

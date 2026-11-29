@@ -304,6 +304,9 @@ const WEATHER_MEND_FROM := 0.05
 const MEND_ALL_REACH := 12.0
 ## How near a sign a player must stand to report what is written on it.
 const REPORT_REACH := 6.0
+## How far from a town's middle others are told of somebody riding off
+## with the carter, or arriving.
+const CARTER_SEEN := 60.0
 ## How many reports of signs are remembered, the oldest dropped first.
 const REPORTS_KEPT := 40
 ## How many words whoever runs a world can have struck out.

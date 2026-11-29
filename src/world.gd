@@ -4628,6 +4628,13 @@ func _carter_do(peer: int, c: Dictionary, town, key: String) -> bool:
 			_end_trade(peer, "The trade fell through: one of you rode away")
 		_push_inventory(peer)
 		var to: Vector3 = _spawn_for(peer, i)
+		# Those in either square are told who went and who came.
+		for id in _peers_near(town.position, Balance.CARTER_SEEN):
+			if id != peer:
+				chat_to(id, SAY_NEAR, "%s rides off with the carter, bound for %s" % [c["name"], key])
+		for id in _peers_near(other.position, Balance.CARTER_SEEN):
+			if id != peer:
+				chat_to(id, SAY_NEAR, "%s climbs down from the carter's wagon, come from %s" % [c["name"], town.town_name])
 		c["pos"] = to
 		moves[peer] = _fresh_move(to)
 		# Word of where they were may still be on its way.
