@@ -2486,6 +2486,9 @@ func _test_war(shot_path: String) -> void:
 		rival["banner"] = [3, 2, 1]
 		print("TEST flown: by another '%s'; by itself '%s'; another colour '%s'; plain '%s'" % [civ.flown_by(int(rival["color"]), [3, 2, 1], 1), civ.flown_by(int(rival["color"]), [3, 2, 1], 2), civ.flown_by((int(rival["color"]) + 1) % 8, [3, 2, 1], 1), civ.flown_by(int(rival["color"]), [0, 0, 0], 1)])
 		rival["banner"] = plain
+		# The host sleeps by the hall that is about to fall.
+		_char(1)["bed"] = true
+		_char(1)["spawn"] = site + Vector3(3.0, 0.8, 3.0)
 		if shot_path != "":
 			hud.civ.toggle_map()
 			await get_tree().create_timer(0.6).timeout
@@ -2509,6 +2512,8 @@ func _test_war(shot_path: String) -> void:
 		hud.toggle_menu()
 	if is_host:
 		print("TEST not counted: taken=%s; counted for the victor %d of %d; told as %s" % [structures.values().filter(func(n): return n.kind == "outpost").map(func(n): return n.taken), civ._outposts(2, false), civ._outposts(2), civ_public["civs"][0]["claims"].filter(func(e): return not e[4]).map(func(e): return e[5])])
+	if is_host:
+		print("TEST unbedded: bed=%s; wakes %.0f m from the hall, in the town '%s'" % [_char(1)["bed"], _char(1)["spawn"].distance_to(site), town_at(_char(1)["spawn"])])
 	print("TEST taken: outposts=%d; the land at the hall is '%s' and at the outpost '%s'; halls=%d" % [structures.values().filter(func(n): return n.kind == "outpost").size(), claim_at(site).get("name", ""), claim_at(post).get("name", ""), structures.values().filter(func(n): return n.kind == "townhall").size()])
 	print("TEST fallen: civs=%s my_civ=%d treasury=%s bags=%d halls=%d message='%s'" % [civ_public["civs"].map(func(e): return e["name"]), my_civ(), hud.civ.state.get("coins"), bags.size(), structures.values().filter(func(n): return n.kind == "townhall").size(), player.message])
 	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
@@ -5059,4 +5064,43 @@ func _test_house(shot_path: String) -> void:
 	await get_tree().create_timer(0.4).timeout
 	print("TEST mended all: %d weathered; with 2 wood '%s' leaving %d; with plenty '%s' leaving %d; again '%s'" % [worn_before, some, worn_between, all_said, worn.call(), player.message])
 	print("TEST taking apart: a stone wall gave %d; wood back from a wall at level %d: %d; from a floor at level %d: %d" % [stone_xp, was, skilled, Skills.level_of(player.skills, "Building"), floor_back])
+	# Whoever runs the world reads what is on the signs and blanks one; the
+	# host of a game has the same through the talk box.
+	var listed: String = admin.command("signs")
+	hud._chat_entered("/admin wipe %d" % board.id)
+	await get_tree().create_timer(0.3).timeout
+	var wiped: String = player.message
+	hud._chat_entered("/admin players")
+	await get_tree().create_timer(0.2).timeout
+	print("TEST signs: listed '%s'; wiped '%s' and it reads '%s'; again '%s'; players '%s'" % [listed.left(60), wiped.left(15), board.text, admin.command("wipe %d" % board.id).left(40), player.message])
+	# A piece built after one was taken apart teaches nothing; the next does.
+	_char(1)["unbuilt"] = 0
+	var post := func(n: int) -> Vector3:
+		return Vector3(p.x + 6.0 + n * 1.5, terrain.height_at(p.x + 6.0 + n * 1.5, p.z - 6.0), p.z - 6.0)
+	var learnt: Array = []
+	var known := func() -> int:
+		return int(player.skills.get("Building", 0))
+	var had_xp: int = known.call()
+	request_place("sign", post.call(0), 0.0)
+	await get_tree().create_timer(0.3).timeout
+	learnt.append(known.call() - had_xp)
+	request_remove(structures.values().filter(func(piece): return piece.kind == "sign" and piece != board)[0].id)
+	await get_tree().create_timer(0.3).timeout
+	had_xp = known.call()
+	request_place("sign", post.call(1), 0.0)
+	await get_tree().create_timer(0.3).timeout
+	learnt.append(known.call() - had_xp)
+	had_xp = known.call()
+	request_place("sign", post.call(2), 0.0)
+	await get_tree().create_timer(0.3).timeout
+	learnt.append(known.call() - had_xp)
+	print("TEST rebuilt teaches nothing: a sign %d; after taking it apart the next %d; the one after %d" % learnt)
+	# The history has a window of its own, filled by asking the server.
+	hud.civ.toggle_annals()
+	request("civ_look")
+	await get_tree().create_timer(0.4).timeout
+	var shown: bool = hud.civ.annals_panel.visible
+	var told: bool = hud.civ.state.has("annals")
+	hud.toggle_menu()
+	print("TEST history window: open=%s told=%s; shut=%s; the key is %s" % [shown, told, not hud.civ.annals_panel.visible, OS.get_keycode_string(Settings.ACTIONS.filter(func(a): return a[0] == "history")[0][2])])
 	get_tree().quit()

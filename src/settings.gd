@@ -11,7 +11,7 @@ const ACTIONS := [
 	["shoot", "Loose an arrow or throw a spear", KEY_Q], ["take_apart", "Take apart or break down", KEY_X], ["turn", "Turn the piece being built", KEY_R], ["mend", "Mend a building, or rebuild it in stone", KEY_B],
 	["trade", "Trade with a player", KEY_T], ["menu", "Craft, build, skills", KEY_TAB], ["inventory", "What you carry", KEY_I], ["civ", "Civilization", KEY_C],
 	["map", "Map", KEY_N], ["mute", "Sound on or off", KEY_M], ["view", "First or third person", KEY_V], ["chat", "Talk", KEY_ENTER],
-	["friends", "Friends and party", KEY_O],
+	["friends", "Friends and party", KEY_O], ["history", "History and standing", KEY_Y],
 ]
 ## The letters written in prompts, and the action each stands for.
 const PROMPT_KEYS := {"E": "use", "X": "take_apart", "T": "trade", "R": "turn", "B": "mend", "Q": "shoot", "F": "eat", "H": "bandage", "C": "civ", "N": "map"}

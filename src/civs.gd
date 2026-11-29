@@ -424,6 +424,10 @@ func handle(peer: int, c: Dictionary, action: String, arg: Variant) -> void:
 	if action == "civ_open":
 		world.send_civ(peer, private(peer), true)
 		return
+	if action == "civ_look":
+		# The same, for a game that wants the history without the panel.
+		world.send_civ(peer, private(peer), false)
+		return
 	if action == "civ_join":
 		if typeof(arg) != TYPE_INT or not civs.has(arg) or c["civ"] != 0:
 			return

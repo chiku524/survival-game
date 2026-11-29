@@ -147,7 +147,7 @@ The plan above was for each game to send its keys and the server to do the walki
 
 **Known gaps in these:**
 
-- A game hosted for friends now gives its host the same commands, typed as `/admin` in the talk box; this is written and not yet run. Nobody else inside a game has any powers.
+- A game hosted for friends now gives its host the same commands, typed as `/admin` in the talk box; a test runs `players` and `wipe` this way, and nothing else. Nobody else inside a game has any powers.
 - A ban by address catches everyone behind one router and is lost when the address changes.
 - The test sends each line over the network to be run as if typed; typing into a real server's window was not tried, nor was the log growing past its limit.
 
@@ -983,7 +983,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Taken outposts still add to the victor's upkeep.** They no longer count towards how many outposts it may build.
 - **Taken works may be more than the victor's level allows.** They stand; no more can be staked until the count is under the limit.
 - **A taken outpost need not be beside the victor's land,** as one it builds must be.
-- **The losers keep nothing and get no warning beyond the war itself.** A bed on the land that was taken is lost, and they wake in the nearest market town; this is written and not yet run.
+- **The losers keep nothing and get no warning beyond the war itself.** A bed on the land that was taken is lost, and they wake in the nearest market town; a test covers a bed by the hall.
 - **Yielding and peace are unchanged:** only a broken hall hands anything over.
 - **Only outposts were run in the test.** Works and engines changing hands go through the same lines and were not run. Nobody looked at the banner on a taken outpost.
 - Not played by hand.
@@ -1029,7 +1029,6 @@ The plan above was for each game to send its keys and the server to do the walki
 - **History begins now.** Civilizations and wars from before this was built are not in it.
 - **Peace by agreement counts as nobody's win.**
 - **The order is by points only:** land, members, and wars won are shown and do not move a civilization up.
-- **There is no way to open it but through the panel:** no key of its own.
 - **The history says what, not where,** and names players and civilizations as they were called at the time.
 - Nobody clicked the button by hand; the test calls it. Only three kinds of entry were seen in a test: a founding, a declared war, and a fall.
 
@@ -1053,7 +1052,8 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Banners differ.** A design another civilization flies on the same colour is refused, as is a change of colour into such a clash. The buttons pass over designs that are taken, and go back with Shift held.
 - The network version is 31.
 - **Signs can be dealt with by whoever runs the world:** `signs` lists what is written and `wipe` blanks one sign or all of a player's. There is still no filter and no way for a player to report one. Not yet run.
-- **Putting a wall up and pulling it down no longer trains Building:** a piece built after one was taken apart teaches nothing, one for one. Not yet run.
+- **Putting a wall up and pulling it down no longer trains Building:** a piece built after one was taken apart teaches nothing, one for one. A test covers it.
+- **History and standing has a key of its own,** Y. The window is tested and the key was never pressed; the Controls page does not name it yet.
 - **Finding goods at the exchange:** a box narrows the list by name, and what the player carries, then what is on offer, comes first. Not yet run.
 - **Room left in the wilds** is told at every tenth piece as well as the last few. A player still cannot ask.
 - **Mending everything near:** Shift with the mend key mends every weathered piece within 12 m that the player can pay for. Not yet run.

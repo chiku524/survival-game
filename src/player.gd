@@ -280,6 +280,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			"shoot":
 				if captured:
 					_shoot()
+			"history":
+				if hud.civ.annals_panel.visible:
+					hud.toggle_menu()
+				elif captured:
+					# Opened with what is known, and filled when the server answers.
+					hud.civ.toggle_annals()
+					world.request("civ_look")
 			"civ":
 				if hud.civ.panel.visible:
 					hud.toggle_menu()
