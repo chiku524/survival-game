@@ -1295,9 +1295,24 @@ func cl_civs(public: Dictionary) -> void:
 			if structures.has(claim[0]):
 				var design: Array = BannerScript.clean(entry.get("banner", []))
 				structures[claim[0]].set_banner(CivScript.COLORS[entry["color"]], entry["name"] if claim[4] else "", null if dedicated or design.is_empty() else BannerScript.texture(entry["color"], design))
+	for node in structures.values():
+		_fly(node)
 	for id in remote_players:
 		remote_players[id].set_player_name(_display_name(id))
 	hud.civ.refresh()
+
+
+## Put its people's banner on the pennant of a gate, a great forge, or a
+## siege engine; grey when it is nobody's.
+func _fly(node) -> void:
+	if node.banner == null or node.kind in ["townhall", "outpost"]:
+		return
+	var entry: Dictionary = civ_entry(node.civ) if node.civ != 0 else {}
+	if entry.is_empty():
+		node.set_banner(Color(0.6, 0.6, 0.6), "")
+		return
+	var design: Array = BannerScript.clean(entry.get("banner", []))
+	node.set_banner(CivScript.COLORS[entry["color"]], "", null if dedicated or design.is_empty() else BannerScript.texture(entry["color"], design))
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -3310,10 +3325,11 @@ func _tell_whose(node) -> void:
 	cl_whose.rpc(node.id, node.civ)
 
 
-@rpc("authority", "call_remote", "reliable")
+@rpc("authority", "call_local", "reliable")
 func cl_whose(id: int, whose: int) -> void:
 	if structures.has(id):
 		structures[id].civ = whose
+		_fly(structures[id])
 
 
 ## Server: say what a site still needs, to every game.
@@ -3432,6 +3448,7 @@ func cl_haul(id: int, peer: int, pos: Vector3, yaw: float, whose: int) -> void:
 		return
 	var node = structures[id]
 	node.civ = whose
+	_fly(node)
 	node.set_held(peer)
 	node.roll_to(pos, yaw, true)
 	if peer == multiplayer.get_unique_id() and not dedicated:

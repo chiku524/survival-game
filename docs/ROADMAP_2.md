@@ -935,7 +935,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **A ring of ramparts is far off.** The land of a level 1 hall is 226 m round, which is 38 ramparts, and level 1 allows 12. A wall that does not close keeps nobody out.
 - **Nobody can stand on a rampart.** It has teeth along the top and no walk behind them and no way up, so it cannot be defended from above.
 - **Each rampart sits at the height of the ground under its middle.** On a slope a line goes up in steps, and one end of a rampart on steep ground may stand clear of the ground or be buried. A square corner leaves a notch on the outside.
-- **No banner flies on a gate or rampart.** The words on aiming at one now say whose it is; from a distance nothing does.
+- **No banner flies on a rampart.** A gate and a great forge now fly one.
 - **Whether a wall can be climbed over** from a house built against it, or from higher ground beside it, was not looked at. Nor was whether animals are stopped by one.
 - **Breaking a rampart or gate in a war was not run.** It is the code that breaks every other building. With the ram as it is, a rampart is 27 blows.
 - **An ally opening a gate was written and not run.**
@@ -967,7 +967,6 @@ The plan above was for each game to send its keys and the server to do the walki
 - **A stone is not stopped by anything in its way,** a roof or a cliff included: only where it lands counts. It does nothing to animals.
 - **A ram strikes the nearest piece,** which under a roofed house may be the floor or the roof and not the wall.
 - **Engines cannot be captured,** and one whose civilization has ended can be wheeled or taken apart by anyone.
-- **Nothing on an engine shows whose it is** until it is aimed at.
 - **Against ramparts neither was run:** the test breaks a hall. Nor was a stone hitting a player, an engine broken to nothing, an ally's land, or water in the way.
 - **An engine can be left across a doorway or a gate.** Its own people can move it; anyone else has to be at war with them to break it.
 - **Held engines pass through everything but walls,** players and animals included.
@@ -1016,7 +1015,7 @@ The plan above was for each game to send its keys and the server to do the walki
 
 **Known gaps in these:**
 
-- **The banner is on flags and nowhere else:** not on the map, not beside names, not on gates or siege engines.
+- **The banner is on flags only:** not on the map and not beside names.
 - **Two civilizations can fly the same banner.** Nothing stops it.
 - **From behind, a flag shows its design mirrored.** Flags do not move in the wind.
 - **The buttons only go forwards:** ten presses to come back round the patterns.
@@ -1032,7 +1031,6 @@ The plan above was for each game to send its keys and the server to do the walki
 **Known gaps in these:**
 
 - **History begins now.** Civilizations and wars from before this was built are not in it.
-- **A fallen civilization is in the history but not the table,** which lists only those standing. There is no roll of the dead.
 - **Peace by agreement counts as nobody's win.**
 - **The order is by points only:** land, members, and wars won are shown and do not move a civilization up.
 - **There is no way to open it but through the panel:** no key of its own.
@@ -1049,6 +1047,12 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Every member sees the banner in the panel;** only the leader has the buttons that change it. Checked for an officer in the ranks test.
 - **A chest kept for officers wears two iron bands and a padlock.** Looked at in a screenshot.
 - The network version is 29.
+
+**Closed after that, and not yet tested** (see `docs/TO_TEST.md`):
+
+- **Pennants.** A gate, a great forge, a battering ram, and a catapult each fly a small flag with their civilization's banner, grey when they are nobody's. Where each pole stands was worked out from numbers and has not been seen.
+- **A roll of the fallen.** A civilization that ends is kept, the last forty of them, and listed faded under the standing with its banner, the level it reached, how long it stood, and the day it ended.
+- The network version is 30.
 
 ### Throughout: art and sound
 

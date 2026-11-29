@@ -377,6 +377,8 @@ func setup(k: String, ghost_material: Material = null) -> void:
 				_box(Vector3(1.66, 0.24, size.z + 0.16), Vector3(side * 2.25, size.y - 0.12, 0.0), dark, false)
 				_box(Vector3(0.7, 0.7, size.z), Vector3(side * 2.25, size.y + 0.35, 0.0), rock, false)
 			_box(Vector3(3.0, 1.2, 1.0), Vector3(0.0, 4.0, 0.0), rock)
+			# Its people's banner, on the left pier.
+			_flag(Vector3(-2.25, size.y + 0.7, 0.0), 1.7, Vector2(1.0, 0.64))
 			_box(Vector3(3.0, WORK_SKIRT, 1.0), Vector3(0.0, -WORK_SKIRT * 0.5, 0.0), rock)
 			var board: Material = _m(Mat.timber(Color(0.4, 0.28, 0.18)))
 			var band: Material = _m(Mat.make(Color(0.25, 0.25, 0.27), 0.5))
@@ -400,6 +402,8 @@ func setup(k: String, ghost_material: Material = null) -> void:
 			var rock: Material = _m(Mat.masonry(Color(0.44, 0.43, 0.42)))
 			var iron: Material = _m(Mat.make(Color(0.2, 0.2, 0.22), 0.45))
 			_box(Vector3(size.x, 0.3 + SKIRT, size.z), Vector3(0.0, (0.3 - SKIRT) * 0.5, 0.0), rock)
+			# Its people's banner, on a pole by the front corner.
+			_flag(Vector3(-size.x * 0.5 - 0.25, 0.0, -size.z * 0.5 - 0.25), 4.8, Vector2(1.0, 0.64))
 			# The hearth at the back, with its chimney going up through the roof.
 			_box(Vector3(2.4, 1.5, 1.6), Vector3(0.0, 1.05, 1.1), rock)
 			_box(Vector3(1.1, 4.2, 1.1), Vector3(0.0, 3.9, 1.3), rock)
@@ -426,6 +430,8 @@ func setup(k: String, ghost_material: Material = null) -> void:
 				add_child(glow)
 		"ram":
 			_build_cart(wood, beam, 0.75, 3.4)
+			# A pennant at the back, so that it can be told whose it is from afar.
+			_flag(Vector3(0.62, 0.7, 1.75), 2.5, Vector2(0.7, 0.45))
 			var iron: Material = _m(Mat.make(Color(0.2, 0.2, 0.22), 0.45))
 			var hide: Material = _m(Mat.make(Color(0.45, 0.33, 0.22), 0.95))
 			# A frame at each end, a ridge between them, and hides over it.
@@ -453,6 +459,7 @@ func setup(k: String, ghost_material: Material = null) -> void:
 			Mat.add_mesh(arm, head, iron, Vector3(0.0, 0.0, -2.7), Vector3.ONE, Vector3(PI * 0.5, 0.0, 0.0))
 		"catapult":
 			_build_cart(wood, beam, 0.9, 3.6)
+			_flag(Vector3(0.78, 0.7, 1.85), 2.5, Vector2(0.7, 0.45))
 			var hide: Material = _m(Mat.make(Color(0.45, 0.33, 0.22), 0.95))
 			# Two uprights braced from behind, and the bar the arm stops on.
 			for side in [-1.0, 1.0]:
@@ -609,7 +616,7 @@ func needs_text() -> String:
 
 
 ## A pole with a flag in the civilization's colour.
-func _flag(at: Vector3, height: float) -> void:
+func _flag(at: Vector3, height: float, size: Vector2 = Vector2(1.5, 0.95)) -> void:
 	_box(Vector3(0.14, height, 0.14), at + Vector3(0.0, height * 0.5, 0.0), _m(Mat.timber(Color(0.36, 0.25, 0.17))), false)
 	if ghost == null:
 		banner = StandardMaterial3D.new()
@@ -618,8 +625,8 @@ func _flag(at: Vector3, height: float) -> void:
 		banner.cull_mode = BaseMaterial3D.CULL_DISABLED
 	# A sheet, so that a design on it reads the same from both sides.
 	var cloth := QuadMesh.new()
-	cloth.size = Vector2(1.5, 0.95)
-	Mat.add_mesh(self, cloth, banner if ghost == null else ghost, at + Vector3(0.8, height - 0.6, 0.0))
+	cloth.size = size
+	Mat.add_mesh(self, cloth, banner if ghost == null else ghost, at + Vector3(size.x * 0.5 + 0.05, height - size.y * 0.5 - 0.12, 0.0))
 
 
 ## The flag's colour, or its design if it has one, and the name under it.

@@ -234,6 +234,22 @@ func _show_annals() -> void:
 		line.add_child(flag)
 	if civs.is_empty():
 		Ui.hint(table, "  There are no civilizations yet.")
+	# Those that are no more, the latest to fall first.
+	var gone: Array = state.get("fallen", [])
+	if not gone.is_empty():
+		Ui.hint(table, "  Fallen")
+	for i in range(gone.size() - 1, -1, -1):
+		var past: Array = gone[i]
+		var stood: int = maxi(int(past[5]) - int(past[4]), 0)
+		var wars: int = int(past[6])
+		var line := Ui.row(table, past[0], "reached level %d,  stood %d day%s,  ended on day %d%s" % [past[3], stood, "" if stood == 1 else "s", int(past[5]) + 1, "" if wars == 0 else ",  %d war%s won" % [wars, "" if wars == 1 else "s"]])
+		line.modulate = Color(1.0, 1.0, 1.0, 0.6)
+		var flag := TextureRect.new()
+		flag.custom_minimum_size = Vector2(45.0, 28.0)
+		flag.stretch_mode = TextureRect.STRETCH_SCALE
+		var design: Array = Banner.clean(past[2])
+		flag.texture = Banner.texture(int(past[1]), design if not design.is_empty() else [0, 0, 0])
+		line.add_child(flag)
 	var told: Array = state.get("annals", [])
 	for i in range(told.size() - 1, -1, -1):
 		Ui.row(story, told[i][1], "Day %d" % (int(told[i][0]) + 1))

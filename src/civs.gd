@@ -49,6 +49,9 @@ var next_cid := 1
 ## The island's history, oldest first: [day, what happened]. It outlasts
 ## the civilizations it tells of.
 var annals: Array = []
+## Civilizations that are no more, oldest first:
+## [name, color, banner, level, day founded, day ended, wars won].
+var fallen: Array = []
 
 
 static func hall_radius(level: int) -> float:
@@ -75,7 +78,7 @@ static func pair(a: int, b: int) -> String:
 
 
 func save() -> Dictionary:
-	return {"civs": civs, "next_id": next_id, "relations": relations, "asks": asks, "upkeep_day": upkeep_day, "next_cid": next_cid, "wars": wars, "truces": truces, "annals": annals}
+	return {"civs": civs, "next_id": next_id, "relations": relations, "asks": asks, "upkeep_day": upkeep_day, "next_cid": next_cid, "wars": wars, "truces": truces, "annals": annals, "fallen": fallen}
 
 
 func restore(data: Dictionary) -> void:
@@ -88,6 +91,7 @@ func restore(data: Dictionary) -> void:
 	wars = data.get("wars", {})
 	truces = data.get("truces", {})
 	annals = data.get("annals", [])
+	fallen = data.get("fallen", [])
 
 
 ## A character has come into the world: give it a public number, and forget
@@ -141,7 +145,7 @@ func public() -> Dictionary:
 func private(peer: int) -> Dictionary:
 	var c: Dictionary = world._char(peer)
 	var key: String = world.peer_key[peer]
-	var state := {"id": 0, "invites": [], "free": [], "asks": [], "annals": annals.slice(maxi(annals.size() - Balance.ANNALS_SHOWN, 0))}
+	var state := {"id": 0, "invites": [], "free": [], "asks": [], "annals": annals.slice(maxi(annals.size() - Balance.ANNALS_SHOWN, 0)), "fallen": fallen}
 	for civ in civs.values():
 		var left: float = invite_left(civ, key)
 		if left > 0.0:
@@ -368,6 +372,9 @@ func disband(id: int, reason: String, hall_at: Vector3, has_hall: bool) -> void:
 			var ends: PackedStringArray = k.split(":")
 			if int(ends[0]) == id or int(ends[1]) == id:
 				table.erase(k)
+	fallen.append([civ["name"], civ["color"], civ.get("banner", [0, 0, 0]), level_for(civ["points"]), civ["founded"], world.cal_day(), int(civ.get("won", 0))])
+	while fallen.size() > Balance.FALLEN_KEPT:
+		fallen.pop_front()
 	civs.erase(id)
 
 
