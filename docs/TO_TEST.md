@@ -95,6 +95,24 @@ hard to read against a bright sky, as the names are.
   the map; flags, beds, and the arrow stay the same size. The wheel was
   not turned by hand, and the panel's own scrolling may take it first.
 
+- **The map can be dragged.** With the button held, moving more than six
+  pixels slides a map drawn near; a marker is now placed when the button
+  is let go without a drag, not when it goes down. Nothing was run. Run
+  `chart` (it may click the map: a press with no release now does
+  nothing). Add: `map_view.slide(Vector2(100, 0))` at twice moves `centre`
+  by 100 / size / 2 and stops at the edge; at once it does not move.
+  By hand: that a small shake of the hand while clicking still marks.
+
+- **The price chart can be pointed at.** The day under the pointer is lit
+  and its figures replace the words under the chart: "3 days ago: 40
+  sold, from 12 to 18, about 15", or "no sales". Nothing was run. Add to
+  `prices`: `chart.point_at(x)` for a day with sales and one without, and
+  read `chart.words_for(chart.pointed)`. Take a picture with a day
+  pointed at: the strip the words are on (drawn in the panel's colour)
+  must cover "14 days ago" and "today" and nothing else. Check the chart
+  still gets the pointer inside its window (it now passes it on), and
+  that `_ready` runs (the chart is made with `new()`).
+
 ## Still never run or seen
 
 - A tell from somebody the hearer has muted; a tell with a name and no

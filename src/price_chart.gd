@@ -9,6 +9,43 @@ const Ui := preload("res://src/ui.gd")
 var span := 14
 ## Each is [days ago, lowest, highest, average, how many sold].
 var rows: Array = []
+## Which day the pointer is over, as days ago, or -1 for none.
+var pointed := -1
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_PASS
+	mouse_exited.connect(func():
+		pointed = -1
+		queue_redraw())
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		point_at(event.position.x)
+
+
+## Note the day under a place across the chart.
+func point_at(x: float) -> void:
+	var left := 34.0
+	var slot: float = (size.x - left) / span
+	var now: int = span - 1 - int(floor((x - left) / slot)) if x >= left and x < size.x else -1
+	if now != pointed:
+		pointed = now
+		queue_redraw()
+
+
+## What a day's sales were, in words, or "" for no day.
+func words_for(days_ago: int) -> String:
+	if days_ago < 0:
+		return ""
+	var when: String = "Today" if days_ago == 0 else ("Yesterday" if days_ago == 1 else "%d days ago" % days_ago)
+	for row in rows:
+		if int(row[0]) == days_ago:
+			if int(row[1]) == int(row[2]):
+				return "%s: %d sold at %d" % [when, int(row[4]), int(row[1])]
+			return "%s: %d sold, from %d to %d, about %d" % [when, int(row[4]), int(row[1]), int(row[2]), roundi(row[3])]
+	return "%s: no sales" % when
 
 
 func show_rows(new_rows: Array, days: int) -> void:
@@ -29,6 +66,12 @@ func _draw() -> void:
 	if rows.is_empty():
 		draw_string(font, Vector2(left, (top + bottom) * 0.5 + 5.0), "no sales", HORIZONTAL_ALIGNMENT_CENTER, size.x - left, 13, Ui.DIM)
 		return
+	# The day under the pointer is lit, and its figures are written in
+	# place of the words under the chart.
+	if pointed >= 0 and pointed < span:
+		draw_rect(Rect2(left + (span - 1 - pointed) * slot, top - 4.0, slot, bottom - top + 8.0), Color(Ui.TEXT, 0.08))
+		draw_rect(Rect2(left, bottom + 5.0, size.x - left, 16.0), Ui.PANEL)
+		draw_string(font, Vector2(left, size.y - 4.0), words_for(pointed), HORIZONTAL_ALIGNMENT_CENTER, size.x - left, 12, Ui.TEXT)
 	var low: int = rows[0][1]
 	var high: int = rows[0][2]
 	for row in rows:

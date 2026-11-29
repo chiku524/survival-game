@@ -421,6 +421,7 @@ class MapView extends Control:
 	const Chart := preload("res://src/chart.gd")
 	const CELLS := 248
 	const ZOOM_MOST := 4.0
+	const DRAG_FROM := 6.0
 	const BED := Color(0.55, 0.85, 1.0)
 	const BAG := Color(0.9, 0.62, 0.35)
 	const MARK := Color(1.0, 0.5, 0.42)
@@ -435,6 +436,9 @@ class MapView extends Control:
 	## the middle of the view, each way from 0 to 1.
 	var zoom := 1.0
 	var centre := Vector2(0.5, 0.5)
+	## How far the pointer has gone with the button held: past a few pixels
+	## it is a drag and not a click.
+	var dragged := 0.0
 
 	## The part of the map, each way from 0 to 1, under a point of the view.
 	func part_at(point: Vector2) -> Vector2:
@@ -445,21 +449,39 @@ class MapView extends Control:
 		var held: Vector2 = part_at(point)
 		zoom = clampf(zoom * (2.0 if nearer else 0.5), 1.0, ZOOM_MOST)
 		centre = held - (point / size - Vector2(0.5, 0.5)) / zoom
+		_keep_in()
+
+	## Slide the map by so much of the view, as when it is dragged.
+	func slide(by: Vector2) -> void:
+		centre -= by / size / zoom
+		_keep_in()
+
+	func _keep_in() -> void:
 		var edge: float = 0.5 / zoom
 		centre = centre.clamp(Vector2(edge, edge), Vector2(1.0 - edge, 1.0 - edge))
 
 	## A click puts a marker there; a right-click on a marker takes it off;
-	## the wheel draws the map nearer or further.
+	## the wheel draws the map nearer or further; and holding the button
+	## down and moving slides a map that is drawn near.
 	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			dragged += event.relative.length()
+			if dragged > DRAG_FROM:
+				slide(event.relative)
+			return
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				dragged = 0.0
+			elif dragged <= DRAG_FROM:
+				var at: Vector2 = (part_at(event.position) - Vector2(0.5, 0.5)) * ui.player.terrain.SIZE
+				ui._mark(at.x, at.y)
+			return
 		if not (event is InputEventMouseButton and event.pressed):
 			return
 		var world = ui.player.world
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			zoom_at(event.position, event.button_index == MOUSE_BUTTON_WHEEL_UP)
 			accept_event()
-		elif event.button_index == MOUSE_BUTTON_LEFT:
-			var at: Vector2 = (part_at(event.position) - Vector2(0.5, 0.5)) * ui.player.terrain.SIZE
-			ui._mark(at.x, at.y)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			for i in world.marks.size():
 				if spot(world.marks[i][1], world.marks[i][2]).distance_to(event.position) < 12.0:

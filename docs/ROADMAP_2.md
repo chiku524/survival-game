@@ -631,7 +631,7 @@ The plan above was for each game to send its keys and the server to do the walki
 
 - **A character from before this starts dark** apart from round where they wake and where they stand, however far they had travelled.
 - **Nothing is shared.** A civilization's members do not see each other's uncovered land or markers, and a map cannot be given or sold.
-- **Names crowd each other** near the first towns: the bed, the bag, a place, and a town can lie on top of one another. The wheel now draws the map nearer, up to four times (not yet run); it cannot be dragged.
+- **Names crowd each other** near the first towns: the bed, the bag, a place, and a town can lie on top of one another. The wheel now draws the map nearer, up to four times, and it can be dragged with the button held (neither yet run).
 - **The shape of the island shows faintly through the dark**, as the picture is only dimmed. Its coast is not a secret, but the regions' colours can just be made out.
 - **Clicking and right-clicking the map were not tried.** The test asks the server for markers directly; the mouse was never moved over the map.
 - **Whether what is seen survives a save** was not tested on its own. Characters are saved whole, and the saving test passes, but no test reads the chart back.
@@ -867,7 +867,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Fourteen days of the game's calendar is a few hours** on a world that does not go by real days. A fixed span of real time was not built.
 - **A single small sale at a silly price moves the chart** as much as a large one moves the day's lowest or highest; only the average is weighted by how many sold.
 - **"Rising" and "falling" compare two days only,** however far apart, and say nothing of how much.
-- **The chart cannot be pointed at:** no day's figures show under the pointer. The words give only the whole span and the last day.
+- **The chart can be pointed at:** the day under the pointer is lit and its figures are written under the chart. Not yet run.
 - **The sales in the one-player test were against offers put straight into the server's book** for a seller who is not a player. The two-player test makes one real sale.
 - **The window is now about 830 pixels tall** and was looked at only at 1600 by 900. On a shorter screen it may not fit.
 - Not played by hand.
