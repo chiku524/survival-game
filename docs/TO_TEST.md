@@ -21,7 +21,16 @@ Checks added and passing: a player killed just after a blow falls facing it
 
 ## Since the last pass
 
-Nothing yet.
+- **Finding goods at the exchange.** A box above the list narrows it by
+  name as letters are typed, and the list now puts what the player carries
+  first, then goods somebody is offering or asking for, then the rest. Run
+  `market` and `prices` (they may read the list by position, which has
+  changed) and **look at the window in a screenshot.** Typing in the box
+  was never done; check that the letters do not also move the player or
+  open other windows, and that a name matching nothing shows the line
+  saying so.
+- **Room left in the wilds** is now told at every tenth piece (50, 40, 30,
+  20, 10 left) as well as the last few. Run `wilds`.
 
 ## Still never run or seen
 

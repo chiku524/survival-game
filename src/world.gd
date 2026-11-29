@@ -3320,7 +3320,7 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 		c["bed"] = true
 		_push_map(peer, c)
 		_notice(peer, "You will wake up here from now on")
-	elif wild and room - 1 in [0, 1, 2, 3, 5, 10]:
+	elif wild and (room - 1 in [0, 1, 2, 3, 5] or (room - 1) % 10 == 0):
 		_notice(peer, "That is the last piece you can build in the wilds" if room == 1 else "You can build %d more piece%s in the wilds" % [room - 1, "" if room == 2 else "s"])
 
 

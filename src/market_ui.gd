@@ -10,6 +10,8 @@ const PriceChart := preload("res://src/price_chart.gd")
 var hud
 var player
 var exchange: Control
+## Letters typed here narrow the list of goods.
+var find: LineEdit
 var trade: Control
 
 ## Exchange: the server's latest word, and the item being looked at.
@@ -53,7 +55,13 @@ func build() -> void:
 	box.add_child(columns)
 
 	var left: VBoxContainer = Ui.column(columns, "1. Pick the goods")
-	goods = Ui.list(left, Vector2(330.0, 470.0))
+	find = LineEdit.new()
+	find.placeholder_text = "Find goods by name"
+	find.max_length = 24
+	find.clear_button_enabled = true
+	find.text_changed.connect(func(_text: String): refresh())
+	left.add_child(find)
+	goods = Ui.list(left, Vector2(330.0, 426.0))
 
 	var middle: VBoxContainer = Ui.column(columns, "2. Buy or sell", 330.0)
 	detail_name = Label.new()
@@ -175,9 +183,18 @@ func refresh() -> void:
 		old.queue_free()
 	purse.text = "%d coins" % player.count("Coins")
 	var book: Dictionary = state.get("book", {})
+	# What you carry comes first, then what somebody is offering or asking
+	# for, then the rest, each in the order of the list of all things.
+	var wanted: String = find.text.strip_edges().to_lower()
+	var shown: Array = [[], [], []]
 	for item in Items.ITEMS:
-		if not Items.on_exchange(item):
+		if not Items.on_exchange(item) or (wanted != "" and not item.to_lower().contains(wanted)):
 			continue
+		var offers: Dictionary = book.get(item, {})
+		shown[0 if player.count(item) > 0 else (1 if offers.has("sell") or offers.has("buy") else 2)].append(item)
+	if shown[0].is_empty() and shown[1].is_empty() and shown[2].is_empty():
+		Ui.hint(goods, "  Nothing by that name can be traded here.")
+	for item in shown[0] + shown[1] + shown[2]:
 		var b := Ui.card(goods, 0, 36.0)
 		b.toggle_mode = true
 		b.button_pressed = item == picked
