@@ -2473,6 +2473,13 @@ func _test_war(shot_path: String) -> void:
 	await until.call(26.5)
 	request("civ_open")
 	await get_tree().create_timer(0.5).timeout
+	print("TEST history: %s; standing %s" % [hud.civ.state.get("annals", []).map(func(e): return e[1]), civ_public["civs"].map(func(e): return [e["name"], e["won"]])])
+	if is_host and shot_path != "":
+		hud.toggle_menu()
+		hud.civ.toggle_annals()
+		await get_tree().create_timer(0.5).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-annals.png"))
+		hud.toggle_menu()
 	print("TEST taken: outposts=%d; the land at the hall is '%s' and at the outpost '%s'; halls=%d" % [structures.values().filter(func(n): return n.kind == "outpost").size(), claim_at(site).get("name", ""), claim_at(post).get("name", ""), structures.values().filter(func(n): return n.kind == "townhall").size()])
 	print("TEST fallen: civs=%s my_civ=%d treasury=%s bags=%d halls=%d message='%s'" % [civ_public["civs"].map(func(e): return e["name"]), my_civ(), hud.civ.state.get("coins"), bags.size(), structures.values().filter(func(n): return n.kind == "townhall").size(), player.message])
 	await get_tree().create_timer(1.5 if is_host else 0.2).timeout

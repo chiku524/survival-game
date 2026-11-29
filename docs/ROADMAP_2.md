@@ -1024,6 +1024,25 @@ The plan above was for each game to send its keys and the server to do the walki
 - **The buttons only go forwards:** ten presses to come back round the patterns.
 - Nobody pressed the buttons by hand; the test asks the server directly.
 
+**Built sixth, a history and a standing:**
+
+- **The island's history** is a list the server keeps, each entry a day and a sentence: a founding and by whom, a name taken, a level reached, an alliance made or ended, a war declared, a surrender and what it cost, a peace, and a civilization falling, fading for want of upkeep, taken down, or left by its last member. The last 300 are kept and saved; the last 60 are sent to every player, in a civilization or not.
+- **The standing** is the civilizations in order of the points put into them, with banner, level, members, holdings, age, and wars won. A war is won by breaking a hall or by being surrendered to.
+- Both are in a second window, "The island so far", opened from the foot of the civilization panel.
+- The network version is 27. The war test checks the history both games end with and the victor's count of wars won. The window was looked at in a screenshot.
+
+**Known gaps in these:**
+
+- **History begins now.** Civilizations and wars from before this was built are not in it.
+- **A fallen civilization is in the history but not the table,** which lists only those standing. There is no roll of the dead.
+- **Peace by agreement counts as nobody's win.**
+- **The order is by points only:** land, members, and wars won are shown and do not move a civilization up.
+- **There is no way to open it but through the panel:** no key of its own.
+- **The history says what, not where,** and names players and civilizations as they were called at the time.
+- Nobody clicked the button by hand; the test calls it. Only three kinds of entry were seen in a test: a founding, a declared war, and a fall.
+
+**2.7 is built** as far as its six items go. Its "done when" is met in the tests: a war has a beginning, a siege with engines, and an end both sides can read afterwards. None of it has been played by hand.
+
 ### Throughout: art and sound
 
 Still the largest gap, and still not something code can close.

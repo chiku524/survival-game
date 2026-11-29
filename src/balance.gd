@@ -383,6 +383,10 @@ const INVITE_HOURS := 72.0
 ## What an officer may take from the treasury in a day. The leader may take
 ## anything above the next upkeep.
 const OFFICER_DRAW := 50
+## How much of the island's history is kept, and how much of it is sent to
+## a game to read.
+const ANNALS_KEPT := 300
+const ANNALS_SHOWN := 60
 ## Works raised together. A civilization may have this many sites unfinished
 ## at once, and this many ramparts and gates for each of its levels; a great
 ## forge needs this level, and there is one.

@@ -46,6 +46,9 @@ var wars := {}
 var truces := {}
 var upkeep_day := 0
 var next_cid := 1
+## The island's history, oldest first: [day, what happened]. It outlasts
+## the civilizations it tells of.
+var annals: Array = []
 
 
 static func hall_radius(level: int) -> float:
@@ -72,7 +75,7 @@ static func pair(a: int, b: int) -> String:
 
 
 func save() -> Dictionary:
-	return {"civs": civs, "next_id": next_id, "relations": relations, "asks": asks, "upkeep_day": upkeep_day, "next_cid": next_cid, "wars": wars, "truces": truces}
+	return {"civs": civs, "next_id": next_id, "relations": relations, "asks": asks, "upkeep_day": upkeep_day, "next_cid": next_cid, "wars": wars, "truces": truces, "annals": annals}
 
 
 func restore(data: Dictionary) -> void:
@@ -84,6 +87,7 @@ func restore(data: Dictionary) -> void:
 	next_cid = data.get("next_cid", 1)
 	wars = data.get("wars", {})
 	truces = data.get("truces", {})
+	annals = data.get("annals", [])
 
 
 ## A character has come into the world: give it a public number, and forget
@@ -121,7 +125,7 @@ func public() -> Dictionary:
 			if node.civ == civ["id"] and node.kind in ["townhall", "outpost"]:
 				var hall: bool = node.kind == "townhall"
 				claims.append([node.id, node.position.x, node.position.z, hall_radius(level) if hall else OUTPOST_RADIUS, hall])
-		list.append({"id": civ["id"], "name": civ["name"], "color": civ["color"], "banner": civ.get("banner", [0, 0, 0]), "level": level, "lapsed": civ["unpaid"] >= LAPSE_AFTER, "claims": claims, "members": civ["members"].size()})
+		list.append({"id": civ["id"], "name": civ["name"], "color": civ["color"], "banner": civ.get("banner", [0, 0, 0]), "points": civ["points"], "won": int(civ.get("won", 0)), "founded": civ["founded"], "level": level, "lapsed": civ["unpaid"] >= LAPSE_AFTER, "claims": claims, "members": civ["members"].size()})
 	var who := {}
 	for peer in world.peer_key:
 		var c: Dictionary = world.characters[world.peer_key[peer]]
@@ -137,7 +141,7 @@ func public() -> Dictionary:
 func private(peer: int) -> Dictionary:
 	var c: Dictionary = world._char(peer)
 	var key: String = world.peer_key[peer]
-	var state := {"id": 0, "invites": [], "free": [], "asks": []}
+	var state := {"id": 0, "invites": [], "free": [], "asks": [], "annals": annals.slice(maxi(annals.size() - Balance.ANNALS_SHOWN, 0))}
 	for civ in civs.values():
 		var left: float = invite_left(civ, key)
 		if left > 0.0:
@@ -195,6 +199,13 @@ func can_take(civ: Dictionary, key: String) -> int:
 	return free
 
 
+## Write something into the island's history.
+func record(text: String) -> void:
+	annals.append([world.cal_day(), text])
+	while annals.size() > Balance.ANNALS_KEPT:
+		annals.pop_front()
+
+
 ## Tell every game what has changed.
 func push() -> void:
 	world.cl_civs.rpc(public())
@@ -236,6 +247,7 @@ func founded(peer: int, c: Dictionary, node) -> void:
 	c["civ"] = id
 	node.civ = id
 	world._notice(peer, "You have founded %s. Press C to run it." % title)
+	record("%s founded %s" % [c["name"], title])
 
 
 func _named(title: String) -> bool:
@@ -317,6 +329,7 @@ func credit(id: int, points: int) -> void:
 	var before: int = level_for(civ["points"])
 	civ["points"] += points
 	if level_for(civ["points"]) > before:
+		record("%s reached level %d" % [civ["name"], level_for(civ["points"])])
 		tell(id, "%s has reached level %d: more land, more members, and another outpost" % [civ["name"], level_for(civ["points"])])
 	push_soon()
 
@@ -337,6 +350,7 @@ func removed(kind: String, id: int, at: Vector3) -> void:
 func disband(id: int, reason: String, hall_at: Vector3, has_hall: bool) -> void:
 	var civ: Dictionary = civs[id]
 	tell(id, reason)
+	record(reason.trim_suffix(".") if reason != "" else "%s was left by the last of its people" % civ["name"])
 	for key in civ["members"]:
 		if world.characters.has(key):
 			world.characters[key]["civ"] = 0
@@ -423,6 +437,7 @@ func handle(peer: int, c: Dictionary, action: String, arg: Variant) -> void:
 			if title.length() < 3 or _named(title):
 				world._notice(peer, "That name is too short or already taken")
 				return
+			record("%s took the name %s" % [civ["name"], title])
 			civ["name"] = title
 			tell(civ["id"], "Your civilization is now called %s" % title)
 		"civ_color":
@@ -488,6 +503,7 @@ func handle(peer: int, c: Dictionary, action: String, arg: Variant) -> void:
 				civ["points"] += amount * Items.value_of(item)
 			var level: int = level_for(civ["points"])
 			if level > before:
+				record("%s reached level %d" % [civ["name"], level])
 				tell(civ["id"], "%s has reached level %d: more land, more members, and another outpost" % [civ["name"], level])
 			# A late payment is settled as soon as the treasury can cover it.
 			var cost: int = upkeep(level, _outposts(civ["id"]))
@@ -556,6 +572,7 @@ func _relate(peer: int, civ: Dictionary, other: Dictionary, want: String) -> voi
 			asks.erase(back)
 			tell(civ["id"], "%s has declared war on %s. Fighting begins in %s." % [civ["name"], other["name"], "24 hours" if world.real_days else "a day"])
 			tell(other["id"], "%s has declared war on %s. Fighting begins in %s." % [civ["name"], other["name"], "24 hours" if world.real_days else "a day"])
+			record("%s declared war on %s" % [civ["name"], other["name"]])
 		"surrender":
 			# Give up: a share of the treasury buys an end to it and a truce.
 			if now != "war":
@@ -570,6 +587,8 @@ func _relate(peer: int, civ: Dictionary, other: Dictionary, want: String) -> voi
 			truces[k] = world.cal_day() + TRUCE_DAYS
 			tell(civ["id"], "%s has surrendered to %s and paid %d coins" % [civ["name"], other["name"], share])
 			tell(other["id"], "%s has surrendered to %s and paid %d coins" % [civ["name"], other["name"], share])
+			other["won"] = int(other.get("won", 0)) + 1
+			record("%s surrendered to %s and paid %d coins" % [civ["name"], other["name"], share])
 		"ally":
 			if now == "war":
 				world._notice(peer, "Make peace first")
@@ -580,6 +599,7 @@ func _relate(peer: int, civ: Dictionary, other: Dictionary, want: String) -> voi
 				relations[k] = "ally"
 				tell(civ["id"], "%s and %s are now allies" % [civ["name"], other["name"]])
 				tell(other["id"], "%s and %s are now allies" % [civ["name"], other["name"]])
+				record("%s and %s became allies" % [civ["name"], other["name"]])
 			else:
 				asks[out] = "ally"
 				world._notice(peer, "You offered %s an alliance" % other["name"])
@@ -591,12 +611,14 @@ func _relate(peer: int, civ: Dictionary, other: Dictionary, want: String) -> voi
 				asks.erase(back)
 				tell(civ["id"], "The alliance between %s and %s is over" % [civ["name"], other["name"]])
 				tell(other["id"], "The alliance between %s and %s is over" % [civ["name"], other["name"]])
+				record("The alliance between %s and %s ended" % [civ["name"], other["name"]])
 			elif now == "war" and asks.get(back, "") == "peace":
 				asks.erase(back)
 				relations.erase(k)
 				wars.erase(k)
 				tell(civ["id"], "%s and %s are at peace" % [civ["name"], other["name"]])
 				tell(other["id"], "%s and %s are at peace" % [civ["name"], other["name"]])
+				record("%s and %s made peace" % [civ["name"], other["name"]])
 			elif now == "war":
 				asks[out] = "peace"
 				world._notice(peer, "You offered %s peace" % other["name"])
@@ -643,6 +665,7 @@ func conquered(loser: int, winner: int, at: Vector3) -> void:
 		var share: int = int(lost["coins"] * CONQUER_SHARE)
 		lost["coins"] -= share
 		civs[winner]["coins"] += share
+		civs[winner]["won"] = int(civs[winner].get("won", 0)) + 1
 		# What the fallen held is the victor's: outposts and the land round
 		# them, works, and siege engines.
 		var taken := 0

@@ -33,6 +33,10 @@ var leader_tools: Control
 ## words beside it.
 var banner_view: TextureRect
 var banner_words: Label
+## The island's history and the table of its civilizations.
+var annals_panel: Control
+var table: VBoxContainer
+var story: VBoxContainer
 var leave: Button
 var people: VBoxContainer
 var guests: VBoxContainer
@@ -127,7 +131,19 @@ func build() -> void:
 	others = Ui.list(right, Vector2(370.0, 200.0))
 
 	box.add_child(Ui.rule())
-	Ui.hint(box, "Coins you give pay the upkeep; goods are used up. Both raise the level. War costs 100 coins and begins a day after it is declared.")
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 14)
+	box.add_child(foot)
+	Ui.small(foot, "History and standing", toggle_annals).custom_minimum_size = Vector2(190.0, 34.0)
+	Ui.hint(foot, "Coins you give pay the upkeep; goods are used up. Both raise the level. War costs 100 coins and begins a day after it is declared.")
+
+	box = Ui.window(hud, "The island so far", hud.toggle_menu)
+	annals_panel = box.get_meta("root")
+	columns = HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 26)
+	box.add_child(columns)
+	table = Ui.list(Ui.column(columns, "Civilizations, greatest first"), Vector2(470.0, 430.0))
+	story = Ui.list(Ui.column(columns, "What has happened, latest first"), Vector2(560.0, 430.0))
 
 	box = Ui.window(hud, "Map", hud.toggle_menu)
 	map_panel = box.get_meta("root")
@@ -172,6 +188,7 @@ func _mark(x: float, z: float) -> void:
 func close() -> void:
 	panel.visible = false
 	map_panel.visible = false
+	annals_panel.visible = false
 
 
 func toggle_map() -> void:
@@ -179,6 +196,42 @@ func toggle_map() -> void:
 		hud.toggle_menu()
 	else:
 		hud.open_panel(map_panel)
+
+
+func toggle_annals() -> void:
+	if annals_panel.visible:
+		hud.toggle_menu()
+	else:
+		hud.open_panel(annals_panel)
+		refresh()
+
+
+## The civilizations in order of what has been put into them, and the
+## latest of the island's history.
+func _show_annals() -> void:
+	for list in [table, story]:
+		for old in list.get_children():
+			old.queue_free()
+	var civs: Array = player.world.civ_public["civs"].duplicate()
+	civs.sort_custom(func(a, b): return a.get("points", 0) > b.get("points", 0))
+	var today: int = player.world.cal_day()
+	for i in civs.size():
+		var civ: Dictionary = civs[i]
+		var won: int = civ.get("won", 0)
+		var line := Ui.row(table, "%d.  %s" % [i + 1, civ["name"]], "level %d,  %d %s,  %d holding%s,  %d days old%s" % [civ["level"], civ["members"], "member" if civ["members"] == 1 else "members", civ["claims"].size(), "" if civ["claims"].size() == 1 else "s", today - int(civ.get("founded", today)), "" if won == 0 else ",  %d war%s won" % [won, "" if won == 1 else "s"]])
+		var flag := TextureRect.new()
+		flag.custom_minimum_size = Vector2(45.0, 28.0)
+		flag.stretch_mode = TextureRect.STRETCH_SCALE
+		var design: Array = Banner.clean(civ.get("banner", []))
+		flag.texture = Banner.texture(civ["color"], design if not design.is_empty() else [0, 0, 0])
+		line.add_child(flag)
+	if civs.is_empty():
+		Ui.hint(table, "  There are no civilizations yet.")
+	var told: Array = state.get("annals", [])
+	for i in range(told.size() - 1, -1, -1):
+		Ui.row(story, told[i][1], "Day %d" % (int(told[i][0]) + 1))
+	if told.is_empty():
+		Ui.hint(story, "  Nothing has happened yet.")
 
 
 ## The server has sent this player's standing; `open` also shows the panel.
@@ -202,6 +255,8 @@ func _next_banner(part: int, choices: int) -> void:
 
 
 func refresh() -> void:
+	if annals_panel.visible:
+		_show_annals()
 	if not panel.visible:
 		return
 	for list in [people, guests, gifts, others]:
