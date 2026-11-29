@@ -3572,6 +3572,10 @@ func _tick_engines() -> void:
 			var there = player_position(target)
 			if target != shot["peer"] and there != null and there.distance_to(at) <= Balance.CATAPULT_BURST and combat.fight_problem(shot["peer"], target) == "":
 				combat._strike(shot["peer"], target, Balance.CATAPULT_HURT, "A stone from a catapult hits you")
+		# And animals under it: wild ones, and the tame ones of an enemy.
+		for creature in creatures:
+			if creature.is_alive() and (not creature.is_tame() or _pet_foe(shot["peer"], creature)) and creature.global_position.distance_to(at) <= Balance.CATAPULT_BURST:
+				_hit_creature(shot["peer"], c, creature, Balance.CATAPULT_HURT)
 
 
 ## Server: whoever has a siege engine's shafts works it. A ram strikes the
@@ -3586,7 +3590,7 @@ func _engine_use(peer: int, c: Dictionary, far: float) -> void:
 	if node.kind == "ram":
 		var head: Vector3 = node.position + ahead * 2.0
 		var best = null
-		var best_d: float = Balance.RAM_REACH
+		var best_d: float = Balance.RAM_REACH * 2.0
 		var why := ""
 		for other in structures.values():
 			if other == node or absf(other.position.y - node.position.y) > 6.0:
@@ -3595,6 +3599,9 @@ func _engine_use(peer: int, c: Dictionary, far: float) -> void:
 			if d > Balance.RAM_REACH:
 				continue
 			var problem: String = combat.siege_problem(c, other)
+			# A wall or a door before the floor under it or the roof over it.
+			if other.kind in ["floor", "roof", "stairs"]:
+				d += Balance.RAM_REACH
 			if problem == "" and d <= best_d:
 				best = other
 				best_d = d

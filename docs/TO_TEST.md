@@ -27,6 +27,16 @@ bands on a kept chest.
   yaw of a fall, which should be unchanged for a death with no blow. Not
   checked by any test: the direction after a blow.
 
+- **A ram goes for the wall.** Among the pieces within reach of its head a
+  floor, roof, or stair is chosen only when nothing else is. Run `siege`
+  and `war` (the hall must still be struck). Not checked by any test: a
+  ram at a roofed house striking the wall and not the floor.
+- **A catapult's stone hurts animals** within 3 m of where it lands: wild
+  ones, and the tame ones of an enemy, for 45. Killing one gives the
+  thrower its meat and hunting experience as a blow would. Run `siege`;
+  nothing throws a stone at an animal in any test. A great beast's hide
+  may turn the stone as it would a blow from the front.
+
 ## Still never run or seen
 
 - The pennant on a great forge, close up: it was only at the edge of one
