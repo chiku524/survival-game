@@ -391,6 +391,8 @@ const FALLEN_SECONDS := 8.0
 ## a game to read.
 const ANNALS_KEPT := 300
 const ANNALS_SHOWN := 60
+## How many takings from its treasury a civilization remembers.
+const LEDGER_KEPT := 12
 ## How many fallen civilizations the roll of them keeps.
 const FALLEN_KEPT := 40
 ## Works raised together. A civilization may have this many sites unfinished

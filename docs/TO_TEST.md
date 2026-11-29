@@ -30,6 +30,21 @@ to see that the game starts. Clear an entry once a pass has covered it.
 - **Look at the panel in a screenshot** (`war` saves one as
   `war-host-annals.png`): the row may be too long for the column.
 
+## Treasury ledger, banners that differ, stepping back (network version 31)
+
+- The game starts and `civ`, `ranks`, and `civs` still pass.
+- Taking coins from the treasury adds a line to the panel's treasury list,
+  "Day N: X took K coins", newest first, three shown; a member who was away
+  sees it on opening the panel. Twelve are kept and saved.
+- A leader cannot pick a banner that another civilization already flies on
+  the same colour, nor change colour into such a clash; each is told why.
+  Plain banners may match. Two of the same colour and design from an older
+  save stay as they are.
+- The Pattern, Color, and Emblem buttons pass over a design that is taken,
+  and go backwards with Shift held. **Press them by hand:** the test asks
+  the server directly and never clicks.
+- The line "Hold Shift to step back" fits under the banner's words.
+
 ## Carried over, never run
 
 - Building a further outpost after taking some in a war.

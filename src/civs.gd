@@ -171,7 +171,7 @@ func private(peer: int) -> Dictionary:
 		"id": mine["id"], "rank": mine["members"][key], "level": level,
 		"points": mine["points"], "next": LEVEL_POINTS[level + 1] if level < MAX_LEVEL else 0,
 		"coins": mine["coins"], "upkeep": upkeep(level, outposts), "unpaid": mine["unpaid"],
-		"draw": can_take(mine, key),
+		"draw": can_take(mine, key), "ledger": mine.get("ledger", []),
 		"due": maxi(upkeep_days() - (world.cal_day() - upkeep_day), 0),
 		"members": members, "limit": member_limit(level), "outposts": outposts, "built": _outposts(mine["id"], false),
 	}, true)
@@ -201,6 +201,19 @@ func can_take(civ: Dictionary, key: String) -> int:
 		var used: int = int(drawn[1]) if int(drawn[0]) == world.cal_day() else 0
 		free = mini(free, maxi(Balance.OFFICER_DRAW - used, 0))
 	return free
+
+
+## The name of another civilization that flies this design on this colour,
+## or "". A plain banner is nobody's alone: every civilization begins with one.
+func flown_by(color: int, design: Array, but: int) -> String:
+	var Cloth = load("res://src/banner.gd")
+	design = Cloth.clean(design)
+	if design.is_empty() or design == [0, 0, 0]:
+		return ""
+	for other in civs.values():
+		if other["id"] != but and int(other["color"]) == color and Cloth.clean(other.get("banner", [])) == design:
+			return other["name"]
+	return ""
 
 
 ## Write something into the island's history.
@@ -450,11 +463,19 @@ func handle(peer: int, c: Dictionary, action: String, arg: Variant) -> void:
 		"civ_color":
 			if mine < 2 or typeof(arg) != TYPE_INT or arg < 0 or arg >= COLORS.size():
 				return
+			var same: String = flown_by(arg, civ.get("banner", [0, 0, 0]), civ["id"])
+			if same != "":
+				world._notice(peer, "%s already flies that banner in that colour. Change your banner first" % same)
+				return
 			civ["color"] = arg
 		"civ_banner":
 			# arg is [pattern, second colour, emblem].
 			var design: Array = load("res://src/banner.gd").clean(arg)
 			if mine < 2 or design.is_empty():
+				return
+			var same: String = flown_by(civ["color"], design, civ["id"])
+			if same != "":
+				world._notice(peer, "%s already flies that banner" % same)
 				return
 			civ["banner"] = design
 		"civ_invite":
@@ -542,6 +563,12 @@ func handle(peer: int, c: Dictionary, action: String, arg: Variant) -> void:
 				civ["drawn"][key] = [world.cal_day(), amount + (int(drawn[1]) if int(drawn[0]) == world.cal_day() else 0)]
 			world._grant_all(peer, {"Coins": amount})
 			tell(civ["id"], "%s took %d coins from the treasury of %s" % [c["name"], amount, civ["name"]])
+			# Kept, so that someone who was away can read of it.
+			if not civ.has("ledger"):
+				civ["ledger"] = []
+			civ["ledger"].append([world.cal_day(), c["name"], amount])
+			while civ["ledger"].size() > Balance.LEDGER_KEPT:
+				civ["ledger"].pop_front()
 		"civ_rel":
 			# arg is [the other civilization, "ally", "war", or "neutral"].
 			if mine < 2 or typeof(arg) != TYPE_ARRAY or arg.size() != 2 or typeof(arg[0]) != TYPE_INT or typeof(arg[1]) != TYPE_STRING:

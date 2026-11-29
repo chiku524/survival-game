@@ -273,7 +273,18 @@ func my_banner() -> Array:
 
 func _next_banner(part: int, choices: int) -> void:
 	var design: Array = my_banner()
-	design[part] = (design[part] + 1) % choices
+	# Shift goes back. A design another civilization flies on this colour is
+	# passed over, since the server would refuse it.
+	var step: int = -1 if Input.is_key_pressed(KEY_SHIFT) else 1
+	var mine: Dictionary = player.world.civ_entry(state["id"])
+	for tries in choices:
+		design[part] = posmod(design[part] + step, choices)
+		var free := true
+		for other in player.world.civ_public["civs"]:
+			if design != [0, 0, 0] and other["id"] != mine.get("id", 0) and other["color"] == mine.get("color", -1) and Banner.clean(other.get("banner", [])) == design:
+				free = false
+		if free:
+			break
 	player.world.request("civ_banner", design)
 
 
@@ -294,7 +305,7 @@ func refresh() -> void:
 	banner_picks.visible = rank == 2
 	if member:
 		banner_view.texture = Banner.texture(mine["color"], my_banner())
-		banner_words.text = Banner.words(my_banner())
+		banner_words.text = Banner.words(my_banner()) + ("\nHold Shift to step back" if rank == 2 else "")
 	leave.visible = member
 	people_heading.text = "MEMBERS" if member else "INVITATIONS"
 	guests_heading.get_parent().get_child(guests_heading.get_index() + 1).visible = rank >= 1
@@ -358,6 +369,10 @@ func refresh() -> void:
 					Ui.small(row, str(amount), func(): world.request("civ_take", amount))
 			if draw > 0:
 				Ui.small(row, "All", func(): world.request("civ_take", draw))
+		# The latest takings, for those who were away when they happened.
+		var taken: Array = state.get("ledger", [])
+		for i in range(taken.size() - 1, maxi(taken.size() - 4, -1), -1):
+			Ui.hint(gifts, "  Day %d: %s took %d coins" % [int(taken[i][0]) + 1, taken[i][1], taken[i][2]])
 		var any := false
 		for item in player.inventory:
 			var have: int = player.count(item)

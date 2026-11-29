@@ -1000,7 +1000,6 @@ The plan above was for each game to send its keys and the server to do the walki
 
 **Known gaps in these:**
 
-- **There is no record of who took what** beyond the message at the time: someone away when it happened never learns of it.
 - **An officer's 50 a day is by the game day** off a server, which is eight minutes.
 - **A leader can empty the treasury down to one upkeep** and leave. Nothing guards against that but choosing a leader well.
 - **Pressing R at a chest was not done by hand;** the test asks the server directly. A kept chest broken in a war spills like any other.
@@ -1016,9 +1015,8 @@ The plan above was for each game to send its keys and the server to do the walki
 **Known gaps in these:**
 
 - **The banner is on flags only:** not on the map and not beside names.
-- **Two civilizations can fly the same banner.** Nothing stops it.
+- **Two civilizations can both fly a plain banner of one colour,** since every civilization begins with one.
 - **From behind, a flag shows its design mirrored.** Flags do not move in the wind.
-- **The buttons only go forwards:** ten presses to come back round the patterns.
 - Nobody pressed the buttons by hand; the test asks the server directly.
 
 **Built sixth, a history and a standing:**
@@ -1053,6 +1051,9 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Pennants.** A gate, a great forge, a battering ram, and a catapult each fly a small flag with their civilization's banner, grey when they are nobody's. Where each pole stands was worked out from numbers and has not been seen.
 - **A roll of the fallen.** A civilization that ends is kept, the last forty of them, and listed faded under the standing with its banner, the level it reached, how long it stood, and the day it ended.
 - The network version is 30.
+- **A ledger of the treasury.** The last twelve takings are kept with the day and the name, and the panel shows the latest three to every member.
+- **Banners differ.** A design another civilization flies on the same colour is refused, as is a change of colour into such a clash. The buttons pass over designs that are taken, and go back with Shift held.
+- The network version is 31.
 
 ### Throughout: art and sound
 
