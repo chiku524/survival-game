@@ -4,6 +4,7 @@ extends RefCounted
 ## and went. The commands are typed into the server's window (see `help`).
 
 const AccountsScript := preload("res://src/accounts.gd")
+const Balance := preload("res://src/balance.gd")
 
 ## Put back this many times in a minute, a player is worth a line in the log.
 const PUT_BACKS_WORTH_A_LINE := 15
@@ -14,6 +15,9 @@ var world
 ## Kept with the world.
 var bans := {}
 var log_path := ""
+## Signs players have reported, oldest first: [sign id, who reported it by
+## key, their name, the words then on it, why]. Not saved: the log has them.
+var reports: Array = []
 ## Times each player has been put back lately: [how many, since when in ms].
 var put_backs := {}
 
@@ -31,6 +35,23 @@ func open_log(path: String) -> void:
 
 ## Write a line in the log, with the time. Only a game that others can join
 ## keeps one.
+## A player says a sign should not read as it does. Answers with what to
+## tell them. One report for each player and sign.
+func report(node, key: String, why: String) -> String:
+	for old in reports:
+		if old[0] == node.id and old[1] == key and old[3] == node.text:
+			return "You have already reported that sign"
+	var by: String = world._owner_name(key)
+	reports.append([node.id, key, by, node.text, why])
+	if reports.size() > Balance.REPORTS_KEPT:
+		reports.pop_front()
+	note("Report by %s of sign %d, put up by %s%s: %s" % [by, node.id, world._owner_name(node.owner_key), " (%s)" % why if why != "" else "", node.text])
+	# Whoever hosts a game for friends is in it, and is told at once.
+	if not world.dedicated and world.peer_key.get(1, "") != key:
+		world._notice(1, "%s reports sign %d. Type /admin reports" % [by, node.id])
+	return "Reported to whoever runs this world. You can also /mute whoever wrote it"
+
+
 func note(text: String) -> void:
 	if not (world.multiplayer.multiplayer_peer is ENetMultiplayerPeer) or not world.is_host:
 		return
@@ -173,6 +194,13 @@ func command(line: String) -> String:
 			for ban in bans.values():
 				lines.append("%s%s" % [ban["name"], " (%s)" % ban["reason"] if ban["reason"] != "" else ""])
 			return "%d banned: %s" % [lines.size(), ", ".join(PackedStringArray(lines))]
+		"reports":
+			# What players have reported and is still written.
+			var open: Array = []
+			for one in reports:
+				if world.structures.has(one[0]) and world.structures[one[0]].text == one[3]:
+					open.append("%d by %s, reported by %s%s: %s" % [one[0], world._owner_name(world.structures[one[0]].owner_key), one[2], " (%s)" % one[4] if one[4] != "" else "", one[3]])
+			return "No sign stands reported." if open.is_empty() else "%d reported. %s. To blank one: wipe NUMBER" % [open.size(), "; ".join(PackedStringArray(open))]
 		"signs":
 			# Every sign with writing on it: its number, who put it up, the words.
 			var lines: Array = []
@@ -215,4 +243,4 @@ func command(line: String) -> String:
 			return "%s has a new password. Tell them it, and only them." % account["name"]
 		"stop", "quit", "exit":
 			return ""
-	return "Commands: players, say WORDS, kick NAME [WHY], ban NAME [WHY], unban NAME, bans, signs, wipe NUMBER-OR-NAME, password NAME NEW-PASSWORD, save, stop"
+	return "Commands: players, say WORDS, kick NAME [WHY], ban NAME [WHY], unban NAME, bans, signs, reports, wipe NUMBER-OR-NAME, password NAME NEW-PASSWORD, save, stop"

@@ -298,6 +298,10 @@ const WEATHER_MOST := 0.5
 const WEATHER_MEND_FROM := 0.05
 ## How far round a player mending everything at once reaches.
 const MEND_ALL_REACH := 12.0
+## How near a sign a player must stand to report what is written on it.
+const REPORT_REACH := 6.0
+## How many reports of signs are remembered, the oldest dropped first.
+const REPORTS_KEPT := 40
 ## How many pieces taken apart are remembered against the next ones built:
 ## each of those teaches no Building.
 const UNBUILT_MOST := 20

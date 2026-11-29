@@ -639,6 +639,7 @@ Press **Enter**, type, and press **Enter** again. **Esc** puts the box away with
 | **World:** everyone playing | Begin it with `/w` | Amber |
 
 - The choice stays until you change it, and the button beside the box shows it; clicking the button changes it too.
+- **`/report`**, typed while standing beside a sign, tells whoever runs the world what is written on it. **`/room`** says how many more pieces you can build in the wilds.
 - **`/mute NAME`** stops you hearing a player who is playing now, on every channel. **`/unmute NAME`** undoes it, and **`/muted`** lists whom you have muted. It is their character that is remembered, with yours, so it holds after either of you leaves and comes back, and after they change their name.
 - A line is at most 120 letters, and a player may send five in ten seconds.
 - Word from whoever runs the world is shown in red, and a world that keeps a log writes down everything said.
@@ -720,6 +721,7 @@ Whoever runs a world with `server.cmd` types into its window and presses Enter:
 | `unban NAME` | Lets them back |
 | `bans` | Who is banned, and why |
 | `signs` | Every sign with writing on it: its number, who put it up, and the words |
+| `reports` | The signs players have reported with `/report` that still read the same |
 | `wipe NUMBER` or `wipe NAME` | Blanks that sign, or every sign that player put up. The boards stand |
 | `password NAME NEW-PASSWORD` | Gives an account a new password, for a player who has forgotten theirs. Tell them it some other way |
 | `save` | Writes everything now |

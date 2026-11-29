@@ -5297,6 +5297,20 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				_mend(peer, c, structures[arg])
 		"mend_all":
 			_mend_all(peer, c, pos)
+		"wild_room":
+			var standing: int = wild_built(peer_key[peer])
+			var most: int = wild_limit(c)
+			_notice(peer, "You have %d of your %d pieces standing in the wilds%s. What stands on a civilization's land is not counted" % [standing, most, ", and can build %d more" % (most - standing) if standing < most else ", and can build no more there"])
+		"report_sign":
+			# The nearest sign with writing on it, close enough to be read.
+			var nearest = null
+			for node in structures.values():
+				if node.kind == "sign" and node.text != "" and node.position.distance_to(pos) < Balance.REPORT_REACH and (nearest == null or node.position.distance_to(pos) < nearest.position.distance_to(pos)):
+					nearest = node
+			if nearest == null:
+				_notice(peer, "Stand beside the sign you mean, one with writing on it, and type /report")
+			else:
+				_notice(peer, admin.report(nearest, peer_key[peer], str(arg).left(80) if typeof(arg) == TYPE_STRING else ""))
 		"door", "door_lock":
 			if typeof(arg) == TYPE_INT and structures.has(arg) and structures[arg].kind in StructureScript.DOORS and pos.distance_to(structures[arg].position) < 8.0:
 				_use_door(peer, c, structures[arg], action == "door_lock")

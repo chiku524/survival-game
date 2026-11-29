@@ -1051,11 +1051,11 @@ The plan above was for each game to send its keys and the server to do the walki
 - **A ledger of the treasury.** The last twelve takings are kept with the day and the name, and the panel shows the latest three to every member.
 - **Banners differ.** A design another civilization flies on the same colour is refused, as is a change of colour into such a clash. The buttons pass over designs that are taken, and go back with Shift held.
 - The network version is 31.
-- **Signs can be dealt with by whoever runs the world:** `signs` lists what is written and `wipe` blanks one sign or all of a player's. There is still no filter and no way for a player to report one. Not yet run.
+- **Signs can be dealt with by whoever runs the world:** `signs` lists what is written and `wipe` blanks one sign or all of a player's. A player standing by a sign can report it with `/report`, and `reports` lists those; reports are in the log and are not kept over a restart. There is still no filter. Reporting is not yet run.
 - **Putting a wall up and pulling it down no longer trains Building:** a piece built after one was taken apart teaches nothing, one for one. A test covers it.
-- **History and standing has a key of its own,** Y. The window is tested and the key was never pressed; the Controls page does not name it yet.
+- **History and standing has a key of its own,** Y. The window is tested and the key was never pressed; the Controls page names it, not yet looked at.
 - **Finding goods at the exchange:** a box narrows the list by name, and what the player carries, then what is on offer, comes first. Not yet run.
-- **Room left in the wilds** is told at every tenth piece as well as the last few. A player still cannot ask.
+- **Room left in the wilds** is told at every tenth piece as well as the last few, and `/room` in the talk box asks. Asking is not yet run.
 - **Mending everything near:** Shift with the mend key mends every weathered piece within 12 m that the player can pay for. Not yet run.
 - **An angler is told when the rod holds them back,** at most once in ten minutes. Not yet run.
 - **A ram goes for the wall:** a floor, roof, or stair within reach is struck only when nothing else is. Not yet run.

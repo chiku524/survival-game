@@ -262,7 +262,7 @@ func write_help() -> void:
 	help.text += "Click: attack / gather   Right click: block   %s: shoot, or throw a spear\n" % k.call("shoot")
 	help.text += "%s: use / feed / fish / drink   %s: take apart\n" % [k.call("use"), k.call("take_apart")]
 	help.text += "%s: craft, build, skills, settings   %s: eat   %s: bandage   %s: trade\n" % [k.call("menu"), k.call("eat"), k.call("bandage"), k.call("trade")]
-	help.text += "%s: civilization   %s: map   %s: view   %s: sound on/off   %s: talk\n" % [k.call("civ"), k.call("map"), k.call("view"), k.call("mute"), k.call("chat")]
+	help.text += "%s: civilization   %s: history   %s: map   %s: view   %s: sound on/off   %s: talk\n" % [k.call("civ"), k.call("history"), k.call("map"), k.call("view"), k.call("mute"), k.call("chat")]
 	help.text += "%s: what you carry   %s: friends and party   1 to 8: hold, eat, or use what is on that key\n" % [k.call("inventory"), k.call("friends")]
 	help.text += "Mouse wheel: change what you hold, or the piece being built\n"
 	help.text += "Esc: this menu, or close whatever is open"
@@ -821,12 +821,18 @@ func chat_send(text: String) -> void:
 			"/muted":
 				player.world.request("muted", "")
 				return
+			"/room":
+				player.world.request("wild_room")
+				return
+			"/report":
+				player.world.request("report_sign", rest)
+				return
 			"/admin":
 				# Whoever hosts a game for friends has what a server's window has.
 				if not player.world.is_host:
 					player.show_message("Only whoever hosts this world can do that", 5.0)
 				elif rest.to_lower() in ["stop", "quit", "exit", ""]:
-					player.show_message("/admin players, say WORDS, kick NAME [WHY], ban NAME [WHY], unban NAME, bans, signs, wipe NUMBER-OR-NAME, save. To stop hosting, leave from the menu", 12.0)
+					player.show_message("/admin players, say WORDS, kick NAME [WHY], ban NAME [WHY], unban NAME, bans, signs, reports, wipe NUMBER-OR-NAME, save. To stop hosting, leave from the menu", 12.0)
 				else:
 					player.show_message(player.world.admin.command(rest), 12.0)
 				return
@@ -839,7 +845,7 @@ func chat_send(text: String) -> void:
 					player.world.change_password(words[0], words[1])
 				return
 			_:
-				player.show_message("/n near, /c civilization, /w world, /p party, /friend NAME, /unfriend NAME, /party NAME, /join, /leave, /mute NAME, /unmute NAME, /muted, /password OLD NEW, /admin (the host only)", 9.0)
+				player.show_message("/n near, /c civilization, /w world, /p party, /friend NAME, /unfriend NAME, /party NAME, /join, /leave, /mute NAME, /unmute NAME, /muted, /room (left to build in the wilds), /report (the sign beside you), /password OLD NEW, /admin (the host only)", 9.0)
 				return
 		_show_channel()
 		text = rest

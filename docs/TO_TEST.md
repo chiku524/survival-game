@@ -26,7 +26,22 @@ history key. It is a list written by hand in `src/hud.gd`.
 
 ## Since the last pass
 
-Nothing yet.
+- **The Controls page names the history key.** Look at the
+  `settings-controls` screenshot: the line with "civilization" now has
+  "Y: history" in it and must still fit the panel.
+
+- **`/room`** in the talk box says how many pieces a player has standing in
+  the wilds, of how many, and how many more they can build. Nothing was
+  run. Add to `wilds`: ask before building, after some pieces, and at the
+  limit, and read the three answers.
+
+- **`/report`** beside a written sign (within 6 m) reports it. The server
+  writes it to its log, a host in the game is told, and `reports` (or
+  `/admin reports`) lists reported signs that still read the same. Nothing
+  was run. Add to `house` or `admin`: report with nothing near (refused),
+  report a sign, report it again (already reported), list it, wipe it, and
+  see the list empty. Not kept over a restart, by choice: check the log
+  line is written on a server.
 
 ## Still never run or seen
 
