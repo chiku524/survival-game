@@ -80,6 +80,21 @@ hard to read against a bright sky, as the names are.
   never picked up, the pay for kills if the board pays through another
   path than `_job_paid`, and anything a test grants.
 
+- **Coins left in a bag that rots are counted as gone.** Not run.
+
+- **The map can be drawn nearer.** The wheel over the map doubles it up to
+  four times, keeping what is under the pointer where it is, and halves
+  it back; it cannot be pushed off its edge. Clicks and markers follow.
+  Nothing was run. Run `chart`, `civ`, `war` (they take pictures of the
+  map or click it). Add to `chart`: `hud.civ.map_view.zoom_at(point,
+  true)` twice, then `spot()` of the place under the pointer is still the
+  pointer, `part_at` of a corner is inside 0 to 1, and a marker put with
+  a click lands where it would. Take a picture at four times: names
+  should be apart, nothing drawn outside the frame (it is clipped), and
+  the fog should line up with the land. Rings of claimed land grow with
+  the map; flags, beds, and the arrow stay the same size. The wheel was
+  not turned by hand, and the panel's own scrolling may take it first.
+
 ## Still never run or seen
 
 - A tell from somebody the hearer has muted; a tell with a name and no

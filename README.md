@@ -204,7 +204,7 @@ Build a **Town Hall** (Tab, then Build; 40 wood and 30 stone) to found a civiliz
 
 ![The map with two civilizations](docs/borders.png)
 
-Press **N** for the map. It shows the regions, the market towns, every civilization's land in its colour, and the members of your own civilization. Other players are not shown.
+Press **N** for the map; the mouse wheel draws it nearer, up to four times. It shows the regions, the market towns, every civilization's land in its colour, and the members of your own civilization. Other players are not shown.
 
 ### Works raised together
 

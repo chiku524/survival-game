@@ -631,7 +631,7 @@ The plan above was for each game to send its keys and the server to do the walki
 
 - **A character from before this starts dark** apart from round where they wake and where they stand, however far they had travelled.
 - **Nothing is shared.** A civilization's members do not see each other's uncovered land or markers, and a map cannot be given or sold.
-- **Names crowd each other** near the first towns: the bed, the bag, a place, and a town can lie on top of one another. The map cannot be zoomed or dragged.
+- **Names crowd each other** near the first towns: the bed, the bag, a place, and a town can lie on top of one another. The wheel now draws the map nearer, up to four times (not yet run); it cannot be dragged.
 - **The shape of the island shows faintly through the dark**, as the picture is only dimmed. Its coast is not a secret, but the regions' colours can just be made out.
 - **Clicking and right-clicking the map were not tried.** The test asks the server for markers directly; the mouse was never moved over the map.
 - **Whether what is seen survives a save** was not tested on its own. Characters are saved whole, and the saving test passes, but no test reads the chart back.
@@ -848,7 +848,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Nobody is seen to travel.** The player is in one town and then in the other, with a line of words. There is no ride, no wait, and nothing for others to see but someone gone.
 - **A lapsed second box is never emptied or charged for.** A player can rent for a week, fill both boxes, and leave the goods there for good; they only cannot add to them.
 - **The check that stops a player moving too fast** is given the new place by the server, as it is after dying. In the test with two players the rider was not put back, but tests are let move freely, so that says less than it seems.
-- **What makes coins and what takes them is counted** from now on, and `coins` shows it to whoever runs the world. Not yet run. Coins lost in a bag that rots are not counted.
+- **What makes coins and what takes them is counted** from now on, and `coins` shows it to whoever runs the world. Not yet run. Coins in a bag that rots are counted as gone.
 - Not played by hand.
 
 **Built next, the exchange shows history:**

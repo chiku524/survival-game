@@ -160,6 +160,7 @@ func build() -> void:
 	map_view = MapView.new()
 	map_view.ui = self
 	map_view.custom_minimum_size = Vector2(MAP_PIXELS, MAP_PIXELS)
+	map_view.clip_contents = true
 	frame.add_child(map_view)
 	var key := HBoxContainer.new()
 	key.add_theme_constant_override("separation", 18)
@@ -419,6 +420,7 @@ class MapView extends Control:
 	const TownScript := preload("res://src/town.gd")
 	const Chart := preload("res://src/chart.gd")
 	const CELLS := 248
+	const ZOOM_MOST := 4.0
 	const BED := Color(0.55, 0.85, 1.0)
 	const BAG := Color(0.9, 0.62, 0.35)
 	const MARK := Color(1.0, 0.5, 0.42)
@@ -429,14 +431,34 @@ class MapView extends Control:
 	## the chart it was made from.
 	var fog: ImageTexture
 	var fog_of := -1
+	## How far in the map is drawn (1 is all of it), and the part of it in
+	## the middle of the view, each way from 0 to 1.
+	var zoom := 1.0
+	var centre := Vector2(0.5, 0.5)
 
-	## A click puts a marker there; a right-click on a marker takes it off.
+	## The part of the map, each way from 0 to 1, under a point of the view.
+	func part_at(point: Vector2) -> Vector2:
+		return (point / size - Vector2(0.5, 0.5)) / zoom + centre
+
+	## Draw nearer or further, keeping what is under `point` where it is.
+	func zoom_at(point: Vector2, nearer: bool) -> void:
+		var held: Vector2 = part_at(point)
+		zoom = clampf(zoom * (2.0 if nearer else 0.5), 1.0, ZOOM_MOST)
+		centre = held - (point / size - Vector2(0.5, 0.5)) / zoom
+		var edge: float = 0.5 / zoom
+		centre = centre.clamp(Vector2(edge, edge), Vector2(1.0 - edge, 1.0 - edge))
+
+	## A click puts a marker there; a right-click on a marker takes it off;
+	## the wheel draws the map nearer or further.
 	func _gui_input(event: InputEvent) -> void:
 		if not (event is InputEventMouseButton and event.pressed):
 			return
 		var world = ui.player.world
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			var at: Vector2 = (event.position / size - Vector2(0.5, 0.5)) * ui.player.terrain.SIZE
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom_at(event.position, event.button_index == MOUSE_BUTTON_WHEEL_UP)
+			accept_event()
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			var at: Vector2 = (part_at(event.position) - Vector2(0.5, 0.5)) * ui.player.terrain.SIZE
 			ui._mark(at.x, at.y)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			for i in world.marks.size():
@@ -467,7 +489,7 @@ class MapView extends Control:
 	## Where a place in the world is on the map.
 	func spot(x: float, z: float) -> Vector2:
 		var terrain = ui.player.terrain
-		return Vector2(x / terrain.SIZE + 0.5, z / terrain.SIZE + 0.5) * size
+		return ((Vector2(x / terrain.SIZE + 0.5, z / terrain.SIZE + 0.5) - centre) * zoom + Vector2(0.5, 0.5)) * size
 
 	func _paint() -> void:
 		var terrain = ui.player.terrain
@@ -490,8 +512,10 @@ class MapView extends Control:
 			_paint()
 		var world = ui.player.world
 		var font: Font = ThemeDB.fallback_font
-		var scale_m: float = size.x / ui.player.terrain.SIZE
-		draw_texture_rect(picture, Rect2(Vector2.ZERO, size), false)
+		var scale_m: float = size.x * zoom / ui.player.terrain.SIZE
+		# Where the whole map lies, some of it outside the view when drawn near.
+		var whole := Rect2((Vector2(0.5, 0.5) - centre * zoom) * size, size * zoom)
+		draw_texture_rect(picture, whole, false)
 
 		var mine: int = world.my_civ()
 		for civ in world.civ_public["civs"]:
@@ -516,7 +540,7 @@ class MapView extends Control:
 		# it. Towns are known to everybody.
 		if fog == null or fog_of != world.chart_version:
 			_paint_fog()
-		draw_texture_rect(fog, Rect2(Vector2.ZERO, size), false)
+		draw_texture_rect(fog, whole, false)
 
 		for town in world.towns:
 			var at: Vector2 = spot(town.position.x, town.position.z)

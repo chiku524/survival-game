@@ -5621,6 +5621,8 @@ func _server_tick(delta: float) -> void:
 	for id in bags.keys():
 		bags[id].time_left -= delta
 		if bags[id].time_left <= 0.0:
+			# Coins nobody came back for are gone for good.
+			count_coins("Left in bags that rotted", -int(bags[id].items.get("Coins", 0)))
 			cl_bag_remove.rpc(id)
 
 	civ.daily()
