@@ -865,7 +865,7 @@ func chat_send(text: String) -> void:
 				if not player.world.is_host:
 					player.show_message("Only whoever hosts this world can do that", 5.0)
 				elif rest.to_lower() in ["stop", "quit", "exit", ""]:
-					player.show_message("/admin players, say WORDS, kick NAME [WHY], ban NAME [WHY], unban NAME, bans, silence NAME, unsilence NAME, silenced, signs, reports, wipe NUMBER-OR-NAME, save. To stop hosting, leave from the menu", 12.0)
+					player.show_message("/admin players, coins, say WORDS, kick NAME [WHY], ban NAME [WHY], unban NAME, bans, silence NAME, unsilence NAME, silenced, signs, reports, wipe NUMBER-OR-NAME, save. To stop hosting, leave from the menu", 12.0)
 				else:
 					player.show_message(player.world.admin.command(rest), 12.0)
 				return

@@ -148,6 +148,23 @@ func command(line: String) -> String:
 		"save":
 			world.save_world()
 			return "Saved."
+		"coins":
+			# What has made coins and what has taken them out, since counting began.
+			var made: Array = []
+			var gone: Array = []
+			var net := 0
+			var names: Array = world.coin_flow.keys()
+			names.sort()
+			for what in names:
+				var n: int = int(world.coin_flow[what])
+				net += n
+				if n > 0:
+					made.append("%s %d" % [what, n])
+				else:
+					gone.append("%s %d" % [what, -n])
+			if names.is_empty():
+				return "No coins have been made or spent since counting began."
+			return "Made: %s. Gone for good: %s. On balance the world has %s %d coins. Coins players pay each other are not counted." % [", ".join(PackedStringArray(made)) if not made.is_empty() else "none", ", ".join(PackedStringArray(gone)) if not gone.is_empty() else "none", "gained" if net >= 0 else "lost", absi(net)]
 		"say":
 			if rest == "":
 				return "Say what? For example: say The server stops in five minutes"
@@ -275,4 +292,4 @@ func command(line: String) -> String:
 			return "%s has a new password. Tell them it, and only them." % account["name"]
 		"stop", "quit", "exit":
 			return ""
-	return "Commands: players, say WORDS, kick NAME [WHY], ban NAME [WHY], unban NAME, bans, silence NAME, unsilence NAME, silenced, signs, reports, wipe NUMBER-OR-NAME, password NAME NEW-PASSWORD, save, stop"
+	return "Commands: players, coins, say WORDS, kick NAME [WHY], ban NAME [WHY], unban NAME, bans, silence NAME, unsilence NAME, silenced, signs, reports, wipe NUMBER-OR-NAME, password NAME NEW-PASSWORD, save, stop"

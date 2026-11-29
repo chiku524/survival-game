@@ -183,7 +183,7 @@ func _make(part: String) -> Variant:
 			"version": VERSION, "day": world.day, "time": world.time_of_day, "age": world.age, "real": world.real_days, "cal": world.cal_hours(),
 			"raining": world.raining, "weather": world.weather, "weather_timer": world.weather_timer,
 			"next_structure_id": world.next_structure_id, "bags": dropped,
-			"offers": world.offers, "next_offer_id": world.next_offer_id, "last_price": world.last_price, "price_log": world.price_log,
+			"coin_flow": world.coin_flow, "offers": world.offers, "next_offer_id": world.next_offer_id, "last_price": world.last_price, "price_log": world.price_log,
 			"civs": world.civ.save(), "bans": world.admin.bans, "silenced": world.admin.silenced,
 		}
 	if part == "animals":
@@ -479,6 +479,7 @@ func _apply(head: Dictionary, characters: Dictionary, built: Array, stocks: Dict
 			node.show_crop()
 	world.next_structure_id = head["next_structure_id"]
 	world.offers = head.get("offers", {})
+	world.coin_flow = head.get("coin_flow", {})
 	world.next_offer_id = head.get("next_offer_id", 1)
 	world.last_price = head.get("last_price", {})
 	world.price_log = head.get("price_log", {})

@@ -723,6 +723,7 @@ Whoever runs a world with `server.cmd` types into its window and presses Enter:
 | `ban NAME [WHY]` | Keeps a player out: the name, the character, and the address they last joined from. Puts them out if they are playing |
 | `unban NAME` | Lets them back |
 | `bans` | Who is banned, and why |
+| `coins` | How many coins the towns, boards, and strongboxes have made, and how many rides, mending, rent, fees, upkeep, and wars have taken for good |
 | `silence NAME [WHY]` | Stops a character talking on any channel, sending a word to anybody, and writing on signs. They can still play. Kept with the world |
 | `unsilence NAME`, `silenced` | Lets them talk again; who is silenced |
 | `signs` | Every sign with writing on it: its number, who put it up, and the words |

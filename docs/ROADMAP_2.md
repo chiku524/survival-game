@@ -848,7 +848,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Nobody is seen to travel.** The player is in one town and then in the other, with a line of words. There is no ride, no wait, and nothing for others to see but someone gone.
 - **A lapsed second box is never emptied or charged for.** A player can rent for a week, fill both boxes, and leave the goods there for good; they only cannot add to them.
 - **The check that stops a player moving too fast** is given the new place by the server, as it is after dying. In the test with two players the rider was not put back, but tests are let move freely, so that says less than it seems.
-- **Nothing counts what has been spent,** so a host cannot see how many coins the sinks take out against how many the boards and stalls put in.
+- **What makes coins and what takes them is counted** from now on, and `coins` shows it to whoever runs the world. Not yet run. Coins lost in a bag that rots are not counted.
 - Not played by hand.
 
 **Built next, the exchange shows history:**

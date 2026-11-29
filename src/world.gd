@@ -328,6 +328,9 @@ var chart_version := 0
 ## Server: offers waiting at the exchange, by offer id. Each is
 ## {id, key, kind ("sell" or "buy"), item, amount, price}.
 var offers := {}
+## Server: coins that have come into the world (above nothing) and gone out
+## of it (below), by what for. Kept with the world; see `count_coins`.
+var coin_flow := {}
 var next_offer_id := 1
 ## Server: what each item last changed hands for.
 var last_price := {}
@@ -4468,7 +4471,16 @@ func _charge(peer: int, c: Dictionary, coins: int, what: String) -> bool:
 		_notice(peer, "%s costs %d coins. You have %d" % [what, coins, have])
 		return false
 	c["inventory"]["Coins"] = have - coins
+	count_coins("Rides" if what.begins_with("The ride") else ("Mending at the smith" if what.begins_with("Mending") else what), -coins)
 	return true
+
+
+## Server: note coins made from nothing (more than 0) or gone for good
+## (less), so whoever runs the world can see whether it fills or drains.
+## Coins passing between players are neither.
+func count_coins(what: String, coins: int) -> void:
+	if coins != 0:
+		coin_flow[what] = int(coin_flow.get(what, 0)) + coins
 
 
 ## How much weight a character's bank box holds today: more while the rent on
@@ -4712,6 +4724,7 @@ func _board_do(peer: int, c: Dictionary, town, key: String) -> void:
 
 func _job_paid(peer: int, town, coins: int) -> void:
 	_grant(peer, "Coins", coins)
+	count_coins("Town work", coins)
 	_notice(peer, "%s pays you %d coins" % [town.town_name, coins])
 
 
@@ -4859,6 +4872,7 @@ func _post_offer(peer: int, kind: String, item: String, amount: int, price: int)
 		var count: int = mini(left, best["amount"])
 		var coins: int = count * best["price"]
 		var paid: int = coins - int(ceil(coins * EXCHANGE_FEE))
+		count_coins("Exchange fee", paid - coins)
 		var other: Dictionary = characters[best["key"]]
 		if kind == "sell":
 			gained["Coins"] = int(gained.get("Coins", 0)) + paid
@@ -5132,6 +5146,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			if sold > 0:
 				inv[arg[0]] -= sold
 				_grant(peer, "Coins", sold * Items.value_of(arg[0]))
+				count_coins("Sold to a town", sold * Items.value_of(arg[0]))
 				_show_exchange(peer)
 		"offer":
 			# arg is ["sell" or "buy", item, how many, coins each].
@@ -5339,6 +5354,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 					for id in peer_key:
 						if id != peer:
 							chat_to(id, SAY_SERVER, "%s has found %s at %s" % [c["name"], relic.to_lower(), place.title])
+				count_coins("Found in strongboxes", int(loot.get("Coins", 0)))
 				_grant_all(peer, loot)
 				_xp(peer, "Foraging", Balance.PLACE_XP * Skills.TIER_XP[place.tier])
 				_notice(peer, "You search the strongbox at %s" % place.title if relic == "" else "Under everything else in the strongbox at %s: %s" % [place.title, relic.to_lower()])

@@ -69,6 +69,17 @@ hard to read against a bright sky, as the names are.
   check `Ui.hint` gives back a Label whose colour override takes. From a
   joined game too (`cl_room`).
 
+- **Coins made and gone are counted.** `coins` in the server's window (or
+  `/admin coins`) lists what has made coins (town work, selling to a
+  town, strongboxes) and what has taken them for good (rides, the
+  smith's mending, a second box, the exchange's fee, upkeep, declaring
+  war), with the balance. Kept with the world. Nothing was run. Add to
+  `spend`, `jobs`, `market`: do one of each and read `coin_flow`; and to
+  `saving`: it is read back. Not counted, and worth a look: coins left in
+  a bag that rots away, a treasury dropped when a civilization ends and
+  never picked up, the pay for kills if the board pays through another
+  path than `_job_paid`, and anything a test grants.
+
 ## Still never run or seen
 
 - A tell from somebody the hearer has muted; a tell with a name and no

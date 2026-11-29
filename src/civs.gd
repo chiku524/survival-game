@@ -543,6 +543,7 @@ func handle(peer: int, c: Dictionary, action: String, arg: Variant) -> void:
 			var cost: int = upkeep(level, _outposts(civ["id"]))
 			if civ["unpaid"] > 0 and civ["coins"] >= cost:
 				civ["coins"] -= cost
+				world.count_coins("Upkeep of civilizations", -cost)
 				civ["unpaid"] = 0
 				tell(civ["id"], "The upkeep of %s is paid and its land is protected" % civ["name"])
 		"civ_take":
@@ -606,6 +607,7 @@ func _relate(peer: int, civ: Dictionary, other: Dictionary, want: String) -> voi
 				world._notice(peer, "Declaring war costs %d coins from the treasury" % WAR_COST)
 				return
 			civ["coins"] -= WAR_COST
+			world.count_coins("Declaring war", -WAR_COST)
 			relations[k] = "war"
 			wars[k] = {"at": now_hours() + WAR_NOTICE_HOURS, "on": false}
 			asks.erase(out)
@@ -770,6 +772,7 @@ func daily() -> void:
 		var cost: int = upkeep(level_for(civ["points"]), _outposts(id))
 		if civ["coins"] >= cost:
 			civ["coins"] -= cost
+			world.count_coins("Upkeep of civilizations", -cost)
 			civ["unpaid"] = 0
 			tell(id, "%s paid %d coins in upkeep" % [civ["name"], cost])
 			continue
