@@ -87,6 +87,18 @@ func _run() -> void:
 	var short = await _join("Ro", "first-pass")
 	var silent = await _join("Wren", "")
 	print("TEST accounts: new=%s twin='%s' wrong='%s' back=%s wood=%d short='%s' no_password='%s'" % [first.inside, twin.away.left(24), wrong.away.left(14), back.inside, back.carried.get("Wood", 0), short.away.left(12), silent.away.left(25)])
+	# Robin changes the password: the old one must be known, and afterwards
+	# only the new one joins. Then it is put back for the rest of the test.
+	var refused: String = await _repass(back, "not-the-old", "second-pass")
+	var changed: String = await _repass(back, "first-pass", "second-pass")
+	_leave(back)
+	await get_tree().create_timer(1.0).timeout
+	var stale = await _join("Robin", "first-pass")
+	back = await _join("Robin", "second-pass")
+	var restored: String = await _repass(back, "second-pass", "first-pass")
+	print("TEST changed: wrong old '%s'; right old '%s'; then the old one '%s' and the new one in=%s; put back '%s'" % [refused.left(36), changed.left(24), stale.away.left(14), back.inside, restored.left(24)])
+	# A game that connects and says nothing is dropped.
+	print("TEST silent: %s" % [await _silent()])
 	# Eight wrong passwords shut the name for a while, even to the right one.
 	_leave(back)
 	await get_tree().create_timer(1.0).timeout
@@ -95,6 +107,39 @@ func _run() -> void:
 	var shut = await _join("Robin", "first-pass")
 	print("TEST guessing: after_eight='%s'" % shut.away.left(24))
 	get_tree().quit()
+
+
+## Have a player who is in change their password, and say what they are told.
+func _repass(bot: Node, old: String, new: String) -> String:
+	bot.noted = ""
+	bot.repass_words = [old, new]
+	bot.srv_repass_ask.rpc_id(1)
+	for wait in 100:
+		if bot.noted != "":
+			break
+		await get_tree().create_timer(0.1).timeout
+	return bot.noted
+
+
+## Connect and never say who we are: [connected at first, still connected
+## after the server's wait is over].
+func _silent() -> Array:
+	made += 1
+	var holder := Node.new()
+	holder.name = "S%d" % made
+	add_child(holder)
+	var api := SceneMultiplayer.new()
+	get_tree().set_multiplayer(api, holder.get_path())
+	var peer := ENetMultiplayerPeer.new()
+	peer.create_client("127.0.0.1", port)
+	api.multiplayer_peer = peer
+	for wait in 30:
+		if peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+			break
+		await get_tree().create_timer(0.1).timeout
+	var was: bool = peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+	await get_tree().create_timer(8.0).timeout
+	return [was, peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED]
 
 
 ## Join as one more player and wait to be let in or turned away.

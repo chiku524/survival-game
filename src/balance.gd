@@ -298,6 +298,8 @@ const WEATHER_MOST := 0.5
 const WEATHER_MEND_FROM := 0.05
 ## How far round a player mending everything at once reaches.
 const MEND_ALL_REACH := 12.0
+## How long a game that has connected has to say who it is and be let in.
+const JOIN_SECONDS := 90.0
 ## A table: how close counts as eating at it, how much more food fills
 ## there, and how much longer a dish helps.
 const TABLE_REACH := 5.0

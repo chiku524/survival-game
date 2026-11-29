@@ -284,6 +284,8 @@ var pending := {}
 var repass := {}
 ## This game: the old and new passwords typed, until the server asks.
 var repass_words: Array = []
+## Server: how long a game that has connected has to be let in.
+var join_seconds: float = Balance.JOIN_SECONDS
 ## What this game answers with when a world asks whose name this is.
 var password := ""
 ## The server would not let this game in.
@@ -555,6 +557,8 @@ func _ready() -> void:
 			test_house = true
 		elif arg.begins_with("--password="):
 			password = arg.trim_prefix("--password=")
+		elif arg.begins_with("--join-seconds="):
+			join_seconds = clampf(float(arg.trim_prefix("--join-seconds=")), 2.0, 600.0)
 		elif arg == "--test-saving":
 			test_saving = 1
 		elif arg == "--test-saving-again":
@@ -708,6 +712,7 @@ func _ready() -> void:
 	add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	multiplayer.peer_connected.connect(_on_peer_connected)
 	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_prices or test_party or test_works or test_siege or test_ranks or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
 	strict_moves = not allow_tests
@@ -5685,6 +5690,18 @@ func _ensure_remote(id: int) -> Node3D:
 	avatar.hold(shown.get(id, ""))
 	remote_players[id] = avatar
 	return avatar
+
+
+## Server: a game that connects has a while to say who it is and be let in.
+## One that does not is dropped, so that it cannot sit and listen.
+func _on_peer_connected(id: int) -> void:
+	if not multiplayer.is_server():
+		return
+	await get_tree().create_timer(join_seconds).timeout
+	if id in multiplayer.get_peers() and not peer_key.has(id):
+		admin.note("%s connected and was not let in within %d seconds, and was dropped" % [admin.address_of(id), int(join_seconds)])
+		pending.erase(id)
+		multiplayer.multiplayer_peer.disconnect_peer(id)
 
 
 func _on_peer_disconnected(id: int) -> void:

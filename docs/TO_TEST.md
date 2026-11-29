@@ -5,45 +5,34 @@ entry once a pass has covered it.
 
 ## Last pass
 
-59 of 61 passed in the full run. `worlds` failed in it and alone once, then
-passed alone twice; why is not known. `raft` fails alone, and fails the same
-way on the commit where all 61 last passed: swimming covers 13.5 m in 4 s
-where the test allows up to 12.9. **That one is open** and not from these
-changes; it may be the machine.
+All 61 tests passed, `raft` and `worlds` among them. `raft` failed alone in
+the pass before, on old code as well as new, and passes now with nothing
+changed that touches it: it depends on the machine at the time, and why is
+not known.
 
-The pass found that the site-preview change did not compile (a variable
-named twice in one function), so no game could start from the two commits
-before the fix.
+Checks added and passing, all in `accounts`: a wrong old password changes
+nothing; the right one changes it, after which the old is refused and the
+new joins; a name typed in small letters works; and a connection that says
+nothing is dropped (the test server waits 5 seconds, a real one 90).
 
-Checks added and passing: a player killed just after a blow falls facing it
-(`death`); mending everything near with too little, with plenty, and again
-(`house`).
+Seen in a screenshot: the exchange with its search box, and carried goods
+first in the list.
 
 ## Since the last pass
 
-- **Finding goods at the exchange.** A box above the list narrows it by
-  name as letters are typed, and the list now puts what the player carries
-  first, then goods somebody is offering or asking for, then the rest. Run
-  `market` and `prices` (they may read the list by position, which has
-  changed) and **look at the window in a screenshot.** Typing in the box
-  was never done; check that the letters do not also move the player or
-  open other windows, and that a name matching nothing shows the line
-  saying so.
-- **Changing your own password** (network version 32). `/password OLD NEW`
-  in the talk box, on a world that keeps accounts. Nothing of this was run.
-  Extend `accounts`: the right old password changes it and the new one
-  joins next time while the old is refused; a wrong old password changes
-  nothing and counts as a miss; a new one under six letters is refused in
-  the game; a world with no accounts says so. Check the typed line does
-  not appear in the talk shown to anyone, and that a name typed with
-  capitals still works (the proof is made with the name in small letters).
-- **Room left in the wilds** is now told at every tenth piece (50, 40, 30,
-  20, 10 left) as well as the last few. Run `wilds`.
+Nothing yet.
 
 ## Still never run or seen
 
-- A site's preview as the finished work: `works` passes, but nothing takes
-  a picture of a ghost, and nobody has looked at one.
+- Typing in the exchange's search box, and a name that matches nothing.
+- The word on room left in the wilds at 50, 40, 30, and 20: `wilds` passes
+  but builds too few pieces to reach them.
+- `/password OLD NEW` typed into the talk box: the test asks the server
+  directly. A new password under six letters, and a world with no accounts.
+- A slow machine taking more than 90 seconds to build the world before it
+  joins, which would now be dropped.
+- A site's preview as the finished work: nothing takes a picture of a
+  ghost, and nobody has looked at one.
 - A ram at a roofed house striking the wall and not the floor.
 - A catapult's stone landing on an animal.
 - The message about a rod that holds an angler back.
