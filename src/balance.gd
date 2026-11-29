@@ -296,6 +296,8 @@ const WEATHER_WOOD_DAYS := 20.0
 const WEATHER_STONE_DAYS := 100.0
 const WEATHER_MOST := 0.5
 const WEATHER_MEND_FROM := 0.05
+## How far round a player mending everything at once reaches.
+const MEND_ALL_REACH := 12.0
 ## A table: how close counts as eating at it, how much more food fills
 ## there, and how much longer a dish helps.
 const TABLE_REACH := 5.0

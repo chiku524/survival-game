@@ -122,6 +122,8 @@ var fallen := 0
 ## Server: where the last blow on each player came from, and when, so that
 ## one who is killed falls away from it.
 var struck := {}
+## Server: when each player was last told their rod holds them back.
+var rod_told := {}
 ## How much colder the last two regions are than anywhere else.
 const REGION_COLD := Balance.REGION_COLD
 
@@ -3747,6 +3749,40 @@ func _back_from(c: Dictionary, kind: String) -> Dictionary:
 	return back
 
 
+## Server: a player mends every weathered piece near them that they carry
+## the materials for, the worst first.
+func _mend_all(peer: int, c: Dictionary, at: Vector3) -> void:
+	var today: int = cal_day()
+	var inv: Dictionary = c["inventory"]
+	var worn: Array = []
+	for node in structures.values():
+		if node.position.distance_to(at) <= Balance.MEND_ALL_REACH and node.weathered(today) >= Balance.WEATHER_MEND_FROM:
+			worn.append(node)
+	if worn.is_empty():
+		_notice(peer, "Nothing within %d m needs mending" % int(Balance.MEND_ALL_REACH))
+		return
+	worn.sort_custom(func(a, b): return a.weathered(today) > b.weathered(today))
+	var done := 0
+	var spent := 0
+	for node in worn:
+		var needs: Dictionary = node.mend_cost(today)
+		if not Items.can_afford(inv, needs):
+			continue
+		Items.pay(inv, needs)
+		for item in needs:
+			spent += int(needs[item])
+		cl_mended.rpc(node.id, today)
+		done += 1
+	if done > 0:
+		_push_inventory(peer)
+		_xp(peer, "Building", spent * Balance.BUILD_XP_EACH)
+	var left: int = worn.size() - done
+	if done == 0:
+		_notice(peer, "You do not carry what the weathered piece here needs" if left == 1 else "You do not carry what any of the %d weathered pieces here needs" % left)
+	else:
+		_notice(peer, "Mended %d piece%s%s" % [done, "" if done == 1 else "s", "" if left == 0 else "; %d more need%s materials you do not carry" % [left, "s" if left == 1 else ""]])
+
+
 @rpc("authority", "call_local", "reliable")
 func cl_mended(id: int, on_day: int) -> void:
 	if structures.has(id):
@@ -5101,6 +5137,10 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				# Half the time the best fish this angler and this rod can land,
 				# else a lesser one.
 				var top: int = fish_top(c)
+				# Told now and then, or nobody learns why the fish are no better.
+				if Skills.tier_for(Skills.level_of(c["skills"], "Fishing")) > top and Time.get_ticks_msec() - int(rod_told.get(peer, -10000000)) > 600000:
+					rod_told[peer] = Time.get_ticks_msec()
+					_notice(peer, "You could land better fish than this rod will hold. A better rod is made at a workbench")
 				_wear(peer, rod)
 				_push_inventory(peer)
 				var tier: int = top if live_rng.randf() < 0.5 else live_rng.randi_range(1, top)
@@ -5175,6 +5215,8 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		"mend":
 			if typeof(arg) == TYPE_INT and structures.has(arg) and pos.distance_to(structures[arg].position) < MAX_BUILD_DISTANCE + 3.0:
 				_mend(peer, c, structures[arg])
+		"mend_all":
+			_mend_all(peer, c, pos)
 		"door", "door_lock":
 			if typeof(arg) == TYPE_INT and structures.has(arg) and structures[arg].kind in StructureScript.DOORS and pos.distance_to(structures[arg].position) < 8.0:
 				_use_door(peer, c, structures[arg], action == "door_lock")
@@ -5578,6 +5620,7 @@ func _ensure_remote(id: int) -> Node3D:
 
 func _on_peer_disconnected(id: int) -> void:
 	struck.erase(id)
+	rod_told.erase(id)
 	if remote_players.has(id):
 		player.show_message("%s left" % player_names.get(id, "A player"))
 		remote_players[id].queue_free()

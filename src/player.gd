@@ -269,7 +269,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					_demolish()
 			"mend":
 				var worn: Dictionary = _aim(AIM_REACH) if captured and build_kind == "" else {}
-				if not worn.is_empty() and worn["collider"].has_method("structure_kind"):
+				if captured and build_kind == "" and Input.is_key_pressed(KEY_SHIFT):
+					# With Shift, everything weathered round about.
+					world.request("mend_all")
+				elif not worn.is_empty() and worn["collider"].has_method("structure_kind"):
 					world.request("mend", worn["collider"].id)
 			"trade":
 				if captured:
@@ -678,7 +681,7 @@ func _update_prompt() -> void:
 				prompt += "   (%d%% sound)" % ceili(whole / obj.max_health() * 100.0)
 			var into: String = StructureScript.REBUILT.get(obj.structure_kind(), "")
 			if obj.weathered(today) >= Balance.WEATHER_MEND_FROM:
-				prompt += "\n[B] Mend the weathering (%s)" % Items.cost_text(obj.mend_cost(today))
+				prompt += "\n[B] Mend the weathering (%s)   with Shift, all within %d m" % [Items.cost_text(obj.mend_cost(today)), int(Balance.MEND_ALL_REACH)]
 			elif into != "" and mine and Skills.level_of(skills, "Building") >= StructureScript.level_for(into):
 				prompt += "\n[B] Rebuild as %s %s (%s)" % ["an" if into == "irondoor" else "a", StructureScript.PIECES[into]["name"].to_lower(), Items.cost_text(StructureScript.PIECES[into]["cost"])]
 			return

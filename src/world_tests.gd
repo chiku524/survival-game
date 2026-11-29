@@ -3669,6 +3669,7 @@ func _test_death(shot_path: String = "") -> void:
 	await get_tree().create_timer(0.3).timeout
 
 	var fell_at: Vector3 = player.global_position
+	struck[1] = [fell_at + Vector3(4.0, 0.0, 0.0), Time.get_ticks_msec()]
 	request("test_die")
 	await get_tree().create_timer(0.3).timeout
 	if shot_path != "":
@@ -3681,6 +3682,7 @@ func _test_death(shot_path: String = "") -> void:
 		player.global_position = home
 	await get_tree().create_timer(0.6).timeout
 	var bodies: Array = get_children().filter(func(n): return n is Node3D and n.get_script() == RemotePlayerScript and n.own)
+	print("TEST fell from a blow: facing it, yaw %.2f" % (bodies[-1].rotation.y if bodies.size() > 0 else 9.0))
 	print("TEST fell: seen=%d bodies=%d lying=%s on the ground=%s" % [fallen, bodies.size(), bodies.size() > 0 and absf(bodies[-1].rotation.x - PI * 0.5) < 0.05, bodies.size() > 0 and absf(bodies[-1].position.y - terrain.height_at(fell_at.x, fell_at.z)) < 0.5])
 	print("TEST died: kept=%s bags=%d back_at_start=%s message='%s'" % [player.inventory, bags.size(), player.global_position.distance_to(fell_at) > 5.0 or fell_at.distance_to(_spawn_for(multiplayer.get_unique_id())) < 5.0, player.message])
 	var bag = bags.values()[0]
@@ -5039,5 +5041,22 @@ func _test_house(shot_path: String) -> void:
 		player.look_at_point(board.position + Vector3(0.0, 1.3, 0.0))
 		await get_tree().create_timer(0.6).timeout
 		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-sign.png"))
+	var worn := func() -> int:
+		return structures.values().filter(func(piece): return piece.weathered(cal_day()) >= Balance.WEATHER_MEND_FROM and piece.position.distance_to(player.global_position) <= Balance.MEND_ALL_REACH).size()
+	var worn_before: int = worn.call()
+	request("test_set", {"Wood": 2})
+	await get_tree().create_timer(0.3).timeout
+	request("mend_all")
+	await get_tree().create_timer(0.4).timeout
+	var some: String = player.message
+	var worn_between: int = worn.call()
+	request("test_set", {"Wood": 400, "Stone": 400, "Iron Bar": 40})
+	await get_tree().create_timer(0.3).timeout
+	request("mend_all")
+	await get_tree().create_timer(0.4).timeout
+	var all_said: String = player.message
+	request("mend_all")
+	await get_tree().create_timer(0.4).timeout
+	print("TEST mended all: %d weathered; with 2 wood '%s' leaving %d; with plenty '%s' leaving %d; again '%s'" % [worn_before, some, worn_between, all_said, worn.call(), player.message])
 	print("TEST taking apart: a stone wall gave %d; wood back from a wall at level %d: %d; from a floor at level %d: %d" % [stone_xp, was, skilled, Skills.level_of(player.skills, "Building"), floor_back])
 	get_tree().quit()

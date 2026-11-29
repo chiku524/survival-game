@@ -1052,6 +1052,8 @@ The plan above was for each game to send its keys and the server to do the walki
 - **A ledger of the treasury.** The last twelve takings are kept with the day and the name, and the panel shows the latest three to every member.
 - **Banners differ.** A design another civilization flies on the same colour is refused, as is a change of colour into such a clash. The buttons pass over designs that are taken, and go back with Shift held.
 - The network version is 31.
+- **Mending everything near:** Shift with the mend key mends every weathered piece within 12 m that the player can pay for. Not yet run.
+- **An angler is told when the rod holds them back,** at most once in ten minutes. Not yet run.
 - **A ram goes for the wall:** a floor, roof, or stair within reach is struck only when nothing else is. Not yet run.
 - **A catapult's stone hurts animals** where it lands, wild ones and an enemy's tame ones. Not yet run.
 - **A site's preview is the finished work,** so a wall or gate can be lined up before it is staked. Not yet run.
