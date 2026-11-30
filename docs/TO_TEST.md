@@ -49,6 +49,15 @@ Checks added and passing:
   that must follow, and that words said nearby or in a tell are not
   reportable (they are not kept).
 
+- **One's own words show over one's own head** in third person, as
+  others' do. The server now sends the speaker their own words too.
+  Nothing was run and it has not been seen. Run `talk` and `admin`. Add
+  to `talk`: after speaking aloud `player.figure.words.text` is the
+  line, and take a picture in third person. Check the height (2.3 over
+  the feet, with no name under it), that it does not show in first
+  person, and that the code after `_make_words()` in `setup` still
+  runs for other players (the label's making was split in two).
+
 ## Still never run or seen
 
 - The party's list on the screen: its words are checked, and nobody has

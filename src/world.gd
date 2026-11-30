@@ -2319,7 +2319,7 @@ func _say(peer: int, c: Dictionary, pos: Vector3, channel: int, wanted: String) 
 		else:
 			cl_said.rpc_id(id, channel, c["name"], text)
 		# Words said aloud are seen over the head of whoever said them.
-		if channel == SAY_NEAR and id != peer:
+		if channel == SAY_NEAR:
 			if _is_local(id):
 				cl_spoke(peer, text)
 			else:
@@ -2353,7 +2353,10 @@ func cl_room(standing: int, most: int) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func cl_spoke(id: int, text: String) -> void:
-	if remote_players.has(id):
+	if id == multiplayer.get_unique_id():
+		# One's own words, over one's own head: seen in third person only.
+		player.figure.say(text)
+	elif remote_players.has(id):
 		remote_players[id].say(text)
 
 

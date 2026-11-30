@@ -73,6 +73,8 @@ func setup(id: int, player_name: String, mine: bool = false, bare: bool = false)
 	body.add_child(shape)
 	add_child(body)
 	if bare:
+		# One's own body has no name over it, but what one says shows.
+		_make_words()
 		return
 
 	label = Label3D.new()
@@ -83,6 +85,10 @@ func setup(id: int, player_name: String, mine: bool = false, bare: bool = false)
 	label.outline_size = 14
 	add_child(label)
 	set_player_name(player_name)
+	_make_words()
+
+
+func _make_words() -> void:
 	words = Label3D.new()
 	words.position.y = 2.5
 	words.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -245,6 +251,12 @@ func lose() -> void:
 ## Show what this player has just said aloud, over the name, for a while.
 func say(text: String) -> void:
 	if words == null:
+		return
+	if label == null:
+		words.text = text if text.length() <= Balance.SPOKEN_LETTERS else text.left(Balance.SPOKEN_LETTERS - 1) + "…"
+		words.position.y = 2.3
+		words.visible = true
+		words_left = Balance.SPOKEN_SECONDS
 		return
 	words.text = text if text.length() <= Balance.SPOKEN_LETTERS else text.left(Balance.SPOKEN_LETTERS - 1) + "…"
 	# Clear of the name, which is two lines for somebody in a civilization.
