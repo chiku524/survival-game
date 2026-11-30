@@ -878,7 +878,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Friends are on the map** wherever they are, in green. The server now tells each player where their civilization, their friends, and their party are, and why each is shown; before, it told only civilizations.
 - **A window, on O,** lists friends with where each is (town or region, distance, and direction), those who have asked, the party, and anyone who has asked you into one. While open it asks again every two seconds.
 - **Parties of up to five.** Anyone here can be asked. They are held by key in the server's memory, so someone who drops and comes back is still in theirs.
-- **Shared experience:** when one of a party earns experience, each of the others within 60 m has 30% of it in the same skill. The earner keeps all of theirs. Crafting, Cooking, and Building are left out, so nobody is levelled by standing beside a bench.
+- **Shared experience:** when one of a party earns experience, each of the others within 60 m who has lately earned some of their own has 30% of it in the same skill. The earner keeps all of theirs. Crafting, Cooking, and Building are left out, so nobody is levelled by standing beside a bench.
 - **Shared hunts:** a kill counts towards the notice-board hunts of those of the party within 60 m.
 - **A party channel** where players talk, `/p`, and commands for all of it: `/friend`, `/unfriend`, `/party`, `/join`, `/leave`.
 - **Someone who has muted you is not told** when you ask to be their friend or ask them into a party, and you are not told that they were not.
@@ -889,7 +889,7 @@ The plan above was for each game to send its keys and the server to do the walki
 **Known gaps in these:**
 
 - **Shared experience is new experience.** A full party working side by side earns 2.2 times what the same five would apart. Whether that is too much was not played.
-- **Someone standing idle near a party earns from it.** Nothing asks that they did anything, only that they are within 60 m.
+- **Someone standing idle near a party earns nothing from it:** a share goes only to those who earned experience of their own in the last five minutes (not yet run). Hunts are still shared with anyone near.
 - **Players are found by name, and two players may have the same name.** Then the first one found is meant. In the test both players are called "Player".
 - **A friend can only be made while both are playing.** Friends who are playing are told when one arrives or leaves.
 - **Friends are of one world.** They are on the character, and a character is of one server.

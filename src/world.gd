@@ -4185,11 +4185,20 @@ func _wear(peer: int, item: String) -> void:
 ## near have a share of it too, which costs the earner nothing.
 func _xp(peer: int, skill: String, amount: float) -> void:
 	_xp_one(peer, skill, amount)
+	var now: int = Time.get_ticks_msec()
+	earned_at[peer] = now
 	var share: float = amount * Balance.PARTY_SHARE
 	if roundi(share) < 1 or skill in Balance.PARTY_NOT_SHARED:
 		return
 	for id in social.near(peer, Balance.PARTY_REACH):
-		_xp_one(id, skill, share)
+		# A share is for those who are at work themselves: what is shared
+		# with somebody does not count as their earning it.
+		if earned_at.has(id) and now - int(earned_at[id]) <= int(Balance.PARTY_IDLE_SECONDS * 1000.0):
+			_xp_one(id, skill, share)
+
+
+## Server: when each player last earned experience by their own doing.
+var earned_at := {}
 
 
 ## Server: experience for one player alone.
@@ -5974,6 +5983,7 @@ func _on_peer_disconnected(id: int) -> void:
 		admin.put_backs.erase(id)
 		friend_sent.erase(id)
 		torch_time.erase(id)
+		earned_at.erase(id)
 		if trades.has(id):
 			_end_trade(id, "The trade was called off")
 		trade_asks.erase(id)

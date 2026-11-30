@@ -548,6 +548,13 @@ func _test_party(shot_path: String) -> void:
 	await until.call(7.6)
 	if is_host:
 		_char(other)["jobs"] = {"Southport": {"test": {"what": CreatureScript.Kind.WOLF, "have": 0, "need": 3}}}
+		# Somebody who has done nothing has no share; once they have
+		# earned something of their own they do.
+		_xp(1, "Foraging", 100.0)
+		var idle: int = skill.call(other, "Foraging")
+		_xp(other, "Foraging", 5.0)
+		_xp(1, "Foraging", 100.0)
+		print("TEST idle: standing by, the other had %d of 100 Foraging; having earned 5, they have %d and the earner %d" % [idle, skill.call(other, "Foraging"), skill.call(1, "Foraging")])
 		_xp(1, "Hunting", 100.0)
 		_xp(1, "Crafting", 100.0)
 		_xp(1, "Combat", 1.0)

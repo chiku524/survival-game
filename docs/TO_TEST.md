@@ -58,6 +58,16 @@ Checks added and passing:
   person, and that the code after `_make_words()` in `setup` still
   runs for other players (the label's making was split in two).
 
+- **Somebody standing by has no share of a party's experience:** only
+  those who have earned some of their own in the last five minutes do.
+  What is shared with them does not count. Nothing was run. Run `party`
+  (a check is written into it: 0 of 100 while idle, then 35 after
+  earning 5, and the earner 202 having had a share of the 5... which is
+  1.5 and rounds to 2). If the earner shows 200 or 201 the rounding
+  went the other way and the expectation is wrong, not the rule. Also
+  run `hunt`, `beasts`, `pack`. Hunts are still shared with those near
+  whether or not they are at work.
+
 ## Still never run or seen
 
 - The party's list on the screen: its words are checked, and nobody has

@@ -341,6 +341,9 @@ const PARTY_MOST := 5
 ## Those of a party within this many metres of whoever earns experience have
 ## this share of it as well, in every skill but these.
 const PARTY_REACH := 60.0
+## Only those who have earned experience of their own within this many
+## seconds have a share: standing by is not taking part.
+const PARTY_IDLE_SECONDS := 300.0
 const PARTY_SHARE := 0.3
 const PARTY_NOT_SHARED := ["Crafting", "Cooking", "Building"]
 ## Jobs on a town's notice board: what the town pays over the exchange's
