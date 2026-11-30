@@ -25,7 +25,16 @@ Checks added and passing:
 
 ## Since the last pass
 
-Nothing yet.
+- **Hunts in hand are listed at the top left,** under the party: "Hunts"
+  and a line each ("wolves for Southport, 1 of 3"). The server tells
+  the game when a hunt is taken, a kill counts, one is paid, and two
+  seconds after coming in. Nothing was run and it has not been seen.
+  Run `jobs`, `party`, `hunt`, `ride` and `admin` (a new message to
+  every game; stand-ins have its match). Add to `jobs`:
+  `hud.hunt_label.text` after taking, after a kill, done, and hidden
+  once paid; and to `party` the same on the client's side. Check the
+  timer in `_enter` does no harm when somebody leaves within two
+  seconds, and that the host's own list is there after loading a save.
 
 ## Still never run or seen
 

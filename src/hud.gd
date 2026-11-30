@@ -28,6 +28,8 @@ var place_label: Label
 ## Under it: who is in the party, and how far off and which way each is.
 var party_label: Label
 var party_next := 0.0
+## And under that the hunts in hand, as the server last told them.
+var hunt_label: Label
 var weight_label: Label
 var meal_label: Label
 var weight_bar: ProgressBar
@@ -131,6 +133,8 @@ func _ready() -> void:
 	party_label = Ui.hint(where, "")
 	party_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.35))
 	party_label.visible = false
+	hunt_label = Ui.hint(where, "")
+	hunt_label.visible = false
 
 	# Top right: what is carried, and how heavy it is.
 	var pack := _card(root, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_BEGIN)
@@ -280,6 +284,12 @@ func party_lines() -> String:
 	if lines.is_empty():
 		return ""
 	return "Party\n" + "\n".join(lines)
+
+
+## The server says what hunts are in hand: a line each, or none.
+func set_hunts(lines: Array) -> void:
+	hunt_label.text = "Hunts\n" + "\n".join(PackedStringArray(lines))
+	hunt_label.visible = not lines.is_empty()
 
 
 func set_clock(day: int, time_of_day: float, status: String, season: String = "") -> void:

@@ -4238,6 +4238,9 @@ func _enter(peer: int, player_name: String, key: String) -> Dictionary:
 		var town: int = 0 if allow_tests else starters[(characters.size() - 1) % starters.size()]
 		c["spawn"] = _spawn_for(peer, town)
 	c["name"] = player_name
+	# Once their game is ready for it, it is told of the hunts they hold.
+	if c.has("jobs"):
+		get_tree().create_timer(2.0).timeout.connect(func(): _push_hunts(peer))
 	if not c.has("skills"):
 		c["skills"] = {}
 	for part in ["wear", "bank", "bank_wear", "collect"]:
@@ -4763,10 +4766,41 @@ func _board_do(peer: int, c: Dictionary, town, key: String) -> void:
 			held[key] = {"what": job["what"], "need": job["need"], "have": 0, "pay": job["pay"], "text": job["text"]}
 			book[1].append(key)
 			_notice(peer, "%s. Come back here to be paid" % job["text"])
+			_push_hunts(peer)
 		return
 
 
+## Server: the hunts a character has in hand, a line each.
+func _hunt_lines(c: Dictionary) -> Array:
+	var lines: Array = []
+	for title in c.get("jobs", {}):
+		for key in c["jobs"][title]:
+			var job: Dictionary = c["jobs"][title][key]
+			var many: String = Jobs.MANY[job["what"]] if int(job["what"]) < Jobs.MANY.size() else "animals"
+			lines.append("%s for %s, %s" % [many, title, "done: go and be paid" if job["have"] >= job["need"] else "%d of %d" % [job["have"], job["need"]]])
+	return lines
+
+
+## Server: a player's game is told what hunts they have in hand, to show at
+## the edge of the screen: when one is taken, counts a kill, or is paid.
+func _push_hunts(peer: int) -> void:
+	var c = _char(peer)
+	if c == null:
+		return
+	if _is_local(peer):
+		if hud != null:
+			hud.set_hunts(_hunt_lines(c))
+	else:
+		cl_hunts.rpc_id(peer, PackedStringArray(_hunt_lines(c)))
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_hunts(lines: PackedStringArray) -> void:
+	hud.set_hunts(Array(lines))
+
+
 func _job_paid(peer: int, town, coins: int) -> void:
+	_push_hunts(peer)
 	_grant(peer, "Coins", coins)
 	count_coins("Town work", coins)
 	_notice(peer, "%s pays you %d coins" % [town.town_name, coins])
@@ -4795,6 +4829,7 @@ func _job_kill(peer: int, kind: int) -> void:
 					_notice(peer, "That is the last of them. The board at %s will pay you" % title)
 				else:
 					_notice(peer, "%d of %d for the board at %s" % [job["have"], job["need"], title])
+				_push_hunts(peer)
 
 
 # --- The exchange (server) --------------------------------------------------
@@ -5458,12 +5493,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			_mend_all(peer, c, pos)
 		"hunts":
 			# What has been taken from the boards and how each stands.
-			var lines: Array = []
-			for title in c.get("jobs", {}):
-				for key in c["jobs"][title]:
-					var job: Dictionary = c["jobs"][title][key]
-					var many: String = Jobs.MANY[job["what"]] if int(job["what"]) < Jobs.MANY.size() else "animals"
-					lines.append("%s for %s, %s" % [many, title, "done: go and be paid" if job["have"] >= job["need"] else "%d of %d" % [job["have"], job["need"]]])
+			var lines: Array = _hunt_lines(c)
 			_notice(peer, "You have no hunt in hand. A town's notice board gives them" if lines.is_empty() else "In hand: %s" % "; ".join(PackedStringArray(lines)))
 		"wild_room_ask":
 			# The same, for the build menu, with no words.
