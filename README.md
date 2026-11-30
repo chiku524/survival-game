@@ -639,7 +639,7 @@ Press **Enter**, type, and press **Enter** again. **Esc** puts the box away with
 | **World:** everyone playing | Begin it with `/w` | Amber |
 
 - The choice stays until you change it, and the button beside the box shows it; clicking the button changes it too.
-- **`/report`**, typed while standing beside a sign, tells whoever runs the world what is written on it. **`/hunts`** lists the hunts you have taken from notice boards and how each stands; they are also listed at the top left of the screen. **`/room`** says how many more pieces you can build in the wilds; the build menu shows the same over its list.
+- **`/report`**, typed while standing beside a sign, tells whoever runs the world what is written on it; **`/report NAME`** reports what that player has lately said to the world or your civilization. **`/hunts`** lists the hunts you have taken from notice boards and how each stands; they are also listed at the top left of the screen. **`/room`** says how many more pieces you can build in the wilds; the build menu shows the same over its list.
 - **`/a`** speaks to your civilization and its allies together.
 - **Reading back:** with the box open, **Page Up** and **Page Down** go through the last 200 lines. Words said nearby also show over the speaker's head for a few seconds.
 - **`/tell NAME WORDS`** says something to one player who is here, and only the two of you see it. Whoever runs the world has it in the server's log, as with everything said.
@@ -728,7 +728,7 @@ Whoever runs a world with `server.cmd` types into its window and presses Enter:
 | `filter WORD`, `unfilter WORD`, `filter` | Strikes a word out of everything said, told, and written on signs from then on (it shows as stars); takes one off; lists them. Whole words only, and the list starts empty |
 | `unsilence NAME`, `silenced` | Lets them talk again; who is silenced |
 | `signs` | Every sign with writing on it: its number, who put it up, and the words |
-| `reports` | The signs players have reported with `/report` that still read the same |
+| `reports` | The signs players have reported with `/report` that still read the same, and what was said that players have reported |
 | `wipe NUMBER` or `wipe NAME` | Blanks that sign, or every sign that player put up. The boards stand |
 | `password NAME NEW-PASSWORD` | Gives an account a new password, for a player who has forgotten theirs. Tell them it some other way |
 | `save` | Writes everything now |

@@ -36,6 +36,19 @@ Checks added and passing:
   timer in `_enter` does no harm when somebody leaves within two
   seconds, and that the host's own list is there after loading a save.
 
+- **Talk can be reported:** `/report NAME`, where NAME has lately said
+  something to the world or to the reporter's civilization, reports
+  their last five such lines; whoever runs the world reads them with
+  `reports` and they go in the log. Anything else after `/report` is
+  still the reason for reporting a sign. Nothing was run. Run `house`
+  and `admin`. Add to `admin`: Bea says two lines to the world, Ann
+  reports "bea of the hill" and is answered, again and is told she has
+  already, `reports` lists them after "No sign stands reported.", and
+  reporting oneself or a name that has said nothing falls through to
+  the sign's message. Check a `return` inside `_do` there skips nothing
+  that must follow, and that words said nearby or in a tell are not
+  reportable (they are not kept).
+
 ## Still never run or seen
 
 - The party's list on the screen: its words are checked, and nobody has

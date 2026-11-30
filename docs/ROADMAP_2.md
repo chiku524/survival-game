@@ -764,7 +764,7 @@ The plan above was for each game to send its keys and the server to do the walki
 **Known gaps in these:**
 
 - **Whoever runs a world can strike words out** (`filter WORD`): they show as stars in talk, tells, and on signs. The list starts empty, matches whole words only, and does not cover names.
-- **Whoever runs the world can silence a player** (`silence NAME`): no talking, no word to anybody, no writing on signs, kept with the world. Signs can be reported; talk cannot, and there is no way to mute everybody new.
+- **Whoever runs the world can silence a player** (`silence NAME`): no talking, no word to anybody, no writing on signs, kept with the world. Signs can be reported, and so can what somebody lately said to the world or one's civilization (`/report NAME`, not yet run); words said nearby or in a tell cannot. There is no way to mute everybody new.
 - **Muting is by name,** of somebody playing or of anybody who has played here. Two players of one name (a world without accounts allows it) cannot be told apart, and the first found is the one muted.
 - **Words said aloud show over the speaker's head** for five seconds, to those near enough to hear. They are pale against a bright sky. One's own words are not shown over one's own head in third person.
 - **The whole world is one room.** With a great many players the world channel will be a flood; there is no channel for a region or a town. `/tell NAME WORDS` is a word to one player who is here; it is written to the server's log like everything said.

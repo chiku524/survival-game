@@ -24,6 +24,9 @@ var log_path := ""
 ## Signs players have reported, oldest first: [sign id, who reported it by
 ## key, their name, the words then on it, why]. Not saved: the log has them.
 var reports: Array = []
+## What players have reported of what was said: who reported, whom, and the
+## lines. Kept until the world stops.
+var talk_reports: Array = []
 ## Times each player has been put back lately: [how many, since when in ms].
 var put_backs := {}
 
@@ -56,6 +59,23 @@ func report(node, key: String, why: String) -> String:
 	if not world.dedicated and world.peer_key.get(1, "") != key:
 		world._notice(1, "%s reports sign %d. Type /admin reports" % [by, node.id])
 	return "Reported to whoever runs this world. You can also /mute whoever wrote it"
+
+
+## A player reports what somebody has lately said to the world or to their
+## civilization. `lines` is what the reporter could have heard of it.
+func report_talk(key: String, whom: String, lines: Array) -> String:
+	var by: String = world._owner_name(key)
+	var words: String = " / ".join(PackedStringArray(lines))
+	for old in talk_reports:
+		if old[0] == by and old[1] == whom and old[2] == words:
+			return "You have already reported that"
+	talk_reports.append([by, whom, words])
+	if talk_reports.size() > Balance.REPORTS_KEPT:
+		talk_reports.pop_front()
+	note("Report by %s of what %s said: %s" % [by, whom, words])
+	if not world.dedicated and world.peer_key.get(1, "") != key:
+		world._notice(1, "%s reports what %s said. Type /admin reports" % [by, whom])
+	return "Reported to whoever runs this world. You can also /mute %s" % whom
 
 
 ## What somebody typed, with each word on the list struck out. A word is
@@ -297,7 +317,10 @@ func command(line: String) -> String:
 			for one in reports:
 				if world.structures.has(one[0]) and world.structures[one[0]].text == one[3]:
 					open.append("%d by %s, reported by %s%s: %s" % [one[0], world._owner_name(world.structures[one[0]].owner_key), one[2], " (%s)" % one[4] if one[4] != "" else "", one[3]])
-			return "No sign stands reported." if open.is_empty() else "%d reported. %s. To blank one: wipe NUMBER" % [open.size(), "; ".join(PackedStringArray(open))]
+			var said: String = ""
+			for one in talk_reports:
+				said += " %s reports %s saying: %s." % [one[0], one[1], one[2]]
+			return ("No sign stands reported." if open.is_empty() else "%d reported. %s. To blank one: wipe NUMBER" % [open.size(), "; ".join(PackedStringArray(open))]) + said
 		"signs":
 			# Every sign with writing on it: its number, who put it up, the words.
 			var lines: Array = []

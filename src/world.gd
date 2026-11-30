@@ -5506,6 +5506,19 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			var most: int = wild_limit(c)
 			_notice(peer, "You have %d of your %d pieces standing in the wilds%s. What stands on a civilization's land is not counted" % [standing, most, ", and can build %d more" % (most - standing) if standing < most else ", and can build no more there"])
 		"report_sign":
+			# With the name of somebody who has lately spoken to the world
+			# or to the reporter's civilization, it is their words that
+			# are reported: the last five the reporter could have heard.
+			var named: String = clean_words(arg, 40).to_lower() if typeof(arg) == TYPE_STRING else ""
+			var theirs: Array = []
+			var whom: String = ""
+			for said in said_lately:
+				if named != "" and str(said[2]).to_lower() == named and said[1] != peer_key[peer] and (said[0] == SAY_WORLD or int(said[4]) == int(c.get("civ", 0))):
+					theirs.append(said[3])
+					whom = said[2]
+			if not theirs.is_empty():
+				_notice(peer, admin.report_talk(peer_key[peer], whom, theirs.slice(maxi(theirs.size() - 5, 0))))
+				return
 			# The nearest sign with writing on it, close enough to be read.
 			var nearest = null
 			for node in structures.values():
