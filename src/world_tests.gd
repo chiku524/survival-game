@@ -566,9 +566,11 @@ func _test_party(shot_path: String) -> void:
 	await until.call(11.6)
 	var far: float = friends.get(other, Vector2.INF).distance_to(Vector2(player.global_position.x, player.global_position.z))
 	if is_host:
+		print("TEST listed: '%s'" % hud.party_lines().replace("\n", " / "))
 		print("TEST apart: the other has Hunting %d, hunt %d of 3; they are '%s'; on the map %d m off, shown as %s" % [skill.call(other, "Hunting"), _char(other)["jobs"]["Southport"]["test"]["have"], ui.state["party"][0][2], roundi(far), friend_kinds.get(other, 0)])
 		hud.chat_send("/p Are you there?")
 	else:
+		print("TEST listed: '%s'" % hud.party_lines().replace("\n", " / "))
 		print("TEST apart: the other is '%s'; on the map %d m off, shown as %s" % [ui.state["party"][0][2], roundi(far), friend_kinds.get(other, 0)])
 	await until.call(12.8)
 	var heard: Array = hud.chat_lines[-1] if not hud.chat_lines.is_empty() else []
@@ -590,6 +592,19 @@ func _test_party(shot_path: String) -> void:
 	request("social_look")
 	await until.call(16.4)
 	print("TEST parted: heard '%s'; then '%s'; party %s; friends %s%s" % [said, parted, alone, ui.state["friends"], "; message '%s'; on the server parties %d, shown on the map %s" % [player.message, social.parties.size(), friends.keys()] if is_host else "; shown on the map %s" % [friends.keys()]])
+	if true:
+		# With no party any more nothing is listed; the hunt in hand can be
+		# asked for; and the button goes round the channels of somebody in
+		# no civilization.
+		var listed: String = hud.party_lines()
+		request("hunts")
+		await get_tree().create_timer(0.4).timeout
+		var round: Array = []
+		hud.chat_channel = 0
+		for n in 3:
+			hud._next_channel()
+			round.append(hud.chat_channel)
+		print("TEST after: listed '%s'; hunts '%s'; the button goes %s" % [listed, player.message, round])
 	await get_tree().create_timer(1.2 if is_host else 0.2).timeout
 	get_tree().quit()
 

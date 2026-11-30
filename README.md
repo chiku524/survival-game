@@ -190,7 +190,7 @@ Build a **Town Hall** (Tab, then Build; 40 wood and 30 stone) to found a civiliz
 
     ![A chest kept for officers, with iron bands and a padlock](docs/kept-chest.png)
 
-  - **Coins out of the treasury:** in the panel (**C**), the leader can take anything above the next upkeep, and an officer up to 50 coins a day. Everyone in the civilization is told who took how much. Coins given back only make up what was taken: they raise the level only once that is repaid.
+  - **Coins out of the treasury:** in the panel (**C**), the leader can take up to 500 coins a day and an officer up to 50, and neither what the next upkeep needs. Everyone in the civilization is told who took how much. Coins given back only make up what was taken: they raise the level only once that is repaid.
   - **Invitations run out** after three days, and the panel says how long each has left.
 - **History and standing:** **Y**, or the button at the foot of the panel (**C**), opens "The island so far". On the left are the civilizations, greatest first, each with its banner, level, members, holdings, age, and wars won. On the right is what has happened, latest first: who founded what, names taken, levels reached, alliances, wars declared, surrenders, peace, and which civilizations fell and to whom. It is kept after the civilizations it tells of are gone, and anyone can read it. Under them are the civilizations that have fallen, with how long each stood.
 

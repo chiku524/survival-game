@@ -196,11 +196,9 @@ func can_take(civ: Dictionary, key: String) -> int:
 	if rank_here < 1:
 		return 0
 	var free: int = maxi(int(civ["coins"]) - upkeep(level_for(civ["points"]), _outposts(civ["id"])), 0)
-	if rank_here == 1:
-		var drawn: Array = civ.get("drawn", {}).get(key, [0, 0])
-		var used: int = int(drawn[1]) if int(drawn[0]) == world.cal_day() else 0
-		free = mini(free, maxi(Balance.OFFICER_DRAW - used, 0))
-	return free
+	var drawn: Array = civ.get("drawn", {}).get(key, [0, 0])
+	var used: int = int(drawn[1]) if int(drawn[0]) == world.cal_day() else 0
+	return mini(free, maxi((Balance.OFFICER_DRAW if rank_here == 1 else Balance.LEADER_DRAW) - used, 0))
 
 
 ## The name of another civilization that flies this design on this colour,
@@ -559,15 +557,14 @@ func handle(peer: int, c: Dictionary, action: String, arg: Variant) -> void:
 				if int(civ["coins"]) <= keep:
 					world._notice(peer, "The treasury has %d coins and keeps %d for its next upkeep" % [civ["coins"], keep])
 				else:
-					world._notice(peer, "An officer can take %d coins a day, and you have taken them" % Balance.OFFICER_DRAW)
+					world._notice(peer, "%s can take %d coins a day, and you have taken them" % ["An officer" if mine == 1 else "The leader", Balance.OFFICER_DRAW if mine == 1 else Balance.LEADER_DRAW])
 				return
 			civ["coins"] -= amount
 			civ["owed"] = int(civ.get("owed", 0)) + amount
-			if mine == 1:
-				if not civ.has("drawn"):
-					civ["drawn"] = {}
-				var drawn: Array = civ["drawn"].get(key, [0, 0])
-				civ["drawn"][key] = [world.cal_day(), amount + (int(drawn[1]) if int(drawn[0]) == world.cal_day() else 0)]
+			if not civ.has("drawn"):
+				civ["drawn"] = {}
+			var drawn: Array = civ["drawn"].get(key, [0, 0])
+			civ["drawn"][key] = [world.cal_day(), amount + (int(drawn[1]) if int(drawn[0]) == world.cal_day() else 0)]
 			world._grant_all(peer, {"Coins": amount})
 			tell(civ["id"], "%s took %d coins from the treasury of %s" % [c["name"], amount, civ["name"]])
 			# Kept, so that someone who was away can read of it.

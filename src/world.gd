@@ -5147,7 +5147,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		"exchange_open":
 			if _at_service(pos, "exchange"):
 				_show_exchange(peer)
-		"social_open", "social_look", "friend_ask", "friend_drop", "party_ask", "party_join", "party_no", "party_leave":
+		"social_open", "social_look", "friend_ask", "friend_drop", "party_ask", "party_join", "party_no", "party_leave", "party_out":
 			social.do(peer, c, action, arg)
 		"exchange_look":
 			if _at_service(pos, "exchange") and typeof(arg) == TYPE_STRING and Items.on_exchange(arg):

@@ -412,9 +412,10 @@ const FADE_AFTER := 6
 const WAR_COST := 100
 ## An invitation to join a civilization lasts this many hours.
 const INVITE_HOURS := 72.0
-## What an officer may take from the treasury in a day. The leader may take
-## anything above the next upkeep.
+## What an officer may take from the treasury in a day, and what the leader
+## may: neither can take what the next upkeep needs.
 const OFFICER_DRAW := 50
+const LEADER_DRAW := 500
 ## How long somebody killed takes to fall, and how long the body is seen
 ## lying there before it is gone.
 const FALL_SECONDS := 0.55

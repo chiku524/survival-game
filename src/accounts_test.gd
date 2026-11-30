@@ -98,6 +98,31 @@ func _run_admin() -> void:
 	await get_tree().create_timer(0.5).timeout
 	print("TEST caught up: a newcomer was given %s; muted while away '%s'; back, Ann heard %s and Bea heard %s" % [caught_up, muted_away.left(30), ann.said, forgiven.said])
 	print("TEST coins: '%s'" % await _order(ann, "coins"))
+	# A party has a leader, who alone can put somebody out.
+	var steps: Array = [[ann, "party_ask", "Bea of the Hill"], [forgiven, "party_join", null], [ann, "party_ask", "Dee"], [dee, "party_join", null], [dee, "party_out", "Bea of the Hill"]]
+	for step in steps:
+		step[0].srv_do.rpc_id(1, step[1], step[2])
+		await get_tree().create_timer(0.4).timeout
+	var not_leader: String = dee.noted
+	ann.srv_do.rpc_id(1, "party_leave", null)
+	await get_tree().create_timer(0.4).timeout
+	var next_leads: String = forgiven.noted
+	forgiven.srv_do.rpc_id(1, "party_out", "dee")
+	await get_tree().create_timer(0.4).timeout
+	print("TEST leader: a member '%s'; the leader gone '%s'; put out '%s' and '%s'" % [not_leader, next_leads, dee.noted, forgiven.noted])
+	# Friends are told when one goes and comes back.
+	forgiven.srv_do.rpc_id(1, "friend_ask", "Dee")
+	await get_tree().create_timer(0.4).timeout
+	dee.srv_do.rpc_id(1, "friend_ask", "Bea of the Hill")
+	await get_tree().create_timer(0.4).timeout
+	var befriended: String = forgiven.noted
+	ann.noted = ""
+	_leave(dee)
+	await get_tree().create_timer(1.0).timeout
+	var went: String = forgiven.noted
+	dee = await _join("Dee", "dee-pass-1")
+	await get_tree().create_timer(0.5).timeout
+	print("TEST passing: '%s'; gone '%s'; back '%s'; Ann, no friend, was told '%s'" % [befriended, went, forgiven.noted, ann.noted])
 	_leave(dee)
 
 	_leave(forgiven)

@@ -818,7 +818,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Only two kinds of job.** Nothing asks for a place to be found, a message carried to another town, something built, or one of the great beasts killed. "Clear a wolf den" is three wolves anywhere, not the wolves of a den.
 - **A hunt is counted for whoever strikes the last blow,** for their party near them, and for the owner of a tame animal that makes the kill (the last not yet run). Helping without the last blow, outside a party, does not count.
 - **The kills in the test were told to the server, not fought:** the test says three wolves died and checks the count and the pay. That a real kill reaches the count is one line in the place where hunting experience is given, and was not run.
-- **A hunt in hand can be asked for** with `/hunts`, and each kill that counts says how many of how many. Not yet run. Nothing on the screen shows it otherwise.
+- **A hunt in hand can be asked for** with `/hunts`, and each kill that counts says how many of how many. Nothing on the screen shows it otherwise.
 - **The same goods can be sold to every town's board each day,** and the cheapest jobs (fifteen fiber) are a few seconds' work.
 - **A town can ask for what a newcomer cannot make,** and for bars in a town whose region's ore is far from it. The lists were written by hand and not checked against where things are found.
 - **With one player and on one PC only.** That the panel reaches a player who joined was written and not run.
@@ -891,11 +891,11 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Shared experience is new experience.** A full party working side by side earns 2.2 times what the same five would apart. Whether that is too much was not played.
 - **Someone standing idle near a party earns from it.** Nothing asks that they did anything, only that they are within 60 m.
 - **Players are found by name, and two players may have the same name.** Then the first one found is meant. In the test both players are called "Player".
-- **A friend can only be made while both are playing.** Friends who are playing are told when one arrives or leaves (not yet run).
+- **A friend can only be made while both are playing.** Friends who are playing are told when one arrives or leaves.
 - **Friends are of one world.** They are on the character, and a character is of one server.
 - **A party is lost when the server stops,** and forgotten when the last of its members playing leaves (not yet run).
-- **Whoever began a party leads it** and can put somebody out with `/putout`; the one in it longest leads after them. Anyone in it can still invite. Not yet run.
-- **The party is listed at the top left** with how far and which way each is (not yet run or seen). No health, which the others' games are not told, and no names over heads in another color.
+- **Whoever began a party leads it** and can put somebody out with `/putout`; the one in it longest leads after them. Anyone in it can still invite.
+- **The party is listed at the top left** with how far and which way each is (its words are tested; nobody has looked at it). No health, which the others' games are not told, and no names over heads in another color.
 - **A friend at war with your civilization is not shown where you are** while the war lasts, unless you are in a party together. Not yet run.
 - **The button that changes channel goes round them all,** party and allies included. Not yet run.
 - **The map's colors were not looked at.** The test checks that each game is told the other is friend and party; no screenshot of the map with them on it was taken.
@@ -999,7 +999,7 @@ The plan above was for each game to send its keys and the server to do the walki
 **Known gaps in these:**
 
 - **An officer's 50 a day is by the game day** off a server, which is eight minutes.
-- **A leader can empty the treasury down to one upkeep** and leave. Nothing guards against that but choosing a leader well.
+- **A leader can take 500 coins a day** and no more (not yet run), so a treasury cannot be emptied at a stroke. Off a server a day is eight minutes, and there it guards little.
 - **Pressing R at a chest was not done by hand;** the test asks the server directly. A kept chest broken in a war spills like any other.
 - Not played by hand.
 
