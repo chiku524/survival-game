@@ -612,6 +612,7 @@ func _test_party(shot_path: String) -> void:
 			hud._next_channel()
 			round.append(hud.chat_channel)
 		print("TEST after: listed '%s'; hunts '%s'; the button goes %s" % [listed, player.message, round])
+		print("TEST hunts shown: '%s' shown=%s" % [hud.hunt_label.text.replace("\n", " / "), hud.hunt_label.visible])
 	await get_tree().create_timer(1.2 if is_host else 0.2).timeout
 	get_tree().quit()
 
@@ -1407,6 +1408,8 @@ func _test_talk(shot_path: String) -> void:
 	# Words said aloud are over the head of whoever said them, for a while.
 	var over = remote_players[other].words
 	print("TEST spoken: over the other's head '%s' shown=%s" % [over.text, over.visible])
+	if not is_host:
+		print("TEST own words: over one's own head '%s' shown=%s at %.1f" % [player.figure.words.text, player.figure.words.visible, player.figure.words.position.y])
 	if shot_path != "":
 		get_viewport().get_texture().get_image().save_png(shot_path)
 	await until.call(38.8)
@@ -4869,6 +4872,12 @@ func _test_wilds() -> void:
 	menu_said.append(hud.build_hint.text)
 	hud.toggle_menu()
 	print("TEST room on the menu: before '%s'; when full '%s'" % menu_said)
+	# The way in to a town's gate is kept clear of building.
+	var gate: Vector3 = towns[0].position
+	var ways: Array = []
+	for off in [Vector3(0.0, 0.0, -30.0), Vector3(8.0, 0.0, -30.0), Vector3(0.0, 0.0, -50.0), Vector3(-40.0, 0.0, 3.0)]:
+		ways.append(site_problem("campfire", gate + off, 0))
+	print("TEST way in: at %s %s" % [towns[0].town_name, ways])
 	var signs: Array = structures.values().filter(func(piece): return piece.kind == "sign")
 	var stood: int = signs.size()
 	var free: Vector3 = signs[0].position

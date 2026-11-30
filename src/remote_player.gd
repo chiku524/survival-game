@@ -60,6 +60,8 @@ func setup(id: int, player_name: String, mine: bool = false, bare: bool = false)
 	else:
 		_dress(id)
 	if own:
+		# One's own body has no name over it, but what one says shows.
+		_make_words()
 		return
 
 	body = StaticBody3D.new()
@@ -73,8 +75,6 @@ func setup(id: int, player_name: String, mine: bool = false, bare: bool = false)
 	body.add_child(shape)
 	add_child(body)
 	if bare:
-		# One's own body has no name over it, but what one says shows.
-		_make_words()
 		return
 
 	label = Label3D.new()

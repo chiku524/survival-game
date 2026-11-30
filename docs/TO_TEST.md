@@ -5,70 +5,37 @@ entry once a pass has covered it.
 
 ## Last pass
 
-All 61 tests passed (1002 seconds) with twelve changes in them, before
-any new check was added. Checks were then added to `party` and `admin`,
-and they found one fault: `/putout` was never passed on to the code that
-does it, so it did nothing. That is mended, and both tests pass.
+All 61 tests passed (1037 seconds) with five changes in them, the check
+on a party's idle member among them. Checks were then added to `party`,
+`admin`, `talk` and `wilds`, and they found one fault: one's own figure
+was never given the label for spoken words, so one's own words did not
+show. That is mended, and the four tests pass. The whole set was not
+run again after that mend.
 
 Checks added and passing:
 
-- `party`: both games list the other ("Party / Player  122 m east"),
-  and nothing once the party is over. `/hunts` says there is none for
-  the one with none and "wolves for Southport, 1 of 3" for the other.
-  The channel button, for somebody in no civilization, goes Near,
-  World, Party, Near.
-- `admin`: a member's `/putout` is refused with the leader's name; when
-  the leader leaves a party of three the next is named; the new leader
-  puts the third out, who is told, and the party is over. Two friends:
-  one leaves and comes back and the other is told both times, and
-  somebody who is no friend is told nothing.
+- `party`: somebody standing by has 0 of 100 Foraging; having earned 5
+  they have a share. The hunts on screen read "Hunts / wolves for
+  Southport, 1 of 3" for the one with a hunt and are hidden for the
+  one without.
+- `admin`: what somebody said to the world is reported by name, a
+  second time is refused, oneself and a name that has said nothing fall
+  through to the sign's message, and `reports` lists the words.
+- `talk`: one's own words are on one's own figure, 2.3 m up.
+- `wilds`: 30 m out from Southport's middle through a gate nothing can
+  be built, on two sides; 8 m to the side of that, and 50 m out, it can.
 
 ## Since the last pass
 
-- **Hunts in hand are listed at the top left,** under the party: "Hunts"
-  and a line each ("wolves for Southport, 1 of 3"). The server tells
-  the game when a hunt is taken, a kill counts, one is paid, and two
-  seconds after coming in. Nothing was run and it has not been seen.
-  Run `jobs`, `party`, `hunt`, `ride` and `admin` (a new message to
-  every game; stand-ins have its match). Add to `jobs`:
-  `hud.hunt_label.text` after taking, after a kill, done, and hidden
-  once paid; and to `party` the same on the client's side. Check the
-  timer in `_enter` does no harm when somebody leaves within two
-  seconds, and that the host's own list is there after loading a save.
-
-- **Talk can be reported:** `/report NAME`, where NAME has lately said
-  something to the world or to the reporter's civilization, reports
-  their last five such lines; whoever runs the world reads them with
-  `reports` and they go in the log. Anything else after `/report` is
-  still the reason for reporting a sign. Nothing was run. Run `house`
-  and `admin`. Add to `admin`: Bea says two lines to the world, Ann
-  reports "bea of the hill" and is answered, again and is told she has
-  already, `reports` lists them after "No sign stands reported.", and
-  reporting oneself or a name that has said nothing falls through to
-  the sign's message. Check a `return` inside `_do` there skips nothing
-  that must follow, and that words said nearby or in a tell are not
-  reportable (they are not kept).
-
-- **One's own words show over one's own head** in third person, as
-  others' do. The server now sends the speaker their own words too.
-  Nothing was run and it has not been seen. Run `talk` and `admin`. Add
-  to `talk`: after speaking aloud `player.figure.words.text` is the
-  line, and take a picture in third person. Check the height (2.3 over
-  the feet, with no name under it), that it does not show in first
-  person, and that the code after `_make_words()` in `setup` still
-  runs for other players (the label's making was split in two).
-
-- **Somebody standing by has no share of a party's experience:** only
-  those who have earned some of their own in the last five minutes do.
-  What is shared with them does not count. Nothing was run. Run `party`
-  (a check is written into it: 0 of 100 while idle, then 35 after
-  earning 5, and the earner 202 having had a share of the 5... which is
-  1.5 and rounds to 2). If the earner shows 200 or 201 the rounding
-  went the other way and the expectation is wrong, not the rule. Also
-  run `hunt`, `beasts`, `pack`. Hunts are still shared with those near
-  whether or not they are at work.
+Nothing yet.
 
 ## Still never run or seen
+
+- One's own words over one's head, the hunts and the party at the top
+  left: their words are checked and nobody has looked at any of them.
+- Hunts on screen after taking one at a board, when done, once paid,
+  and after coming back into the game.
+- Talk reported from within a civilization; the host being told.
 
 - The party's list on the screen: its words are checked, and nobody has
   looked at it. Five in a party; the card's size.

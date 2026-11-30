@@ -14,6 +14,10 @@ const ROAD := 1.7
 ## How far the paved square reaches, and how far a road runs beyond the wall.
 const SQUARE := 9.0
 const ROAD_OUT := 9.0
+## The way in to each gate is kept clear of building this far beyond the
+## wall, and this far to each side of the road's middle.
+const WAY_OUT := 24.0
+const WAY_HALF := 5.5
 ## Where the four houses stand, out from the middle on each diagonal.
 const HOUSE_OUT := 14.5
 const NAMES := ["Marta", "Orrin", "Hesk", "Lida", "Bram", "Sela", "Tobin", "Wren", "Ada", "Corwin", "Edda", "Falk", "Greta", "Ivo", "Jory", "Kesa", "Lorn", "Mirel", "Nessa", "Odo", "Perrin", "Runa", "Stell", "Tam"]
@@ -37,6 +41,12 @@ static func paved(at: Vector2) -> bool:
 	if at.length() < RADIUS + 0.8:
 		return true
 	return minf(absf(at.x), absf(at.y)) < ROAD + 0.4 and maxf(absf(at.x), absf(at.y)) < RADIUS + ROAD_OUT
+
+
+## True on the way in to one of the four gates, where nothing may be built
+## so that a town cannot be shut in. `at` is measured from the middle.
+static func way_in(at: Vector2) -> bool:
+	return minf(absf(at.x), absf(at.y)) < WAY_HALF and maxf(absf(at.x), absf(at.y)) < RADIUS + WAY_OUT
 
 
 func setup(title: String, ground) -> void:

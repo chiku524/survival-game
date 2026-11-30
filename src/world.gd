@@ -1251,6 +1251,9 @@ func relation_text(a: int, b: int) -> String:
 func site_problem(kind: String, pos: Vector3, mine: int) -> String:
 	if town_at(pos, 3.0) != "":
 		return "Nothing can be built in a town"
+	for town in towns:
+		if TownScript.way_in(Vector2(pos.x - town.position.x, pos.z - town.position.z)):
+			return "The way in to %s is kept clear" % town.town_name
 	var found = place_at(pos, PlaceScript.KEEP_CLEAR)
 	if found != null:
 		return "Nothing can be built at %s" % found.title

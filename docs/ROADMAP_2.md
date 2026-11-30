@@ -764,9 +764,9 @@ The plan above was for each game to send its keys and the server to do the walki
 **Known gaps in these:**
 
 - **Whoever runs a world can strike words out** (`filter WORD`): they show as stars in talk, tells, and on signs. The list starts empty, matches whole words only, and does not cover names.
-- **Whoever runs the world can silence a player** (`silence NAME`): no talking, no word to anybody, no writing on signs, kept with the world. Signs can be reported, and so can what somebody lately said to the world or one's civilization (`/report NAME`, not yet run); words said nearby or in a tell cannot. There is no way to mute everybody new.
+- **Whoever runs the world can silence a player** (`silence NAME`): no talking, no word to anybody, no writing on signs, kept with the world. Signs can be reported, and so can what somebody lately said to the world or one's civilization (`/report NAME`); words said nearby or in a tell cannot. There is no way to mute everybody new.
 - **Muting is by name,** of somebody playing or of anybody who has played here. Two players of one name (a world without accounts allows it) cannot be told apart, and the first found is the one muted.
-- **Words said aloud show over the speaker's head** for five seconds, to those near enough to hear. They are pale against a bright sky. One's own words show over one's own head in third person too (not yet run or seen).
+- **Words said aloud show over the speaker's head** for five seconds, to those near enough to hear. They are pale against a bright sky. One's own words show over one's own head in third person too (tested, and not seen).
 - **The whole world is one room.** With a great many players the world channel will be a flood; there is no channel for a region or a town. `/tell NAME WORDS` is a word to one player who is here; it is written to the server's log like everything said.
 - **Somebody who joins is given the last eight things said** to the world and their civilization. Nothing is kept over a restart, and the last 200 lines can be read back with Page Up while the box is open; the keys themselves were not pressed in a test.
 - **Allies have a channel,** `/a`, heard by one's own civilization and every allied one. What a civilization is told (a joining, a taking from the treasury, a war) is now among what has been said as well.
@@ -794,7 +794,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Only Southport was looked at.** The other eight towns were checked by the test for a wall that stops and gates that do not, and not seen. A town on a steep slope will have houses dug into the hill on one side and a wall of uneven height.
 - **Southport's south gate opens onto the beach,** a few steps from the sea, and its road stops at the sand.
 - **Animals and the wall.** Wild animals already turned away from a town before they reached it. Whether a tamed animal following its owner goes round to a gate or pushes at the logs was not tried.
-- **A way in can be blocked.** Nothing can be built inside the ring or within three metres of it, but a player could build across a road further out.
+- **The way in to each gate is kept clear:** nothing can be built inside the ring, within three metres of it, or on a strip 11 m wide for 24 m beyond each gate. Further out a road can still be built across, where it is easy to walk round.
 - **The ground inside is the same green as outside,** with the grass gone: there is no trodden earth.
 - **Night was not looked at.** The lanterns and windows glow but only the one light in the middle lights anything.
 - **Stand-in players and the wall:** the crowd test passed, so the server's checks do not stop them, but whether they walk through the logs or round was not looked at.
@@ -818,7 +818,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **Only two kinds of job.** Nothing asks for a place to be found, a message carried to another town, something built, or one of the great beasts killed. "Clear a wolf den" is three wolves anywhere, not the wolves of a den.
 - **A hunt is counted for whoever strikes the last blow,** for their party near them, and for the owner of a tame animal that makes the kill (the last not yet run). Helping without the last blow, outside a party, does not count.
 - **The kills in the test were told to the server, not fought:** the test says three wolves died and checks the count and the pay. That a real kill reaches the count is one line in the place where hunting experience is given, and was not run.
-- **A hunt in hand can be asked for** with `/hunts`, and each kill that counts says how many of how many. Hunts in hand are listed at the top left as well (not yet run).
+- **A hunt in hand can be asked for** with `/hunts`, and each kill that counts says how many of how many. Hunts in hand are listed at the top left as well (its words are tested; nobody has looked at it).
 - **The same goods can be sold to every town's board each day,** and the cheapest jobs (fifteen fiber) are a few seconds' work.
 - **A town can ask for what a newcomer cannot make,** and for bars in a town whose region's ore is far from it. The lists were written by hand and not checked against where things are found.
 - **With one player and on one PC only.** That the panel reaches a player who joined was written and not run.
@@ -889,7 +889,7 @@ The plan above was for each game to send its keys and the server to do the walki
 **Known gaps in these:**
 
 - **Shared experience is new experience.** A full party working side by side earns 2.2 times what the same five would apart. Whether that is too much was not played.
-- **Someone standing idle near a party earns nothing from it:** a share goes only to those who earned experience of their own in the last five minutes (not yet run). Hunts are still shared with anyone near.
+- **Someone standing idle near a party earns nothing from it:** a share goes only to those who earned experience of their own in the last five minutes. Hunts are still shared with anyone near.
 - **Players are found by name, and two players may have the same name.** Then the first one found is meant. In the test both players are called "Player".
 - **A friend can only be made while both are playing.** Friends who are playing are told when one arrives or leaves.
 - **Friends are of one world.** They are on the character, and a character is of one server.

@@ -110,6 +110,16 @@ func _run_admin() -> void:
 	forgiven.srv_do.rpc_id(1, "party_out", "dee")
 	await get_tree().create_timer(0.4).timeout
 	print("TEST leader: a member '%s'; the leader gone '%s'; put out '%s' and '%s'" % [not_leader, next_leads, dee.noted, forgiven.noted])
+	# What somebody said to the world can be reported.
+	forgiven.srv_do.rpc_id(1, "say", [2, "Ann is a turnip"])
+	await get_tree().create_timer(0.4).timeout
+	var told_off: Array = []
+	for wanted in ["bea of the hill", "bea of the hill", "ann", "nobody at all"]:
+		ann.noted = ""
+		ann.srv_do.rpc_id(1, "report_sign", wanted)
+		await get_tree().create_timer(0.4).timeout
+		told_off.append(ann.noted.left(46))
+	print("TEST talk reported: %s; listed '%s'" % [told_off, (await _order(ann, "reports")).right(60)])
 	# Friends are told when one goes and comes back.
 	forgiven.srv_do.rpc_id(1, "friend_ask", "Dee")
 	await get_tree().create_timer(0.4).timeout
