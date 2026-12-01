@@ -522,7 +522,7 @@ The plan above was for each game to send its keys and the server to do the walki
 - **No fish was landed with a metal rod.** The test asks the server what the best fish would be; it does not cast one. The catch in the test is still made with the plain rod.
 - **The new rods were not looked at**, in the hand or as icons. They are the plain rod with a metal reel and tip in the tier's colour.
 - **The exchange's list is long and has no sorting.** It is every item in the game in one column, now with about forty more. The window was looked at in one screenshot, which showed the top of the list and the new note under the buttons; a tool was not picked in it.
-- **Nobody is told why a better rod matters** when they hook nothing better; only the recipe says what a rod holds.
+- **Told why a better rod matters:** casting with a rod that will not hold the best fish you could land says so, and the same message comes back at most every ten minutes. Found on re-reading this list: it was already in the game, and it is not yet run by a test.
 - An offer for a tool sells one at a time unless the seller carries several unused, and making a second needs the first gone, since a tool is made only by someone who has none. Ten offers at a time is the limit.
 - Mending to sell costs half the materials, so a tool used once is dear to sell. Wear does not lower a price; a worn thing just cannot be sold.
 - Two of one thing in a chest or a trade still share one count of wear. How trading by hand treats worn things was not looked at.
@@ -991,7 +991,7 @@ The plan above was for each game to send its keys and the server to do the walki
 **Built fourth, ranks that matter:**
 
 - **Officers' chests.** R at a chest on the civilization's land, by an officer or the leader, keeps it for them; members are told so and cannot open it. It is saved.
-- **Taking coins from the treasury.** The leader takes anything above the next upkeep; an officer up to 50 coins a day. The civilization is told each time. What is taken is remembered as owed, and coins given later earn no points until that is made up, so giving and taking in turn cannot raise the level.
+- **Taking coins from the treasury.** The leader takes up to 500 coins a day and an officer up to 50, neither of them what the next upkeep needs. The civilization is told each time. What is taken is remembered as owed, and coins given later earn no points until that is made up, so giving and taking in turn cannot raise the level.
 - **Invitations run out** after 72 hours, real hours on a server. The panel shows what is left. One from an older save lasts 72 hours from when it is first looked at.
 - The network version is 25.
 - A new test with two players, `--test-ranks`. There are 61 tests. The panel with its new row was looked at in a screenshot.
