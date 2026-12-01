@@ -1081,7 +1081,7 @@ Still the largest gap, and still not something code can close.
 
 - **The one who died does not see it:** they are already waking at home.
 - **Every death falls backwards,** away from the blow if there was one. Whatever was in the hand now goes down with the body (not yet run or seen). Falling away from a blow was already done by the server, which sends the facing.
-- **In water the body lies on the surface.** On a slope it lies level, not along the ground.
+- **In water the body lies on the surface.** On a slope it now lies along the ground under its length, with its head kept above it (not yet run or seen). A slope across the body is not taken into account, and a steep one is capped at about 40 degrees.
 - **Running and walking** already have a stride for others to see; **turning** has none, and none was added.
 - **There is still no music,** and nobody has listened to the sounds. Music made in code could not be checked by ear here, so it was not started.
 

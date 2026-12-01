@@ -34,6 +34,16 @@ Checks added and passing:
   Check the rows still match the find box and that the picked item stays
   picked.
 
+- **A fallen body lies along the slope under it.** Its feet end sits on
+  the ground and its head end is raised or lowered to match, up to about
+  40 degrees, and nothing lies below the water. Nothing was run and it has
+  not been seen. Add to `player` or `kinds`: a body killed on flat ground
+  still lies at the same height as before, one killed on a slope has its
+  head end above the ground and its feet on it, and one by the water's
+  edge does not sink. Take pictures on a hill: a body that looks buried
+  or floating means the sign of the slope is wrong, and a body split
+  across a slope (sideways) is not handled.
+
 - **A killed player's body holds what was in their hand.** The fallen
   figure shows the item held when they died, in the right hand, as it
   lies on the ground. Nothing was run and it has not been seen. Add to

@@ -3148,14 +3148,28 @@ func cl_fell(id: int, at: Vector3, yaw: float) -> void:
 	# Whatever was in the hand goes down with them.
 	corpse.hold(shown.get(id, ""))
 	Sounds.play_at(self, at + Vector3(0.0, 0.5, 0.0), "hit", -6.0, 0.7)
+	var lay: Vector2 = _lie_on(at, yaw)
 	var t := corpse.create_tween()
-	# Back and down, a knee giving first, then flat on the ground.
+	# Back and down, a knee giving first, then flat on the ground, or along
+	# the slope it falls on.
 	t.tween_property(corpse, "rotation:x", 0.35, Balance.FALL_SECONDS * 0.35).set_trans(Tween.TRANS_SINE)
-	t.tween_property(corpse, "rotation:x", PI * 0.5, Balance.FALL_SECONDS * 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	t.parallel().tween_property(corpse, "position:y", at.y + 0.13, Balance.FALL_SECONDS * 0.65)
+	t.tween_property(corpse, "rotation:x", PI * 0.5 - lay.x, Balance.FALL_SECONDS * 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.parallel().tween_property(corpse, "position:y", lay.y + 0.13, Balance.FALL_SECONDS * 0.65)
 	t.tween_interval(Balance.FALLEN_SECONDS)
-	t.tween_property(corpse, "position:y", at.y - 0.6, 1.5)
+	t.tween_property(corpse, "position:y", lay.y - 0.6, 1.5)
 	t.tween_callback(corpse.queue_free)
+
+
+## How a body that falls from `at` with its head towards `yaw`'s back lies on
+## the ground: x is the pitch that lays it along the slope under its length,
+## y the height of its feet. The head end is kept above the ground, and
+## nothing lies below the water.
+func _lie_on(at: Vector3, yaw: float) -> Vector2:
+	var along := Vector3(sin(yaw), 0.0, cos(yaw))
+	var feet: float = maxf(terrain.height_at(at.x, at.z), terrain.water_level)
+	var head: float = maxf(terrain.height_at(at.x + along.x * 1.8, at.z + along.z * 1.8), terrain.water_level)
+	var slope: float = clampf(atan2(head - feet, 1.8), -0.8, 0.8)
+	return Vector2(slope, maxf(feet, head - 1.8 * sin(slope)))
 
 
 @rpc("authority", "call_remote", "reliable")
