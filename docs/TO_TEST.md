@@ -27,7 +27,14 @@ Checks added and passing:
 
 ## Since the last pass
 
-Nothing yet.
+- **A killed player's body holds what was in their hand.** The fallen
+  figure shows the item held when they died, in the right hand, as it
+  lies on the ground. Nothing was run and it has not been seen. Add to
+  `kinds` or `player`: a player holding a sword is killed, a
+  `cl_fell` body appears with the sword in its hand, and a body killed
+  with empty hands shows none. Take a picture of a torch and a bow, which
+  are carried at other angles, to see whether they stick into the ground.
+  No protocol change; the item comes from `shown`, which is already sent.
 
 ## Still never run or seen
 

@@ -3145,6 +3145,8 @@ func cl_fell(id: int, at: Vector3, yaw: float) -> void:
 	add_child(corpse)
 	corpse.global_position = at
 	corpse.rotation.y = yaw
+	# Whatever was in the hand goes down with them.
+	corpse.hold(shown.get(id, ""))
 	Sounds.play_at(self, at + Vector3(0.0, 0.5, 0.0), "hit", -6.0, 0.7)
 	var t := corpse.create_tween()
 	# Back and down, a knee giving first, then flat on the ground.
