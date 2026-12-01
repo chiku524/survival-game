@@ -184,7 +184,7 @@ func refresh() -> void:
 	purse.text = "%d coins" % player.count("Coins")
 	var book: Dictionary = state.get("book", {})
 	# What you carry comes first, then what somebody is offering or asking
-	# for, then the rest, each in the order of the list of all things.
+	# for, then the rest, each in alphabetical order.
 	var wanted: String = find.text.strip_edges().to_lower()
 	var shown: Array = [[], [], []]
 	for item in Items.ITEMS:
@@ -192,6 +192,8 @@ func refresh() -> void:
 			continue
 		var offers: Dictionary = book.get(item, {})
 		shown[0 if player.count(item) > 0 else (1 if offers.has("sell") or offers.has("buy") else 2)].append(item)
+	for group in shown:
+		group.sort()
 	if shown[0].is_empty() and shown[1].is_empty() and shown[2].is_empty():
 		Ui.hint(goods, "  Nothing by that name can be traded here.")
 	for item in shown[0] + shown[1] + shown[2]:

@@ -521,7 +521,7 @@ The plan above was for each game to send its keys and the server to do the walki
 
 - **No fish was landed with a metal rod.** The test asks the server what the best fish would be; it does not cast one. The catch in the test is still made with the plain rod.
 - **The new rods were not looked at**, in the hand or as icons. They are the plain rod with a metal reel and tip in the tier's colour.
-- **The exchange's list is long and has no sorting.** It is every item in the game in one column, now with about forty more. The window was looked at in one screenshot, which showed the top of the list and the new note under the buttons; a tool was not picked in it.
+- **The exchange's list is long.** It is every item in the game in one column, now with about forty more. Each group (carried, on offer, the rest) is now in alphabetical order, not the game's own order; a column of sort buttons was not added. Not yet run or seen. The window was looked at in one screenshot, which showed the top of the list and the new note under the buttons; a tool was not picked in it.
 - **Told why a better rod matters:** casting with a rod that will not hold the best fish you could land says so, and the same message comes back at most every ten minutes. Found on re-reading this list: it was already in the game, and it is not yet run by a test.
 - An offer for a tool sells one at a time unless the seller carries several unused, and making a second needs the first gone, since a tool is made only by someone who has none. Ten offers at a time is the limit.
 - Mending to sell costs half the materials, so a tool used once is dear to sell. Wear does not lower a price; a worn thing just cannot be sold.

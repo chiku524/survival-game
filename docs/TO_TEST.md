@@ -27,6 +27,13 @@ Checks added and passing:
 
 ## Since the last pass
 
+- **The exchange lists each group alphabetically.** Carried, on offer, and
+  the rest, each sorted by name, where before they were in the game's own
+  order. Nothing was run. Add to `market` or `exchange`: the names of the
+  rows come out sorted within each group, and the groups keep their order.
+  Check the rows still match the find box and that the picked item stays
+  picked.
+
 - **A killed player's body holds what was in their hand.** The fallen
   figure shows the item held when they died, in the right hand, as it
   lies on the ground. Nothing was run and it has not been seen. Add to
