@@ -27,13 +27,6 @@ Checks added and passing:
 
 ## Since the last pass
 
-- **Every connection is encrypted (DTLS).** `src/net.gd` makes both ends.
-  A server makes `server.key` and `server.crt` in the user folder the first
-  time. Run the whole suite on Windows: every pair test, `accounts`,
-  `crowd` and `worlds` now go through it. Watch `crowd` for the cost per
-  player, which the measurements in roadmap 2.2 were taken without.
-  NET_VERSION is 38, so older games cannot join.
-
 - **Hunger and thirst go half as fast** (0.1 and 0.14 a second). Nothing
   checks the rate; feel it in a played hour.
 

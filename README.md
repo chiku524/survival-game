@@ -571,7 +571,7 @@ python3 tools/test.py items war
 GODOT=~/godot/godot TEST_RENDERING_DRIVER=opengl3 xvfb-run -a python3 tools/test.py --limit-scale 4
 ```
 
-Every push and pull request runs a quick set of ten tests on GitHub (`.github/workflows/tests.yml`). The whole suite runs each night, or from the Actions tab with "Run workflow".
+Every push and pull request runs a quick set of nine tests on GitHub (`.github/workflows/tests.yml`). The whole suite runs each night, or from the Actions tab with "Run workflow".
 
 ## Settings and first steps
 

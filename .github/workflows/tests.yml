@@ -59,11 +59,12 @@ jobs:
           elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             TESTS="${{ github.event.inputs.tests }}"
           else
-            # Quick set: one of each kind of test (solo, again, fixture,
-            # two players, menu) and the rules most likely to break.
-            TESTS="harvest cheat skills death items market saving oldsave lan trade"
+            # Quick set: one of each kind of test (solo, fixture, menu, two
+            # players, accounts, a crowd). saving and items take over ten minutes
+            # each under software drawing, so they run nightly.
+            TESTS="harvest cheat death market oldsave lan trade accounts crowd"
           fi
-          xvfb-run -a -s "-screen 0 1600x900x24" python3 tools/test.py $TESTS --jobs 3 --limit-scale 4 --keep
+          xvfb-run -a -s "-screen 0 1600x900x24" python3 tools/test.py $TESTS --jobs 2 --limit-scale 8 --keep
 
       - name: Keep the games' output
         if: failure()

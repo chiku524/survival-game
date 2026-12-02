@@ -1909,7 +1909,8 @@ func _test_saving(stage: int) -> void:
 	# A backup in the ordinary way: at the end of a round, a few files a step.
 	saving.round_wait = 0.0
 	saving.backup_wait = 0.0
-	for wait in 30:
+	# Up to 30 seconds: a file a frame is slow where frames are (as on CI).
+	for wait in 150:
 		await get_tree().create_timer(0.2).timeout
 		if saving.backups_made >= 1 and saving.copying.is_empty():
 			break
