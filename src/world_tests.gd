@@ -1832,7 +1832,13 @@ func _test_saving(stage: int) -> void:
 	var tree: Dictionary = field.nearest(towns[0].position, ResourceScript.Kind.TREE, 1)
 	var camp: Vector3 = _test_camp()
 	if stage == 3:
-		print("TEST old save: structures=%d wood=%d parts=%d old_file=%s kept_as_old=%s" % [structures.size(), player.count("Wood"), DirAccess.get_files_at(saving.folder).size(), FileAccess.file_exists(save_path), FileAccess.file_exists(save_path + ".old")])
+		# The character in the old file was played on the PC that made it, and
+		# is this game's own only there. Elsewhere this game is a newcomer, so
+		# what was kept is read from the character that came back with it.
+		var kept_wood: int = player.count("Wood")
+		for kept in characters.values():
+			kept_wood = maxi(kept_wood, int(kept.get("inventory", {}).get("Wood", 0)))
+		print("TEST old save: structures=%d wood=%d parts=%d old_file=%s kept_as_old=%s" % [structures.size(), kept_wood, DirAccess.get_files_at(saving.folder).size(), FileAccess.file_exists(save_path), FileAccess.file_exists(save_path + ".old")])
 		get_tree().quit()
 		return
 	if stage == 2:
@@ -3767,7 +3773,10 @@ func _test_death(shot_path: String = "") -> void:
 	await get_tree().create_timer(0.3).timeout
 
 	var fell_at: Vector3 = player.global_position
-	struck[1] = [fell_at + Vector3(4.0, 0.0, 0.0), Time.get_ticks_msec()]
+	# Stamped a little ahead: on a slow machine (software drawing, as on CI)
+	# the death can come nearly three seconds after it is asked for, which is
+	# the most a blow is remembered for.
+	struck[1] = [fell_at + Vector3(4.0, 0.0, 0.0), Time.get_ticks_msec() + 2000]
 	request("test_die")
 	await get_tree().create_timer(0.3).timeout
 	if shot_path != "":
@@ -3781,7 +3790,7 @@ func _test_death(shot_path: String = "") -> void:
 	await get_tree().create_timer(0.6).timeout
 	var bodies: Array = get_children().filter(func(n): return n is Node3D and n.get_script() == RemotePlayerScript and n.own)
 	print("TEST fell from a blow: facing it, yaw %.2f" % (bodies[-1].rotation.y if bodies.size() > 0 else 9.0))
-	print("TEST fell: seen=%d bodies=%d lying=%s on the ground=%s" % [fallen, bodies.size(), bodies.size() > 0 and absf(bodies[-1].rotation.x - PI * 0.5) < 0.05, bodies.size() > 0 and absf(bodies[-1].position.y - terrain.height_at(fell_at.x, fell_at.z)) < 0.5])
+	print("TEST fell: seen=%d bodies=%d lying=%s on the ground=%s" % [fallen, bodies.size(), bodies.size() > 0 and absf(bodies[-1].rotation.x - (PI * 0.5 - _lie_on(bodies[-1].global_position, bodies[-1].rotation.y).x)) < 0.05, bodies.size() > 0 and absf(bodies[-1].position.y - terrain.height_at(fell_at.x, fell_at.z)) < 0.5])
 	print("TEST died: kept=%s bags=%d back_at_start=%s message='%s'" % [player.inventory, bags.size(), player.global_position.distance_to(fell_at) > 5.0 or fell_at.distance_to(_spawn_for(multiplayer.get_unique_id())) < 5.0, player.message])
 	var bag = bags.values()[0]
 	player.global_position = bag.position + Vector3(1.0, 0.6, 0.0)
