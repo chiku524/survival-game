@@ -705,6 +705,13 @@ func _test_goods_note(item: String) -> String:
 	return "?"
 
 
+## Wait until `done` says so, or `most` seconds have gone by.
+func _wait_until(done: Callable, most: float) -> void:
+	var until: int = Time.get_ticks_msec() + int(most * 1000.0)
+	while not done.call() and Time.get_ticks_msec() < until:
+		await get_tree().create_timer(0.1).timeout
+
+
 ## `--test-trade` is run by a host and a client together: one sells at the
 ## exchange, the other buys, and then they swap goods hand to hand.
 func _test_trade(shot_path: String) -> void:
@@ -730,15 +737,20 @@ func _test_trade(shot_path: String) -> void:
 
 	await get_tree().create_timer(0.5 if is_host else 1.0).timeout
 	request("trade_ask")
-	await get_tree().create_timer(2.0 if is_host else 1.5).timeout
+	# Each step waits for the one before it to be seen, not only for a time:
+	# on a slow machine (software drawing, as on CI) the two games drift
+	# seconds apart.
+	await _wait_until(func(): return hud.market.trade.visible, 30.0)
 	request("trade_add", ["Stone", 5] if is_host else ["Wood", 5])
 	request("trade_add", ["Stone", 999] if is_host else ["Coins", -3])
+	await _wait_until(func(): return not hud.market.trade_state.get("mine", {}).is_empty() and not hud.market.trade_state.get("theirs", {}).is_empty(), 30.0)
 	await get_tree().create_timer(1.5).timeout
 	print("TEST trade offers: %s" % hud.market.trade_state)
 	if shot_path != "":
 		get_viewport().get_texture().get_image().save_png(shot_path)
 	request("trade_ok")
-	await get_tree().create_timer(2.0).timeout
+	await _wait_until(func(): return not hud.market.trade.visible, 30.0)
+	await get_tree().create_timer(0.5).timeout
 	print("TEST traded: inventory=%s message='%s' trade_open=%s" % [player.inventory, player.message, hud.market.trade.visible])
 	await get_tree().create_timer(1.0 if is_host else 0.2).timeout
 	get_tree().quit()
@@ -3773,10 +3785,7 @@ func _test_death(shot_path: String = "") -> void:
 	await get_tree().create_timer(0.3).timeout
 
 	var fell_at: Vector3 = player.global_position
-	# Stamped a little ahead: on a slow machine (software drawing, as on CI)
-	# the death can come nearly three seconds after it is asked for, which is
-	# the most a blow is remembered for.
-	struck[1] = [fell_at + Vector3(4.0, 0.0, 0.0), Time.get_ticks_msec() + 2000]
+	struck[1] = [fell_at + Vector3(4.0, 0.0, 0.0), Time.get_ticks_msec()]
 	request("test_die")
 	await get_tree().create_timer(0.3).timeout
 	if shot_path != "":

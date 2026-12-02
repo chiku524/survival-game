@@ -5351,8 +5351,11 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 					c["skills"][skill] = int(arg[skill])
 					_xp_one(peer, skill, 1.0)
 		"test_die":
+			# At once, not at the next round of needs: on a slow machine that
+			# can be seconds away, and a test's blow forgotten by then.
 			if allow_tests:
 				c["health"] = -5.0
+				_kill(peer, "You died.")
 		"test_wear":
 			# Command-line tests only: set the uses left on things.
 			if allow_tests and typeof(arg) == TYPE_DICTIONARY:
