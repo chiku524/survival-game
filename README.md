@@ -563,6 +563,16 @@ On Windows the game draws with Direct3D 12. With Vulkan, on the PC it is made on
 
 The second form runs only the tests named. One of the tests, `crowd`, joins a server as 25 stand-in players. What each test must print is listed at the top of `tools/test.ps1`.
 
+On Linux or macOS, `tools/test.py` does the same, reading the same list from `tools/test.ps1`. Set `GODOT` to where Godot is if it is not on the path as `godot`. Without a screen, run it under `xvfb-run` with software OpenGL, as the GitHub workflow does; that is about three times slower, so `--limit-scale 4` gives each test longer:
+
+```
+python3 tools/test.py
+python3 tools/test.py items war
+GODOT=~/godot/godot TEST_RENDERING_DRIVER=opengl3 xvfb-run -a python3 tools/test.py --limit-scale 4
+```
+
+Every push and pull request runs a quick set of ten tests on GitHub (`.github/workflows/tests.yml`). The whole suite runs each night, or from the Actions tab with "Run workflow".
+
 ## Settings and first steps
 
 ![The settings screen](docs/settings.png)
