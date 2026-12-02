@@ -53,6 +53,7 @@ jobs:
         env:
           GODOT: /home/runner/godot/godot
           TEST_RENDERING_DRIVER: opengl3
+          TEST_SHOW_LINES: "1"
         run: |
           if [ "${{ github.event_name }}" = "schedule" ]; then
             TESTS=""

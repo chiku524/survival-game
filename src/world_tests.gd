@@ -736,11 +736,15 @@ func _test_trade(shot_path: String) -> void:
 	hud.toggle_menu()
 
 	await get_tree().create_timer(0.5 if is_host else 1.0).timeout
-	request("trade_ask")
 	# Each step waits for the one before it to be seen, not only for a time:
 	# on a slow machine (software drawing, as on CI) the two games drift
-	# seconds apart.
-	await _wait_until(func(): return hud.market.trade.visible, 30.0)
+	# seconds apart. An ask lasts 30 seconds, so it is made again until the
+	# other has asked too and the trade opens.
+	for ask in 30:
+		if hud.market.trade.visible:
+			break
+		request("trade_ask")
+		await _wait_until(func(): return hud.market.trade.visible, 4.0)
 	request("trade_add", ["Stone", 5] if is_host else ["Wood", 5])
 	request("trade_add", ["Stone", 999] if is_host else ["Coins", -3])
 	await _wait_until(func(): return not hud.market.trade_state.get("mine", {}).is_empty() and not hud.market.trade_state.get("theirs", {}).is_empty(), 30.0)

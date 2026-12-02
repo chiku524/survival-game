@@ -310,6 +310,13 @@ def main() -> int:
                 print(f"FAIL  {run.test['Name']:<9} {took:>3} s", flush=True)
                 for p in problems:
                     print(f"        {p}", flush=True)
+                # What the games did say, so that a failure on a machine whose
+                # files cannot be fetched (CI) can still be read from the log.
+                if os.environ.get("TEST_SHOW_LINES"):
+                    for out in sorted(work.glob(f"{run.test['Name']}*.out")):
+                        said = [l for l in out.read_text(errors="replace").splitlines() if l.startswith(("TEST", "CROWD", "STATS"))]
+                        for line in said[-12:]:
+                            print(f"        {out.stem}: {line[:300]}", flush=True)
         running = still
 
     total = int(time.time() - began)
