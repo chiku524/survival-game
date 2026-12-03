@@ -27,6 +27,23 @@ Checks added and passing:
 
 ## Since the last pass
 
+- **Animals look and move more like animals** (`src/creature.gd`,
+  `shaders/fur.gdshader`). The coat has hair that catches the light, paler
+  tips at its edges, and shadow underneath; legs flare into the body;
+  hoofed animals stand on cleft glossy hooves and the rest on paws, with
+  claws on bears and wolves; eyes and noses are wet; wolves have a neck
+  ruff and a dark tail tip, elk a dark mane and a bigger rack, bears a
+  higher shoulder hump, and hares long hind feet. Walking sets down one
+  foot at a time and running is a gallop that rocks the body; animals
+  breathe, a fleeing deer raises its white tail, and a charging hunter
+  lays its ears back. Nothing a test checks changed. Under xvfb with
+  software rendering, `animals` and `night` fail the same checks on main
+  as on this change (a bite that lands too late on a slow machine), and
+  `kinds` and `taming` ran out of time; run them on Windows.
+  `tools/creature_sheet.gd` draws every kind
+  side by side to compare. Look at a herd and a pack at a gallop in a
+  played game, and at the frame rate with many animals in view.
+
 - **Start menu accounts and the Esc menu** (`src/main.gd`, `src/hud.gd`).
   The start menu asks to create an account or log in first; worlds
   played alone or hosted from it keep accounts too. Esc shows coins,
