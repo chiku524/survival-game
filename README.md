@@ -707,12 +707,13 @@ What this does not check: trees, rocks, animals, and other players are solid onl
 
 ## BOING wallets
 
-A world can let players link a [BOING](https://boing.network/) wallet to their character, at the bank in any town. The bank box window then shows the wallet's address and its BOING balance on the testnet. It is the first step towards moving coins between the game and BOING. Nothing is sent to the chain yet, and the game holds no key.
+A world can give each account a [BOING](https://boing.network/) wallet, and let players link a wallet of their own as well. Both show at the bank in any town, with their BOING balance on the testnet. It is the first step towards moving coins between the game and BOING. Nothing is sent to the chain yet.
 
-- **How a player links one.** At the bank they press *Link wallet*. The game opens a link in their browser and copies it, for a browser on another PC. On that page Boing Express (the extension, or the web wallet in a popup) gives the wallet's address and signs a message naming the character and a one-off code. Signing costs nothing. Back in the game the bank shows the wallet a few seconds later. A link works once, for ten minutes. *Unlink* forgets the wallet.
-- **What runs it.** The game cannot check a BOING signature itself, so a small service, the BOING sidecar (`tools/boing-sidecar`, Node 20 or later), runs beside the server. It serves the link page, checks the signature, and reads balances from the BOING node. See its [README](tools/boing-sidecar/README.md).
+- **The game wallet.** Made when an account is made, or the first time a character without one comes to the bank. Its key is made and kept by the BOING sidecar, never by the game. *Export key* gives a one-off link to a page that shows the key, to import it into Boing Express.
+- **A wallet of their own.** At the bank they press *Link wallet*. The game opens a link in their browser and copies it, for a browser on another PC. On that page Boing Express (the extension, or the web wallet in a popup) gives the wallet's address and signs a message naming the character and a one-off code. Signing costs nothing. Back in the game the bank shows the wallet a few seconds later. A link works once, for ten minutes. *Unlink* forgets the wallet.
+- **What runs it.** A small service, the BOING sidecar (`tools/boing-sidecar`, Node 20 or later), runs beside the server. It keeps the game wallets' keys, serves the link and export pages, checks signatures, and reads balances from the BOING node. See its [README](tools/boing-sidecar/README.md), above all on keeping `BOING_WALLET_SECRET` and the wallet file safe.
 - **Turning it on.** Start the sidecar, then give the server its address and token: `BOING_SIDECAR_URL` and `BOING_SIDECAR_TOKEN` in the environment, or `--boing=http://127.0.0.1:8787 --boing-token=...`. Without them the bank says nothing about wallets.
-- **What is kept.** The wallet's address is kept with the character, as `boing`. Balances are read again at most once a minute.
+- **What is kept.** The addresses are kept with the character, as `wallet` (the game wallet) and `boing` (their own). Balances are read again at most once a minute.
 
 ## The list of worlds
 

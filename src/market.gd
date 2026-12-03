@@ -54,7 +54,7 @@ func _show_chest(peer: int, id: int, refresh := false) -> void:
 		return
 	var more: Dictionary = _bank_terms(world._char(peer)) if id == -1 else {}
 	if id == -1:
-		more["wallet"] = world.boing.bank_words(world.peer_key.get(peer, ""), world._char(peer))
+		more["wallets"] = world.boing.bank_words(world.peer_key.get(peer, ""), world._char(peer))
 		more["refresh"] = refresh
 		world.boing.freshen(peer, world._char(peer))
 	if world._is_local(peer):

@@ -774,8 +774,9 @@ func _test_site(from: Vector3, far: float) -> Vector3:
 	return from
 
 
-## The stand-in sidecar for --test-boing: it hands out one link, says it has
-## been signed once `test_signed` is set, and gives every wallet 1.5 BOING.
+## The stand-in sidecar for --test-boing: it makes game wallets, hands out
+## one link to sign and one to export, says the link has been signed once
+## `test_signed` is set, and gives every wallet 1.5 BOING.
 var test_signed := false
 var test_signed_for := ""
 var test_sidecar_calls: Array = []
@@ -784,7 +785,11 @@ var test_sidecar_calls: Array = []
 func _test_sidecar(method: String, path: String, body, done: Callable) -> void:
 	test_sidecar_calls.append(method + " " + path)
 	var reply = null
-	if method == "POST" and path == "/api/challenge":
+	if method == "POST" and path == "/api/wallet":
+		reply = {"address": "0x" + "cd".repeat(32), "made": true}
+	elif method == "POST" and path == "/api/wallet/export":
+		reply = {"code": "KEYCODE2", "url": "http://sidecar.test/export/KEYCODE2", "seconds": 600}
+	elif method == "POST" and path == "/api/challenge":
 		test_signed_for = str(body["character"])
 		reply = {"code": "TESTCODE", "url": "http://sidecar.test/link/TESTCODE", "seconds": 600}
 	elif path == "/api/link/TESTCODE":
@@ -795,32 +800,39 @@ func _test_sidecar(method: String, path: String, body, done: Callable) -> void:
 	done.call_deferred(200 if reply != null else 404, reply)
 
 
-## `--test-boing` links a BOING wallet at the bank through a stand-in for the
-## sidecar, sees the address and balance, and unlinks it.
+## `--test-boing` goes to the bank through a stand-in for the sidecar: the
+## character gets a game wallet, asks for its key, links a wallet of its own,
+## sees both with their balances, and unlinks its own.
 func _test_boing() -> void:
 	await get_tree().create_timer(2.0).timeout
 	var town = towns[0]
 	var c: Dictionary = _char(1)
+	var calls := func(start: String) -> int:
+		return test_sidecar_calls.filter(func(call_made): return call_made.begins_with(start)).size()
 	var wait := func(seconds: float) -> void:
 		await get_tree().create_timer(seconds).timeout
+	var had: String = c.get("wallet", "")
 	_test_go(town.bank.global_position + Vector3(0.0, 0.0, 3.0))
 	await wait.call(0.8)
 	request("chest_open", -1)
+	await wait.call(0.2)
+	var first: String = hud.wallet_words()
+	await wait.call(0.8)
+	var made: String = hud.wallet_words()
+	print("TEST boing wallet: had '%s'; first '%s'; then '%s'; kept '%s'; made %d time(s)" % [had, first, made, c.get("wallet", ""), test_sidecar_calls.count("POST /api/wallet")])
+	request("boing_export", -1)
 	await wait.call(0.5)
-	var first: String = hud.chest_wallet_text.text
-	var first_button: String = hud.chest_wallet_button.text
+	print("TEST boing export: '%s'" % hud.wallet_words())
 	request("boing_link", -1)
 	await wait.call(0.5)
-	var asked: String = hud.chest_wallet_text.text.replace("\n", " | ")
-	var asked_button: String = hud.chest_wallet_button.text
+	var asked: String = hud.wallet_words()
 	# Asking twice while a link waits gives the same link, not a new one.
 	request("boing_link", -1)
 	await wait.call(0.3)
-	var challenges: int = test_sidecar_calls.count("POST /api/challenge")
+	var challenges: int = calls.call("POST /api/challenge")
 	test_signed = true
 	await wait.call(boing.POLL_SECONDS + 1.0)
-	var linked: String = hud.chest_wallet_text.text
-	print("TEST boing link: first '%s' [%s]; asked '%s' [%s]; challenges %d; then '%s' [%s]; kept '%s'; message '%s'" % [first, first_button, asked, asked_button, challenges, linked, hud.chest_wallet_button.text, c.get("boing", ""), player.message])
+	print("TEST boing link: asked '%s'; challenges %d; then '%s'; kept '%s'" % [asked, challenges, hud.wallet_words(), c.get("boing", "")])
 	# News for a window that has been shut leaves it shut.
 	hud.close_menu()
 	boing._show(1)
@@ -828,16 +840,16 @@ func _test_boing() -> void:
 	var shut: bool = not hud.chest_panel.visible
 	request("chest_open", -1)
 	await wait.call(0.3)
-	var reads: int = test_sidecar_calls.filter(func(call_made): return call_made.begins_with("GET /api/balance/")).size()
 	request("boing_unlink", -1)
 	await wait.call(0.5)
-	print("TEST boing unlink: stayed shut=%s; balance read %d time(s); now '%s' [%s]; kept '%s'; message '%s'" % [shut, reads, hud.chest_wallet_text.text, hud.chest_wallet_button.text, c.get("boing", ""), player.message])
+	print("TEST boing unlink: stayed shut=%s; balances read %d time(s); now '%s'; kept own '%s' game '%s'; message '%s'" % [shut, calls.call("GET /api/balance/"), hud.wallet_words(), c.get("boing", ""), c.get("wallet", ""), player.message])
 	# Away from the bank the bank does nothing.
 	_test_go(town.bank.global_position + Vector3(0.0, 0.0, 40.0))
 	await wait.call(0.5)
 	request("boing_link", -1)
+	request("boing_export", -1)
 	await wait.call(0.3)
-	print("TEST boing away: challenges asked %d in all" % test_sidecar_calls.count("POST /api/challenge"))
+	print("TEST boing away: challenges asked %d, exports %d, wallets made %d in all" % [calls.call("POST /api/challenge"), calls.call("POST /api/wallet/export"), test_sidecar_calls.count("POST /api/wallet")])
 	get_tree().quit()
 
 

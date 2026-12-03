@@ -2240,6 +2240,8 @@ func srv_register(salt: PackedByteArray, stirs: int, stored: PackedByteArray) ->
 	saving.soon(saving.name_part(asked["name"].to_lower()))
 	admin.note("%s is a new account" % asked["name"])
 	_admit(id, asked["name"], key)
+	# Every new account gets a game wallet on BOING, if the world has BOING.
+	boing.make_wallet(key)
 	_notice(id, "The name %s is now yours in this world. Keep the password safe: it cannot be got back." % asked["name"])
 
 
@@ -5020,6 +5022,9 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		"boing_link":
 			if _at_service(pos, "bank"):
 				boing.link(peer, peer_key.get(peer, ""), c)
+		"boing_export":
+			if _at_service(pos, "bank"):
+				boing.export_key(peer, peer_key.get(peer, ""), c)
 		"boing_unlink":
 			if _at_service(pos, "bank"):
 				boing.unlink(peer, c)

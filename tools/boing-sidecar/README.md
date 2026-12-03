@@ -1,6 +1,11 @@
 # BOING sidecar
 
-A small service that runs beside a game server and links players' [BOING](https://boing.network/) wallets to their characters. The game cannot check a BOING signature (Ed25519 over BLAKE3), and a desktop game cannot talk to a browser wallet, so this does both. It holds no key and sends nothing to the chain.
+A small service that runs beside a game server. It does two things for BOING (https://boing.network/):
+
+- It makes and keeps a **game wallet** for each account: a BOING key made when the account is made. The key stays here and never goes to the game. A player can take it out once, through a one-off page, to hold the wallet in Boing Express themselves.
+- It **links a wallet of the player's own**. The game cannot check a BOING signature (Ed25519 over BLAKE3), and a desktop game cannot talk to a browser wallet, so this does both.
+
+It sends nothing to the chain yet.
 
 ## Running it
 
@@ -9,7 +14,7 @@ Node 20 or later.
 ```
 cd tools/boing-sidecar
 npm ci
-BOING_SIDECAR_TOKEN=a-long-random-secret BOING_PUBLIC_URL=https://link.example.org node server.mjs
+BOING_SIDECAR_TOKEN=a-long-random-secret BOING_WALLET_SECRET=another-secret-of-32-characters-or-more BOING_PUBLIC_URL=https://link.example.org node server.mjs
 ```
 
 Then start the game server with the same token and the sidecar's address:
@@ -28,8 +33,18 @@ BOING_SIDECAR_URL=http://127.0.0.1:8787 BOING_SIDECAR_TOKEN=a-long-random-secret
 | `BOING_PUBLIC_URL` | `http://localhost:PORT` | Where players reach this service in a browser. Links are made from it |
 | `BOING_RPC_URL` | `https://testnet-rpc.boing.network/` | The BOING node balances are read from |
 | `BOING_GAME_NAME` | `Survival Game` | The game's name in the message players sign |
+| `BOING_WALLET_SECRET` | none | What game wallets are sealed under. At least 32 characters. Without it there are no game wallets |
+| `BOING_WALLET_FILE` | `wallets.json`, beside `server.mjs` | Where game wallets are kept |
 
-Put it behind HTTPS for players (a reverse proxy, or a tunnel). The wallet runs on the player's own PC, so the link page must be reachable from there. Only `/link/...` and `/sdk/...` need to be public. `/api/...` is for the game server and needs the token.
+Put it behind HTTPS for players (a reverse proxy, or a tunnel). The wallet runs on the player's own PC, so the link page must be reachable from there. Only `/link/...`, `/export/...` and `/sdk/...` need to be public. `/api/...` is for the game server and needs the token.
+
+## Game wallets
+
+`POST /api/wallet {account}` makes the account's wallet if it has none and gives `{address, made}`. Each key is an Ed25519 secret, sealed with AES-256-GCM under a key worked out from `BOING_WALLET_SECRET`, with the account bound in. They are all kept in `BOING_WALLET_FILE`.
+
+**Whoever has both the file and the secret has every key.** Keep the secret out of the file's folder and out of its backups. Back the file up: lose it and the wallets are lost. Lose the secret and the file cannot be opened.
+
+`POST /api/wallet/export {account}` gives a one-off link (`/export/CODE`, ten minutes). The page shows the key once, after the player presses a button, so they can import it into Boing Express. After that the same key is in two places: in the game and in their wallet.
 
 ## How a link works
 

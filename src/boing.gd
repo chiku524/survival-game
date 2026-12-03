@@ -1,12 +1,17 @@
 extends RefCounted
-## BOING wallets, on the server: a player links a wallet at the bank, and the
-## bank then shows its address and BOING balance.
+## BOING wallets, on the server. Two kinds, both shown at the bank with their
+## BOING balance:
 ##
-## The game cannot check a wallet's signature itself, and a player's wallet
-## lives in their browser, so the work is done by the BOING sidecar
-## (tools/boing-sidecar), a small service run beside the server. This asks it
-## for a link to show the player, waits for the player to sign at that link,
-## and then keeps the address on the character as "boing".
+## - The game wallet, made for every account when it is made (and for any
+##   character without one when it first comes to the bank). Its key is made
+##   and kept by the BOING sidecar (tools/boing-sidecar), a small service run
+##   beside the server, and never comes here. Its address is kept on the
+##   character as "wallet". A player can take the key out through a one-off
+##   link, to hold the wallet in Boing Express themselves.
+## - A wallet of their own, linked if they like. The game cannot check a
+##   wallet's signature itself, and that wallet lives in the player's browser,
+##   so the sidecar gives a link to sign at; this waits for the signing and
+##   keeps the address on the character as "boing".
 ##
 ## A world has wallets only when it is given the sidecar's address and token,
 ## in BOING_SIDECAR_URL and BOING_SIDECAR_TOKEN (or --boing= and
@@ -26,6 +31,10 @@ var url := ""
 var token := ""
 ## Links waiting to be signed, by character key: {code, url, until}.
 var waiting := {}
+## Export links handed out, by character key: {url, until}.
+var exporting := {}
+## Game wallets being made, by character key.
+var making := {}
 ## Balances read, by address: {boing, at, reading}. `boing` is "" until one
 ## has been read, or if it could not be.
 var balances := {}
@@ -58,22 +67,71 @@ static func short(address: String) -> String:
 	return address.substr(0, 6) + "…" + address.substr(address.length() - 4) if address.length() > 12 else address
 
 
-## What the bank says about the player's wallet, for the bank box window:
-## {text, button, action, url}. Empty if this world has no wallets.
-func bank_words(key: String, c: Dictionary) -> Dictionary:
+## What the bank says about the player's wallets, for the bank box window:
+## a line for each, as {text, button, action, url}. Empty if this world has
+## no wallets.
+func bank_words(key: String, c: Dictionary) -> Array:
 	if not enabled():
-		return {}
-	var address: String = c.get("boing", "")
-	if address != "":
-		var read: Dictionary = balances.get(address, {})
-		var amount: String = read.get("boing", "")
-		var worth: String = "%s BOING (testnet)" % amount
-		if amount == "":
-			worth = "reading the balance" if read.is_empty() or read.get("reading", false) else "the balance could not be read"
-		return {"text": "BOING wallet %s: %s." % [short(address), worth], "button": "Unlink", "action": "boing_unlink", "url": ""}
-	if waiting.has(key):
-		return {"text": "Open this link in a browser with Boing Express and sign. It works once, for ten minutes:", "button": "Open link", "action": "", "url": waiting[key]["url"]}
-	return {"text": "Link a BOING wallet to see it here. Coins will move between the game and BOING later.", "button": "Link wallet", "action": "boing_link", "url": ""}
+		return []
+	var lines: Array = []
+	var game: String = c.get("wallet", "")
+	var now: int = Time.get_ticks_msec()
+	if game == "":
+		lines.append({"text": "Your game wallet is being made.", "button": "", "action": "", "url": ""})
+	elif exporting.has(key) and now < int(exporting[key]["until"]):
+		lines.append({"text": "Game wallet %s: %s. To see its key, open this link. It works once, for ten minutes:" % [short(game), _worth(game)], "button": "Open link", "action": "", "url": exporting[key]["url"]})
+	else:
+		lines.append({"text": "Game wallet %s: %s." % [short(game), _worth(game)], "button": "Export key", "action": "boing_export", "url": ""})
+	var own: String = c.get("boing", "")
+	if own != "":
+		lines.append({"text": "Your own wallet %s: %s." % [short(own), _worth(own)], "button": "Unlink", "action": "boing_unlink", "url": ""})
+	elif waiting.has(key):
+		lines.append({"text": "Open this link in a browser with Boing Express and sign. It works once, for ten minutes:", "button": "Open link", "action": "", "url": waiting[key]["url"]})
+	else:
+		lines.append({"text": "Have a Boing Express wallet of your own? Link it to see it here too.", "button": "Link wallet", "action": "boing_link", "url": ""})
+	return lines
+
+
+## A balance as the bank says it.
+func _worth(address: String) -> String:
+	var read: Dictionary = balances.get(address, {})
+	var amount: String = read.get("boing", "")
+	if amount != "":
+		return "%s BOING (testnet)" % amount
+	return "reading the balance" if read.is_empty() or read.get("reading", false) else "the balance could not be read"
+
+
+## Server: make a character's game wallet, if it has none. Called when an
+## account is made, and when a character without one comes to the bank.
+func make_wallet(key: String) -> void:
+	if not enabled() or making.has(key) or not world.characters.has(key) or world.characters[key].get("wallet", "") != "":
+		return
+	making[key] = true
+	call_sidecar.call("POST", "/api/wallet", {"account": key}, func(code: int, reply) -> void:
+		making.erase(key)
+		var address: String = str(reply.get("address", "")).to_lower() if code == 200 and typeof(reply) == TYPE_DICTIONARY else ""
+		if not _is_address(address) or not world.characters.has(key):
+			return
+		world.characters[key]["wallet"] = address
+		world.saving.soon(world.saving.char_part(key))
+		var peer: int = _peer_of(key)
+		if peer != 0:
+			freshen(peer, world.characters[key])
+			_show(peer)
+	)
+
+
+## Server: a player at the bank asks for the key of their game wallet.
+func export_key(peer: int, key: String, c: Dictionary) -> void:
+	if not enabled() or c.get("wallet", "") == "":
+		return
+	call_sidecar.call("POST", "/api/wallet/export", {"account": key}, func(code: int, reply) -> void:
+		if code != 200 or typeof(reply) != TYPE_DICTIONARY or not reply.has("url"):
+			world._notice(peer, "The bank cannot reach BOING just now")
+			return
+		exporting[key] = {"url": str(reply["url"]), "until": Time.get_ticks_msec() + int(reply.get("seconds", 600)) * 1000}
+		_show(peer)
+	)
 
 
 ## Server: a player at the bank asks to link a wallet.
@@ -104,12 +162,20 @@ func unlink(peer: int, c: Dictionary) -> void:
 	_show(peer)
 
 
-## Server: the bank box window is about to be shown; read the balance again
-## if the one held is old, and show the window again when it comes.
+## Server: the bank box window is about to be shown; make the game wallet if
+## there is none, read the balances again if the ones held are old, and show
+## the window again when they come.
 func freshen(peer: int, c: Dictionary) -> void:
-	var address: String = c.get("boing", "")
-	if not enabled() or address == "":
+	if not enabled():
 		return
+	if c.get("wallet", "") == "":
+		make_wallet(world.peer_key.get(peer, ""))
+	for address in [c.get("wallet", ""), c.get("boing", "")]:
+		if address != "":
+			_read_balance(address)
+
+
+func _read_balance(address: String) -> void:
 	var read: Dictionary = balances.get(address, {})
 	if not read.is_empty() and Time.get_ticks_msec() - int(read["at"]) < BALANCE_SECONDS * 1000.0:
 		return
@@ -184,7 +250,7 @@ func _show(peer: int) -> void:
 func _show_if_open(address: String) -> void:
 	for peer in world.peer_key:
 		var c = world.characters.get(world.peer_key[peer])
-		if c != null and c.get("boing", "") == address:
+		if c != null and (c.get("boing", "") == address or c.get("wallet", "") == address):
 			_show(peer)
 
 

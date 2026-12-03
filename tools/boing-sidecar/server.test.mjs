@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import * as ed from '@noble/ed25519';
 import { blake3 } from '@noble/hashes/blake3.js';
-import { createSidecar, linkMessage, verifySignIn, CHALLENGE_MS, MOST_TRIES } from './server.mjs';
+import { createSidecar, linkMessage, verifySignIn, CHALLENGE_MS, MOST_TRIES, EXPORT_MS } from './server.mjs';
 
 const TOKEN = 'test-token-0123456789';
 const hex = (bytes) => '0x' + Buffer.from(bytes).toString('hex');
@@ -191,4 +191,108 @@ test('a label cannot add lines to the signed message', async () => {
 
 test('it will not start without a token', () => {
 	assert.throws(() => createSidecar({ token: '' }));
+});
+
+// --- Game wallets ---------------------------------------------------------
+
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createWalletStore } from './wallets.mjs';
+
+const SECRET = 'a-test-secret-that-is-long-enough-0123';
+
+function walletFile() {
+	return join(mkdtempSync(join(tmpdir(), 'boing-wallets-')), 'wallets.json');
+}
+
+test('an account gets one wallet, kept sealed and the same next time', async () => {
+	const file = walletFile();
+	const store = createWalletStore({ secret: SECRET, file });
+	const first = await store.make('account:ada');
+	assert.equal(first.made, true);
+	assert.match(first.address, /^0x[0-9a-f]{64}$/);
+	assert.deepEqual(await store.make('account:ada'), { address: first.address, made: false });
+	const other = await store.make('account:bo');
+	assert.notEqual(other.address, first.address);
+	// Nothing in the file is the key itself.
+	const secret = await store.secretOf('account:ada');
+	assert.match(secret, /^0x[0-9a-f]{64}$/);
+	assert.ok(!readFileSync(file, 'utf8').includes(secret.slice(2)));
+	// The key is the address's key.
+	assert.equal('0x' + Buffer.from(await ed.getPublicKeyAsync(Buffer.from(secret.slice(2), 'hex'))).toString('hex'), first.address);
+	// Read again from the file, with the same secret.
+	const again = createWalletStore({ secret: SECRET, file });
+	assert.equal(again.addressOf('account:ada'), first.address);
+	assert.equal(await again.secretOf('account:ada'), secret);
+	assert.equal(again.size(), 2);
+});
+
+test('a wallet will not open under another secret, or moved to another account', async () => {
+	const file = walletFile();
+	const store = createWalletStore({ secret: SECRET, file });
+	await store.make('account:ada');
+	await store.make('account:bo');
+	const wrong = createWalletStore({ secret: SECRET + 'x', file });
+	await assert.rejects(wrong.secretOf('account:ada'));
+	const kept = JSON.parse(readFileSync(file, 'utf8'));
+	kept['account:bo'] = { ...kept['account:ada'] };
+	writeFileSync(file, JSON.stringify(kept));
+	await assert.rejects(createWalletStore({ secret: SECRET, file }).secretOf('account:bo'));
+	assert.throws(() => createWalletStore({ secret: 'short', file }));
+});
+
+test('the game makes a wallet, and a player takes its key out once', async () => {
+	const store = createWalletStore({ secret: SECRET, file: walletFile() });
+	const s = await start({ wallets: store });
+	try {
+		const made = await s.api('/api/wallet', { method: 'POST', body: JSON.stringify({ account: 'account:ada' }) });
+		assert.equal(made.status, 200);
+		assert.equal(made.body.made, true);
+		assert.equal((await s.api('/api/wallet', { method: 'POST', body: JSON.stringify({ account: 'account:ada' }) })).body.address, made.body.address);
+		assert.equal((await s.call('/api/wallet', { method: 'POST', body: JSON.stringify({ account: 'account:ada' }) })).status, 401);
+		assert.equal((await s.api('/api/wallet/export', { method: 'POST', body: JSON.stringify({ account: 'account:nobody' }) })).status, 404);
+		const link = await s.api('/api/wallet/export', { method: 'POST', body: JSON.stringify({ account: 'account:ada' }) });
+		assert.equal(link.status, 200);
+		const code = link.body.code;
+		assert.equal(link.body.url, `https://game.example/export/${code}`);
+		// Looking at the page does not use the link up.
+		const page = await s.call(`/export/${code}`);
+		assert.equal(page.status, 200);
+		assert.match(page.body, new RegExp(made.body.address));
+		assert.doesNotMatch(page.body, /0x[0-9a-f]{64}[^<]*<\/code>[\s\S]*0x[0-9a-f]{64}/);
+		assert.equal((await s.call(`/export/${code}`)).status, 200);
+		const shown = await s.call(`/export/${code}`, { method: 'POST' });
+		assert.equal(shown.status, 200);
+		assert.equal(shown.body.secret, await store.secretOf('account:ada'));
+		assert.equal((await s.call(`/export/${code}`, { method: 'POST' })).status, 410);
+		assert.equal((await s.call(`/export/${code}`)).status, 404);
+	} finally {
+		s.server.close();
+	}
+});
+
+test('an export link runs out, and a new one replaces the old', async () => {
+	const store = createWalletStore({ secret: SECRET, file: walletFile() });
+	const s = await start({ wallets: store });
+	try {
+		await s.api('/api/wallet', { method: 'POST', body: JSON.stringify({ account: 'account:ada' }) });
+		const ask = () => s.api('/api/wallet/export', { method: 'POST', body: JSON.stringify({ account: 'account:ada' }) });
+		const first = (await ask()).body.code;
+		const second = (await ask()).body.code;
+		assert.equal((await s.call(`/export/${first}`, { method: 'POST' })).status, 410);
+		s.pass(EXPORT_MS + 1);
+		assert.equal((await s.call(`/export/${second}`, { method: 'POST' })).status, 410);
+	} finally {
+		s.server.close();
+	}
+});
+
+test('without a wallet secret there are no game wallets', async () => {
+	const s = await start();
+	try {
+		assert.equal((await s.api('/api/wallet', { method: 'POST', body: JSON.stringify({ account: 'account:ada' }) })).status, 404);
+	} finally {
+		s.server.close();
+	}
 });

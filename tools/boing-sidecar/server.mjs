@@ -15,8 +15,12 @@
 //      once it is linked, keeps the address with the character.
 //
 // It also reads an address's BOING balance for the game (GET /api/balance/ADDR).
-// It holds no key and sends nothing to the chain: that comes later, with
-// deposits and withdrawals.
+//
+// And it keeps a game wallet for each account (wallets.mjs): a key made when
+// the account is made (POST /api/wallet), sealed, and never sent to the game.
+// A player can take the key out through a one-off page (POST
+// /api/wallet/export gives the link) to hold the wallet in Boing Express.
+// Nothing is sent to the chain yet: that comes with deposits and withdrawals.
 //
 // Everything under /api needs the shared token: `Authorization: Bearer TOKEN`.
 // The /link pages are for players and need nothing.
@@ -29,6 +33,9 @@
 //                         (http://localhost:PORT)
 //   BOING_RPC_URL         the BOING JSON-RPC node (https://testnet-rpc.boing.network/)
 //   BOING_GAME_NAME       the name the signed message gives the game (Survival Game)
+//   BOING_WALLET_SECRET   what game wallets are sealed under, 32 characters or
+//                         more (required for game wallets; without it there are none)
+//   BOING_WALLET_FILE     where game wallets are kept (wallets.json, beside this)
 
 import http from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -38,6 +45,7 @@ import path from 'node:path';
 import * as ed from '@noble/ed25519';
 import { blake3 } from '@noble/hashes/blake3.js';
 import { createClient, formatBoing, hexToBytes } from '@boing-network/boing-sdk';
+import { createWalletStore } from './wallets.mjs';
 
 /** How long a player has to sign, from when the game asked. */
 export const CHALLENGE_MS = 10 * 60 * 1000;
@@ -47,6 +55,8 @@ export const COLLECT_MS = 30 * 60 * 1000;
 export const MOST_CHALLENGES = 2000;
 /** Wrong signatures a challenge takes before it is thrown away. */
 export const MOST_TRIES = 5;
+/** How long an export link lasts. It also works only once. */
+export const EXPORT_MS = 10 * 60 * 1000;
 /** Testnet 6913. */
 export const CHAIN_ID = 6913;
 
@@ -97,6 +107,7 @@ function sameToken(given, token) {
  *   publicUrl  the address players open
  *   game       the game's name in the signed message
  *   balanceOf  async (address) => base units as a decimal string
+ *   wallets    the game wallets (createWalletStore), or none
  *   now        () => milliseconds, for tests
  */
 export function createSidecar(options) {
@@ -110,6 +121,9 @@ export function createSidecar(options) {
 	const balanceOf = options.balanceOf;
 	// code -> {character, label, nonce, made, tries, address?, linked?}
 	const challenges = new Map();
+	const wallets = options.wallets || null;
+	// code -> {account, made}: export links not yet used.
+	const exports = new Map();
 
 	function tidy() {
 		const at = now();
@@ -122,6 +136,19 @@ export function createSidecar(options) {
 		while (challenges.size >= MOST_CHALLENGES) {
 			challenges.delete(challenges.keys().next().value);
 		}
+		for (const [code, e] of exports) {
+			if (at - e.made > EXPORT_MS) {
+				exports.delete(code);
+			}
+		}
+	}
+
+	function freshCode() {
+		let code = newCode();
+		while (challenges.has(code) || exports.has(code)) {
+			code = newCode();
+		}
+		return code;
 	}
 
 	async function api(req, res, url) {
@@ -137,10 +164,7 @@ export function createSidecar(options) {
 				return send(res, 400, { error: 'character and label are needed' });
 			}
 			tidy();
-			let code = newCode();
-			while (challenges.has(code)) {
-				code = newCode();
-			}
+			const code = freshCode();
 			challenges.set(code, { character, label, nonce: randomBytes(16).toString('hex'), made: now(), tries: 0 });
 			return send(res, 200, { code, url: `${publicUrl}/link/${code}`, seconds: CHALLENGE_MS / 1000 });
 		}
@@ -157,6 +181,32 @@ export function createSidecar(options) {
 			// Told once: a challenge links one character, one time.
 			challenges.delete(m[1]);
 			return send(res, 200, { state: 'linked', character: c.character, address: c.address });
+		}
+		if (req.method === 'POST' && (url.pathname === '/api/wallet' || url.pathname === '/api/wallet/export')) {
+			if (!wallets) {
+				return send(res, 404, { error: 'this service keeps no game wallets' });
+			}
+			const body = await readJson(req);
+			const account = String(body?.account ?? '');
+			if (!account || account.length > 64) {
+				return send(res, 400, { error: 'account is needed' });
+			}
+			if (url.pathname === '/api/wallet') {
+				return send(res, 200, await wallets.make(account));
+			}
+			if (!wallets.addressOf(account)) {
+				return send(res, 404, { error: 'that account has no game wallet' });
+			}
+			tidy();
+			// One export link at a time for an account.
+			for (const [old, e] of exports) {
+				if (e.account === account) {
+					exports.delete(old);
+				}
+			}
+			const code = freshCode();
+			exports.set(code, { account, made: now() });
+			return send(res, 200, { code, url: `${publicUrl}/export/${code}`, seconds: EXPORT_MS / 1000 });
 		}
 		m = url.pathname.match(/^\/api\/balance\/(0x[0-9a-fA-F]{64})$/);
 		if (req.method === 'GET' && m) {
@@ -179,7 +229,7 @@ export function createSidecar(options) {
 		tidy();
 		const c = CODE.test(code) ? challenges.get(code) : undefined;
 		if (req.method === 'GET' && !m[2]) {
-			return page(res, c ? 200 : 404, c ? linkPage(c.label, game) : gonePage());
+			return page(res, c ? 200 : 404, c ? linkPage(c.label, game) : gonePage('Links last ten minutes and work once. Ask for a new one at the bank in the game.'));
 		}
 		if (!c) {
 			return send(res, 410, { error: 'This link has run out. Ask for a new one at the bank.' });
@@ -213,6 +263,29 @@ export function createSidecar(options) {
 		return send(res, 405, { error: 'not allowed' });
 	}
 
+	async function exportKey(req, res, url) {
+		const m = url.pathname.match(/^\/export\/([A-Za-z2-9]{8})$/);
+		if (!m || !wallets) {
+			return send(res, 404, { error: 'not found' });
+		}
+		const code = m[1].toUpperCase();
+		tidy();
+		const e = exports.get(code);
+		if (req.method === 'GET') {
+			// The page only offers to show the key, so that something that
+			// fetches links to preview them does not use the link up.
+			return page(res, e ? 200 : 404, e ? exportPage(wallets.addressOf(e.account)) : gonePage('Export links last ten minutes and work once. Ask for a new one at the bank in the game.'));
+		}
+		if (req.method === 'POST') {
+			if (!e) {
+				return send(res, 410, { error: 'This link has run out, or has been used. Ask for a new one at the bank.' });
+			}
+			exports.delete(code);
+			return send(res, 200, { address: wallets.addressOf(e.account), secret: await wallets.secretOf(e.account) });
+		}
+		return send(res, 405, { error: 'not allowed' });
+	}
+
 	async function sdk(res, name) {
 		if (!SDK_FILES.has(name)) {
 			return send(res, 404, { error: 'not found' });
@@ -233,6 +306,9 @@ export function createSidecar(options) {
 			}
 			if (url.pathname.startsWith('/link/')) {
 				return await link(req, res, url);
+			}
+			if (url.pathname.startsWith('/export/')) {
+				return await exportKey(req, res, url);
 			}
 			if (req.method === 'GET' && url.pathname.startsWith('/sdk/')) {
 				return await sdk(res, url.pathname.slice(5));
@@ -342,11 +418,41 @@ go.addEventListener('click', async () => {
 </body></html>`;
 }
 
-function gonePage() {
+function gonePage(words) {
 	return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Link has run out</title><style>${STYLE}</style></head>
-<body><main><h1>This link has run out</h1><p>Links last ten minutes and work once. Ask for a new one at the bank in the game.</p></main></body></html>`;
+<body><main><h1>This link has run out</h1><p>${escape(words)}</p></main></body></html>`;
+}
+
+function exportPage(address) {
+	return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your game wallet's key</title><style>${STYLE}</style></head>
+<body><main>
+<h1>Your game wallet's key</h1>
+<p>Wallet <code>${escape(address)}</code></p>
+<p>This is the secret key of the wallet the game made for you. Whoever has it controls the wallet. Put it into Boing Express to hold the wallet yourself, and never share it. This link shows it once.</p>
+<button id="go">Show my key</button>
+<div id="said"></div>
+</main>
+<script type="module">
+const go = document.getElementById('go');
+const said = document.getElementById('said');
+go.addEventListener('click', async () => {
+	go.disabled = true;
+	const got = await fetch(location.pathname, { method: 'POST' });
+	const answer = await got.json();
+	if (!got.ok) {
+		said.textContent = answer.error;
+		return;
+	}
+	go.remove();
+	said.innerHTML = 'Secret key:<br><code></code><br><br>Copy it now. Closing this page hides it for good.';
+	said.querySelector('code').textContent = answer.secret;
+});
+</script>
+</body></html>`;
 }
 
 // Run as a program: listen, with the settings from the environment.
@@ -359,6 +465,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
 		publicUrl: process.env.BOING_PUBLIC_URL || `http://localhost:${port}`,
 		game: process.env.BOING_GAME_NAME,
 		balanceOf: async (address) => (await client.getBalance(address)).balance,
+		wallets: process.env.BOING_WALLET_SECRET ? createWalletStore({ secret: process.env.BOING_WALLET_SECRET, file: process.env.BOING_WALLET_FILE || path.join(HERE, 'wallets.json') }) : null,
 	});
 	http.createServer(handle).listen(port, host, () => {
 		console.log(`BOING sidecar listening on ${host}:${port}`);

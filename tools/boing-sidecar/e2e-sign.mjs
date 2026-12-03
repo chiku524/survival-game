@@ -7,13 +7,16 @@ import http from 'node:http';
 import * as ed from '@noble/ed25519';
 import { blake3 } from '@noble/hashes/blake3.js';
 import { createSidecar } from './server.mjs';
+import { createWalletStore } from './wallets.mjs';
 
 const port = Number(process.argv[2] || 8799);
 const base = `http://127.0.0.1:${port}`;
 const hex = (b) => '0x' + Buffer.from(b).toString('hex');
 const secret = ed.utils.randomSecretKey();
 const address = hex(await ed.getPublicKeyAsync(secret));
-const handle = createSidecar({ token: 'e2e-token-0123456789', publicUrl: base, game: 'E2E', balanceOf: async () => '2250000000000000000' });
+const handle = createSidecar({ token: 'e2e-token-0123456789', publicUrl: base, game: 'E2E', balanceOf: async () => '2250000000000000000',
+	// Game wallets kept in memory only, gone when this stops.
+	wallets: createWalletStore({ secret: 'e2e-wallet-secret-0123456789abcdef' }) });
 
 async function signLater(code) {
 	const words = await (await fetch(`${base}/link/${code}/message?address=${address}`)).json();
