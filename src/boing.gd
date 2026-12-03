@@ -92,6 +92,20 @@ func bank_words(key: String, c: Dictionary) -> Array:
 	return lines
 
 
+## What the Esc menu says about the player's wallets: a line for each, with
+## no buttons (those are at the bank). Empty if this world has no wallets.
+func menu_words(c: Dictionary) -> Array:
+	if not enabled():
+		return []
+	var lines: Array = []
+	var game: String = c.get("wallet", "")
+	lines.append("Game wallet %s: %s" % [short(game), _worth(game)] if game != "" else "Your game wallet is being made.")
+	var own: String = c.get("boing", "")
+	if own != "":
+		lines.append("Your own wallet %s: %s" % [short(own), _worth(own)])
+	return lines
+
+
 ## A balance as the bank says it.
 func _worth(address: String) -> String:
 	var read: Dictionary = balances.get(address, {})
@@ -239,9 +253,12 @@ func _peer_of(key: String) -> int:
 	return 0
 
 
-## Show the bank box again, if the player is still at the bank and has it
-## open. Their game leaves it shut if they have shut it.
+## Show the wallets again: in the Esc menu, and in the bank box if the
+## player is still at the bank and has it open. Their game leaves it shut if
+## they have shut it.
 func _show(peer: int) -> void:
+	# The Esc menu shows them too; a game with it shut keeps the lines for later.
+	world.send_wallets(peer)
 	var at = world.player_position(peer)
 	if at != null and world._at_service(at, "bank"):
 		world._show_chest(peer, -1, true)

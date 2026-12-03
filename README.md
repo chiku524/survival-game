@@ -604,9 +604,12 @@ Once a minute the server goes round every part, one each step, and writes a part
 
 ## Accounts
 
-A world run by `server.cmd` keeps accounts: every name belongs to whoever chose its password. Type a password under your name on the start menu before joining.
+Every world keeps accounts: every name belongs to whoever chose its password. The start menu asks for an account before anything else.
 
-- **The first time** you join such a world, the name you typed becomes yours there with the password you typed. There is nothing else to sign up for.
+- **Create account** or **Log in**: type a name and a password (six letters or more; twice, to create one). Then play alone, host, or join.
+- **Create account** makes it in the first world you go into, with a BOING game wallet if that world has BOING (see "BOING wallets"). If the name already has an account there, the menu says so. From then on the menu has you logged in.
+- **Log in** needs an account with that name in the world you go into. The menu says so if there is none, or if the password is wrong.
+- **Playing alone or hosting** keeps your account in your own world, the same way.
 - **After that** the name needs that password. Capital and small letters in a name count as the same name. Nobody else can join under your name, and you cannot be in the same world twice.
 - **The password is never sent** and the server never holds it. Your game proves it knows the password by answering a question the server makes up afresh each time, and the server keeps only something the password cannot be got back from.
 - **Guessing:** after eight wrong passwords a name is shut for five minutes.
@@ -614,12 +617,12 @@ A world run by `server.cmd` keeps accounts: every name belongs to whoever chose 
 
 What accounts do not do, yet:
 
-- **Changing yours:** in the talk box type `/password OLD NEW`. The server asks your game a question only the old password answers; neither is sent. Type the new one on the start menu from then on.
+- **Changing yours:** in the talk box type `/password OLD NEW` (in a world you joined). The server asks your game a question only the old password answers; neither is sent. Type the new one on the start menu from then on.
 - **A forgotten password cannot be got back.** Whoever runs the world can give the name a new one (see "Running a world").
 - **The connection is not secret.** Someone able to listen in on you joining could try guesses against what they heard, so a short or common password is a weak one. Do not use a password you use anywhere else.
 - **A character from before a world kept accounts** goes with the first name made from the PC that played it.
 
-Games hosted for friends from the menu keep no accounts, and need no password. Start one with `--accounts` to make it keep them, or a server with `--no-accounts` to stop it.
+A game started from the command line (`--solo`, `--host`) keeps no accounts unless started with `--accounts`, and there a name is made the first time it is used. A server with `--no-accounts` keeps none.
 
 ## Multiplayer
 

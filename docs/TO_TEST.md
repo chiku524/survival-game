@@ -27,6 +27,15 @@ Checks added and passing:
 
 ## Since the last pass
 
+- **Start menu accounts and the Esc menu** (`src/main.gd`, `src/hud.gd`).
+  The start menu asks to create an account or log in first; worlds
+  played alone or hosted from it keep accounts too. Esc shows coins,
+  BOING wallets with balances, and what is carried. `signin` covers the
+  start menu and the Esc menu; `boing` covers the wallets in the Esc
+  menu. Run once by hand on Linux against the real sidecar
+  (`e2e-sign.mjs`): an account made at the start menu got a game wallet
+  and the Esc menu showed 2.25 BOING. Never tried on Windows.
+
 - **BOING wallets at the bank** (`src/boing.gd`, `tools/boing-sidecar`):
   a game wallet made with each account, its key export, and linking a
   wallet of the player's own.

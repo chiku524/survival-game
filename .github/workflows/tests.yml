@@ -73,7 +73,7 @@ jobs:
             # Quick set: one of each kind of test (solo, fixture, menu, two
             # players, accounts, a crowd). saving and items take over ten minutes
             # each under software drawing, so they run nightly.
-            TESTS="harvest cheat death market oldsave lan trade accounts crowd boing"
+            TESTS="harvest cheat death market oldsave lan trade accounts crowd boing signin"
           fi
           xvfb-run -a -s "-screen 0 1600x900x24" python3 tools/test.py $TESTS --jobs 2 --limit-scale 8 --keep
 

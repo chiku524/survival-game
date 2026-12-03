@@ -10,6 +10,7 @@ const CrowdScript := preload("res://src/crowd.gd")
 const AccountsTest := preload("res://src/accounts_test.gd")
 const ListingScript := preload("res://src/listing.gd")
 const MusicScript := preload("res://src/music.gd")
+const AccountsScript := preload("res://src/accounts.gd")
 
 const PORT := 24565
 ## Hosts call out on this port every couple of seconds so that games on the
@@ -20,6 +21,17 @@ const BEACON_SECONDS := 2.0
 var menu: Control
 var name_edit: LineEdit
 var password_edit: LineEdit
+var confirm_edit: LineEdit
+## The start screen first asks for an account, then offers the games.
+var sign_box: VBoxContainer
+var play_box: VBoxContainer
+var signed_label: Label
+var sign_button: Button
+var sign_tabs: Array[Button] = []
+## Which the player is doing: "create" an account or "login".
+var sign_mode := "create"
+## What they did, once they have: "create", "login", or "" for not yet.
+var account_mode := ""
 var ip_edit: LineEdit
 var new_box: CheckBox
 var status: Label
@@ -139,6 +151,8 @@ func _ready() -> void:
 			test_save = arg.trim_prefix("--save=")
 		elif arg == "--test-lan":
 			lan_test = 5.0
+		elif arg == "--test-signin":
+			mode = "--test-signin"
 		elif arg.begins_with("--list="):
 			list_address = arg.trim_prefix("--list=").strip_edges().trim_suffix("/")
 		elif arg.begins_with("--world-name="):
@@ -187,6 +201,8 @@ func _ready() -> void:
 					keeper.port = clampi(int(arg.trim_prefix("--list-port=")), 1024, 65535)
 			add_child(keeper)
 			list_address = ""
+		"--test-signin":
+			_test_signin()
 		"--solo":
 			_start_solo()
 		"--host":
@@ -195,6 +211,83 @@ func _ready() -> void:
 			_start_host(true)
 		"--join":
 			_start_join()
+
+
+## `--test-signin` goes through the start screen as a player would: makes an
+## account and plays alone, then comes back and logs in, wrong and right.
+func _test_signin() -> void:
+	var wait := func(seconds: float) -> void:
+		await get_tree().create_timer(seconds).timeout
+	# Until a world says it has let the player in, or turned them away.
+	var enter := func() -> String:
+		var began: int = Time.get_ticks_msec()
+		while Time.get_ticks_msec() - began < 120000:
+			await wait.call(0.5)
+			if world == null:
+				return "away: " + status.text
+			if world.is_inside_tree() and world.peer_key.has(1):
+				return "in"
+		return "nothing"
+	# `--shots=FOLDER` keeps pictures of each screen, to look at.
+	var shots := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--shots="):
+			shots = arg.trim_prefix("--shots=")
+	var shoot := func(file: String) -> void:
+		if shots != "":
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(shots.path_join(file))
+	await wait.call(1.0)
+	await shoot.call("start-create.png")
+	var at_start: String = "sign=%s play=%s tab=%s" % [sign_box.visible, play_box.visible, sign_mode]
+	_choose_sign("create")
+	name_edit.text = "Tester"
+	password_edit.text = "secret1"
+	confirm_edit.text = "secret2"
+	_sign_in()
+	var mismatch: String = status.text
+	name_edit.text = "x"
+	confirm_edit.text = "secret1"
+	_sign_in()
+	var short_name: String = status.text
+	name_edit.text = " Tester "
+	_sign_in()
+	await shoot.call("start-signed-in.png")
+	print("TEST signin form: at start %s; mismatch '%s'; short name '%s'; then sign=%s play=%s '%s'" % [at_start, mismatch, short_name, sign_box.visible, play_box.visible, signed_label.text])
+	new_box.button_pressed = true
+	_start_solo()
+	var made: String = await enter.call()
+	var account: Dictionary = world.accounts.find("Tester") if world != null else {}
+	var key: String = world.peer_key.get(1, "") if world != null else ""
+	await wait.call(1.0)
+	world.hud.open_panel(world.hud.pause_panel)
+	await wait.call(4.0)
+	await shoot.call("esc-menu.png")
+	var esc: String = "open=%s coins '%s' wallets shown=%s" % [world.hud.pause_panel.visible, world.hud.you_coins.text, world.hud.you_wallets.visible]
+	world.change_password("wrong00", "secret3")
+	var repass: String = world.player.message
+	world.change_password("secret1", "secret3")
+	repass += "' then '" + world.player.message
+	world.hud.leave.emit(false)
+	await wait.call(1.0)
+	print("TEST signin made: %s; account %s key '%s'; now '%s' mode %s; esc menu %s; new password '%s'" % [made, not account.is_empty(), key, signed_label.text, account_mode, esc, repass])
+	var tries: Array = []
+	for attempt in [["login", "Tester", "wrong12"], ["create", "Tester", "secret1"], ["login", "Nobody", "secret1"], ["login", "tester", "secret1"], ["login", "tester", "secret3"]]:
+		_sign_out()
+		_choose_sign(attempt[0])
+		name_edit.text = attempt[1]
+		password_edit.text = attempt[2]
+		confirm_edit.text = attempt[2]
+		_sign_in()
+		_start_solo()
+		var said: String = await enter.call()
+		if said == "in":
+			said += " as '%s'" % world.characters[world.peer_key[1]]["name"]
+			world.hud.leave.emit(false)
+			await wait.call(1.0)
+		tries.append("%s %s: %s" % [attempt[0], attempt[1], said])
+	print("TEST signin again: " + "; ".join(PackedStringArray(tries)))
+	get_tree().quit()
 
 
 ## `--shot-menu=PATH` saves pictures of the start menu and its settings.
@@ -486,6 +579,8 @@ func _enter_world(host_address: String, hosting: bool, dedicated: bool = false) 
 	world.host_address = host_address
 	world.dedicated = dedicated
 	world.password = password_edit.text
+	world.account_mode = account_mode
+	world.admitted.connect(_on_admitted)
 	world.turned_away.connect(_on_turned_away)
 	world.new_world = hosting and new_box.button_pressed
 	new_box.button_pressed = false
@@ -501,7 +596,7 @@ func _on_turned_away(reason: String) -> void:
 	_leave_world(reason)
 	# A test has nobody to read the reason on the menu.
 	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--test-"):
+		if arg.begins_with("--test-") and arg != "--test-signin":
 			get_tree().quit()
 
 
@@ -593,18 +688,24 @@ func _build_menu() -> void:
 	box.add_child(Ui.rule())
 	box.add_child(_spacer(2.0))
 
-	Ui.heading(box, "Your name")
-	name_edit = LineEdit.new()
-	name_edit.placeholder_text = "What others will see you as"
-	name_edit.max_length = 20
-	box.add_child(name_edit)
-	password_edit = LineEdit.new()
-	password_edit.placeholder_text = "Password, for worlds that keep accounts"
-	password_edit.secret = true
-	password_edit.max_length = 64
-	password_edit.tooltip_text = "Only a world that keeps accounts asks for this. The first time you join one, the password you type here makes your name yours there."
-	box.add_child(password_edit)
-	box.add_child(_spacer(4.0))
+	var card_box := box
+	_build_sign_in(box)
+	play_box = VBoxContainer.new()
+	play_box.add_theme_constant_override("separation", 10)
+	box.add_child(play_box)
+	box = play_box
+	var who := HBoxContainer.new()
+	box.add_child(who)
+	signed_label = Label.new()
+	signed_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	signed_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	signed_label.add_theme_color_override("font_color", Color.WHITE)
+	who.add_child(signed_label)
+	var out := Ui.quiet(Button.new())
+	out.text = "Sign out"
+	out.pressed.connect(_sign_out)
+	who.add_child(out)
+	box.add_child(_spacer(2.0))
 
 	Ui.heading(box, "Start a game")
 	var play := HBoxContainer.new()
@@ -637,6 +738,7 @@ func _build_menu() -> void:
 	games_box.add_theme_constant_override("separation", 6)
 	box.add_child(games_box)
 
+	box = card_box
 	status = Label.new()
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -660,6 +762,115 @@ func _build_menu() -> void:
 	leave.text = "Quit"
 	leave.pressed.connect(func(): get_tree().quit())
 	foot.add_child(leave)
+	_show_signed()
+
+
+## The first thing the start screen asks: make an account, or log in.
+func _build_sign_in(parent: VBoxContainer) -> void:
+	sign_box = VBoxContainer.new()
+	sign_box.add_theme_constant_override("separation", 10)
+	parent.add_child(sign_box)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	sign_box.add_child(tabs)
+	for pair in [["create", "Create account"], ["login", "Log in"]]:
+		var tab := Button.new()
+		tab.text = pair[1]
+		tab.toggle_mode = true
+		tab.custom_minimum_size = Vector2(0.0, 38.0)
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.pressed.connect(_choose_sign.bind(pair[0]))
+		tabs.add_child(tab)
+		sign_tabs.append(tab)
+
+	Ui.heading(sign_box, "Your name")
+	name_edit = LineEdit.new()
+	name_edit.placeholder_text = "What others will see you as"
+	name_edit.max_length = 20
+	name_edit.text = Settings.last_name
+	name_edit.text_submitted.connect(func(_t): password_edit.grab_focus())
+	sign_box.add_child(name_edit)
+	Ui.heading(sign_box, "Password")
+	password_edit = LineEdit.new()
+	password_edit.placeholder_text = "Six letters or more"
+	password_edit.secret = true
+	password_edit.max_length = 64
+	password_edit.text_submitted.connect(func(_t):
+		if confirm_edit.visible:
+			confirm_edit.grab_focus()
+		else:
+			_sign_in())
+	sign_box.add_child(password_edit)
+	confirm_edit = LineEdit.new()
+	confirm_edit.placeholder_text = "The same password again"
+	confirm_edit.secret = true
+	confirm_edit.max_length = 64
+	confirm_edit.text_submitted.connect(func(_t): _sign_in())
+	sign_box.add_child(confirm_edit)
+	sign_button = Ui.primary(_button("Create account", _sign_in))
+	sign_box.add_child(sign_button)
+	var about := Ui.hint(sign_box, "Each world keeps its own accounts. Your account is made in the first world you play, with a BOING wallet if that world has BOING. After that, log in there with the same name and password. The password never leaves this PC and cannot be got back.", 460.0)
+	about.add_theme_font_size_override("font_size", 13)
+	_choose_sign("login" if Settings.last_name != "" else "create")
+	_show_signed()
+
+
+func _choose_sign(mode: String) -> void:
+	sign_mode = mode
+	for i in sign_tabs.size():
+		sign_tabs[i].button_pressed = (i == 0) == (mode == "create")
+	confirm_edit.visible = mode == "create"
+	sign_button.text = "Create account" if mode == "create" else "Log in"
+	if status != null:
+		status.text = ""
+
+
+## The name and password are checked as far as they can be here. Whether the
+## name is free, or the password right, only a world can say: it says so
+## when the player goes in, and the start screen comes back if not.
+func _sign_in() -> void:
+	var who: String = name_edit.text.strip_edges()
+	var problem: String = AccountsScript.name_problem(who)
+	if problem == "" and password_edit.text.length() < 6:
+		problem = "A password needs at least six letters."
+	elif problem == "" and sign_mode == "create" and confirm_edit.text != password_edit.text:
+		problem = "The two passwords are not the same."
+	status.text = problem
+	if problem != "":
+		return
+	name_edit.text = who
+	account_mode = sign_mode
+	confirm_edit.text = ""
+	Settings.last_name = who
+	Settings.save_file()
+	_show_signed()
+
+
+func _sign_out() -> void:
+	account_mode = ""
+	password_edit.text = ""
+	status.text = ""
+	_choose_sign("login")
+	_show_signed()
+
+
+func _show_signed() -> void:
+	sign_box.visible = account_mode == ""
+	if play_box == null:
+		return
+	play_box.visible = account_mode != ""
+	if account_mode == "create":
+		signed_label.text = "New account: %s. It is made in the world you play now." % name_edit.text
+	else:
+		signed_label.text = "Logged in as %s" % name_edit.text
+
+
+## A world let the player in: an account just made is one to log in to now.
+func _on_admitted() -> void:
+	if account_mode == "create":
+		account_mode = "login"
+		sign_mode = "login"
+		_show_signed()
 
 
 func _button(text: String, action: Callable) -> Button:

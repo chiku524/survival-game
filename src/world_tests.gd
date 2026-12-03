@@ -833,6 +833,10 @@ func _test_boing() -> void:
 	test_signed = true
 	await wait.call(boing.POLL_SECONDS + 1.0)
 	print("TEST boing link: asked '%s'; challenges %d; then '%s'; kept '%s'" % [asked, challenges, hud.wallet_words(), c.get("boing", "")])
+	# The Esc menu shows both wallets too, wherever the player is.
+	hud.open_panel(hud.pause_panel)
+	await wait.call(0.5)
+	print("TEST boing esc: '%s'; coins '%s'" % [hud.you_words(), hud.you_coins.text])
 	# News for a window that has been shut leaves it shut.
 	hud.close_menu()
 	boing._show(1)
