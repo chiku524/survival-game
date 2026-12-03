@@ -5,6 +5,7 @@ name: Desktop builds
 #   SurvivalGame-Windows.zip        the same files, unzip and play
 #   SurvivalGame-Linux.tar.gz
 #   SurvivalGame-macOS.zip          universal (Intel and Apple Silicon), ad-hoc signed
+#   version.txt                     the version, which games check to update themselves
 #
 # Every pull request and push to main builds them and keeps them as workflow
 # artifacts (Actions tab, the run, "Artifacts"). Pushing a tag such as v0.2.0
@@ -98,6 +99,8 @@ jobs:
           chmod +x build/linux/SurvivalGame.x86_64
           tar -czf dist/SurvivalGame-Linux.tar.gz -C build/linux SurvivalGame.x86_64
           cp build/macos/SurvivalGame-macOS.zip dist/
+          # Installed games read this on every start to see if they are the newest.
+          echo "${{ steps.version.outputs.numeric }}" > dist/version.txt
           ls -la dist
 
       - name: Keep the builds

@@ -567,6 +567,10 @@ Every pull request and push to main builds them; they are under "Artifacts" on t
 
 The newest release is always at `https://github.com/chiku524/survival-game/releases/latest/download/` followed by the file name, for example [SurvivalGame-Windows-Setup.exe](https://github.com/chiku524/survival-game/releases/latest/download/SurvivalGame-Windows-Setup.exe). The website links there.
 
+**Updates:** each time the installed game starts, it asks GitHub for the newest release's version (`version.txt` beside the downloads). If that is newer, it says so, downloads it, puts it in place of itself, and starts the new one; this takes a minute or so. The installer is run quietly for a copy that was installed, and for the zip, Linux, and macOS builds the files are replaced directly. With no internet, or if anything goes wrong, the game starts as it is. Running from `play.cmd`, a server, and the self-tests never update; `-- --no-update` turns it off for one start, and `-- --update-from=URL` takes the version and files from somewhere else, for trying an update out.
+
+**Closing:** closing the window, or Quit, saves the world and ends the game. If something still holds it open 20 seconds later, it is ended anyway, so it never lingers without a window.
+
 The builds are not signed with a paid certificate, so Windows SmartScreen says "Windows protected your PC" the first time (click "More info", then "Run anyway"), and macOS says the app is from an unidentified developer (right-click it, choose Open, then Open again).
 
 The installed game keeps its worlds, characters, and settings in the same place `play.cmd` does (`%APPDATA%\Godot\app_userdata\Survival Game` on Windows), so both see the same saves, and uninstalling or updating never deletes them. Command-line options work the same way: `SurvivalGame.exe -- --host --name=Sam`. `Start server.cmd`, next to the game and in Start, runs a server with nobody playing on it, as `server.cmd` does.

@@ -2,10 +2,17 @@
 ; .github/workflows/release.yml. It installs for the current user only, so it
 ; needs no administrator rights, and puts the game in Start and on the desktop.
 ;
+;
+; The game updates itself by running a newer installer with /S /UPDATE: no
+; windows, it waits for the game to close, keeps the shortcuts as they were,
+; and starts the game again when done.
+;
 ;   makensis -DVERSION=0.1.0 -DSOURCE=build/windows -DOUTFILE=dist/SurvivalGame-Windows-Setup.exe installer/windows.nsi
 
 Unicode true
 !include "MUI2.nsh"
+!include "LogicLib.nsh"
+!include "FileFunc.nsh"
 
 !ifndef VERSION
   !define VERSION "0.0.0"
@@ -51,9 +58,46 @@ VIAddVersionKey "LegalCopyright" "Survival Game"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
+Var IsUpdate
+
+Function .onInit
+  StrCpy $IsUpdate 0
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/UPDATE" $R1
+  ${IfNot} ${Errors}
+    StrCpy $IsUpdate 1
+  ${EndIf}
+FunctionEnd
+
+Function .onInstSuccess
+  ${If} $IsUpdate == 1
+    Exec '"$INSTDIR\${EXE}"'
+  ${EndIf}
+FunctionEnd
+
 Section "${NAME}" SecGame
   SectionIn RO
   SetOutPath "$INSTDIR"
+  ; The game that started this update may take a moment to close.
+  StrCpy $R2 0
+  ${Do}
+    ClearErrors
+    FileOpen $R3 "$INSTDIR\${EXE}" a
+    ${IfNot} ${Errors}
+      FileClose $R3
+      ${Break}
+    ${EndIf}
+    ${IfNot} ${FileExists} "$INSTDIR\${EXE}"
+      ${Break}
+    ${EndIf}
+    IntOp $R2 $R2 + 1
+    ${If} $R2 > 60
+      ${Break}
+    ${EndIf}
+    Sleep 500
+  ${Loop}
+  Delete "$INSTDIR\*.old"
   File /r "${SOURCE}\*.*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
@@ -73,6 +117,11 @@ Section "${NAME}" SecGame
 SectionEnd
 
 Section "Desktop shortcut" SecDesktop
+  ; An update leaves the desktop as the person left it.
+  ${If} $IsUpdate == 1
+  ${AndIfNot} ${FileExists} "$DESKTOP\${NAME}.lnk"
+    Return
+  ${EndIf}
   CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${EXE}"
 SectionEnd
 
