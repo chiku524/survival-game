@@ -46,6 +46,16 @@ jobs:
           unzip -q /tmp/godot.zip -d ~/godot
           mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tools/boing-sidecar/package-lock.json
+
+      - name: Test the BOING sidecar
+        working-directory: tools/boing-sidecar
+        run: npm ci && npm test
+
       - name: Import the project
         run: timeout 600 ~/godot/godot --headless --path . --import || true
 
@@ -62,10 +72,11 @@ jobs:
           else
             # Quick set: one of each kind of test (solo, fixture, menu, two
             # players, accounts, a crowd). saving and items take over ten minutes
-            # each under software drawing, so they run nightly.
-            TESTS="harvest cheat death market oldsave lan trade accounts crowd"
+            # each under software drawing, so they run nightly. death takes
+            # 12 to 20 minutes on a runner, so the limits are 12 times the usual.
+            TESTS="harvest cheat death market oldsave lan trade accounts crowd boing signin"
           fi
-          xvfb-run -a -s "-screen 0 1600x900x24" python3 tools/test.py $TESTS --jobs 2 --limit-scale 8 --keep
+          xvfb-run -a -s "-screen 0 1600x900x24" python3 tools/test.py $TESTS --jobs 2 --limit-scale 12 --keep
 
       - name: Keep the games' output
         if: failure()

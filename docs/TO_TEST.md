@@ -27,6 +27,27 @@ Checks added and passing:
 
 ## Since the last pass
 
+- **Start menu accounts and the Esc menu** (`src/main.gd`, `src/hud.gd`).
+  The start menu asks to create an account or log in first; worlds
+  played alone or hosted from it keep accounts too. Esc shows coins,
+  BOING wallets with balances, and what is carried. `signin` covers the
+  start menu and the Esc menu; `boing` covers the wallets in the Esc
+  menu. Run once by hand on Linux against the real sidecar
+  (`e2e-sign.mjs`): an account made at the start menu got a game wallet
+  and the Esc menu showed 2.25 BOING. Never tried on Windows.
+
+- **BOING wallets at the bank** (`src/boing.gd`, `tools/boing-sidecar`):
+  a game wallet made with each account, its key export, and linking a
+  wallet of the player's own.
+  `boing` covers the game side with a stand-in sidecar, and `npm test` in
+  `tools/boing-sidecar` covers the sidecar. Run once by hand on Linux:
+  the game against the real sidecar with a wallet made in a script
+  (`e2e-sign.mjs`), and the link page in Chromium with a stand-in
+  `window.boing`. Never tried with the real Boing Express, the extension
+  or the web wallet popup, nor on Windows, where the link opens in the
+  browser with `OS.shell_open`. The export page was tried with curl only;
+  importing an exported key into Boing Express is untried.
+
 - **Hunger and thirst go half as fast** (0.1 and 0.14 a second). Nothing
   checks the rate; feel it in a played hour.
 

@@ -38,6 +38,14 @@ var prompt_label: Label
 var message_label: Label
 var tip: Label
 var pause_panel: Control
+## The Esc menu's side about the player: coins, BOING wallets, what they carry.
+var you_coins: Label
+var you_wallets: VBoxContainer
+var you_wallet_lines: Array = []
+var you_grid: GridContainer
+var you_slots: Array = []
+var you_none: Label
+var you_weight: Label
 var help_panel: Control
 var flash: ColorRect
 var menu: Control
@@ -66,6 +74,10 @@ var board_hint: Label
 var chest_rent: HBoxContainer
 var chest_rent_text: Label
 var chest_rent_button: Button
+## The bank's lines about BOING wallets: each says something and may have a
+## button. `chest_wallet_lines` is what the server sent.
+var chest_wallet: VBoxContainer
+var chest_wallet_lines: Array = []
 var board_state := {}
 ## Talking: the lines heard lately, the box for typing one, and who hears it.
 var chat_log: VBoxContainer
@@ -319,10 +331,16 @@ func write_help() -> void:
 
 ## The menu Esc opens, and the list of keys behind its Controls button.
 func _build_pause() -> void:
-	var box := Ui.window(self, "Menu", toggle_menu, "Resume")
-	pause_panel = box.get_meta("root")
+	var window := Ui.window(self, "Menu", toggle_menu, "Resume")
+	pause_panel = window.get_meta("root")
+	var sides := HBoxContainer.new()
+	sides.add_theme_constant_override("separation", 30)
+	window.add_child(sides)
+	var box := VBoxContainer.new()
 	box.custom_minimum_size = Vector2(300.0, 0.0)
 	box.add_theme_constant_override("separation", 10)
+	sides.add_child(box)
+	_build_you(sides)
 	var resume := Ui.primary(_wide(box, "Back to the game", toggle_menu))
 	resume.custom_minimum_size = Vector2(0.0, 44.0)
 	_wide(box, "Controls", func(): open_panel(help_panel))
@@ -342,6 +360,75 @@ func _build_pause() -> void:
 	box.add_child(Ui.rule())
 	Ui.hint(box, "Every key can be changed in Settings.")
 	write_help()
+
+
+## The Esc menu's other side: the player's coins, wallets and pack.
+func _build_you(parent: Control) -> void:
+	var col := Ui.column(parent, "Your coins", 8.0 * 48.0 + 7.0 * 5.0)
+	you_coins = Label.new()
+	you_coins.add_theme_font_size_override("font_size", 20)
+	you_coins.add_theme_color_override("font_color", Color.WHITE)
+	col.add_child(you_coins)
+	you_wallets = VBoxContainer.new()
+	you_wallets.add_theme_constant_override("separation", 6)
+	col.add_child(you_wallets)
+	Ui.heading(you_wallets, "BOING wallets")
+	col.add_child(Ui.rule())
+	Ui.heading(col, "What you carry")
+	you_grid = GridContainer.new()
+	you_grid.columns = 8
+	you_grid.add_theme_constant_override("h_separation", 5)
+	you_grid.add_theme_constant_override("v_separation", 5)
+	col.add_child(you_grid)
+	you_none = Ui.hint(col, "You carry nothing yet.")
+	you_weight = Ui.hint(col, "")
+	_wide(col, "Open what you carry", toggle_pack)
+
+
+## The Esc menu is opening: fill in the player's side, and ask the server
+## for the wallets' latest.
+func _fill_you() -> void:
+	you_coins.text = "%d coins" % player.count("Coins")
+	var items: Array = Items.sorted(player.inventory).filter(func(item): return item != "Coins")
+	# Two rows of the most carried; the whole pack is a button away.
+	var shown: Array = items.slice(0, 16)
+	while you_slots.size() < shown.size():
+		var slot = SlotScript.new(48.0)
+		slot.chosen.connect(func(_button: int):
+			toggle_pack()
+			pack_pick(slot.item))
+		you_grid.add_child(slot)
+		you_slots.append(slot)
+	for i in you_slots.size():
+		you_slots[i].visible = i < shown.size()
+		if i < shown.size():
+			you_slots[i].put(shown[i], player.count(shown[i]), player.condition(shown[i]), false)
+	you_none.visible = items.is_empty()
+	you_weight.text = ("And %d more kinds of thing.   " % (items.size() - shown.size()) if items.size() > shown.size() else "") + weight_label.text
+	_fill_you_wallets()
+	player.world.request("wallets_ask")
+
+
+## The server says what the player's wallets hold: a line each, or none if
+## the world has no BOING.
+func set_wallets(lines: Array) -> void:
+	you_wallet_lines = lines
+	_fill_you_wallets()
+
+
+func _fill_you_wallets() -> void:
+	you_wallets.visible = not you_wallet_lines.is_empty()
+	for old in you_wallets.get_children().slice(1):
+		old.queue_free()
+	for line in you_wallet_lines:
+		Ui.hint(you_wallets, str(line), 8.0 * 48.0 + 7.0 * 5.0).add_theme_color_override("font_color", Color.WHITE)
+	if not you_wallet_lines.is_empty():
+		Ui.hint(you_wallets, "Export the game wallet's key, or link a wallet of your own, at the bank in any town.", 8.0 * 48.0 + 7.0 * 5.0)
+
+
+## The Esc menu's wallet lines, as words: for the tests.
+func you_words() -> String:
+	return " / ".join(PackedStringArray(you_wallet_lines.map(func(line): return str(line))))
 
 
 func _wide(parent: Control, text: String, action: Callable) -> Button:
@@ -503,11 +590,16 @@ func open_panel(panel: Control) -> void:
 	menu_open = true
 	panel.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if panel == pause_panel:
+		_fill_you()
 
 
 ## The server has sent what is in a chest: show it beside what you carry.
 ## `more` is what the bank has to say about renting a second box.
 func show_chest(id: int, items: Dictionary, title: String = "Chest", more: Dictionary = {}) -> void:
+	# News for a window that is open; one that has been shut stays shut.
+	if more.get("refresh", false) and (not chest_panel.visible or id != chest_id):
+		return
 	if id != chest_id and menu_open:
 		close_menu()
 	chest_title.text = title
@@ -515,6 +607,8 @@ func show_chest(id: int, items: Dictionary, title: String = "Chest", more: Dicti
 	if not more.is_empty():
 		chest_rent_text.text = more["text"]
 		chest_rent_button.text = more["button"]
+	chest_wallet_lines = more.get("wallets", [])
+	_fill_wallets()
 	chest_id = id
 	chest_items = items
 	menu_open = true
@@ -567,6 +661,54 @@ func _build_chest() -> void:
 	chest_rent.add_child(chest_rent_text)
 	chest_rent_button = Ui.small(chest_rent, "Rent", func(): player.world.request("bank_rent", -1))
 	chest_rent_button.custom_minimum_size = Vector2(170.0, 36.0)
+	chest_wallet = VBoxContainer.new()
+	chest_wallet.add_theme_constant_override("separation", 8)
+	chest_wallet.visible = false
+	box.add_child(chest_wallet)
+
+
+func _fill_wallets() -> void:
+	for old in chest_wallet.get_children():
+		old.queue_free()
+	chest_wallet.visible = not chest_wallet_lines.is_empty()
+	for line in chest_wallet_lines:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		chest_wallet.add_child(row)
+		var words := Label.new()
+		words.custom_minimum_size = Vector2(620.0, 0.0)
+		words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var link_to: String = line.get("url", "")
+		words.text = str(line.get("text", "")) + ("\n" + link_to if link_to != "" else "")
+		row.add_child(words)
+		if str(line.get("button", "")) != "":
+			var button: Button = Ui.small(row, str(line["button"]), _on_wallet_button.bind(line))
+			button.custom_minimum_size = Vector2(170.0, 36.0)
+
+
+## What the bank says about wallets, as one piece of text, buttons in [ ].
+func wallet_words() -> String:
+	var said: Array = []
+	for line in chest_wallet_lines:
+		var link_to: String = line.get("url", "")
+		said.append(str(line.get("text", "")) + (" " + link_to if link_to != "" else "") + (" [%s]" % line["button"] if str(line.get("button", "")) != "" else ""))
+	return " / ".join(said)
+
+
+## A wallet button: link, unlink, export, or open a link the bank gave. The
+## link is also put on the clipboard, for a browser on another machine.
+func _on_wallet_button(line: Dictionary) -> void:
+	var link_to: String = line.get("url", "")
+	if link_to != "":
+		DisplayServer.clipboard_set(link_to)
+		# The server says what to open, so only ever a web page.
+		if link_to.begins_with("https://") or link_to.begins_with("http://"):
+			OS.shell_open(link_to)
+			player.show_message("The link is open in your browser, and copied")
+		else:
+			player.show_message("The link is copied")
+	elif line.get("action", "") != "":
+		player.world.request(line["action"], -1)
 
 
 ## Grey out what the player cannot make right now, and say why.
