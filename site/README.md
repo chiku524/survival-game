@@ -20,8 +20,8 @@ The download section is filled from `downloads.json`. Each entry is one card:
 ```
 
 - An entry with an empty `url` shows "Coming soon".
-- `platform` is `windows`, `macos`, or `linux`. The card that matches the visitor's computer is outlined and its button says "Download for your PC".
-- `note`, `version`, and `size` are optional and shown under the name.
+- `platform` is `windows`, `macos`, or `linux` (anything else, such as `windows-zip`, is shown but never highlighted). The card that matches the visitor's computer is outlined and its button says "Download for your PC".
+- `note`, `version`, and `size` are optional and shown under the name. `file` is the release asset name, for reference only.
 - The `note` at the top replaces the line under the cards.
 
 The repository is private, so files attached to its GitHub releases can't be downloaded by the public. Host the installers somewhere public (Cloudflare R2, a public releases repository, itch.io) and put those links here.
