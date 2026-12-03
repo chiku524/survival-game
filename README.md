@@ -705,6 +705,15 @@ A player whose step is refused is put back where they last stood, and other play
 
 What this does not check: trees, rocks, animals, and other players are solid only in each player's own game, so a tampered game could walk through those. It could also dart about five metres at once, since that much is allowed for messages that arrive in a bunch, and it need never sneak slowly.
 
+## BOING wallets
+
+A world can let players link a [BOING](https://boing.network/) wallet to their character, at the bank in any town. The bank box window then shows the wallet's address and its BOING balance on the testnet. It is the first step towards moving coins between the game and BOING. Nothing is sent to the chain yet, and the game holds no key.
+
+- **How a player links one.** At the bank they press *Link wallet*. The game opens a link in their browser and copies it, for a browser on another PC. On that page Boing Express (the extension, or the web wallet in a popup) gives the wallet's address and signs a message naming the character and a one-off code. Signing costs nothing. Back in the game the bank shows the wallet a few seconds later. A link works once, for ten minutes. *Unlink* forgets the wallet.
+- **What runs it.** The game cannot check a BOING signature itself, so a small service, the BOING sidecar (`tools/boing-sidecar`, Node 20 or later), runs beside the server. It serves the link page, checks the signature, and reads balances from the BOING node. See its [README](tools/boing-sidecar/README.md).
+- **Turning it on.** Start the sidecar, then give the server its address and token: `BOING_SIDECAR_URL` and `BOING_SIDECAR_TOKEN` in the environment, or `--boing=http://127.0.0.1:8787 --boing-token=...`. Without them the bank says nothing about wallets.
+- **What is kept.** The wallet's address is kept with the character, as `boing`. Balances are read again at most once a minute.
+
 ## The list of worlds
 
 Worlds on the internet can be found from the start menu, without knowing an address, once somebody keeps a list. **Nobody keeps one for this game yet**, so until then the list is something you run yourself.

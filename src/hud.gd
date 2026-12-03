@@ -66,6 +66,11 @@ var board_hint: Label
 var chest_rent: HBoxContainer
 var chest_rent_text: Label
 var chest_rent_button: Button
+## The bank's line about a BOING wallet: what it says, and its button.
+var chest_wallet: HBoxContainer
+var chest_wallet_text: Label
+var chest_wallet_button: Button
+var chest_wallet_state := {}
 var board_state := {}
 ## Talking: the lines heard lately, the box for typing one, and who hears it.
 var chat_log: VBoxContainer
@@ -508,6 +513,9 @@ func open_panel(panel: Control) -> void:
 ## The server has sent what is in a chest: show it beside what you carry.
 ## `more` is what the bank has to say about renting a second box.
 func show_chest(id: int, items: Dictionary, title: String = "Chest", more: Dictionary = {}) -> void:
+	# News for a window that is open; one that has been shut stays shut.
+	if more.get("refresh", false) and (not chest_panel.visible or id != chest_id):
+		return
 	if id != chest_id and menu_open:
 		close_menu()
 	chest_title.text = title
@@ -515,6 +523,12 @@ func show_chest(id: int, items: Dictionary, title: String = "Chest", more: Dicti
 	if not more.is_empty():
 		chest_rent_text.text = more["text"]
 		chest_rent_button.text = more["button"]
+	chest_wallet_state = more.get("wallet", {})
+	chest_wallet.visible = not chest_wallet_state.is_empty()
+	if chest_wallet.visible:
+		var link_to: String = chest_wallet_state.get("url", "")
+		chest_wallet_text.text = chest_wallet_state["text"] + ("\n" + link_to if link_to != "" else "")
+		chest_wallet_button.text = chest_wallet_state["button"]
 	chest_id = id
 	chest_items = items
 	menu_open = true
@@ -567,6 +581,32 @@ func _build_chest() -> void:
 	chest_rent.add_child(chest_rent_text)
 	chest_rent_button = Ui.small(chest_rent, "Rent", func(): player.world.request("bank_rent", -1))
 	chest_rent_button.custom_minimum_size = Vector2(170.0, 36.0)
+	chest_wallet = HBoxContainer.new()
+	chest_wallet.add_theme_constant_override("separation", 14)
+	chest_wallet.visible = false
+	box.add_child(chest_wallet)
+	chest_wallet_text = Label.new()
+	chest_wallet_text.custom_minimum_size = Vector2(620.0, 0.0)
+	chest_wallet_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	chest_wallet.add_child(chest_wallet_text)
+	chest_wallet_button = Ui.small(chest_wallet, "Link wallet", _on_wallet_button)
+	chest_wallet_button.custom_minimum_size = Vector2(170.0, 36.0)
+
+
+## The bank's wallet button: link, unlink, or open the link to sign at. The
+## link is also put on the clipboard, for a browser on another machine.
+func _on_wallet_button() -> void:
+	var link_to: String = chest_wallet_state.get("url", "")
+	if link_to != "":
+		DisplayServer.clipboard_set(link_to)
+		# The server says what to open, so only ever a web page.
+		if link_to.begins_with("https://") or link_to.begins_with("http://"):
+			OS.shell_open(link_to)
+			player.show_message("The link is open in your browser, and copied")
+		else:
+			player.show_message("The link is copied")
+	elif chest_wallet_state.get("action", "") != "":
+		player.world.request(chest_wallet_state["action"], -1)
 
 
 ## Grey out what the player cannot make right now, and say why.

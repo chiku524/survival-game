@@ -46,11 +46,17 @@ func _container(peer: int, id: int) -> Variant:
 
 
 ## Server: send a player what is in a chest or bank box they are using.
-func _show_chest(peer: int, id: int) -> void:
+## `refresh` is for news (a balance read, a wallet linked) that should change
+## the window if it is open, and not open it if it is not.
+func _show_chest(peer: int, id: int, refresh := false) -> void:
 	var box = _container(peer, id)
 	if box == null:
 		return
 	var more: Dictionary = _bank_terms(world._char(peer)) if id == -1 else {}
+	if id == -1:
+		more["wallet"] = world.boing.bank_words(world.peer_key.get(peer, ""), world._char(peer))
+		more["refresh"] = refresh
+		world.boing.freshen(peer, world._char(peer))
 	if world._is_local(peer):
 		world.hud.show_chest(id, box["items"], box["title"], more)
 	else:

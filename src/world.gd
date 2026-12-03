@@ -24,6 +24,7 @@ const SavingScript := preload("res://src/saving.gd")
 const AdminScript := preload("res://src/admin.gd")
 const SocialScript := preload("res://src/social.gd")
 const MarketScript := preload("res://src/market.gd")
+const BoingScript := preload("res://src/boing.gd")
 const Wear := preload("res://src/wear.gd")
 const CreatureScript := preload("res://src/creature.gd")
 const HudScript := preload("res://src/hud.gd")
@@ -209,6 +210,8 @@ var friend_sent := {}
 var social
 ## The exchange, bank boxes, chests, and trades, on the server (market.gd).
 var market
+## BOING wallets linked at the bank (boing.gd).
+var boing
 var time_timer := 0.0
 ## Decided by the server; `rain_amount` eases towards it on every game.
 var raining := false
@@ -444,6 +447,9 @@ func _ready() -> void:
 	var third_view := false
 	var test_speed := false
 	var test_settings := false
+	var test_boing := false
+	var boing_url: String = OS.get_environment("BOING_SIDECAR_URL")
+	var boing_token: String = OS.get_environment("BOING_SIDECAR_TOKEN")
 	var save_arg := ""
 	var profile := ""
 	var time_arg := -1.0
@@ -557,6 +563,12 @@ func _ready() -> void:
 			test_jobs = true
 		elif arg == "--test-spend":
 			test_spend = true
+		elif arg == "--test-boing":
+			test_boing = true
+		elif arg.begins_with("--boing="):
+			boing_url = arg.trim_prefix("--boing=")
+		elif arg.begins_with("--boing-token="):
+			boing_token = arg.trim_prefix("--boing-token=")
 		elif arg == "--test-ride":
 			test_ride = true
 		elif arg == "--test-prices":
@@ -729,7 +741,7 @@ func _ready() -> void:
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.peer_connected.connect(_on_peer_connected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_prices or test_party or test_works or test_siege or test_ranks or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_prices or test_party or test_works or test_siege or test_ranks or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings or test_boing
 	allow_tests = allow_tests or testing
 	# Music, for a player at the game; not for a server, nor while a test runs.
 	if not dedicated and not testing:
@@ -738,6 +750,16 @@ func _ready() -> void:
 		add_child(music)
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
+	boing = BoingScript.new()
+	boing.world = self
+	if is_host:
+		if test_boing and boing_url == "":
+			# A stand-in for the sidecar, so the test needs no network.
+			# Given --boing=, the test talks to a real one instead.
+			boing.call_sidecar = _test_sidecar
+			boing_url = "http://sidecar.test"
+			boing_token = "test-token-0123456789"
+		boing.setup(boing_url, boing_token)
 	my_key = _load_key(profile)
 	if is_host:
 		if save_arg != "":
@@ -779,7 +801,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "spend": test_spend, "ride": test_ride, "prices": test_prices, "party": test_party, "works": test_works, "siege": test_siege, "ranks": test_ranks, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "spend": test_spend, "boing": test_boing, "ride": test_ride, "prices": test_prices, "party": test_party, "works": test_works, "siege": test_siege, "ranks": test_ranks, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -4506,8 +4528,8 @@ func _container(peer: int, id: int) -> Variant:
 	return market._container(peer, id)
 
 
-func _show_chest(peer: int, id: int) -> void:
-	market._show_chest(peer, id)
+func _show_chest(peer: int, id: int, refresh := false) -> void:
+	market._show_chest(peer, id, refresh)
 
 ## Server: take coins from a character for good, or tell them they are short.
 func _charge(peer: int, c: Dictionary, coins: int, what: String) -> bool:
@@ -4995,6 +5017,13 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			if board_of != null and typeof(arg) == TYPE_STRING:
 				_board_do(peer, c, board_of, arg)
 				_show_board(peer, c, board_of)
+		"boing_link":
+			if _at_service(pos, "bank"):
+				boing.link(peer, peer_key.get(peer, ""), c)
+		"boing_unlink":
+			if _at_service(pos, "bank"):
+				boing.unlink(peer, c)
+				saving.soon(saving.char_part(peer_key.get(peer, "")))
 		"bank_rent":
 			if _at_service(pos, "bank"):
 				_bank_rent(peer, c)
@@ -6069,3 +6098,8 @@ func tier_at(p: Vector3, id: int, kind: int) -> int:
 ## it answers this; an ordinary game does nothing here.
 func _start_tests(_on: Dictionary, _shot_path: String, _delay: float, _look_at: int, _show_menu: bool) -> void:
 	pass
+
+
+## The stand-in for the BOING sidecar that --test-boing uses (world_tests.gd).
+func _test_sidecar(_method: String, _path: String, _body, done: Callable) -> void:
+	done.call(0, null)

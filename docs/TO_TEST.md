@@ -27,6 +27,15 @@ Checks added and passing:
 
 ## Since the last pass
 
+- **BOING wallets at the bank** (`src/boing.gd`, `tools/boing-sidecar`).
+  `boing` covers the game side with a stand-in sidecar, and `npm test` in
+  `tools/boing-sidecar` covers the sidecar. Run once by hand on Linux:
+  the game against the real sidecar with a wallet made in a script
+  (`e2e-sign.mjs`), and the link page in Chromium with a stand-in
+  `window.boing`. Never tried with the real Boing Express, the extension
+  or the web wallet popup, nor on Windows, where the link opens in the
+  browser with `OS.shell_open`.
+
 - **Hunger and thirst go half as fast** (0.1 and 0.14 a second). Nothing
   checks the rate; feel it in a played hour.
 
