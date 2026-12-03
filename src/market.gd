@@ -7,6 +7,7 @@ extends RefCounted
 
 const Balance := preload("res://src/balance.gd")
 const Items := preload("res://src/items.gd")
+const Wear := preload("res://src/wear.gd")
 
 var world
 
@@ -183,7 +184,7 @@ func _post_offer(peer: int, kind: String, item: String, amount: int, price: int)
 		world._notice(peer, "You do not have that many")
 		return
 	# Something that wears out is sold only unused: the worn one stays.
-	if kind == "sell" and c["wear"].has(item) and int(inv.get(item, 0)) - amount < 1:
+	if kind == "sell" and int(inv.get(item, 0)) - amount < Wear.worn_count(c["wear"], item):
 		world._notice(peer, "Only an unused one can be sold here. Mend it first")
 		return
 	if kind == "buy" and int(inv.get("Coins", 0)) < amount * price:
@@ -307,12 +308,10 @@ func _finish_trade(peer: int) -> void:
 			var amount: int = world.trades[id]["offer"][item]
 			if amount <= 0:
 				continue
+			# A tool's wear goes with it: new ones first, then the least worn.
+			Wear.move(item, amount, int(giver["inventory"][item]), giver["wear"], taker["wear"])
 			giver["inventory"][item] -= amount
 			taker["inventory"][item] = int(taker["inventory"].get(item, 0)) + amount
-			# A tool's wear goes with it.
-			if giver["wear"].has(item):
-				taker["wear"][item] = giver["wear"][item]
-				giver["wear"].erase(item)
 	world._push_inventory(peer)
 	world._push_inventory(other)
 	_end_trade(peer, "The trade is done")

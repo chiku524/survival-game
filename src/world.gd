@@ -24,6 +24,7 @@ const SavingScript := preload("res://src/saving.gd")
 const AdminScript := preload("res://src/admin.gd")
 const SocialScript := preload("res://src/social.gd")
 const MarketScript := preload("res://src/market.gd")
+const Wear := preload("res://src/wear.gd")
 const CreatureScript := preload("res://src/creature.gd")
 const HudScript := preload("res://src/hud.gd")
 const StructureScript := preload("res://src/structure.gd")
@@ -760,7 +761,7 @@ func _ready() -> void:
 		else:
 			var mine: Dictionary = _enter(1, local_name, my_key)
 			player.global_position = mine["pos"] if mine["has_pos"] else mine["spawn"]
-			player.set_inventory(mine["inventory"], {}, mine["wear"])
+			player.set_inventory(mine["inventory"], {}, Wear.shown(mine["wear"]))
 			_set_found(mine["found"], mine["known"])
 			_set_map(mine["marks"], mine["spawn"], mine["bed"])
 			chart = mine["chart"].duplicate()
@@ -2504,7 +2505,7 @@ func _admit(id: int, clean: String, key: String) -> void:
 	var dropped: Array = []
 	for bag in bags.values():
 		dropped.append([bag.id, bag.position, bag.label])
-	var you := {"inventory": c["inventory"], "wear": c["wear"], "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "marks": c["marks"], "bed": c["bed"], "chart": c["chart"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
+	var you := {"inventory": c["inventory"], "wear": Wear.shown(c["wear"]), "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "marks": c["marks"], "bed": c["bed"], "chart": c["chart"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
 	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "shown": shown, "built": built, "tamed": tamed, "weather": weather, "you": you, "civs": civ.public()})
 	for plot in plots.values():
 		cl_plot.rpc_id(id, plot.id, plot.planted, plot.growth, plot.wet > 0.0)
@@ -4182,10 +4183,11 @@ func _push_inventory(peer: int, gained: Dictionary = {}) -> void:
 	var c = _char(peer)
 	if c == null:
 		return
+	Wear.tidy(c["inventory"], c["wear"])
 	if _is_local(peer):
-		player.set_inventory(c["inventory"], gained, c["wear"])
+		player.set_inventory(c["inventory"], gained, Wear.shown(c["wear"]))
 	else:
-		cl_inventory.rpc_id(peer, c["inventory"], gained, c["wear"])
+		cl_inventory.rpc_id(peer, c["inventory"], gained, Wear.shown(c["wear"]))
 
 
 ## Server: one more use of a tool or piece of gear. It breaks when used up.
@@ -4195,13 +4197,13 @@ func _wear(peer: int, item: String) -> void:
 	var most: int = Items.max_uses(item)
 	if c == null or most == 0 or not Items.has(c["inventory"], item):
 		return
-	var left: int = int(c["wear"].get(item, most)) - 1
+	var left: int = Wear.in_use(c["wear"], item, most) - 1
 	if left > 0:
-		c["wear"][item] = left
+		Wear.set_in_use(c["wear"], item, left)
 		return
-	# One breaks. Any other carried is a new one.
+	# One breaks. The next most worn carried, if any, is in use now.
 	c["inventory"][item] = int(c["inventory"][item]) - 1
-	c["wear"].erase(item)
+	Wear.drop_in_use(c["wear"], item)
 	_notice(peer, "Your torch has burned out" if item == "Torch" else "Your %s broke" % item.to_lower())
 
 
@@ -4342,7 +4344,7 @@ func _tick_characters(delta: float) -> void:
 			if torch_time[peer] >= 1.0:
 				torch_time[peer] -= 1.0
 				_wear(peer, "Torch")
-				if not Items.has(c["inventory"], "Torch") or int(c["wear"].get("Torch", 0)) % 10 == 0:
+				if not Items.has(c["inventory"], "Torch") or Wear.in_use(c["wear"], "Torch", 0) % 10 == 0:
 					_push_inventory(peer)
 
 		# Running burns food and water faster.
@@ -4539,11 +4541,13 @@ func _smith_rows(c: Dictionary) -> Array:
 	for item in c["wear"]:
 		if not Items.has(c["inventory"], item):
 			continue
-		var price: int = Items.mend_price(item, int(c["wear"][item]))
+		# The one in use is mended; another worn one is then in use.
+		var left: int = Wear.in_use(c["wear"], item, Items.max_uses(item))
+		var price: int = Items.mend_price(item, left)
 		if price <= 0:
 			continue
 		total += price
-		rows.append([item, "Mend your %s" % item.to_lower(), price, "Mend", "%d of %d uses left" % [int(c["wear"][item]), Items.max_uses(item)]])
+		rows.append([item, "Mend your %s" % item.to_lower(), price, "Mend", "%d of %d uses left" % [left, Items.max_uses(item)]])
 	if rows.size() > 1:
 		rows.append(["all", "Mend everything", total, "Mend all", ""])
 	return rows
@@ -4564,7 +4568,7 @@ func _smith_do(peer: int, c: Dictionary, key: String) -> void:
 	if not _charge(peer, c, total, "Mending that"):
 		return
 	for row in wanted:
-		c["wear"].erase(row[0])
+		Wear.drop_in_use(c["wear"], row[0])
 	_push_inventory(peer)
 	if wanted.size() == 1:
 		_notice(peer, "The smith mends your %s for %d coins" % [wanted[0][0].to_lower(), total])
@@ -4880,7 +4884,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				_notice(peer, problem)
 				return
 			Items.pay(inv, recipe["cost"])
-			c["wear"].erase(recipe["item"])
+			# A new one is new; any worn ones carried stay as worn as they are.
 			var makes: int = recipe.get("makes", 1)
 			# Something carried can better what comes of it: coal at the
 			# furnace, a flint for arrows. One is used up.
@@ -4917,12 +4921,12 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			if typeof(arg) != TYPE_INT or arg < 0 or arg >= Items.RECIPES.size():
 				return
 			var worn: Dictionary = Items.RECIPES[arg]
-			var trouble: String = repair_problem(worn, inv, c["wear"], pos)
+			var trouble: String = repair_problem(worn, inv, Wear.shown(c["wear"]), pos)
 			if trouble != "":
 				_notice(peer, trouble)
 				return
 			Items.pay(inv, Items.repair_cost(worn))
-			c["wear"].erase(worn["item"])
+			Wear.drop_in_use(c["wear"], worn["item"])
 			_push_inventory(peer)
 			_notice(peer, "Your %s is as good as new" % worn["item"].to_lower())
 			_xp(peer, "Crafting", 8.0 * Skills.TIER_XP[worn["tier"]])
@@ -4954,17 +4958,16 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 					_notice(peer, "There is no room for that")
 			if amount <= 0:
 				return
-			from[item] -= amount
-			to[item] = int(to.get(item, 0)) + amount
-			# A tool's wear travels with it.
+			# A tool's wear travels with it: new ones go first, and the one in
+			# use stays with whoever keeps any.
 			if Items.max_uses(item) > 0:
 				var marks: Dictionary = box["wear"]
-				if action == "chest_put" and c["wear"].has(item):
-					marks[item] = c["wear"][item]
-					c["wear"].erase(item)
-				elif action == "chest_take" and marks.has(item):
-					c["wear"][item] = marks[item]
-					marks.erase(item)
+				if action == "chest_put":
+					Wear.move(item, amount, int(from[item]), c["wear"], marks)
+				else:
+					Wear.move(item, amount, int(from[item]), marks, c["wear"])
+			from[item] -= amount
+			to[item] = int(to.get(item, 0)) + amount
 			_push_inventory(peer)
 			_show_chest(peer, arg[0])
 		"exchange_open":
@@ -5360,7 +5363,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			# Command-line tests only: set the uses left on things.
 			if allow_tests and typeof(arg) == TYPE_DICTIONARY:
 				for worn_item in arg:
-					c["wear"][worn_item] = int(arg[worn_item])
+					Wear.set_in_use(c["wear"], worn_item, int(arg[worn_item]))
 				_push_inventory(peer)
 		"test_bite":
 			if allow_tests and fishers.has(peer):

@@ -3788,6 +3788,32 @@ func _test_death(shot_path: String = "") -> void:
 	request("craft", 0)
 	await get_tree().create_timer(0.3).timeout
 
+	# Two of one tool, each as worn as it is: the one in use is the most
+	# worn, and the least worn is what is put away.
+	var kept_inventory: Dictionary = _char(1)["inventory"].duplicate()
+	var was_at: Vector3 = player.global_position
+	var by_chest: Vector3 = structures[chest].position + Vector3(1.5, 0.0, 0.0)
+	player.global_position = Vector3(by_chest.x, terrain.height_at(by_chest.x, by_chest.z) + 0.6, by_chest.z)
+	await get_tree().create_timer(0.3).timeout
+	var worn_of := func(wear: Dictionary) -> Array: return Wear.worn(wear, "Stone Axe")
+	request("test_set", {"Stone Axe": 2})
+	request("test_wear", {"Stone Axe": 30})
+	request("chest_put", [chest, "Stone Axe", 2])
+	request("chest_take", [chest, "Stone Axe", 1])
+	request("test_wear", {"Stone Axe": 50})
+	request("chest_take", [chest, "Stone Axe", 1])
+	await get_tree().create_timer(0.3).timeout
+	var both: Array = worn_of.call(_char(1)["wear"])
+	var shows = player.wear.get("Stone Axe", "full")
+	request("chest_put", [chest, "Stone Axe", 1])
+	await get_tree().create_timer(0.3).timeout
+	print("TEST two worn: carried %s shows %s; one put away: kept %s chest %s" % [both, shows, worn_of.call(_char(1)["wear"]), worn_of.call(structures[chest].wear)])
+	request("chest_take", [chest, "Stone Axe", 1])
+	request("test_set", kept_inventory)
+	_char(1)["wear"].erase("Stone Axe")
+	player.global_position = was_at
+	await get_tree().create_timer(0.3).timeout
+
 	var fell_at: Vector3 = player.global_position
 	struck[1] = [fell_at + Vector3(4.0, 0.0, 0.0), Time.get_ticks_msec()]
 	request("test_die")
