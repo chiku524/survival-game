@@ -49,6 +49,10 @@ The hero is `docs/multiplayer.png` with the HUD cropped off and the aiming cross
 
 Once, before the first run: **Settings → Pages → Build and deployment → Source: GitHub Actions**. The site is then at https://chiku524.github.io/survival-game/. For your own domain, add it under Settings → Pages → Custom domain and point a CNAME record at `chiku524.github.io`.
 
+### Vercel
+
+`vercel.json` at the repository root tells Vercel to serve `site/` as it is, with no install or build, and to skip deploying commits that don't touch `site/`. To set it up once: [vercel.com/new](https://vercel.com/new) → Import Git Repository → `chiku524/survival-game` → leave every setting as it is (it reads `vercel.json`) → Deploy. Every push to `main` then goes live, and every pull request gets its own preview link. Your own domain goes under the project's Settings → Domains.
+
 ### Cloudflare Pages, or anywhere else
 
 It is plain files, so any static host works. On Cloudflare Pages: Workers & Pages → Create → Pages → Connect to Git → this repository, production branch `main`, no build command, output directory `site`. There, `_headers` gives the screenshots a long cache and `downloads.json` a short one (GitHub Pages ignores that file). Use one host, or turn off the *Site* workflow, so the two don't drift apart.
