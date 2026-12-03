@@ -24,6 +24,7 @@ const SavingScript := preload("res://src/saving.gd")
 const AdminScript := preload("res://src/admin.gd")
 const SocialScript := preload("res://src/social.gd")
 const MarketScript := preload("res://src/market.gd")
+const BoingScript := preload("res://src/boing.gd")
 const Wear := preload("res://src/wear.gd")
 const CreatureScript := preload("res://src/creature.gd")
 const HudScript := preload("res://src/hud.gd")
@@ -209,6 +210,8 @@ var friend_sent := {}
 var social
 ## The exchange, bank boxes, chests, and trades, on the server (market.gd).
 var market
+## BOING wallets linked at the bank (boing.gd).
+var boing
 var time_timer := 0.0
 ## Decided by the server; `rain_amount` eases towards it on every game.
 var raining := false
@@ -295,8 +298,14 @@ var repass_words: Array = []
 var join_seconds: float = Balance.JOIN_SECONDS
 ## What this game answers with when a world asks whose name this is.
 var password := ""
+## What the player chose on the start screen: "create" for a new account,
+## "login" for one they have, or "" when started some other way (from the
+## command line), which makes one if the name is free and logs in if not.
+var account_mode := ""
 ## The server would not let this game in.
 signal turned_away(reason: String)
+## The server has let this game in.
+signal admitted
 var needs_timer := 0.0
 ## A private random id kept on this PC, so the server knows whose character
 ## is whose from one session to the next.
@@ -444,6 +453,9 @@ func _ready() -> void:
 	var third_view := false
 	var test_speed := false
 	var test_settings := false
+	var test_boing := false
+	var boing_url: String = OS.get_environment("BOING_SIDECAR_URL")
+	var boing_token: String = OS.get_environment("BOING_SIDECAR_TOKEN")
 	var save_arg := ""
 	var profile := ""
 	var time_arg := -1.0
@@ -557,6 +569,12 @@ func _ready() -> void:
 			test_jobs = true
 		elif arg == "--test-spend":
 			test_spend = true
+		elif arg == "--test-boing":
+			test_boing = true
+		elif arg.begins_with("--boing="):
+			boing_url = arg.trim_prefix("--boing=")
+		elif arg.begins_with("--boing-token="):
+			boing_token = arg.trim_prefix("--boing-token=")
 		elif arg == "--test-ride":
 			test_ride = true
 		elif arg == "--test-prices":
@@ -636,7 +654,9 @@ func _ready() -> void:
 	combat = CombatScript.new()
 	combat.world = self
 	accounts = AccountsScript.new()
-	accounts_on = accounts_arg > 0 or (dedicated and accounts_arg == 0)
+	# A world hosted from the start screen keeps accounts too, the player's own
+	# among them, so that every player has an account wherever they play.
+	accounts_on = accounts_arg > 0 or ((dedicated or account_mode != "") and accounts_arg == 0)
 	real_days = clock_arg > 0 or (dedicated and clock_arg == 0) or test_realwar
 	if real_days:
 		war_hours = Balance.WAR_REAL_HOURS
@@ -729,7 +749,7 @@ func _ready() -> void:
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.peer_connected.connect(_on_peer_connected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_prices or test_party or test_works or test_siege or test_ranks or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_prices or test_party or test_works or test_siege or test_ranks or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings or test_boing
 	allow_tests = allow_tests or testing
 	# Music, for a player at the game; not for a server, nor while a test runs.
 	if not dedicated and not testing:
@@ -738,6 +758,16 @@ func _ready() -> void:
 		add_child(music)
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
+	boing = BoingScript.new()
+	boing.world = self
+	if is_host:
+		if test_boing and boing_url == "":
+			# A stand-in for the sidecar, so the test needs no network.
+			# Given --boing=, the test talks to a real one instead.
+			boing.call_sidecar = _test_sidecar
+			boing_url = "http://sidecar.test"
+			boing_token = "test-token-0123456789"
+		boing.setup(boing_url, boing_token)
 	my_key = _load_key(profile)
 	if is_host:
 		if save_arg != "":
@@ -766,8 +796,14 @@ func _ready() -> void:
 			player.set_physics_process(false)
 			player.global_position = Vector3(0.0, 500.0, 0.0)
 			print("Server ready on %s. The world is saved as it runs, a part at a time. %s" % [host_address, "It keeps accounts: every name needs a password." if accounts_on else "It keeps no accounts."])
+		elif accounts_on and _local_account() == "":
+			# Turned away: the start screen is shown again, with why.
+			pass
 		else:
-			var mine: Dictionary = _enter(1, local_name, my_key)
+			var mine: Dictionary = _enter(1, local_name if not accounts_on else accounts.find(local_name)["name"], _local_account_key if accounts_on else my_key)
+			if accounts_on and _local_made:
+				boing.make_wallet(_local_account_key)
+			admitted.emit.call_deferred()
 			player.global_position = mine["pos"] if mine["has_pos"] else mine["spawn"]
 			player.set_inventory(mine["inventory"], {}, Wear.shown(mine["wear"]))
 			_set_found(mine["found"], mine["known"])
@@ -779,7 +815,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "spend": test_spend, "ride": test_ride, "prices": test_prices, "party": test_party, "works": test_works, "siege": test_siege, "ranks": test_ranks, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "spend": test_spend, "boing": test_boing, "ride": test_ride, "prices": test_prices, "party": test_party, "works": test_works, "siege": test_siege, "ranks": test_ranks, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -2125,13 +2161,56 @@ func srv_join(player_name: String, key: String) -> void:
 ## see accounts.gd for what is.
 @rpc("authority", "call_remote", "reliable")
 func cl_challenge(salt: PackedByteArray, stirs: int, once: PackedByteArray) -> void:
-	if password == "":
+	var free: bool = salt.is_empty()
+	if password != "" and account_mode == "login" and free:
+		_turned_away("There is no account named %s in that world yet. Choose Create account on the start screen to make one." % local_name)
+	elif password != "" and account_mode == "create" and not free:
+		_turned_away("The name %s already has an account in that world. Log in instead, or choose another name." % local_name)
+	elif password == "":
 		_turned_away("This world keeps accounts. Type a password on the start screen: the one you chose here before, or a new one to make the name %s yours." % local_name)
 	elif salt.is_empty():
 		var fresh: PackedByteArray = Crypto.new().generate_random_bytes(16)
 		srv_register.rpc_id(1, fresh, AccountsScript.STIRS, AccountsScript.scramble(AccountsScript.key_from(password, fresh, AccountsScript.STIRS)))
 	else:
 		srv_login.rpc_id(1, AccountsScript.answer(AccountsScript.key_from(password, salt, clampi(stirs, 1, 200000)), once, local_name.strip_edges().substr(0, 20)))
+
+
+## The player of a world hosted from this game, which keeps accounts: their
+## account is checked, or made, here. Gives the character's key, or "" when
+## they are turned away (and says why).
+var _local_account_key := ""
+var _local_made := false
+
+
+func _local_account() -> String:
+	var clean: String = local_name.strip_edges().substr(0, 20)
+	var account: Dictionary = accounts.find(clean)
+	var problem: String = AccountsScript.name_problem(clean)
+	if problem == "" and password.length() < 6:
+		problem = "A password needs at least six letters."
+	elif problem == "" and account.is_empty() and account_mode == "login":
+		problem = "There is no account named %s in this world yet. Choose Create account on the start screen to make one." % clean
+	elif problem == "" and not account.is_empty() and account_mode == "create":
+		problem = "The name %s already has an account in this world. Log in instead, or choose another name." % account["name"]
+	elif problem == "" and not account.is_empty() and AccountsScript.scramble(AccountsScript.key_from(password, account["salt"], clampi(account["stirs"], 1, 200000))) != account["stored"]:
+		problem = "Wrong password for %s in this world." % account["name"]
+	if problem != "":
+		_turned_away.call_deferred(problem)
+		return ""
+	if account.is_empty():
+		# A character played on this PC before the world kept accounts goes
+		# with the first account made here.
+		var key: String = "account:" + clean.to_lower()
+		if my_key.length() >= 16 and characters.has(my_key) and not accounts.owns(my_key):
+			key = my_key
+		var salt: PackedByteArray = Crypto.new().generate_random_bytes(16)
+		accounts.make(clean, salt, AccountsScript.STIRS, AccountsScript.scramble(AccountsScript.key_from(password, salt, AccountsScript.STIRS)), key, day)
+		saving.soon(saving.name_part(clean.to_lower()))
+		admin.note("%s is a new account" % clean)
+		account = accounts.find(clean)
+		_local_made = true
+	_local_account_key = account["key"]
+	return _local_account_key
 
 
 ## This game: change the password of the name being played. The server
@@ -2142,7 +2221,7 @@ func change_password(old: String, new: String) -> void:
 		player.show_message("A password needs at least six letters")
 		return
 	if multiplayer.is_server():
-		player.show_message("This world keeps no accounts, so there is no password to change")
+		_change_own_password(old, new)
 		return
 	repass_words = [old, new]
 	srv_repass_ask.rpc_id(1)
@@ -2198,6 +2277,24 @@ func srv_repass(reply: PackedByteArray, salt: PackedByteArray, stirs: int, store
 	_notice(id, "Your password is changed. Type the new one on the start screen next time you join")
 
 
+## This game hosts: the player's own account is here, so it is changed here.
+func _change_own_password(old: String, new: String) -> void:
+	var account: Dictionary = accounts.find(player_names.get(1, local_name)) if accounts_on and not dedicated else {}
+	if account.is_empty():
+		player.show_message("This world keeps no accounts, so there is no password to change")
+		return
+	if AccountsScript.scramble(AccountsScript.key_from(old, account["salt"], clampi(account["stirs"], 1, 200000))) != account["stored"]:
+		player.show_message("That is not your password as it stands. Nothing was changed")
+		return
+	var salt: PackedByteArray = Crypto.new().generate_random_bytes(16)
+	account["salt"] = salt
+	account["stirs"] = AccountsScript.STIRS
+	account["stored"] = AccountsScript.scramble(AccountsScript.key_from(new, salt, AccountsScript.STIRS))
+	saving.soon(saving.name_part(account["name"].to_lower()))
+	admin.note("%s changed their password" % account["name"])
+	player.show_message("Your password is changed. Type the new one on the start screen next time")
+
+
 ## A free name and what to keep of a password for it.
 @rpc("any_peer", "call_remote", "reliable")
 func srv_register(salt: PackedByteArray, stirs: int, stored: PackedByteArray) -> void:
@@ -2218,6 +2315,8 @@ func srv_register(salt: PackedByteArray, stirs: int, stored: PackedByteArray) ->
 	saving.soon(saving.name_part(asked["name"].to_lower()))
 	admin.note("%s is a new account" % asked["name"])
 	_admit(id, asked["name"], key)
+	# Every new account gets a game wallet on BOING, if the world has BOING.
+	boing.make_wallet(key)
 	_notice(id, "The name %s is now yours in this world. Keep the password safe: it cannot be got back." % asked["name"])
 
 
@@ -2542,6 +2641,7 @@ func _admit(id: int, clean: String, key: String) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func cl_world_state(state: Dictionary) -> void:
+	admitted.emit()
 	day = state["day"]
 	time_of_day = state["time"]
 	weather = state["weather"]
@@ -3461,6 +3561,23 @@ func _notice(peer: int, text: String) -> void:
 		player.show_message(text)
 	elif peer_key.has(peer):
 		cl_notice.rpc_id(peer, text)
+
+
+## Server: what the Esc menu says of a player's BOING wallets.
+func send_wallets(peer: int) -> void:
+	var c = _char(peer)
+	if c == null:
+		return
+	var lines: Array = boing.menu_words(c)
+	if _is_local(peer):
+		hud.set_wallets(lines)
+	elif peer_key.has(peer):
+		cl_wallets.rpc_id(peer, lines)
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_wallets(lines: Array) -> void:
+	hud.set_wallets(lines)
 
 
 ## Server: how many pieces a player may have standing outside claimed land.
@@ -4506,8 +4623,8 @@ func _container(peer: int, id: int) -> Variant:
 	return market._container(peer, id)
 
 
-func _show_chest(peer: int, id: int) -> void:
-	market._show_chest(peer, id)
+func _show_chest(peer: int, id: int, refresh := false) -> void:
+	market._show_chest(peer, id, refresh)
 
 ## Server: take coins from a character for good, or tell them they are short.
 func _charge(peer: int, c: Dictionary, coins: int, what: String) -> bool:
@@ -4995,6 +5112,20 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			if board_of != null and typeof(arg) == TYPE_STRING:
 				_board_do(peer, c, board_of, arg)
 				_show_board(peer, c, board_of)
+		"boing_link":
+			if _at_service(pos, "bank"):
+				boing.link(peer, peer_key.get(peer, ""), c)
+		"boing_export":
+			if _at_service(pos, "bank"):
+				boing.export_key(peer, peer_key.get(peer, ""), c)
+		"wallets_ask":
+			# The Esc menu shows the player's wallets, wherever they are.
+			boing.freshen(peer, c)
+			send_wallets(peer)
+		"boing_unlink":
+			if _at_service(pos, "bank"):
+				boing.unlink(peer, c)
+				saving.soon(saving.char_part(peer_key.get(peer, "")))
 		"bank_rent":
 			if _at_service(pos, "bank"):
 				_bank_rent(peer, c)
@@ -6069,3 +6200,8 @@ func tier_at(p: Vector3, id: int, kind: int) -> int:
 ## it answers this; an ordinary game does nothing here.
 func _start_tests(_on: Dictionary, _shot_path: String, _delay: float, _look_at: int, _show_menu: bool) -> void:
 	pass
+
+
+## The stand-in for the BOING sidecar that --test-boing uses (world_tests.gd).
+func _test_sidecar(_method: String, _path: String, _body, done: Callable) -> void:
+	done.call(0, null)

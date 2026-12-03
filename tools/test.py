@@ -196,8 +196,8 @@ def main() -> int:
             time.sleep(6)
             run.games.append(start_game(f"{name}-client", ["--mute", f"--test-{name}", save(name)], True))
         elif test.get("Menu"):
-            run.games.append(start_game(name, ["--mute", f"--test-{name}"]))
-            run.limit = 40
+            run.games.append(start_game(name, ["--mute", f"--test-{name}", save(name)]))
+            run.limit = int(test.get("Limit", 40))
         elif test.get("Pair"):
             run.games.append(start_game(f"{name}-host", ["--host", "--new-world", "--mute", save(name), f"--test-{name}", f"--screenshot={work / (name + '-host.png')}"]))
             time.sleep(4)

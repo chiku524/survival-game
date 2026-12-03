@@ -108,6 +108,28 @@ func height_at(x: float, z: float) -> float:
 	return h - edge * edge * 22.0
 
 
+## The height of the ground as it is drawn: straight between its points,
+## STEP apart, as the triangles of a piece lie. Things laid flat on the ground,
+## like paving, follow this so that they neither float nor sink.
+func ground_at(x: float, z: float) -> float:
+	var gx: float = (x + SIZE * 0.5) / STEP
+	var gz: float = (z + SIZE * 0.5) / STEP
+	var cx: float = floorf(gx)
+	var cz: float = floorf(gz)
+	var u: float = gx - cx
+	var v: float = gz - cz
+	var x0: float = cx * STEP - SIZE * 0.5
+	var z0: float = cz * STEP - SIZE * 0.5
+	var b: float = height_at(x0 + STEP, z0)
+	var c: float = height_at(x0, z0 + STEP)
+	# Each square is cut from its top right to its bottom left corner.
+	if u + v <= 1.0:
+		var a: float = height_at(x0, z0)
+		return a + (b - a) * u + (c - a) * v
+	var d: float = height_at(x0 + STEP, z0 + STEP)
+	return d + (c - d) * (1.0 - u) + (b - d) * (1.0 - v)
+
+
 ## How thickly trees grow at a place, from 0.1 (open ground) to 1.0 (deep
 ## forest). The second region is wooded nearly everywhere.
 func wooded(x: float, z: float) -> float:

@@ -1,0 +1,18 @@
+{
+  "name": "survival-game-boing-sidecar",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Links players' BOING wallets to their characters for the game server.",
+  "type": "module",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@boing-network/boing-sdk": "0.7.0",
+    "@noble/ed25519": "^3.2.0",
+    "@noble/hashes": "^2.0.0"
+  }
+}

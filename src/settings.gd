@@ -27,6 +27,8 @@ static var tutorial := true
 static var third := false
 static var keys := {}
 static var recent: Array = []
+## The name last signed in with on the start screen.
+static var last_name := ""
 ## What is on the number keys, 1 to 8: the name of a thing, or "".
 static var quick: Array = ["", "", "", "", "", "", "", ""]
 ## Set when tests run, so a tester's own settings change nothing.
@@ -59,6 +61,7 @@ static func load_file() -> void:
 	tutorial = config.get_value("play", "tutorial", true)
 	third = config.get_value("play", "third", false)
 	recent = config.get_value("play", "recent", [])
+	last_name = str(config.get_value("play", "last_name", ""))
 	var saved = config.get_value("play", "quick", [])
 	if typeof(saved) == TYPE_ARRAY:
 		for i in mini(saved.size(), quick.size()):
@@ -79,6 +82,7 @@ static func save_file() -> void:
 	config.set_value("play", "tutorial", tutorial)
 	config.set_value("play", "third", third)
 	config.set_value("play", "recent", recent)
+	config.set_value("play", "last_name", last_name)
 	config.set_value("play", "quick", quick)
 	for action in keys:
 		config.set_value("keys", action, keys[action])

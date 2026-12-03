@@ -604,9 +604,12 @@ Once a minute the server goes round every part, one each step, and writes a part
 
 ## Accounts
 
-A world run by `server.cmd` keeps accounts: every name belongs to whoever chose its password. Type a password under your name on the start menu before joining.
+Every world keeps accounts: every name belongs to whoever chose its password. The start menu asks for an account before anything else.
 
-- **The first time** you join such a world, the name you typed becomes yours there with the password you typed. There is nothing else to sign up for.
+- **Create account** or **Log in**: type a name and a password (six letters or more; twice, to create one). Then play alone, host, or join.
+- **Create account** makes it in the first world you go into, with a BOING game wallet if that world has BOING (see "BOING wallets"). If the name already has an account there, the menu says so. From then on the menu has you logged in.
+- **Log in** needs an account with that name in the world you go into. The menu says so if there is none, or if the password is wrong.
+- **Playing alone or hosting** keeps your account in your own world, the same way.
 - **After that** the name needs that password. Capital and small letters in a name count as the same name. Nobody else can join under your name, and you cannot be in the same world twice.
 - **The password is never sent** and the server never holds it. Your game proves it knows the password by answering a question the server makes up afresh each time, and the server keeps only something the password cannot be got back from.
 - **Guessing:** after eight wrong passwords a name is shut for five minutes.
@@ -614,12 +617,12 @@ A world run by `server.cmd` keeps accounts: every name belongs to whoever chose 
 
 What accounts do not do, yet:
 
-- **Changing yours:** in the talk box type `/password OLD NEW`. The server asks your game a question only the old password answers; neither is sent. Type the new one on the start menu from then on.
+- **Changing yours:** in the talk box type `/password OLD NEW` (in a world you joined). The server asks your game a question only the old password answers; neither is sent. Type the new one on the start menu from then on.
 - **A forgotten password cannot be got back.** Whoever runs the world can give the name a new one (see "Running a world").
 - **The connection is not secret.** Someone able to listen in on you joining could try guesses against what they heard, so a short or common password is a weak one. Do not use a password you use anywhere else.
 - **A character from before a world kept accounts** goes with the first name made from the PC that played it.
 
-Games hosted for friends from the menu keep no accounts, and need no password. Start one with `--accounts` to make it keep them, or a server with `--no-accounts` to stop it.
+A game started from the command line (`--solo`, `--host`) keeps no accounts unless started with `--accounts`, and there a name is made the first time it is used. A server with `--no-accounts` keeps none.
 
 ## Multiplayer
 
@@ -704,6 +707,16 @@ Each game moves its own player, so that walking answers the keys at once, but th
 A player whose step is refused is put back where they last stood, and other players never see the refused step. The server also works out how far each player fell and takes the cost from their health, where before their own game reported it. A character who joins, dies, or wakes at a bed is where the server put them, not where their game says.
 
 What this does not check: trees, rocks, animals, and other players are solid only in each player's own game, so a tampered game could walk through those. It could also dart about five metres at once, since that much is allowed for messages that arrive in a bunch, and it need never sneak slowly.
+
+## BOING wallets
+
+A world can give each account a [BOING](https://boing.network/) wallet, and let players link a wallet of their own as well. Both show at the bank in any town, with their BOING balance on the testnet. It is the first step towards moving coins between the game and BOING. Nothing is sent to the chain yet.
+
+- **The game wallet.** Made when an account is made, or the first time a character without one comes to the bank. Its key is made and kept by the BOING sidecar, never by the game. *Export key* gives a one-off link to a page that shows the key, to import it into Boing Express.
+- **A wallet of their own.** At the bank they press *Link wallet*. The game opens a link in their browser and copies it, for a browser on another PC. On that page Boing Express (the extension, or the web wallet in a popup) gives the wallet's address and signs a message naming the character and a one-off code. Signing costs nothing. Back in the game the bank shows the wallet a few seconds later. A link works once, for ten minutes. *Unlink* forgets the wallet.
+- **What runs it.** A small service, the BOING sidecar (`tools/boing-sidecar`, Node 20 or later), runs beside the server. It keeps the game wallets' keys, serves the link and export pages, checks signatures, and reads balances from the BOING node. See its [README](tools/boing-sidecar/README.md), above all on keeping `BOING_WALLET_SECRET` and the wallet file safe.
+- **Turning it on.** Start the sidecar, then give the server its address and token: `BOING_SIDECAR_URL` and `BOING_SIDECAR_TOKEN` in the environment, or `--boing=http://127.0.0.1:8787 --boing-token=...`. Without them the bank says nothing about wallets.
+- **What is kept.** The addresses are kept with the character, as `wallet` (the game wallet) and `boing` (their own). Balances are read again at most once a minute.
 
 ## The list of worlds
 
