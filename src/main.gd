@@ -9,6 +9,7 @@ const Ui := preload("res://src/ui.gd")
 const CrowdScript := preload("res://src/crowd.gd")
 const AccountsTest := preload("res://src/accounts_test.gd")
 const ListingScript := preload("res://src/listing.gd")
+const MusicScript := preload("res://src/music.gd")
 
 const PORT := 24565
 ## Hosts call out on this port every couple of seconds so that games on the
@@ -98,6 +99,13 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--mute":
 			AudioServer.set_bus_mute(0, true)
+		elif arg.begins_with("--dump-music="):
+			# Every region's pieces, by day and by night, as WAV files to listen to.
+			for region in range(1, 6):
+				for night in [false, true]:
+					MusicScript.piece(region, night).save_to_wav(arg.trim_prefix("--dump-music=").path_join("region%d-%s.wav" % [region, "night" if night else "day"]))
+			get_tree().quit()
+			return
 		elif arg.begins_with("--dump-sounds="):
 			for sound in Sounds.cache:
 				Sounds.cache[sound].save_to_wav(arg.trim_prefix("--dump-sounds=").path_join(sound + ".wav"))

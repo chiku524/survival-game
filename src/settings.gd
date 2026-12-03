@@ -18,6 +18,8 @@ const PROMPT_KEYS := {"E": "use", "X": "take_apart", "T": "trade", "R": "turn", 
 
 static var sensitivity := 1.0
 static var volume := 1.0
+## How loud the music is, apart from everything else. 0 is none.
+static var music := 0.6
 static var fov := 75.0
 static var fullscreen := false
 static var tutorial := true
@@ -34,6 +36,7 @@ static var frozen := false
 static func defaults() -> void:
 	sensitivity = 1.0
 	volume = 1.0
+	music = 0.6
 	fov = 75.0
 	fullscreen = false
 	keys = {}
@@ -50,6 +53,7 @@ static func load_file() -> void:
 		return
 	sensitivity = clampf(config.get_value("play", "sensitivity", 1.0), 0.2, 3.0)
 	volume = clampf(config.get_value("play", "volume", 1.0), 0.0, 1.0)
+	music = clampf(config.get_value("play", "music", 0.6), 0.0, 1.0)
 	fov = clampf(config.get_value("play", "fov", 75.0), 60.0, 100.0)
 	fullscreen = config.get_value("play", "fullscreen", false)
 	tutorial = config.get_value("play", "tutorial", true)
@@ -69,6 +73,7 @@ static func save_file() -> void:
 	var config := ConfigFile.new()
 	config.set_value("play", "sensitivity", sensitivity)
 	config.set_value("play", "volume", volume)
+	config.set_value("play", "music", music)
 	config.set_value("play", "fov", fov)
 	config.set_value("play", "fullscreen", fullscreen)
 	config.set_value("play", "tutorial", tutorial)
@@ -90,9 +95,9 @@ static func apply() -> void:
 		DisplayServer.window_set_mode(want)
 
 
-## The three settings that sliders change, by name.
+## The settings that sliders change, by name.
 static func value(id: String) -> float:
-	return {"sensitivity": sensitivity, "volume": volume, "fov": fov}[id]
+	return {"sensitivity": sensitivity, "volume": volume, "music": music, "fov": fov}[id]
 
 
 static func put(id: String, v: float) -> void:
@@ -101,6 +106,8 @@ static func put(id: String, v: float) -> void:
 			sensitivity = v
 		"volume":
 			volume = v
+		"music":
+			music = v
 		"fov":
 			fov = v
 

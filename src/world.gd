@@ -41,6 +41,7 @@ const Jobs := preload("res://src/jobs.gd")
 const CombatScript := preload("res://src/combat.gd")
 const Settings := preload("res://src/settings.gd")
 const AmbienceScript := preload("res://src/ambience.gd")
+const MusicScript := preload("res://src/music.gd")
 const Sounds := preload("res://src/sounds.gd")
 
 ## Real seconds for one full in-game day.
@@ -245,6 +246,8 @@ var douse_timer := 0.0
 ## Set by `--season=` and by tests: the season whatever the day.
 var season_fixed := -1
 var ambience
+## Now and then a piece of music (music.gd); none on a server.
+var music
 
 ## Set by the menu: throw away the saved world and start again.
 var new_world := false
@@ -728,6 +731,11 @@ func _ready() -> void:
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_prices or test_party or test_works or test_siege or test_ranks or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
+	# Music, for a player at the game; not for a server, nor while a test runs.
+	if not dedicated and not testing:
+		music = MusicScript.new()
+		music.world = self
+		add_child(music)
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
 	my_key = _load_key(profile)
