@@ -13,18 +13,17 @@ Then open http://localhost:8080. (Opening `index.html` straight from disk works 
 
 ## Download links
 
-The download section is filled from `downloads.json`. Each entry is one card:
+The download section is filled from `downloads.json`. Each entry is one card, and every link points at the newest GitHub release:
 
 ```json
-{ "platform": "windows", "label": "Windows", "note": "64-bit", "version": "0.1.0", "size": "180 MB", "url": "https://..." }
+{ "platform": "windows", "label": "Windows", "note": "Installer", "version": "", "size": "", "url": "https://github.com/chiku524/survival-game/releases/latest/download/SurvivalGame-Windows-Setup.exe" }
 ```
 
-- An entry with an empty `url` shows "Coming soon".
+- **`"released": false`** at the top keeps every card on "Coming soon", because `releases/latest/download/...` is a 404 until the first release exists. Once v0.1.0 is published with its four files, set it to `true` (or delete the line) and the buttons go live, along with a link to every release. Nothing else needs to change for later releases.
+- An entry with an empty `url` also shows "Coming soon".
 - `platform` is `windows`, `macos`, or `linux` (anything else, such as `windows-zip`, is shown but never highlighted). The card that matches the visitor's computer is outlined and its button says "Download for your PC".
-- `note`, `version`, and `size` are optional and shown under the name. `file` is the release asset name, for reference only.
+- `note`, `version`, and `size` are optional and shown under the name.
 - The `note` at the top replaces the line under the cards.
-
-The repository is private, so files attached to its GitHub releases can't be downloaded by the public. Host the installers somewhere public (Cloudflare R2, a public releases repository, itch.io) and put those links here.
 
 ## Screenshots
 
@@ -44,24 +43,12 @@ The hero is `docs/multiplayer.png` with the HUD cropped off and the aiming cross
 
 ## Deploying
 
-### Cloudflare Pages (recommended)
+### GitHub Pages (set up)
 
-GitHub Pages needs a paid GitHub plan to publish from a private repository, so Cloudflare Pages is the default. Either way works:
+`.github/workflows/site.yml` publishes `site/` to GitHub Pages on every push to `main` that touches it, and can be run by hand from the Actions tab (*Site*, "Run workflow").
 
-**A. Connect the repository in the dashboard (simplest).** Cloudflare dashboard → Workers & Pages → Create → Pages → Connect to Git → pick `chiku524/survival-game`. Production branch `main`, framework preset *None*, build command empty, build output directory `site`. Every push to `main` then publishes, and each pull request gets a preview link.
+Once, before the first run: **Settings → Pages → Build and deployment → Source: GitHub Actions**. The site is then at https://chiku524.github.io/survival-game/. For your own domain, add it under Settings → Pages → Custom domain and point a CNAME record at `chiku524.github.io`.
 
-**B. Publish from GitHub Actions** (`.github/workflows/site.yml`), if you'd rather keep Cloudflare off the repository:
+### Cloudflare Pages, or anywhere else
 
-1. Create the project once: `npx wrangler pages project create survival-game --production-branch main`.
-2. Make an API token with *Account → Cloudflare Pages → Edit*, and add repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. To use another project name, set the repository variable `CF_PAGES_PROJECT`.
-3. Push a change under `site/` to `main`, or run the *Site* workflow from the Actions tab.
-
-Use only one of A and B, or every change is published twice.
-
-The site lands on `survival-game.pages.dev`. For your own domain: the Pages project → Custom domains.
-
-`_headers` gives the screenshots a long cache and `downloads.json` a short one.
-
-### Anywhere else
-
-It is plain files: upload the contents of `site/` to any static host (Netlify, Vercel, S3, an nginx folder).
+It is plain files, so any static host works. On Cloudflare Pages: Workers & Pages → Create → Pages → Connect to Git → this repository, production branch `main`, no build command, output directory `site`. There, `_headers` gives the screenshots a long cache and `downloads.json` a short one (GitHub Pages ignores that file). Use one host, or turn off the *Site* workflow, so the two don't drift apart.

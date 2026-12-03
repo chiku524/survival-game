@@ -43,7 +43,7 @@
       card.appendChild(el("h3", "", d.label || d.platform));
       var meta = [d.version, d.size, d.note].filter(Boolean).join(" · ");
       card.appendChild(el("p", "dl-meta", meta || "Desktop app"));
-      var href = d.url ? safeUrl(d.url) : "";
+      var href = data.released !== false && d.url ? safeUrl(d.url) : "";
       if (href) {
         var a = el("a", "btn", d.platform === mine ? "Download for your PC" : "Download");
         a.href = href;
@@ -56,7 +56,16 @@
       }
       box.appendChild(card);
     });
-    if (data.note && note) note.textContent = data.note;
+    if (data.note && note) {
+      note.textContent = data.note + " ";
+      var all = data.released !== false && data.all_releases ? safeUrl(data.all_releases) : "";
+      if (all) {
+        var link = el("a", "", "Every release and its notes");
+        link.href = all;
+        link.rel = "noopener";
+        note.appendChild(link);
+      }
+    }
   }
 
   if (box && window.fetch) {

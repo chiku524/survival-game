@@ -1,9 +1,39 @@
 {
   "note": "The game is a playable prototype in active development. Expect rough edges, and tell us what you find.",
+  "released": false,
+  "all_releases": "https://github.com/chiku524/survival-game/releases",
   "downloads": [
-    { "platform": "windows", "label": "Windows", "note": "Installer", "version": "", "size": "", "url": "", "file": "SurvivalGame-Windows-Setup.exe" },
-    { "platform": "windows-zip", "label": "Windows (portable)", "note": "Zip, no install", "version": "", "size": "", "url": "", "file": "SurvivalGame-Windows.zip" },
-    { "platform": "macos", "label": "macOS", "note": "Universal, macOS 11 or later", "version": "", "size": "", "url": "", "file": "SurvivalGame-macOS.zip" },
-    { "platform": "linux", "label": "Linux", "note": "x86-64", "version": "", "size": "", "url": "", "file": "SurvivalGame-Linux.tar.gz" }
+    {
+      "platform": "windows",
+      "label": "Windows",
+      "note": "Installer",
+      "version": "",
+      "size": "about 28 MB",
+      "url": "https://github.com/chiku524/survival-game/releases/latest/download/SurvivalGame-Windows-Setup.exe"
+    },
+    {
+      "platform": "windows-zip",
+      "label": "Windows (portable)",
+      "note": "Zip, no install",
+      "version": "",
+      "size": "",
+      "url": "https://github.com/chiku524/survival-game/releases/latest/download/SurvivalGame-Windows.zip"
+    },
+    {
+      "platform": "macos",
+      "label": "macOS",
+      "note": "Universal, macOS 11 or later",
+      "version": "",
+      "size": "about 60 MB",
+      "url": "https://github.com/chiku524/survival-game/releases/latest/download/SurvivalGame-macOS.zip"
+    },
+    {
+      "platform": "linux",
+      "label": "Linux",
+      "note": "x86-64",
+      "version": "",
+      "size": "about 70 MB",
+      "url": "https://github.com/chiku524/survival-game/releases/latest/download/SurvivalGame-Linux.tar.gz"
+    }
   ]
 }
