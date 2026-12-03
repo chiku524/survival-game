@@ -563,7 +563,7 @@ Players do not need Godot. `.github/workflows/release.yml` exports the game on G
 | `SurvivalGame-Linux.tar.gz` | Linux (x86-64): unpack and run `SurvivalGame.x86_64` |
 | `SurvivalGame-macOS.zip` | macOS 11 or later, Intel and Apple Silicon: unzip and open `Survival Game.app` |
 
-Every pull request and push to main builds them; they are under "Artifacts" on the run in the Actions tab. To make a release, push a tag: `git tag v0.2.0` then `git push origin v0.2.0`. The release is named after the tag, which also sets the version the game and installer report. A tag with a dash, such as `v0.2.0-beta`, makes a pre-release.
+Every pull request and push to main builds them; they are under "Artifacts" on the run in the Actions tab. To make a release, push a tag (`git tag v0.2.0` then `git push origin v0.2.0`), or on GitHub open Releases, "Draft a new release", type a new tag such as `v0.2.0`, and publish it; the files are added to it a few minutes later. The release is named after the tag, which also sets the version the game and installer report. A tag with a dash, such as `v0.2.0-beta`, makes a pre-release.
 
 The newest release is always at `https://github.com/chiku524/survival-game/releases/latest/download/` followed by the file name, for example [SurvivalGame-Windows-Setup.exe](https://github.com/chiku524/survival-game/releases/latest/download/SurvivalGame-Windows-Setup.exe). The website links there.
 
