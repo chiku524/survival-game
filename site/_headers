@@ -1,0 +1,10 @@
+# Cloudflare Pages response headers. Screenshots never change name, so cache them long.
+/img/*
+  Cache-Control: public, max-age=2592000, immutable
+
+/downloads.json
+  Cache-Control: public, max-age=300
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

@@ -813,6 +813,7 @@ assets/    art, audio, and other game content
 docs/      design notes and screenshots
 scenes/    Godot scenes
 shaders/   ground, water, grass, leaves, clouds, and smoke
+site/      the marketing web page (see site/README.md)
 src/       game scripts
 ```
 
