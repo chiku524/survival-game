@@ -565,6 +565,8 @@ Players do not need Godot. `.github/workflows/release.yml` exports the game on G
 
 Every pull request and push to main builds them; they are under "Artifacts" on the run in the Actions tab. To make a release, push a tag: `git tag v0.2.0` then `git push origin v0.2.0`. The release is named after the tag, which also sets the version the game and installer report. A tag with a dash, such as `v0.2.0-beta`, makes a pre-release.
 
+The newest release is always at `https://github.com/chiku524/survival-game/releases/latest/download/` followed by the file name, for example [SurvivalGame-Windows-Setup.exe](https://github.com/chiku524/survival-game/releases/latest/download/SurvivalGame-Windows-Setup.exe). The website links there.
+
 The builds are not signed with a paid certificate, so Windows SmartScreen says "Windows protected your PC" the first time (click "More info", then "Run anyway"), and macOS says the app is from an unidentified developer (right-click it, choose Open, then Open again).
 
 The installed game keeps its worlds, characters, and settings in the same place `play.cmd` does (`%APPDATA%\Godot\app_userdata\Survival Game` on Windows), so both see the same saves, and uninstalling or updating never deletes them. Command-line options work the same way: `SurvivalGame.exe -- --host --name=Sam`. `Start server.cmd`, next to the game and in Start, runs a server with nobody playing on it, as `server.cmd` does.
