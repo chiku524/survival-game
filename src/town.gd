@@ -271,7 +271,9 @@ func _build_paving() -> void:
 		var turn: float = rng.randf_range(-0.2, 0.2)
 		var along: Vector3 = (Vector3(cos(turn), 0.0, sin(turn)) - up * up.dot(Vector3(cos(turn), 0.0, sin(turn)))).normalized()
 		var basis := Basis(along * rng.randf_range(0.86, 1.04), up, along.cross(up) * rng.randf_range(0.86, 1.04))
-		slabs.append(Transform3D(basis, at + up * rng.randf_range(-0.01, 0.015)))
+		# Bedded into the ground, a finger's width proud of it: a slab that
+		# sits on top shows its edge, and on a slope a gap under it.
+		slabs.append(Transform3D(basis, at + up * rng.randf_range(-0.075, -0.06)))
 	for ix in range(-9, 10):
 		for iz in range(-9, 10):
 			if Vector2(ix, iz).length() < SQUARE:
@@ -288,7 +290,7 @@ func _build_paving() -> void:
 					var p: Vector2 = along * t + across * lane
 					lay.call(p.x, p.y)
 			t += 1.0
-	_many(Mat.box(Vector3(1.0, 0.1, 1.0)), Mat.masonry(Color(0.47, 0.46, 0.44)), slabs)
+	_many(Mat.box(Vector3(1.0, 0.18, 1.0)), Mat.masonry(Color(0.47, 0.46, 0.44)), slabs)
 
 
 ## A plank house under thatch, its door towards the square.

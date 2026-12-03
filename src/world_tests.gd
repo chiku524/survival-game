@@ -1237,6 +1237,13 @@ func _test_town(shot_path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	if shot_path != "":
 		get_viewport().get_texture().get_image().save_png(shot_path)
+		# And the bank, from across the square.
+		var bank_at: Vector3 = town.bank.global_position
+		var from: Vector3 = bank_at + town.bank.global_transform.basis.z * 9.0 + Vector3(2.5, 0.0, 0.0)
+		player.global_position = Vector3(from.x, terrain.height_at(from.x, from.z) + 0.8, from.z)
+		player.look_at_point(bank_at + Vector3(0.0, 1.6, 0.0))
+		await get_tree().create_timer(1.0).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-bank.png"))
 	get_tree().quit()
 
 

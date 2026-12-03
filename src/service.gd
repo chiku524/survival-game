@@ -69,12 +69,44 @@ func setup(k: String) -> void:
 			var long: bool = arm[2] == 0.0
 			_box(Vector3(0.9 if long else 0.05, 0.2, 0.05 if long else 0.9), Vector3(-2.0 + arm[1], arm[0], 0.5 + arm[2]), wood, false)
 	else:
-		# A squat stone strongroom with an iron door.
+		# A stone strongroom on a plinth, with dressed corners, a pitched
+		# slate roof gable-end to the square, steps up to an iron door, and
+		# the bank's gilded sign over it.
 		var stone: Material = Mat.masonry()
+		var dressed: Material = Mat.masonry(Color(0.66, 0.63, 0.58))
+		var slate: Material = Mat.make(Color(0.24, 0.26, 0.3), 0.75)
+		var iron: Material = Mat.make(Color(0.2, 0.2, 0.23), 0.4)
+		var gold: Material = Mat.make(Color(0.85, 0.65, 0.15), 0.35)
+		_box(Vector3(3.9, 0.3, 3.5), Vector3(0.0, 0.15, 0.0), dressed, false)
 		_box(Vector3(3.4, 2.6, 3.0), Vector3(0.0, 1.3, 0.0), stone)
-		_box(Vector3(3.8, 0.3, 3.4), Vector3(0.0, 2.75, 0.0), Mat.masonry(Color(0.36, 0.35, 0.35)), false)
-		_box(Vector3(1.1, 1.9, 0.1), Vector3(0.0, 0.95, 1.52), Mat.make(Color(0.2, 0.2, 0.23), 0.4), false)
-		_box(Vector3(0.9, 0.35, 0.08), Vector3(0.0, 2.2, 1.53), Mat.make(Color(0.85, 0.65, 0.15), 0.4), false)
+		# Quoins up each corner, and pilasters either side of the door.
+		for x in [-1.66, 1.66]:
+			for z in [-1.46, 1.46]:
+				_box(Vector3(0.26, 2.6, 0.26), Vector3(x, 1.3, z), dressed, false)
+		for x in [-0.78, 0.78]:
+			_box(Vector3(0.26, 2.3, 0.14), Vector3(x, 1.45, 1.55), dressed, false)
+		# A cornice round the top of the walls.
+		_box(Vector3(3.7, 0.18, 3.3), Vector3(0.0, 2.68, 0.0), dressed, false)
+		# The roof: a ridge from the square to the back, its gable over the door.
+		var roof := PrismMesh.new()
+		roof.size = Vector3(4.0, 1.15, 3.6)
+		Mat.add_mesh(self, roof, slate, Vector3(0.0, 3.34, 0.0))
+		var gable := PrismMesh.new()
+		gable.size = Vector3(3.4, 0.9, 0.12)
+		Mat.add_mesh(self, gable, dressed, Vector3(0.0, 3.22, 1.66))
+		# Two steps up to the door, and the door with iron studs on it.
+		_box(Vector3(1.8, 0.15, 0.45), Vector3(0.0, 0.075, 1.95), dressed, false)
+		_box(Vector3(1.5, 0.3, 0.3), Vector3(0.0, 0.15, 1.75), dressed, false)
+		_box(Vector3(1.1, 1.9, 0.1), Vector3(0.0, 1.25, 1.52), iron, false)
+		for y in [0.75, 1.25, 1.75]:
+			for x in [-0.32, 0.32]:
+				_box(Vector3(0.07, 0.07, 0.04), Vector3(x, y, 1.59), Mat.make(Color(0.35, 0.33, 0.3), 0.3), false)
+		_box(Vector3(1.3, 0.34, 0.08), Vector3(0.0, 2.38, 1.56), gold, false)
+		# Barred windows high on each side.
+		for x in [-1.71, 1.71]:
+			_box(Vector3(0.06, 0.5, 0.7), Vector3(x, 1.9, 0.0), Mat.make(Color(0.08, 0.08, 0.1), 0.9), false)
+			for z in [-0.2, 0.0, 0.2]:
+				_box(Vector3(0.05, 0.5, 0.04), Vector3(x * 1.01, 1.9, z), iron, false)
 
 
 func town_service() -> String:
