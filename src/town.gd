@@ -256,24 +256,22 @@ func _build_wall() -> void:
 	_many(tip, wood, tips)
 
 
-## Flagstones over the square and along the four roads.
+## Flagstones over the square and along the four roads. They are drawn as
+## one mesh that lies on the ground as it is drawn, each stone a little above
+## it, so no stone sticks up or leaves a gap under it on a slope.
 func _build_paving() -> void:
-	var slabs: Array = []
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var lay := func(x: float, z: float) -> void:
-		var at: Vector3 = _on_ground(Vector3(x + rng.randf_range(-0.1, 0.1), 0.0, z + rng.randf_range(-0.1, 0.1)))
+		var at := Vector3(x + rng.randf_range(-0.1, 0.1), 0.0, z + rng.randf_range(-0.1, 0.1))
 		# No road is laid on the beach or into the water.
-		if at.y + position.y < 1.5:
+		if _on_ground(at).y + position.y < 1.5:
 			return
-		# Each stone lies to the slope it is on.
-		var east: float = _on_ground(at + Vector3(0.5, 0.0, 0.0)).y - _on_ground(at - Vector3(0.5, 0.0, 0.0)).y
-		var south: float = _on_ground(at + Vector3(0.0, 0.0, 0.5)).y - _on_ground(at - Vector3(0.0, 0.0, 0.5)).y
-		var up: Vector3 = Vector3(-east, 1.0, -south).normalized()
 		var turn: float = rng.randf_range(-0.2, 0.2)
-		var along: Vector3 = (Vector3(cos(turn), 0.0, sin(turn)) - up * up.dot(Vector3(cos(turn), 0.0, sin(turn)))).normalized()
-		var basis := Basis(along * rng.randf_range(0.86, 1.04), up, along.cross(up) * rng.randf_range(0.86, 1.04))
-		# Bedded into the ground, a finger's width proud of it: a slab that
-		# sits on top shows its edge, and on a slope a gap under it.
-		slabs.append(Transform3D(basis, at + up * rng.randf_range(-0.075, -0.06)))
+		var along := Vector3(cos(turn), 0.0, sin(turn)) * rng.randf_range(0.43, 0.52)
+		var across := Vector3(-sin(turn), 0.0, cos(turn)) * rng.randf_range(0.43, 0.52)
+		var shade: float = rng.randf_range(0.8, 1.15)
+		_slab(st, at, along, across, Color(0.47, 0.46, 0.44) * shade)
 	for ix in range(-9, 10):
 		for iz in range(-9, 10):
 			if Vector2(ix, iz).length() < SQUARE:
@@ -290,7 +288,90 @@ func _build_paving() -> void:
 					var p: Vector2 = along * t + across * lane
 					lay.call(p.x, p.y)
 			t += 1.0
-	_many(Mat.box(Vector3(1.0, 0.18, 1.0)), Mat.masonry(Color(0.47, 0.46, 0.44)), slabs)
+	st.generate_normals()
+	var paving := MeshInstance3D.new()
+	paving.mesh = st.commit()
+	paving.material_override = _paving_material()
+	add_child(paving)
+
+
+## How high a stone's top is over the ground, and how far its edge goes in.
+const SLAB_PROUD := 0.05
+const SLAB_SINK := 0.06
+## Points across a stone, each way, so that it follows the ground.
+const SLAB_POINTS := 4
+
+
+## One flagstone: its top follows the ground, and its edges go down into it.
+## `along` and `across` are half its width each way.
+func _slab(st: SurfaceTool, mid: Vector3, along: Vector3, across: Vector3, color: Color) -> void:
+	var n: int = SLAB_POINTS
+	var top := []
+	for j in n + 1:
+		for i in n + 1:
+			var p: Vector3 = mid + along * (2.0 * i / n - 1.0) + across * (2.0 * j / n - 1.0)
+			# The corners are worn a little lower than the middle.
+			var worn: float = 0.012 * (absf(2.0 * i / n - 1.0) + absf(2.0 * j / n - 1.0))
+			top.append(Vector3(p.x, _ground(p) + SLAB_PROUD - worn, p.z))
+	st.set_color(color)
+	for j in n:
+		for i in n:
+			var a: Vector3 = top[j * (n + 1) + i]
+			var b: Vector3 = top[j * (n + 1) + i + 1]
+			var c: Vector3 = top[(j + 1) * (n + 1) + i]
+			var d: Vector3 = top[(j + 1) * (n + 1) + i + 1]
+			for v in [a, b, c, b, d, c]:
+				st.add_vertex(v)
+	# The four edges, darker, going down below the ground.
+	st.set_color(color * 0.62)
+	var ring := []
+	for i in n:
+		ring.append(i)
+	for j in n:
+		ring.append(j * (n + 1) + n)
+	for i in range(n, 0, -1):
+		ring.append(n * (n + 1) + i)
+	for j in range(n, 0, -1):
+		ring.append(j * (n + 1))
+	for k in ring.size():
+		var a: Vector3 = top[ring[k]]
+		var b: Vector3 = top[ring[(k + 1) % ring.size()]]
+		var a_low := Vector3(a.x, _ground(a) - SLAB_SINK, a.z)
+		var b_low := Vector3(b.x, _ground(b) - SLAB_SINK, b.z)
+		for v in [a, a_low, b, b, a_low, b_low]:
+			st.add_vertex(v)
+
+
+## The ground as drawn, in the town's own space.
+func _ground(p: Vector3) -> float:
+	return terrain.ground_at(position.x + p.x, position.z + p.z) - position.y
+
+
+## Stone with a faint mottle, the colour of each stone carried on its points.
+const PAVING_SHADER := """
+shader_type spatial;
+uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
+varying vec3 wpos;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	float broad = texture(noise_tex, wpos.xz * 0.35).r;
+	float fine = texture(noise_tex, wpos.xz * 2.7).r;
+	// The stone colours are given as seen, so made linear here.
+	ALBEDO = pow(COLOR.rgb, vec3(2.2)) * mix(0.78, 1.12, broad) * mix(0.9, 1.06, fine);
+	ROUGHNESS = 0.9;
+}
+"""
+
+
+func _paving_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	var shader := Shader.new()
+	shader.code = PAVING_SHADER
+	m.shader = shader
+	m.set_shader_parameter("noise_tex", Mat.noise_texture())
+	return m
 
 
 ## A plank house under thatch, its door towards the square.
