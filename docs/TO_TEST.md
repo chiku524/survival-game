@@ -27,6 +27,17 @@ Checks added and passing:
 
 ## Since the last pass
 
+- **Three new creatures** (`src/creature.gd`, `src/balance.gd`,
+  `shaders/scales.gdshader`): 45 mossbacks in herds of three in the
+  Meadowlands and Deepwood, 36 lanternstags in herds of three on the
+  Ironmoor and Starfall Peaks, and 30 lone emberdrakes in the Red Hills.
+  They are added after every other animal, so the animals already in a
+  world keep their places, and an old save loads with the new ones fresh.
+  `animals` now expects 1155 animals, and `kinds` the two new herds'
+  tracks (the number of lots is allowed 600 to 899, as the new herds' count
+  was not run here). Hunt, skin, and tame one of each; watch an emberdrake
+  charge and back off from a campfire; see a lanternstag herd at night.
+
 - **Animals look and move more like animals** (`src/creature.gd`,
   `shaders/fur.gdshader`). The coat has hair that catches the light, paler
   tips at its edges, and shadow underneath; legs flare into the body;

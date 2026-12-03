@@ -17,17 +17,17 @@ const BRING := [
 ]
 ## What it wants killed, as [kind of animal, how many]. The kinds are the
 ## numbers in creature.gd: 1 boar, 2 wolf, 3 shadowcat, 5 bear, 6 ram, 7 elk,
-## 8 snowcat.
+## 8 snowcat, 15 emberdrake.
 const HUNT := [
 	[],
 	[[2, 3], [1, 3]],
 	[[2, 4], [3, 2], [5, 1]],
-	[[6, 3], [5, 2]],
+	[[6, 3], [5, 2], [15, 2]],
 	[[7, 3], [5, 2]],
 	[[8, 2], [5, 3]],
 ]
-const MANY := ["deer", "boars", "wolves", "shadowcats", "hares", "bears", "rams", "elk", "snowcats"]
-const ONE := ["deer", "boar", "wolf", "shadowcat", "hare", "bear", "ram", "elk", "snowcat"]
+const MANY := ["deer", "boars", "wolves", "shadowcats", "hares", "bears", "rams", "elk", "snowcats", "", "", "", "", "mossbacks", "lanternstags", "emberdrakes"]
+const ONE := ["deer", "boar", "wolf", "shadowcat", "hare", "bear", "ram", "elk", "snowcat", "", "", "", "", "mossback", "lanternstag", "emberdrake"]
 
 
 ## The three jobs a town offers on a day. Each is {key, kind, what, need,
