@@ -47,6 +47,6 @@ The site is hosted on **Vercel**. `vercel.json` at the repository root tells Ver
 
 To set it up once: [vercel.com/new](https://vercel.com/new) → Import Git Repository → `chiku524/survival-game` → leave every setting as it is (it reads `vercel.json`) → Deploy. Every push to `main` then goes live, and every pull request gets its own preview link. Your own domain goes under the project's Settings → Domains.
 
-The share preview (`og:image` and `og:url` in `index.html`) points at `https://survival-game.vercel.app/`. If Vercel gives the project another address, or you add your own domain, change those two lines to match.
+The share preview (`og:image` and `og:url` in `index.html`) points at `https://survival-game-ten-kappa.vercel.app/`, the address Vercel gave the project. If you add your own domain, change those two lines to match.
 
 It is plain files, so any other static host works too: serve the `site/` folder.
