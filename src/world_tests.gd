@@ -705,6 +705,13 @@ func _test_goods_note(item: String) -> String:
 	return "?"
 
 
+## Wait until `done` says so, or `most` seconds have gone by.
+func _wait_until(done: Callable, most: float) -> void:
+	var until: int = Time.get_ticks_msec() + int(most * 1000.0)
+	while not done.call() and Time.get_ticks_msec() < until:
+		await get_tree().create_timer(0.1).timeout
+
+
 ## `--test-trade` is run by a host and a client together: one sells at the
 ## exchange, the other buys, and then they swap goods hand to hand.
 func _test_trade(shot_path: String) -> void:
@@ -729,16 +736,25 @@ func _test_trade(shot_path: String) -> void:
 	hud.toggle_menu()
 
 	await get_tree().create_timer(0.5 if is_host else 1.0).timeout
-	request("trade_ask")
-	await get_tree().create_timer(2.0 if is_host else 1.5).timeout
+	# Each step waits for the one before it to be seen, not only for a time:
+	# on a slow machine (software drawing, as on CI) the two games drift
+	# seconds apart. An ask lasts 30 seconds, so it is made again until the
+	# other has asked too and the trade opens.
+	for ask in 30:
+		if hud.market.trade.visible:
+			break
+		request("trade_ask")
+		await _wait_until(func(): return hud.market.trade.visible, 4.0)
 	request("trade_add", ["Stone", 5] if is_host else ["Wood", 5])
 	request("trade_add", ["Stone", 999] if is_host else ["Coins", -3])
+	await _wait_until(func(): return not hud.market.trade_state.get("mine", {}).is_empty() and not hud.market.trade_state.get("theirs", {}).is_empty(), 30.0)
 	await get_tree().create_timer(1.5).timeout
 	print("TEST trade offers: %s" % hud.market.trade_state)
 	if shot_path != "":
 		get_viewport().get_texture().get_image().save_png(shot_path)
 	request("trade_ok")
-	await get_tree().create_timer(2.0).timeout
+	await _wait_until(func(): return not hud.market.trade.visible, 30.0)
+	await get_tree().create_timer(0.5).timeout
 	print("TEST traded: inventory=%s message='%s' trade_open=%s" % [player.inventory, player.message, hud.market.trade.visible])
 	await get_tree().create_timer(1.0 if is_host else 0.2).timeout
 	get_tree().quit()
@@ -1221,6 +1237,13 @@ func _test_town(shot_path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	if shot_path != "":
 		get_viewport().get_texture().get_image().save_png(shot_path)
+		# And the bank, from across the square.
+		var bank_at: Vector3 = town.bank.global_position
+		var from: Vector3 = bank_at + town.bank.global_transform.basis.z * 9.0 + Vector3(2.5, 0.0, 0.0)
+		player.global_position = Vector3(from.x, terrain.height_at(from.x, from.z) + 0.8, from.z)
+		player.look_at_point(bank_at + Vector3(0.0, 1.6, 0.0))
+		await get_tree().create_timer(1.0).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-bank.png"))
 	get_tree().quit()
 
 
@@ -1832,7 +1855,13 @@ func _test_saving(stage: int) -> void:
 	var tree: Dictionary = field.nearest(towns[0].position, ResourceScript.Kind.TREE, 1)
 	var camp: Vector3 = _test_camp()
 	if stage == 3:
-		print("TEST old save: structures=%d wood=%d parts=%d old_file=%s kept_as_old=%s" % [structures.size(), player.count("Wood"), DirAccess.get_files_at(saving.folder).size(), FileAccess.file_exists(save_path), FileAccess.file_exists(save_path + ".old")])
+		# The character in the old file was played on the PC that made it, and
+		# is this game's own only there. Elsewhere this game is a newcomer, so
+		# what was kept is read from the character that came back with it.
+		var kept_wood: int = player.count("Wood")
+		for kept in characters.values():
+			kept_wood = maxi(kept_wood, int(kept.get("inventory", {}).get("Wood", 0)))
+		print("TEST old save: structures=%d wood=%d parts=%d old_file=%s kept_as_old=%s" % [structures.size(), kept_wood, DirAccess.get_files_at(saving.folder).size(), FileAccess.file_exists(save_path), FileAccess.file_exists(save_path + ".old")])
 		get_tree().quit()
 		return
 	if stage == 2:
@@ -1909,7 +1938,8 @@ func _test_saving(stage: int) -> void:
 	# A backup in the ordinary way: at the end of a round, a few files a step.
 	saving.round_wait = 0.0
 	saving.backup_wait = 0.0
-	for wait in 30:
+	# Up to 30 seconds: a file a frame is slow where frames are (as on CI).
+	for wait in 150:
 		await get_tree().create_timer(0.2).timeout
 		if saving.backups_made >= 1 and saving.copying.is_empty():
 			break
@@ -3765,6 +3795,32 @@ func _test_death(shot_path: String = "") -> void:
 	request("craft", 0)
 	await get_tree().create_timer(0.3).timeout
 
+	# Two of one tool, each as worn as it is: the one in use is the most
+	# worn, and the least worn is what is put away.
+	var kept_inventory: Dictionary = _char(1)["inventory"].duplicate()
+	var was_at: Vector3 = player.global_position
+	var by_chest: Vector3 = structures[chest].position + Vector3(1.5, 0.0, 0.0)
+	player.global_position = Vector3(by_chest.x, terrain.height_at(by_chest.x, by_chest.z) + 0.6, by_chest.z)
+	await get_tree().create_timer(0.3).timeout
+	var worn_of := func(wear: Dictionary) -> Array: return Wear.worn(wear, "Stone Axe")
+	request("test_set", {"Stone Axe": 2})
+	request("test_wear", {"Stone Axe": 30})
+	request("chest_put", [chest, "Stone Axe", 2])
+	request("chest_take", [chest, "Stone Axe", 1])
+	request("test_wear", {"Stone Axe": 50})
+	request("chest_take", [chest, "Stone Axe", 1])
+	await get_tree().create_timer(0.3).timeout
+	var both: Array = worn_of.call(_char(1)["wear"])
+	var shows = player.wear.get("Stone Axe", "full")
+	request("chest_put", [chest, "Stone Axe", 1])
+	await get_tree().create_timer(0.3).timeout
+	print("TEST two worn: carried %s shows %s; one put away: kept %s chest %s" % [both, shows, worn_of.call(_char(1)["wear"]), worn_of.call(structures[chest].wear)])
+	request("chest_take", [chest, "Stone Axe", 1])
+	request("test_set", kept_inventory)
+	_char(1)["wear"].erase("Stone Axe")
+	player.global_position = was_at
+	await get_tree().create_timer(0.3).timeout
+
 	var fell_at: Vector3 = player.global_position
 	struck[1] = [fell_at + Vector3(4.0, 0.0, 0.0), Time.get_ticks_msec()]
 	request("test_die")
@@ -3780,7 +3836,7 @@ func _test_death(shot_path: String = "") -> void:
 	await get_tree().create_timer(0.6).timeout
 	var bodies: Array = get_children().filter(func(n): return n is Node3D and n.get_script() == RemotePlayerScript and n.own)
 	print("TEST fell from a blow: facing it, yaw %.2f" % (bodies[-1].rotation.y if bodies.size() > 0 else 9.0))
-	print("TEST fell: seen=%d bodies=%d lying=%s on the ground=%s" % [fallen, bodies.size(), bodies.size() > 0 and absf(bodies[-1].rotation.x - PI * 0.5) < 0.05, bodies.size() > 0 and absf(bodies[-1].position.y - terrain.height_at(fell_at.x, fell_at.z)) < 0.5])
+	print("TEST fell: seen=%d bodies=%d lying=%s on the ground=%s" % [fallen, bodies.size(), bodies.size() > 0 and absf(bodies[-1].rotation.x - (PI * 0.5 - _lie_on(bodies[-1].global_position, bodies[-1].rotation.y).x)) < 0.05, bodies.size() > 0 and absf(bodies[-1].position.y - terrain.height_at(fell_at.x, fell_at.z)) < 0.5])
 	print("TEST died: kept=%s bags=%d back_at_start=%s message='%s'" % [player.inventory, bags.size(), player.global_position.distance_to(fell_at) > 5.0 or fell_at.distance_to(_spawn_for(multiplayer.get_unique_id())) < 5.0, player.message])
 	var bag = bags.values()[0]
 	player.global_position = bag.position + Vector3(1.0, 0.6, 0.0)

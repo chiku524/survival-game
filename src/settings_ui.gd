@@ -35,6 +35,7 @@ func _ready() -> void:
 	left.add_theme_constant_override("separation", 10)
 	_slider(left, "sensitivity", "Mouse speed", 0.2, 3.0, 0.05)
 	_slider(left, "volume", "Sound level", 0.0, 1.0, 0.05)
+	_slider(left, "music", "Music", 0.0, 1.0, 0.05)
 	_slider(left, "fov", "Field of view", 60.0, 100.0, 1.0)
 	full_box = CheckBox.new()
 	full_box.text = "Full screen"
@@ -116,8 +117,8 @@ func refresh() -> void:
 func _read(id: String) -> void:
 	var v: float = sliders[id].value
 	match id:
-		"volume":
-			readouts[id].text = "%d%%" % roundi(v * 100.0)
+		"volume", "music":
+			readouts[id].text = "%d%%" % roundi(v * 100.0) if v > 0.0 or id == "volume" else "Off"
 		"fov":
 			readouts[id].text = "%d degrees" % roundi(v)
 		_:

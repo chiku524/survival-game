@@ -23,6 +23,8 @@ const AccountsScript := preload("res://src/accounts.gd")
 const SavingScript := preload("res://src/saving.gd")
 const AdminScript := preload("res://src/admin.gd")
 const SocialScript := preload("res://src/social.gd")
+const MarketScript := preload("res://src/market.gd")
+const Wear := preload("res://src/wear.gd")
 const CreatureScript := preload("res://src/creature.gd")
 const HudScript := preload("res://src/hud.gd")
 const StructureScript := preload("res://src/structure.gd")
@@ -39,6 +41,7 @@ const Jobs := preload("res://src/jobs.gd")
 const CombatScript := preload("res://src/combat.gd")
 const Settings := preload("res://src/settings.gd")
 const AmbienceScript := preload("res://src/ambience.gd")
+const MusicScript := preload("res://src/music.gd")
 const Sounds := preload("res://src/sounds.gd")
 
 ## Real seconds for one full in-game day.
@@ -204,6 +207,8 @@ var friend_kinds := {}
 var friend_sent := {}
 ## Server: friends and parties.
 var social
+## The exchange, bank boxes, chests, and trades, on the server (market.gd).
+var market
 var time_timer := 0.0
 ## Decided by the server; `rain_amount` eases towards it on every game.
 var raining := false
@@ -241,6 +246,8 @@ var douse_timer := 0.0
 ## Set by `--season=` and by tests: the season whatever the day.
 var season_fixed := -1
 var ambience
+## Now and then a piece of music (music.gd); none on a server.
+var music
 
 ## Set by the menu: throw away the saved world and start again.
 var new_world := false
@@ -624,6 +631,8 @@ func _ready() -> void:
 	civ.world = self
 	social = SocialScript.new()
 	social.world = self
+	market = MarketScript.new()
+	market.world = self
 	combat = CombatScript.new()
 	combat.world = self
 	accounts = AccountsScript.new()
@@ -722,6 +731,11 @@ func _ready() -> void:
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_prices or test_party or test_works or test_siege or test_ranks or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings
 	allow_tests = allow_tests or testing
+	# Music, for a player at the game; not for a server, nor while a test runs.
+	if not dedicated and not testing:
+		music = MusicScript.new()
+		music.world = self
+		add_child(music)
 	strict_moves = not allow_tests
 	is_host = multiplayer.is_server()
 	my_key = _load_key(profile)
@@ -755,7 +769,7 @@ func _ready() -> void:
 		else:
 			var mine: Dictionary = _enter(1, local_name, my_key)
 			player.global_position = mine["pos"] if mine["has_pos"] else mine["spawn"]
-			player.set_inventory(mine["inventory"], {}, mine["wear"])
+			player.set_inventory(mine["inventory"], {}, Wear.shown(mine["wear"]))
 			_set_found(mine["found"], mine["known"])
 			_set_map(mine["marks"], mine["spawn"], mine["bed"])
 			chart = mine["chart"].duplicate()
@@ -2499,7 +2513,7 @@ func _admit(id: int, clean: String, key: String) -> void:
 	var dropped: Array = []
 	for bag in bags.values():
 		dropped.append([bag.id, bag.position, bag.label])
-	var you := {"inventory": c["inventory"], "wear": c["wear"], "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "marks": c["marks"], "bed": c["bed"], "chart": c["chart"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
+	var you := {"inventory": c["inventory"], "wear": Wear.shown(c["wear"]), "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "marks": c["marks"], "bed": c["bed"], "chart": c["chart"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
 	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "shown": shown, "built": built, "tamed": tamed, "weather": weather, "you": you, "civs": civ.public()})
 	for plot in plots.values():
 		cl_plot.rpc_id(id, plot.id, plot.planted, plot.growth, plot.wet > 0.0)
@@ -4177,10 +4191,11 @@ func _push_inventory(peer: int, gained: Dictionary = {}) -> void:
 	var c = _char(peer)
 	if c == null:
 		return
+	Wear.tidy(c["inventory"], c["wear"])
 	if _is_local(peer):
-		player.set_inventory(c["inventory"], gained, c["wear"])
+		player.set_inventory(c["inventory"], gained, Wear.shown(c["wear"]))
 	else:
-		cl_inventory.rpc_id(peer, c["inventory"], gained, c["wear"])
+		cl_inventory.rpc_id(peer, c["inventory"], gained, Wear.shown(c["wear"]))
 
 
 ## Server: one more use of a tool or piece of gear. It breaks when used up.
@@ -4190,13 +4205,13 @@ func _wear(peer: int, item: String) -> void:
 	var most: int = Items.max_uses(item)
 	if c == null or most == 0 or not Items.has(c["inventory"], item):
 		return
-	var left: int = int(c["wear"].get(item, most)) - 1
+	var left: int = Wear.in_use(c["wear"], item, most) - 1
 	if left > 0:
-		c["wear"][item] = left
+		Wear.set_in_use(c["wear"], item, left)
 		return
-	# One breaks. Any other carried is a new one.
+	# One breaks. The next most worn carried, if any, is in use now.
 	c["inventory"][item] = int(c["inventory"][item]) - 1
-	c["wear"].erase(item)
+	Wear.drop_in_use(c["wear"], item)
 	_notice(peer, "Your torch has burned out" if item == "Torch" else "Your %s broke" % item.to_lower())
 
 
@@ -4337,7 +4352,7 @@ func _tick_characters(delta: float) -> void:
 			if torch_time[peer] >= 1.0:
 				torch_time[peer] -= 1.0
 				_wear(peer, "Torch")
-				if not Items.has(c["inventory"], "Torch") or int(c["wear"].get("Torch", 0)) % 10 == 0:
+				if not Items.has(c["inventory"], "Torch") or Wear.in_use(c["wear"], "Torch", 0) % 10 == 0:
 					_push_inventory(peer)
 
 		# Running burns food and water faster.
@@ -4487,53 +4502,12 @@ func _drop_bag(at: Vector3, items: Dictionary, label: String, seconds: float) ->
 	next_bag_id += 1
 
 
-## Server: the chest or bank box a player is using, as {items, wear, limit,
-## title}, or null if they are not beside it. Id -1 is the player's own bank
-## box, which is the same at every town.
 func _container(peer: int, id: int) -> Variant:
-	var c = _char(peer)
-	var at = player_position(peer)
-	if c == null or at == null:
-		return null
-	if id == -1:
-		if not _at_service(at, "bank"):
-			return null
-		return {"items": c["bank"], "wear": c["bank_wear"], "limit": _bank_room(c), "title": "Your bank box"}
-	if not structures.has(id) or structures[id].kind != "chest" or at.distance_to(structures[id].position) > 7.0:
-		return null
-	# A chest on a civilization's land is for its members only.
-	var land: Dictionary = claim_at(structures[id].position)
-	if not land.is_empty() and land["id"] != c["civ"]:
-		_notice(peer, "This chest belongs to %s" % land["name"])
-		return null
-	# And one kept for its officers is for them and the leader.
-	if not land.is_empty() and structures[id].locked and civ.rank(peer) < 1:
-		_notice(peer, "This chest is kept for the officers of %s" % land["name"])
-		return null
-	# Anywhere else it is for whoever built it, and their civilization.
-	var chest = structures[id]
-	var title: String = "Chest of %s" % land["name"] if not land.is_empty() else "Chest"
-	if land.is_empty() and chest.owner_key != "":
-		if not _chest_opens(chest, peer_key[peer], c):
-			_notice(peer, "This chest belongs to %s" % _owner_name(chest.owner_key))
-			return null
-		title = "Your chest" if chest.owner_key == peer_key[peer] else "%s's chest" % _owner_name(chest.owner_key)
-	return {"items": chest.items, "wear": chest.wear, "limit": CHEST_LIMIT, "title": title}
+	return market._container(peer, id)
 
 
-## Server: send a player what is in a chest or bank box they are using.
 func _show_chest(peer: int, id: int) -> void:
-	var box = _container(peer, id)
-	if box == null:
-		return
-	var more: Dictionary = _bank_terms(_char(peer)) if id == -1 else {}
-	if _is_local(peer):
-		hud.show_chest(id, box["items"], box["title"], more)
-	else:
-		cl_chest.rpc_id(peer, id, box["items"], box["title"], more)
-
-
-# --- Things to spend coins on (server) ----------------------------------------
+	market._show_chest(peer, id)
 
 ## Server: take coins from a character for good, or tell them they are short.
 func _charge(peer: int, c: Dictionary, coins: int, what: String) -> bool:
@@ -4554,34 +4528,16 @@ func count_coins(what: String, coins: int) -> void:
 		coin_flow[what] = int(coin_flow.get(what, 0)) + coins
 
 
-## How much weight a character's bank box holds today: more while the rent on
-## a second box is paid.
 func _bank_room(c: Dictionary) -> float:
-	return BANK_LIMIT + (Balance.BANK_RENT_ROOM if cal_day() < int(c.get("bank_rent", 0)) else 0.0)
+	return market._bank_room(c)
 
 
-## What the bank says about a second box, and what its button offers.
 func _bank_terms(c: Dictionary) -> Dictionary:
-	var days: int = int(c.get("bank_rent", 0)) - cal_day()
-	var held: float = Items.weight(c["bank"])
-	var room: String = "In it: %d of %d by weight. " % [roundi(held), roundi(_bank_room(c))]
-	if days > 0:
-		return {"text": room + "The second box is paid for %d more day%s." % [days, "" if days == 1 else "s"], "button": "Pay %d more days" % Balance.BANK_RENT_DAYS}
-	if held > BANK_LIMIT:
-		return {"text": room + "The rent on the second box has run out. Take out what you like; nothing more goes in.", "button": "Rent it again"}
-	return {"text": room + "A second box doubles the room: %d coins for %d days." % [Balance.BANK_RENT_COINS, Balance.BANK_RENT_DAYS], "button": "Rent"}
+	return market._bank_terms(c)
 
 
-## Server: a player pays for a second bank box, or for more days of one.
 func _bank_rent(peer: int, c: Dictionary) -> void:
-	var paid_to: int = maxi(int(c.get("bank_rent", 0)), cal_day())
-	if paid_to - cal_day() + Balance.BANK_RENT_DAYS > Balance.BANK_RENT_AHEAD:
-		_notice(peer, "The second box is paid for %d days already" % (paid_to - cal_day()))
-		return
-	if _charge(peer, c, Balance.BANK_RENT_COINS, "A second box"):
-		c["bank_rent"] = paid_to + Balance.BANK_RENT_DAYS
-		_push_inventory(peer)
-		_notice(peer, "The second box is yours for %d days" % (c["bank_rent"] - cal_day()))
+	market._bank_rent(peer, c)
 
 
 ## What a smith would mend of what a character carries, as rows for the list:
@@ -4593,11 +4549,13 @@ func _smith_rows(c: Dictionary) -> Array:
 	for item in c["wear"]:
 		if not Items.has(c["inventory"], item):
 			continue
-		var price: int = Items.mend_price(item, int(c["wear"][item]))
+		# The one in use is mended; another worn one is then in use.
+		var left: int = Wear.in_use(c["wear"], item, Items.max_uses(item))
+		var price: int = Items.mend_price(item, left)
 		if price <= 0:
 			continue
 		total += price
-		rows.append([item, "Mend your %s" % item.to_lower(), price, "Mend", "%d of %d uses left" % [int(c["wear"][item]), Items.max_uses(item)]])
+		rows.append([item, "Mend your %s" % item.to_lower(), price, "Mend", "%d of %d uses left" % [left, Items.max_uses(item)]])
 	if rows.size() > 1:
 		rows.append(["all", "Mend everything", total, "Mend all", ""])
 	return rows
@@ -4618,7 +4576,7 @@ func _smith_do(peer: int, c: Dictionary, key: String) -> void:
 	if not _charge(peer, c, total, "Mending that"):
 		return
 	for row in wanted:
-		c["wear"].erase(row[0])
+		Wear.drop_in_use(c["wear"], row[0])
 	_push_inventory(peer)
 	if wanted.size() == 1:
 		_notice(peer, "The smith mends your %s for %d coins" % [wanted[0][0].to_lower(), total])
@@ -4865,232 +4823,43 @@ func _job_kill(peer: int, kind: int) -> void:
 
 # --- The exchange (server) --------------------------------------------------
 
-## What a player sees at the exchange: for each item the last price and the
-## best offers either way, their own offers, and what is waiting for them.
 func _show_exchange(peer: int) -> void:
-	var c = _char(peer)
-	var book := {}
-	for item in last_price:
-		book[item] = {"last": last_price[item]}
-		var trend: int = _price_trend(item)
-		if trend != 0:
-			book[item]["trend"] = trend
-	var own: Array = []
-	for offer in offers.values():
-		if offer["key"] == peer_key[peer]:
-			own.append([offer["id"], offer["kind"], offer["item"], offer["amount"], offer["price"]])
-			continue
-		if not book.has(offer["item"]):
-			book[offer["item"]] = {}
-		var entry: Dictionary = book[offer["item"]]
-		var kind: String = offer["kind"]
-		# The cheapest seller and the highest buyer are the ones that matter.
-		var better: bool = not entry.has(kind) or (offer["price"] < entry[kind][0] if kind == "sell" else offer["price"] > entry[kind][0])
-		if better:
-			entry[kind] = [offer["price"], offer["amount"]]
-	var state := {"book": book, "mine": own, "collect": c["collect"]}
-	if _is_local(peer):
-		hud.market.show_exchange(state)
-	else:
-		cl_exchange.rpc_id(peer, state)
+	market._show_exchange(peer)
 
 
-## Write a sale into the day's line of the price log, and forget the lines
-## that are too old.
 func _log_price(item: String, price: int, count: int) -> void:
-	var today: int = cal_day()
-	var days: Array = price_log.get(item, [])
-	while not days.is_empty() and (today - int(days[0][0]) >= Balance.PRICE_DAYS or int(days[0][0]) > today):
-		days.pop_front()
-	if days.is_empty() or int(days[-1][0]) != today:
-		days.append([today, price, price, 0, 0])
-	var line: Array = days[-1]
-	line[1] = mini(line[1], price)
-	line[2] = maxi(line[2], price)
-	line[3] += price * count
-	line[4] += count
-	price_log[item] = days
+	market._log_price(item, price, count)
 
 
-## The price log of one thing as a player is shown it: for each day with a
-## sale, [days ago, lowest, highest, average, how many], oldest first.
 func price_days(item: String) -> Array:
-	var today: int = cal_day()
-	var rows: Array = []
-	for line in price_log.get(item, []):
-		var ago: int = today - int(line[0])
-		if ago >= 0 and ago < Balance.PRICE_DAYS and int(line[4]) > 0:
-			rows.append([ago, line[1], line[2], roundi(float(line[3]) / line[4]), line[4]])
-	return rows
+	return market.price_days(item)
 
 
-## Whether a thing sold for more (1) or less (-1) on the last day it sold
-## than on the day it sold before that, or 0 if it did not or cannot be said.
 func _price_trend(item: String) -> int:
-	var rows: Array = price_days(item)
-	if rows.size() < 2:
-		return 0
-	return signi(int(rows[-1][3]) - int(rows[-2][3]))
+	return market._price_trend(item)
 
 
 func _show_prices(peer: int, item: String) -> void:
-	if _is_local(peer):
-		hud.market.show_prices(item, price_days(item))
-	else:
-		cl_prices.rpc_id(peer, item, price_days(item))
+	market._show_prices(peer, item)
 
 
-## Post an offer. Whatever it promises is set aside at once. It is matched
-## against waiting offers, best price first, and whatever is left waits.
 func _post_offer(peer: int, kind: String, item: String, amount: int, price: int) -> void:
-	var c = _char(peer)
-	var inv: Dictionary = c["inventory"]
-	var key: String = peer_key[peer]
-	if kind not in ["sell", "buy"] or not Items.on_exchange(item) or amount < 1 or amount > 9999 or price < 1 or price > 100000:
-		return
-	var mine: int = 0
-	for offer in offers.values():
-		if offer["key"] == key:
-			mine += 1
-	if mine >= MAX_OFFERS:
-		_notice(peer, "You already have %d offers" % MAX_OFFERS)
-		return
-	if kind == "sell" and int(inv.get(item, 0)) < amount:
-		_notice(peer, "You do not have that many")
-		return
-	# Something that wears out is sold only unused: the worn one stays.
-	if kind == "sell" and c["wear"].has(item) and int(inv.get(item, 0)) - amount < 1:
-		_notice(peer, "Only an unused one can be sold here. Mend it first")
-		return
-	if kind == "buy" and int(inv.get("Coins", 0)) < amount * price:
-		_notice(peer, "You do not have enough coins")
-		return
-	inv[item if kind == "sell" else "Coins"] -= amount if kind == "sell" else amount * price
+	market._post_offer(peer, kind, item, amount, price)
 
-	var left: int = amount
-	var gained := {}
-	while left > 0:
-		var best = null
-		for offer in offers.values():
-			if offer["item"] != item or offer["kind"] == kind or offer["key"] == key:
-				continue
-			if (offer["price"] < price) if kind == "sell" else (offer["price"] > price):
-				continue
-			if best == null or ((offer["price"] > best["price"]) if kind == "sell" else (offer["price"] < best["price"])):
-				best = offer
-		if best == null:
-			break
-		# The deal is done at the price of the offer that was waiting.
-		var count: int = mini(left, best["amount"])
-		var coins: int = count * best["price"]
-		var paid: int = coins - int(ceil(coins * EXCHANGE_FEE))
-		count_coins("Exchange fee", paid - coins)
-		var other: Dictionary = characters[best["key"]]
-		if kind == "sell":
-			gained["Coins"] = int(gained.get("Coins", 0)) + paid
-			other["collect"][item] = int(other["collect"].get(item, 0)) + count
-		else:
-			# The buyer set aside their own price; give back the difference.
-			gained[item] = int(gained.get(item, 0)) + count
-			gained["Coins"] = int(gained.get("Coins", 0)) + count * (price - best["price"])
-			other["collect"]["Coins"] = int(other["collect"].get("Coins", 0)) + paid
-		last_price[item] = best["price"]
-		_log_price(item, best["price"], count)
-		best["amount"] -= count
-		if best["amount"] <= 0:
-			offers.erase(best["id"])
-		left -= count
-		for id in peer_key:
-			if peer_key[id] == best["key"]:
-				_notice(id, "Your offer for %s was taken up. Collect at an exchange" % item.to_lower())
-	if int(gained.get("Coins", 1)) == 0:
-		gained.erase("Coins")
-	if left > 0:
-		offers[next_offer_id] = {"id": next_offer_id, "key": key, "kind": kind, "item": item, "amount": left, "price": price}
-		next_offer_id += 1
-	_push_inventory(peer)
-	_grant_all(peer, gained)
-
-
-# --- Trading between two players (server) -----------------------------------
-
-## A player has pressed the trade key. If the player beside them has already
-## asked, the trade begins; otherwise that player is asked.
 func _trade_ask(peer: int, pos: Vector3) -> void:
-	if trades.has(peer):
-		return
-	var other: int = 0
-	var nearest: float = 6.0
-	for id in peer_key:
-		var at = player_position(id)
-		if id != peer and at != null and not trades.has(id) and pos.distance_to(at) < nearest:
-			nearest = pos.distance_to(at)
-			other = id
-	if other == 0:
-		_notice(peer, "Nobody is close enough to trade with")
-		return
-	var asked: Dictionary = trade_asks.get(other, {})
-	if asked.get("to", 0) == peer and Time.get_ticks_msec() - asked["at"] < 30000:
-		trade_asks.erase(other)
-		trade_asks.erase(peer)
-		trades[peer] = {"with": other, "offer": {}, "ok": false}
-		trades[other] = {"with": peer, "offer": {}, "ok": false}
-		_show_trade(peer)
-		return
-	trade_asks[peer] = {"to": other, "at": Time.get_ticks_msec()}
-	_notice(peer, "You ask %s to trade" % player_names.get(other, "them"))
-	_notice(other, "%s wants to trade. Press T beside them to agree" % player_names.get(peer, "Someone"))
+	market._trade_ask(peer, pos)
 
 
-## Send both sides of a trade how it stands.
 func _show_trade(peer: int) -> void:
-	for id in [peer, trades[peer]["with"]]:
-		var deal: Dictionary = trades[id]
-		var theirs: Dictionary = trades[deal["with"]]
-		var state := {"with": player_names.get(deal["with"], "They"), "mine": deal["offer"], "theirs": theirs["offer"], "ok_mine": deal["ok"], "ok_theirs": theirs["ok"]}
-		if _is_local(id):
-			hud.market.show_trade(state)
-		else:
-			cl_trade.rpc_id(id, state)
+	market._show_trade(peer)
 
 
 func _end_trade(peer: int, text: String) -> void:
-	var other: int = trades[peer]["with"]
-	trades.erase(peer)
-	trades.erase(other)
-	for id in [peer, other]:
-		if _is_local(id):
-			hud.market.end_trade()
-			player.show_message(text)
-		elif peer_key.has(id):
-			cl_trade_end.rpc_id(id, text)
+	market._end_trade(peer, text)
 
 
-## Both have confirmed: check each still has what they offered, then swap.
 func _finish_trade(peer: int) -> void:
-	var other: int = trades[peer]["with"]
-	for id in [peer, other]:
-		var has: Dictionary = _char(id)["inventory"]
-		for item in trades[id]["offer"]:
-			if int(has.get(item, 0)) < int(trades[id]["offer"][item]):
-				_end_trade(peer, "The trade fell through: something offered was no longer there")
-				return
-	for id in [peer, other]:
-		var giver: Dictionary = _char(id)
-		var taker: Dictionary = _char(trades[id]["with"])
-		for item in trades[id]["offer"]:
-			var amount: int = trades[id]["offer"][item]
-			if amount <= 0:
-				continue
-			giver["inventory"][item] -= amount
-			taker["inventory"][item] = int(taker["inventory"].get(item, 0)) + amount
-			# A tool's wear goes with it.
-			if giver["wear"].has(item):
-				taker["wear"][item] = giver["wear"][item]
-				giver["wear"].erase(item)
-	_push_inventory(peer)
-	_push_inventory(other)
-	_end_trade(peer, "The trade is done")
+	market._finish_trade(peer)
 
 
 func _send_home(peer: int, reason: String) -> void:
@@ -5123,7 +4892,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				_notice(peer, problem)
 				return
 			Items.pay(inv, recipe["cost"])
-			c["wear"].erase(recipe["item"])
+			# A new one is new; any worn ones carried stay as worn as they are.
 			var makes: int = recipe.get("makes", 1)
 			# Something carried can better what comes of it: coal at the
 			# furnace, a flint for arrows. One is used up.
@@ -5160,12 +4929,12 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			if typeof(arg) != TYPE_INT or arg < 0 or arg >= Items.RECIPES.size():
 				return
 			var worn: Dictionary = Items.RECIPES[arg]
-			var trouble: String = repair_problem(worn, inv, c["wear"], pos)
+			var trouble: String = repair_problem(worn, inv, Wear.shown(c["wear"]), pos)
 			if trouble != "":
 				_notice(peer, trouble)
 				return
 			Items.pay(inv, Items.repair_cost(worn))
-			c["wear"].erase(worn["item"])
+			Wear.drop_in_use(c["wear"], worn["item"])
 			_push_inventory(peer)
 			_notice(peer, "Your %s is as good as new" % worn["item"].to_lower())
 			_xp(peer, "Crafting", 8.0 * Skills.TIER_XP[worn["tier"]])
@@ -5197,17 +4966,16 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 					_notice(peer, "There is no room for that")
 			if amount <= 0:
 				return
-			from[item] -= amount
-			to[item] = int(to.get(item, 0)) + amount
-			# A tool's wear travels with it.
+			# A tool's wear travels with it: new ones go first, and the one in
+			# use stays with whoever keeps any.
 			if Items.max_uses(item) > 0:
 				var marks: Dictionary = box["wear"]
-				if action == "chest_put" and c["wear"].has(item):
-					marks[item] = c["wear"][item]
-					c["wear"].erase(item)
-				elif action == "chest_take" and marks.has(item):
-					c["wear"][item] = marks[item]
-					marks.erase(item)
+				if action == "chest_put":
+					Wear.move(item, amount, int(from[item]), c["wear"], marks)
+				else:
+					Wear.move(item, amount, int(from[item]), marks, c["wear"])
+			from[item] -= amount
+			to[item] = int(to.get(item, 0)) + amount
 			_push_inventory(peer)
 			_show_chest(peer, arg[0])
 		"exchange_open":
@@ -5594,13 +5362,16 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 					c["skills"][skill] = int(arg[skill])
 					_xp_one(peer, skill, 1.0)
 		"test_die":
+			# At once, not at the next round of needs: on a slow machine that
+			# can be seconds away, and a test's blow forgotten by then.
 			if allow_tests:
 				c["health"] = -5.0
+				_kill(peer, "You died.")
 		"test_wear":
 			# Command-line tests only: set the uses left on things.
 			if allow_tests and typeof(arg) == TYPE_DICTIONARY:
 				for worn_item in arg:
-					c["wear"][worn_item] = int(arg[worn_item])
+					Wear.set_in_use(c["wear"], worn_item, int(arg[worn_item]))
 				_push_inventory(peer)
 		"test_bite":
 			if allow_tests and fishers.has(peer):

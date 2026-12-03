@@ -452,9 +452,12 @@ const CONQUER_SHARE := 0.5
 
 # --- Hunger, thirst, stamina, and health -------------------------------------
 
-## Lost each second, out of 100.
-const HUNGER_PER_SECOND := 0.2
-const THIRST_PER_SECOND := 0.28
+## Lost each second, out of 100. A full belly lasts about 17 minutes of
+## walking and a full drink about 12, a day and a half of game time, so that
+## a trip across the island is not spent eating. (They were 0.2 and 0.28,
+## which emptied the thirst bar in six minutes.)
+const HUNGER_PER_SECOND := 0.1
+const THIRST_PER_SECOND := 0.14
 ## How many times faster both go while running.
 const RUNNING_EFFORT := 2.2
 ## Stamina spent each second of sprinting, and won back each second of rest.

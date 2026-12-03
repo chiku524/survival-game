@@ -27,6 +27,19 @@ Checks added and passing:
 
 ## Since the last pass
 
+- **Hunger and thirst go half as fast** (0.1 and 0.14 a second). Nothing
+  checks the rate; feel it in a played hour.
+
+- **The exchange, bank, chests and trades moved to `src/market.gd`.**
+  Nothing in them changed. `market`, `trade`, `saving` and `carter` cover
+  them.
+
+- **`tools/test.py`** runs the tests on Linux. Under xvfb with software
+  OpenGL, `harvest`, `cheat` and `items` pass; the Compatibility renderer
+  prints "Too many instances using shader instance variables" (it allows
+  4096), which may mean missing grass or foliage on PCs that fall back to
+  it.
+
 - **The exchange lists each group alphabetically.** Carried, on offer, and
   the rest, each sorted by name, where before they were in the game's own
   order. Nothing was run. Add to `market` or `exchange`: the names of the

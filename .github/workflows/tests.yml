@@ -1,0 +1,76 @@
+name: Tests
+
+# A quick set of self-tests on every push and pull request, and the whole
+# suite when asked for (Actions tab, "Run workflow") or once a night.
+# The runners have no graphics card, so the game draws with Mesa's software
+# OpenGL in a virtual screen: slower than a PC, hence the longer time limits.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: "Tests to run, separated by spaces (empty runs them all)"
+        required: false
+        default: ""
+  schedule:
+    - cron: "0 5 * * *"
+
+env:
+  GODOT_VERSION: "4.7.1"
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install a virtual screen and software OpenGL
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri libglu1-mesa
+
+      - name: Cache Godot
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot
+          curl -sSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d ~/godot
+          mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+
+      - name: Import the project
+        run: timeout 600 ~/godot/godot --headless --path . --import || true
+
+      - name: Run self-tests
+        env:
+          GODOT: /home/runner/godot/godot
+          TEST_RENDERING_DRIVER: opengl3
+          TEST_SHOW_LINES: "1"
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            TESTS=""
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TESTS="${{ github.event.inputs.tests }}"
+          else
+            # Quick set: one of each kind of test (solo, fixture, menu, two
+            # players, accounts, a crowd). saving and items take over ten minutes
+            # each under software drawing, so they run nightly.
+            TESTS="harvest cheat death market oldsave lan trade accounts crowd"
+          fi
+          xvfb-run -a -s "-screen 0 1600x900x24" python3 tools/test.py $TESTS --jobs 2 --limit-scale 8 --keep
+
+      - name: Keep the games' output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-output
+          path: /tmp/survival-tests-*
+          if-no-files-found: ignore

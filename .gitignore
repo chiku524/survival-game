@@ -44,3 +44,6 @@ Binaries/
 Intermediate/
 Saved/
 DerivedDataCache/
+
+# Python
+__pycache__/
