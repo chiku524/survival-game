@@ -552,6 +552,27 @@ Add `--editor` to open the project in the Godot editor instead. If `godot` is on
 
 On Windows the game draws with Direct3D 12. With Vulkan, on the PC it is made on (an NVIDIA RTX 5060 Ti), the graphics driver froze or crashed the game after some tens of seconds in an ordinary stretch of forest, about six times in ten in the test that found it; with Direct3D 12 it did not in ten runs. To use Vulkan anyway, start Godot with `--rendering-driver vulkan` before the `--`.
 
+### The desktop app
+
+Players do not need Godot. `.github/workflows/release.yml` exports the game on GitHub and packs it four ways:
+
+| File | For |
+|---|---|
+| `SurvivalGame-Windows-Setup.exe` | Windows: installs for this user (no administrator rights), adds the game to Start and, if chosen, the desktop, and can be removed from Settings, Apps |
+| `SurvivalGame-Windows.zip` | Windows without installing: unzip and run `SurvivalGame.exe` |
+| `SurvivalGame-Linux.tar.gz` | Linux (x86-64): unpack and run `SurvivalGame.x86_64` |
+| `SurvivalGame-macOS.zip` | macOS 11 or later, Intel and Apple Silicon: unzip and open `Survival Game.app` |
+
+Every pull request and push to main builds them; they are under "Artifacts" on the run in the Actions tab. To make a release, push a tag: `git tag v0.2.0` then `git push origin v0.2.0`. The release is named after the tag, which also sets the version the game and installer report. A tag with a dash, such as `v0.2.0-beta`, makes a pre-release.
+
+The newest release is always at `https://github.com/chiku524/survival-game/releases/latest/download/` followed by the file name, for example [SurvivalGame-Windows-Setup.exe](https://github.com/chiku524/survival-game/releases/latest/download/SurvivalGame-Windows-Setup.exe). The website links there.
+
+The builds are not signed with a paid certificate, so Windows SmartScreen says "Windows protected your PC" the first time (click "More info", then "Run anyway"), and macOS says the app is from an unidentified developer (right-click it, choose Open, then Open again).
+
+The installed game keeps its worlds, characters, and settings in the same place `play.cmd` does (`%APPDATA%\Godot\app_userdata\Survival Game` on Windows), so both see the same saves, and uninstalling or updating never deletes them. Command-line options work the same way: `SurvivalGame.exe -- --host --name=Sam`. `Start server.cmd`, next to the game and in Start, runs a server with nobody playing on it, as `server.cmd` does.
+
+To export by hand, install Godot's export templates (Editor, Manage Export Templates) and use Project, Export; the three presets are in `export_presets.cfg`. The installer script is `installer/windows.nsi` (NSIS).
+
 ### Checking that it still works
 
 `test.cmd` runs every self-test and prints PASS or FAIL for each, with the reason for a failure. It takes about fifteen minutes and opens no windows you need to touch.
@@ -811,6 +832,7 @@ Every key except Esc and the mouse buttons can be changed in Settings.
 ```
 assets/    art, audio, and other game content
 docs/      design notes and screenshots
+installer/ the Windows installer script and icon
 scenes/    Godot scenes
 shaders/   ground, water, grass, leaves, clouds, and smoke
 site/      the marketing web page (see site/README.md)

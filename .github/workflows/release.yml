@@ -1,0 +1,116 @@
+name: Desktop builds
+
+# Exports the game for Windows, Linux, and macOS and packs each for download:
+#   SurvivalGame-Windows-Setup.exe  installer (per user, no admin rights needed)
+#   SurvivalGame-Windows.zip        the same files, unzip and play
+#   SurvivalGame-Linux.tar.gz
+#   SurvivalGame-macOS.zip          universal (Intel and Apple Silicon), ad-hoc signed
+#
+# Every pull request and push to main builds them and keeps them as workflow
+# artifacts (Actions tab, the run, "Artifacts"). Pushing a tag such as v0.2.0
+# also makes a GitHub release with them, versioned from the tag.
+#
+# The newest release's files can always be downloaded from these links, which
+# the website uses (a pre-release, from a tag with a dash, is not "latest"):
+#   https://github.com/chiku524/survival-game/releases/latest/download/SurvivalGame-Windows-Setup.exe
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.7.1"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION=$(sed -n 's/^config\/version="\(.*\)"$/\1/p' project.godot)
+          fi
+          # Windows wants plain numbers (1.2.3); anything after a dash is dropped there.
+          NUMERIC="${VERSION%%-*}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "numeric=$NUMERIC" >> "$GITHUB_OUTPUT"
+          sed -i "s/^config\/version=.*/config\/version=\"$NUMERIC\"/" project.godot
+          echo "Building $VERSION"
+
+      - name: Install NSIS
+        run: sudo apt-get update && sudo apt-get install -y nsis
+
+      - name: Cache Godot and its export templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-export-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot and its export templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          BASE="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          mkdir -p ~/godot
+          curl -sSL -o /tmp/godot.zip "$BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d ~/godot
+          mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+          # The full set is 1.3 GB; only the release templates for these three are kept.
+          curl -sSL -o /tmp/templates.tpz "$BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          T=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$T"
+          unzip -qj /tmp/templates.tpz templates/version.txt templates/linux_release.x86_64 templates/macos.zip \
+            templates/windows_release_x86_64.exe templates/windows_release_x86_64_console.exe -d "$T"
+          rm /tmp/templates.tpz
+
+      - name: Import the project
+        run: timeout 600 ~/godot/godot --headless --path . --import || true
+
+      - name: Export
+        run: |
+          mkdir -p build/windows build/linux build/macos dist
+          ~/godot/godot --headless --path . --export-release "Windows" build/windows/SurvivalGame.exe
+          ~/godot/godot --headless --path . --export-release "Linux" build/linux/SurvivalGame.x86_64
+          ~/godot/godot --headless --path . --export-release "macOS" build/macos/SurvivalGame-macOS.zip
+          test -s build/windows/SurvivalGame.exe
+          test -s build/linux/SurvivalGame.x86_64
+          test -s build/macos/SurvivalGame-macOS.zip
+
+      - name: Pack
+        run: |
+          cp installer/start-server.cmd "build/windows/Start server.cmd"
+          makensis -V2 -DVERSION=${{ steps.version.outputs.numeric }} -DSOURCE="$PWD/build/windows" \
+            -DOUTFILE="$PWD/dist/SurvivalGame-Windows-Setup.exe" installer/windows.nsi
+          (cd build/windows && zip -qr "$GITHUB_WORKSPACE/dist/SurvivalGame-Windows.zip" .)
+          chmod +x build/linux/SurvivalGame.x86_64
+          tar -czf dist/SurvivalGame-Linux.tar.gz -C build/linux SurvivalGame.x86_64
+          cp build/macos/SurvivalGame-macOS.zip dist/
+          ls -la dist
+
+      - name: Keep the builds
+        uses: actions/upload-artifact@v4
+        with:
+          name: SurvivalGame-${{ steps.version.outputs.version }}
+          path: dist/*
+          compression-level: 0
+
+      - name: Make the GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --title "Survival Game ${{ steps.version.outputs.version }}" \
+            --generate-notes $([[ "$GITHUB_REF_NAME" == *-* ]] && echo --prerelease)

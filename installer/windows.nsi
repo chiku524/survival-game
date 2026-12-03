@@ -1,0 +1,98 @@
+; Windows installer for Survival Game, built with NSIS (makensis) by
+; .github/workflows/release.yml. It installs for the current user only, so it
+; needs no administrator rights, and puts the game in Start and on the desktop.
+;
+;   makensis -DVERSION=0.1.0 -DSOURCE=build/windows -DOUTFILE=dist/SurvivalGame-Windows-Setup.exe installer/windows.nsi
+
+Unicode true
+!include "MUI2.nsh"
+
+!ifndef VERSION
+  !define VERSION "0.0.0"
+!endif
+!ifndef SOURCE
+  !define SOURCE "..\build\windows"
+!endif
+!ifndef OUTFILE
+  !define OUTFILE "SurvivalGame-Windows-Setup.exe"
+!endif
+
+!define NAME "Survival Game"
+!define EXE "SurvivalGame.exe"
+!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\SurvivalGame"
+
+Name "${NAME}"
+OutFile "${OUTFILE}"
+InstallDir "$LOCALAPPDATA\Programs\${NAME}"
+InstallDirRegKey HKCU "Software\SurvivalGame" "InstallDir"
+RequestExecutionLevel user
+SetCompressor /SOLID lzma
+BrandingText "${NAME} ${VERSION}"
+
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey "ProductName" "${NAME}"
+VIAddVersionKey "FileDescription" "${NAME} installer"
+VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "LegalCopyright" "Survival Game"
+
+!define MUI_ICON "game.ico"
+!define MUI_UNICON "game.ico"
+!define MUI_ABORTWARNING
+!define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
+!define MUI_FINISHPAGE_RUN_TEXT "Play ${NAME} now"
+
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_COMPONENTS
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+
+Section "${NAME}" SecGame
+  SectionIn RO
+  SetOutPath "$INSTDIR"
+  File /r "${SOURCE}\*.*"
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+
+  CreateDirectory "$SMPROGRAMS\${NAME}"
+  CreateShortcut "$SMPROGRAMS\${NAME}\${NAME}.lnk" "$INSTDIR\${EXE}"
+  CreateShortcut "$SMPROGRAMS\${NAME}\${NAME} server.lnk" "$INSTDIR\Start server.cmd" "" "$INSTDIR\${EXE}"
+  CreateShortcut "$SMPROGRAMS\${NAME}\Uninstall ${NAME}.lnk" "$INSTDIR\Uninstall.exe"
+
+  WriteRegStr HKCU "Software\SurvivalGame" "InstallDir" "$INSTDIR"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${NAME}"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\${EXE}"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
+SectionEnd
+
+Section "Desktop shortcut" SecDesktop
+  CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${EXE}"
+SectionEnd
+
+!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecGame} "The game itself."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "Put a shortcut to the game on the desktop."
+!insertmacro MUI_FUNCTION_DESCRIPTION_END
+
+; Worlds, characters, and settings live in %APPDATA%\Godot\app_userdata\Survival Game
+; and are left alone, so uninstalling or updating never loses a save.
+Section "Uninstall"
+  Delete "$DESKTOP\${NAME}.lnk"
+  RMDir /r "$SMPROGRAMS\${NAME}"
+  Delete "$INSTDIR\${EXE}"
+  Delete "$INSTDIR\SurvivalGame.console.exe"
+  Delete "$INSTDIR\Start server.cmd"
+  Delete "$INSTDIR\*.dll"
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir /r "$INSTDIR\D3D12"
+  RMDir "$INSTDIR"
+  DeleteRegKey HKCU "${UNINSTALL_KEY}"
+  DeleteRegKey HKCU "Software\SurvivalGame"
+SectionEnd
