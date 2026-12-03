@@ -11,6 +11,7 @@ const AccountsTest := preload("res://src/accounts_test.gd")
 const ListingScript := preload("res://src/listing.gd")
 const MusicScript := preload("res://src/music.gd")
 const AccountsScript := preload("res://src/accounts.gd")
+const UpdaterScript := preload("res://src/updater.gd")
 
 const PORT := 24565
 ## Hosts call out on this port every couple of seconds so that games on the
@@ -55,6 +56,10 @@ var console: Thread
 var typed: Array = []
 var typed_lock := Mutex.new()
 var lan_test := -1.0
+## Ends the game if it is still running this long after it was closed.
+const CLOSE_GRACE_MSEC := 20000
+var closing := false
+var close_guard: Thread
 
 ## Where the list of worlds is kept, like "http://203.0.113.7:24567", or ""
 ## for none. `--list=ADDRESS` says otherwise. Nobody keeps one for this game
@@ -80,6 +85,17 @@ var worlds_test := -1.0
 
 
 func _ready() -> void:
+	# An installed game first makes sure it is the newest; if it is not, the
+	# newest takes its place and starts, and this one ends here.
+	if UpdaterScript.wanted():
+		var updater = UpdaterScript.new()
+		updater.name = "Updater"
+		add_child(updater)
+		set_process(false)
+		if await updater.run():
+			return
+		updater.queue_free()
+		set_process(true)
 	# Tests always run with the usual settings, whatever this PC has saved.
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--test-") or arg.begins_with("--screenshot=") or arg.begins_with("--shot-menu="):
@@ -300,6 +316,32 @@ func _shoot_menu(path: String) -> void:
 	await get_tree().create_timer(0.5).timeout
 	get_viewport().get_texture().get_image().save_png(path.replace(".png", "-settings.png"))
 	get_tree().quit()
+
+
+## Closing the window ends the game, whatever it was doing: the world saves
+## itself (world.gd) and the game ends. In case anything still holds it open,
+## such as a stuck graphics driver, the game is ended anyway a little later, so
+## it never lingers with no window.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_guard_close()
+
+
+## Quit the game from a button.
+func _quit_game() -> void:
+	_guard_close()
+	get_tree().quit()
+
+
+func _guard_close() -> void:
+	if closing:
+		return
+	closing = true
+	close_guard = Thread.new()
+	close_guard.start(func():
+		OS.delay_msec(CLOSE_GRACE_MSEC)
+		print("The game did not end by itself after closing; ending it now.")
+		OS.kill(OS.get_process_id()))
 
 
 func _process(delta: float) -> void:
@@ -588,7 +630,7 @@ func _enter_world(host_address: String, hosting: bool, dedicated: bool = false) 
 	world.hud.leave.connect(func(quit_game: bool):
 		_leave_world("")
 		if quit_game:
-			get_tree().quit())
+			_quit_game())
 
 
 ## The server would not let this game in, and has said why.
@@ -760,7 +802,7 @@ func _build_menu() -> void:
 	foot.add_child(gap)
 	var leave := Ui.quiet(Button.new())
 	leave.text = "Quit"
-	leave.pressed.connect(func(): get_tree().quit())
+	leave.pressed.connect(_quit_game)
 	foot.add_child(leave)
 	_show_signed()
 
