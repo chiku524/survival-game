@@ -1,0 +1,29 @@
+{
+  "note": "The game is a playable prototype in active development. Expect rough edges, and tell us what you find.",
+  "downloads": [
+    {
+      "platform": "windows",
+      "label": "Windows",
+      "note": "",
+      "version": "",
+      "size": "",
+      "url": ""
+    },
+    {
+      "platform": "macos",
+      "label": "macOS",
+      "note": "",
+      "version": "",
+      "size": "",
+      "url": ""
+    },
+    {
+      "platform": "linux",
+      "label": "Linux",
+      "note": "",
+      "version": "",
+      "size": "",
+      "url": ""
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+name: Site
+
+# Publishes the marketing site in site/ to Cloudflare Pages when it changes on main.
+# Needs the repository secrets CLOUDFLARE_API_TOKEN (with "Cloudflare Pages: Edit")
+# and CLOUDFLARE_ACCOUNT_ID. Without them the job says so and stops.
+# The Pages project name is the repository variable CF_PAGES_PROJECT, or "survival-game".
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/site.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+    steps:
+      - name: Check for Cloudflare secrets
+        if: env.HAS_TOKEN != 'true'
+        run: echo "::notice::CLOUDFLARE_API_TOKEN is not set, so the site was not published. See site/README.md."
+      - uses: actions/checkout@v4
+        if: env.HAS_TOKEN == 'true'
+      - name: Publish to Cloudflare Pages
+        if: env.HAS_TOKEN == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy site --project-name=${{ vars.CF_PAGES_PROJECT || 'survival-game' }} --branch=main
