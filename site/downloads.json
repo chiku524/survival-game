@@ -7,7 +7,7 @@
       "platform": "windows",
       "label": "Windows",
       "note": "Installer",
-      "version": "0.1.0",
+      "version": "",
       "size": "28 MB",
       "url": "https://github.com/chiku524/survival-game/releases/latest/download/SurvivalGame-Windows-Setup.exe"
     },
@@ -15,7 +15,7 @@
       "platform": "windows-zip",
       "label": "Windows (portable)",
       "note": "Zip, no install",
-      "version": "0.1.0",
+      "version": "",
       "size": "39 MB",
       "url": "https://github.com/chiku524/survival-game/releases/latest/download/SurvivalGame-Windows.zip"
     },
@@ -23,7 +23,7 @@
       "platform": "macos",
       "label": "macOS",
       "note": "Universal, macOS 11 or later",
-      "version": "0.1.0",
+      "version": "",
       "size": "62 MB",
       "url": "https://github.com/chiku524/survival-game/releases/latest/download/SurvivalGame-macOS.zip"
     },
@@ -31,7 +31,7 @@
       "platform": "linux",
       "label": "Linux",
       "note": "x86-64",
-      "version": "0.1.0",
+      "version": "",
       "size": "29 MB",
       "url": "https://github.com/chiku524/survival-game/releases/latest/download/SurvivalGame-Linux.tar.gz"
     }
