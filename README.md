@@ -35,6 +35,7 @@ Playable prototype, built with [Godot 4](https://godotengine.org/) (made on 4.7)
 - Deer to hunt, and boars and wolves that hunt you; wolves see further at night, and predators keep away from campfires
 - Dark nights, and shadowcats that are out only after dark
 - Animals of their own in each region: hares, bears, rams, elk, and snowcats
+- Three creatures found nowhere else: mossbacks with gardens on their backs, lanternstags whose antlers glow, and scaled emberdrakes
 - Four great beasts, each at its own lair, that take more than one player to kill
 - Taming: feed an animal until it is yours; it follows you, and tame boars and wolves fight wild ones
 - Sound: footsteps, tools, animal calls, fire, rain, wind, waves, birds, and crickets, all generated in code
@@ -294,7 +295,7 @@ War between civilizations:
 
   ![The same shadowcat at midnight: two green eyes](docs/shadowcat-night.png)
 
-- **Animals of the regions:** deer, boars, wolves, and shadowcats are found everywhere. Five more each keep to two regions, or one:
+- **Animals of the regions:** deer, boars, wolves, and shadowcats are found everywhere. Eight more each keep to two regions, or one:
 
   | Animal | Where | What it does |
   | --- | --- | --- |
@@ -303,6 +304,9 @@ War between civilizations:
   | Ram | Red Hills, Ironmoor | Leaves you alone unless you come within 5 m or hurt it; then it butts for 16. 3 meat, 2 hides. Eats berries; tame after 4 |
   | Elk | Ironmoor, Starfall Peaks | A deer a third bigger, always antlered, and harmless. 5 meat, 2 hides. Eats berries; tame after 4 |
   | Snowcat | Starfall Peaks | A white cat that hunts by day as well as night. Sees you from 18 m, runs faster than you sprint, bites for 18. A fire or a lit torch keeps it off. 2 meat, 3 hides. Cannot be tamed |
+  | Mossback | Meadowlands, Deepwood | A great, slow, shaggy grazer in herds of three, with a beard, a boss of curled horn, and moss, ferns, and mushrooms growing on its back. Harmless, and slow to take alarm; it takes some killing. 6 meat, 3 hides. Eats berries; tame after 5 |
+  | Lanternstag | Ironmoor, Starfall Peaks | A pale stag in herds of three, with tall antlers whose every point ends in a bead of cold light, so a herd is seen at night as a drift of small lamps. Harmless and quick to bolt. 3 meat, 2 hides. Eats berries; tame after 5 |
+  | Emberdrake | Red Hills | A wingless drake, long and low, in dark scales that glow like embers along the belly, with a crest of spines and swept-back horns. Lives alone, sees you from 13 m, bites for 17. A fire keeps it off. 3 meat, 2 hides. Eats meat or fish; tame after 7 |
 
   Like the others, each is tougher the further out its region is, so these figures are the least each can be.
 
@@ -337,7 +341,7 @@ War between civilizations:
 
 ![The Red Hills](docs/red-hills.png)
 
-The island is about two and a half kilometres across, sixteen times the area it used to be, and split into five regions. It holds about 23,000 trees, rocks, and bushes and 1,040 animals, 90 of them out only at night. Sprinting from the first town to the far north takes about four minutes. You start in the south, and each region further from there is hillier, richer, and more dangerous. Woods are thick in some places and open in others, and thickest in the Deepwood. The top-left corner of the screen shows the region you are in and the way you are facing; north is always towards the better regions.
+The island is about two and a half kilometres across, sixteen times the area it used to be, and split into five regions. It holds about 23,000 trees, rocks, and bushes and 1,150 animals, 90 of them out only at night. Sprinting from the first town to the far north takes about four minutes. You start in the south, and each region further from there is hillier, richer, and more dangerous. Woods are thick in some places and open in others, and thickest in the Deepwood. The top-left corner of the screen shows the region you are in and the way you are facing; north is always towards the better regions.
 
 | Region | Found there | Animals | Cold |
 | --- | --- | --- | --- |
@@ -879,7 +883,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--war-hours=A-B` | The hours of the day when buildings can be broken in a war, like `19-22` |
 | `--no-accounts` | With `--server`: keep no accounts, and know players by their PC's id |
 | `--region=N` | With `--screenshot`: stand in region 1 to 5 |
-| `--look=deer` | With `--screenshot`: stand beside the first deer, boar, or wolf, which holds still for it. Add `--walking` to see it stride |
+| `--look=deer` | With `--screenshot`: stand beside the first deer, boar, wolf, or any other kind (`--look=emberdrake`), which holds still for it. Add `--walking` to see it stride |
 | `--test-market` | Self-test: the safe zone, selling to the town, offers, and the bank; an unused axe can be offered and a worn one cannot; and of two axes only the worn one breaks |
 | `--test-trade` | Self-test for a host and a client together: an exchange deal, which both then see in the day's prices, and a hand-to-hand trade |
 | `--test-works` | Self-test with two players: works cannot be staked out off the civilization's land or by a member who is no officer; an officer stakes out a rampart, one player brings part of what it needs and the other the rest, and it stands; a gate aimed near its end joins the line, and one aimed on top of it is refused; the gate blocks the way when shut and not when open; a great forge is refused at level 1, raised at level 2, and smelts two bars without coal; a fourth unfinished site is refused; a site taken apart gives back half of what was brought; and someone who has left the civilization can neither open the gate nor add to a site |

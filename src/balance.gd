@@ -13,9 +13,10 @@ extends RefCounted
 ## Real seconds for one full in-game day.
 const DAY_LENGTH := 480.0
 ## How many of each animal live on the island: deer, boars, wolves,
-## shadowcats, hares, bears, rams, elk, and snowcats, and then the four
-## great beasts, of which there is one each.
-const CREATURE_COUNTS := [260, 180, 180, 90, 120, 50, 70, 60, 30, 1, 1, 1, 1]
+## shadowcats, hares, bears, rams, elk, and snowcats, then the four great
+## beasts, of which there is one each, then mossbacks, lanternstags, and
+## emberdrakes.
+const CREATURE_COUNTS := [260, 180, 180, 90, 120, 50, 70, 60, 30, 1, 1, 1, 1, 45, 36, 30]
 ## Rare finds. One strongbox in this many holds its region's relic, for a
 ## given character; one catch in so many has a pearl in it, and one rock
 ## mined with a pickaxe in so many a gem.
@@ -27,9 +28,9 @@ const GEM_ONE_IN := 80
 const COMPASS_REACH := 2.0
 const CHARM_SIGHT := 0.67
 const SHARD_CARRY := 20.0
-## How many of each keep together: deer, rams, and elk in herds, wolves in
-## packs. The rest live alone.
-const GROUP_SIZE := [5, 1, 3, 1, 1, 1, 4, 4, 1, 1, 1, 1, 1]
+## How many of each keep together: deer, rams, elk, mossbacks, and
+## lanternstags in herds, wolves in packs. The rest live alone.
+const GROUP_SIZE := [5, 1, 3, 1, 1, 1, 4, 4, 1, 1, 1, 1, 1, 3, 3, 1]
 ## How far one of a herd strays from its leader, and the leader from the
 ## herd's own ground.
 const HERD_SPREAD := 10.0
@@ -47,7 +48,7 @@ const BEAR_SLEEP_SIGHT := 0.35
 const TRACK_STEPS := [25.0, 50.0, 80.0, 115.0, 150.0]
 const TRACK_NEAR := 6.0
 ## The regions each lives in, 1 to 5; none listed means all of them.
-const CREATURE_REGIONS := [[], [], [], [], [1, 2], [2, 3], [3, 4], [4, 5], [5], [2], [3], [4], [5]]
+const CREATURE_REGIONS := [[], [], [], [], [1, 2], [2, 3], [3, 4], [4, 5], [5], [2], [3], [4], [5], [1, 2], [4, 5], [3]]
 ## How long a dead player's bag lies there before it rots away.
 const BAG_SECONDS := 300.0
 ## How much weight a chest holds, and a bank box.
@@ -203,20 +204,23 @@ const WAR_REAL_HOURS := [19.0, 22.0]
 ## A shadowcat is out only at night, and outruns a sprinting player.
 ## In the same order as CREATURE_COUNTS. A hare is quick and frail, a bear
 ## slow and strong, a ram stands its ground, an elk is a great deer, and a
-## snowcat is a shadowcat of the peaks that hunts by day.
-const CREATURE_HEALTH := [30.0, 50.0, 60.0, 70.0, 12.0, 110.0, 60.0, 80.0, 65.0, 6000.0, 8000.0, 10000.0, 13000.0]
-const CREATURE_WALK_SPEED := [1.6, 1.3, 2.0, 1.8, 1.5, 1.2, 1.4, 1.5, 1.8, 1.4, 1.4, 1.4, 1.6]
-const CREATURE_RUN_SPEED := [6.5, 5.4, 7.2, 8.4, 8.6, 6.0, 6.2, 6.8, 8.0, 5.2, 5.0, 5.6, 6.4]
+## snowcat is a shadowcat of the peaks that hunts by day. A mossback is a
+## great slow grazer with a garden on its back, a lanternstag a pale stag of
+## the cold uplands whose antlers glow, and an emberdrake a scaled hunter of
+## the Red Hills.
+const CREATURE_HEALTH := [30.0, 50.0, 60.0, 70.0, 12.0, 110.0, 60.0, 80.0, 65.0, 6000.0, 8000.0, 10000.0, 13000.0, 140.0, 75.0, 95.0]
+const CREATURE_WALK_SPEED := [1.6, 1.3, 2.0, 1.8, 1.5, 1.2, 1.4, 1.5, 1.8, 1.4, 1.4, 1.4, 1.6, 1.0, 1.6, 1.4]
+const CREATURE_RUN_SPEED := [6.5, 5.4, 7.2, 8.4, 8.6, 6.0, 6.2, 6.8, 8.0, 5.2, 5.0, 5.6, 6.4, 5.2, 8.0, 7.6]
 ## How close a player must be for a deer to bolt, or a predator to attack.
 ## A ram's is short: it leaves alone anyone who keeps their distance.
-const CREATURE_SIGHT := [7.0, 9.0, 15.0, 24.0, 11.0, 12.0, 5.0, 9.0, 18.0, 18.0, 18.0, 18.0, 18.0]
-const CREATURE_BITE := [0.0, 9.0, 13.0, 20.0, 0.0, 18.0, 16.0, 0.0, 18.0, 30.0, 38.0, 46.0, 55.0]
-const CREATURE_DROPS := [{"Raw Meat": 2, "Hide": 1}, {"Raw Meat": 3, "Hide": 1}, {"Raw Meat": 1, "Hide": 2}, {"Raw Meat": 2, "Hide": 3}, {"Raw Meat": 1, "Hide": 1}, {"Raw Meat": 5, "Hide": 3}, {"Raw Meat": 3, "Hide": 2}, {"Raw Meat": 5, "Hide": 2}, {"Raw Meat": 2, "Hide": 3}, {"Raw Meat": 12, "Hide": 8}, {"Raw Meat": 12, "Hide": 8}, {"Raw Meat": 12, "Hide": 8}, {"Raw Meat": 12, "Hide": 8}]
+const CREATURE_SIGHT := [7.0, 9.0, 15.0, 24.0, 11.0, 12.0, 5.0, 9.0, 18.0, 18.0, 18.0, 18.0, 18.0, 6.0, 12.0, 13.0]
+const CREATURE_BITE := [0.0, 9.0, 13.0, 20.0, 0.0, 18.0, 16.0, 0.0, 18.0, 30.0, 38.0, 46.0, 55.0, 0.0, 0.0, 17.0]
+const CREATURE_DROPS := [{"Raw Meat": 2, "Hide": 1}, {"Raw Meat": 3, "Hide": 1}, {"Raw Meat": 1, "Hide": 2}, {"Raw Meat": 2, "Hide": 3}, {"Raw Meat": 1, "Hide": 1}, {"Raw Meat": 5, "Hide": 3}, {"Raw Meat": 3, "Hide": 2}, {"Raw Meat": 5, "Hide": 2}, {"Raw Meat": 2, "Hide": 3}, {"Raw Meat": 12, "Hide": 8}, {"Raw Meat": 12, "Hide": 8}, {"Raw Meat": 12, "Hide": 8}, {"Raw Meat": 12, "Hide": 8}, {"Raw Meat": 6, "Hide": 3}, {"Raw Meat": 3, "Hide": 2}, {"Raw Meat": 3, "Hide": 2}]
 ## A shadowcat or a snowcat will not eat from a hand, so it cannot be tamed.
-const FEEDS_TO_TAME := [3, 4, 3, 99, 2, 6, 4, 4, 99, 99, 99, 99, 99]
+const FEEDS_TO_TAME := [3, 4, 3, 99, 2, 6, 4, 4, 99, 99, 99, 99, 99, 5, 5, 7]
 ## Experience for a kill and for a skinning, by kind.
-const HUNT_XP := [25.0, 40.0, 50.0, 80.0, 10.0, 120.0, 45.0, 45.0, 80.0, 300.0, 300.0, 300.0, 300.0]
-const SKIN_XP := [20.0, 30.0, 35.0, 50.0, 8.0, 60.0, 30.0, 35.0, 50.0, 100.0, 100.0, 100.0, 100.0]
+const HUNT_XP := [25.0, 40.0, 50.0, 80.0, 10.0, 120.0, 45.0, 45.0, 80.0, 300.0, 300.0, 300.0, 300.0, 60.0, 55.0, 90.0]
+const SKIN_XP := [20.0, 30.0, 35.0, 50.0, 8.0, 60.0, 30.0, 35.0, 50.0, 100.0, 100.0, 100.0, 100.0, 40.0, 35.0, 55.0]
 ## Seconds an animal spends eating; it neither bites nor bolts meanwhile.
 const CHEW_SECONDS := 3.0
 ## Deer only bolt from players moving faster than this, so sneaking works.

@@ -616,7 +616,7 @@ func _ready() -> void:
 		elif arg == "--test-survival":
 			test_survival = true
 		elif arg.begins_with("--look="):
-			look_at = ["deer", "boar", "wolf", "shadowcat", "hare", "bear", "ram", "elk", "snowcat", "tusk", "mother", "horn", "pale"].find(arg.trim_prefix("--look="))
+			look_at = ["deer", "boar", "wolf", "shadowcat", "hare", "bear", "ram", "elk", "snowcat", "tusk", "mother", "horn", "pale", "mossback", "lanternstag", "emberdrake"].find(arg.trim_prefix("--look="))
 		elif arg == "--walking":
 			look_walk = true
 		elif arg == "--test-taming":
@@ -1879,7 +1879,8 @@ func _draw_tracks(track: Dictionary) -> Node3D:
 	way.y = 0.0
 	way = way.normalized()
 	var side: Vector3 = way.rotated(Vector3.UP, PI * 0.5)
-	var big: float = [0.24, 0.0, 0.22, 0.0, 0.0, 0.42, 0.24, 0.34][track["kind"]]
+	# The size of each kind's print, for those that leave tracks.
+	var big: float = [0.24, 0.0, 0.22, 0.0, 0.0, 0.42, 0.24, 0.34, 0.0, 0.0, 0.0, 0.0, 0.0, 0.4, 0.27, 0.0][track["kind"]]
 	for n in 9:
 		var at: Vector3 = way * (n * big * 2.6 - big * 10.0) + side * big * (0.55 if n % 2 == 0 else -0.55)
 		var print_ := Decal.new()
