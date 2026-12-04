@@ -127,6 +127,9 @@ var head: Node3D
 var body: MeshInstance3D
 ## What its skin is drawn with: fur for most, scales for an emberdrake.
 var coat := "res://shaders/fur.gdshader"
+## How shaggy its coat is, from 0 to 1, and how strongly marked with rosettes.
+var shag := 0.0
+var spots := 0.0
 var tail: Node3D
 var idle_time := 0.0
 ## How far into a run it is, from 0 to 1, so it eases into and out of a gallop.
@@ -991,14 +994,30 @@ func _ring(y: float, z: float, rx: float, ry: float, top: Color, under: Color) -
 
 
 func _skin(key: String, rings: Array, parent: Node3D, pos: Vector3 = Vector3.ZERO, rot: Vector3 = Vector3.ZERO, sides: int = 14) -> MeshInstance3D:
-	return Mat.add_mesh(parent, Mat.loft(key, rings, sides), Mat.shader(coat), pos, Vector3.ONE, rot)
+	var mi: MeshInstance3D = Mat.add_mesh(parent, Mat.loft(key, rings, sides), Mat.shader(coat), pos, Vector3.ONE, rot)
+	if shag > 0.0:
+		mi.set_instance_shader_parameter("shag", shag)
+		# The hair stands out past the skin the mesh was measured by.
+		mi.extra_cull_margin = 0.15
+	if spots > 0.0:
+		mi.set_instance_shader_parameter("spots", spots)
+	return mi
 
 
 ## Four jointed legs. Hind legs have a heavier thigh and a hock set back.
 ## Deer, elk, boars and rams stand on hard, glossy hooves; the rest on
 ## broad furred paws with a dark pad and claws. `hind_foot` lays a long
-## foot flat along the ground behind, as a hare's.
-func _add_legs(key: String, coat: Color, sock: Color, foot: Color, hip_y: float, upper: float, lower: float, thick: float, half_width: float, front_z: float, back_z: float, foot_size: float, hind_foot: float = 0.0) -> void:
+## foot flat along the ground behind, as a hare's. `flank` is the colour of
+## the body where the legs join it, so shoulder and haunch run into the
+## trunk without a seam. `stout` thickens the lower leg: a bear has no
+## slender shank or fetlock, and walks on the flat of a long hind foot.
+func _add_legs(key: String, coat: Color, sock: Color, foot: Color, hip_y: float, upper: float, lower: float, thick: float, half_width: float, front_z: float, back_z: float, foot_size: float, hind_foot: float = 0.0, flank: Color = Color(0.0, 0.0, 0.0, 0.0), stout: float = 1.0, hind_flank: Color = Color(0.0, 0.0, 0.0, 0.0)) -> void:
+	if flank.a == 0.0:
+		flank = coat
+	if hind_flank.a == 0.0:
+		hind_flank = flank
+	var bearish: bool = kind == Kind.BEAR or kind == Kind.MOTHER
+	var mid: float = (1.0 + stout) * 0.5
 	var hooved: bool = kind in [Kind.DEER, Kind.ELK, Kind.BOAR, Kind.RAM, Kind.TUSK, Kind.HORN, Kind.MOSSBACK, Kind.LANTERN]
 	var horn := Mat.make(foot.darkened(0.25), 0.35)
 	var claw := Mat.make(Color(0.16, 0.14, 0.12), 0.3)
@@ -1010,28 +1029,41 @@ func _add_legs(key: String, coat: Color, sock: Color, foot: Color, hip_y: float,
 		model.add_child(hip)
 		var kz: float = -0.02 if front else 0.09
 		var bulk: float = 1.0 if front else 1.3
+		var long_foot: bool = hind_foot > 0.0 and not front
+		if long_foot:
+			# A hare sits on folded hind legs: a big round thigh with the
+			# knee carried forward, and the shank coming back to the heel.
+			kz = -upper * 0.85
+			bulk = 2.1
+		var join: Color = flank if front else hind_flank
 		# The top is tucked up inside the body and flares into it, as a
 		# shoulder or a haunch does, so the leg grows out of the trunk
 		# instead of being stuck on beside it.
 		_skin("%s_upper_%s" % [key, front], [
-			[Vector3(-0.3 * thick * side, thick * 2.5, 0.0), thick * 0.7 * bulk, thick * 1.25 * bulk, coat],
-			[Vector3(-0.1 * thick * side, thick * 1.0, 0.0), thick * 1.12 * bulk, thick * 1.85 * bulk, coat],
-			[Vector3(0.0, -upper * 0.3, kz * 0.2), thick * 1.0 * bulk, thick * 1.55 * bulk, coat],
-			[Vector3(0.0, -upper * 0.75, kz * 0.7), thick * 0.78, thick * 1.0, coat],
-			[Vector3(0.0, -upper, kz), thick * 0.66, thick * 0.78, coat],
+			[Vector3(-0.45 * thick * side, thick * 2.9, 0.0), thick * 0.5 * bulk, thick * 1.0 * bulk, join],
+			[Vector3(-0.22 * thick * side, thick * 1.5, 0.0), thick * 1.0 * bulk, thick * 1.7 * bulk, join],
+			[Vector3(-0.05 * thick * side, thick * 0.3, 0.0), thick * 1.1 * bulk, thick * 1.8 * bulk, join],
+			[Vector3(0.0, -upper * 0.35, kz * 0.2), thick * 1.0 * bulk, thick * 1.5 * bulk, join.lerp(coat, 0.6)],
+			[Vector3(0.0, -upper * 0.75, kz * 0.7), thick * 0.78 * mid, thick * 1.0 * mid, coat],
+			[Vector3(0.0, -upper, kz), thick * 0.66 * mid, thick * 0.78 * mid, coat],
 		], hip, Vector3.ZERO, Vector3.ZERO, 12)
 		var knee := Node3D.new()
 		knee.position = Vector3(0.0, -upper, kz)
 		hip.add_child(knee)
-		var long_foot: bool = hind_foot > 0.0 and not front
-		var ankle: float = -lower + (0.06 if hooved else 0.07) * foot_size
+		# How far above its sole the foot begins: by the size of the foot,
+		# so that small animals stand on the ground as the big ones do.
+		var ankle: float = -lower + 0.06 * foot_size
+		if long_foot:
+			ankle = -lower + thick * 0.45
+		elif not hooved:
+			ankle = -lower + thick * 0.6 * foot_size * 0.75 + thick * 0.1
 		_skin("%s_lower_%s" % [key, front], [
-			[Vector3(0.0, 0.03, 0.0), thick * 0.7, thick * 0.82, coat],
-			[Vector3(0.0, -lower * 0.25, -kz * 0.3), thick * 0.55, thick * 0.66, coat],
-			[Vector3(0.0, -lower * 0.6, -kz * 0.6), thick * 0.44, thick * 0.52, sock],
+			[Vector3(0.0, 0.03, 0.0), thick * 0.7 * mid, thick * 0.82 * mid, coat],
+			[Vector3(0.0, -lower * 0.25, -kz * 0.3), thick * 0.55 * stout, thick * 0.66 * stout, coat],
+			[Vector3(0.0, -lower * 0.6, -kz * 0.6), thick * 0.44 * stout, thick * 0.52 * stout, sock],
 			# The fetlock or wrist: a small knot above the foot.
-			[Vector3(0.0, ankle + 0.02, -kz - 0.005), thick * 0.5, thick * 0.6, sock],
-			[Vector3(0.0, ankle - 0.005, -kz - 0.015), thick * 0.46, thick * 0.56, sock],
+			[Vector3(0.0, ankle + 0.02, -kz - 0.005), thick * 0.5 * stout, thick * 0.6 * stout, sock],
+			[Vector3(0.0, ankle - 0.005, -kz - 0.015), thick * 0.46 * stout, thick * 0.56 * stout, sock],
 		], knee, Vector3.ZERO, Vector3.ZERO, 10)
 		var toe := Vector3(0.0, ankle, -kz - 0.015)
 		if long_foot:
@@ -1056,34 +1088,65 @@ func _add_legs(key: String, coat: Color, sock: Color, foot: Color, hip_y: float,
 			# A paw: broad and a little longer than wide, with the toes
 			# spread at the front and a claw at the tip of each.
 			var w: float = thick * 0.6 * foot_size
+			if bearish:
+				# A bear's foot is broad and flat, the hind one long, with
+				# the heel on the ground behind the leg.
+				var heel: float = 0.25 if front else 0.95
+				_skin("%s_paw_%s" % [key, front], [
+					[Vector3(0.0, -w * 0.3, w * heel), w * 0.6, w * 0.4, sock],
+					[Vector3(0.0, -w * 0.1, w * heel * 0.4), w * 0.92, w * 0.6, sock],
+					[Vector3(0.0, -w * 0.3, -w * 0.35), w * 1.05, w * 0.62, sock],
+					[Vector3(0.0, -w * 0.5, -w * 0.9), w * 1.1, w * 0.46, sock],
+					[Vector3(0.0, -w * 0.62, -w * 1.3), w * 0.85, w * 0.3, foot],
+				], knee, toe, Vector3.ZERO, 12)
+				for t in 5:
+					var cx: float = (t - 2.0) * w * 0.36
+					var back: float = absf(t - 2.0) * w * 0.07
+					_skin("%s_claw" % key, [
+						[Vector3(0.0, 0.0, 0.0), w * 0.075, w * 0.085, Color.WHITE],
+						[Vector3(0.0, -w * 0.05, -w * 0.2), w * 0.055, w * 0.06, Color.WHITE],
+						[Vector3(0.0, -w * 0.17, -w * 0.36), w * 0.012, w * 0.012, Color.WHITE],
+					], knee, toe + Vector3(cx, -w * 0.52, -w * 1.42 + back), Vector3.ZERO, 6).material_override = claw
+				legs.append(hip)
+				knees.append(knee)
+				continue
 			_skin("%s_paw_%.3f" % [key, thick], [
 				[Vector3(0.0, 0.0, 0.01), thick * 0.5, thick * 0.55, sock],
 				[Vector3(0.0, -w * 0.45, -w * 0.25), w * 0.85, w * 0.7, sock],
 				[Vector3(0.0, -w * 0.62, -w * 0.75), w * 0.95, w * 0.48, sock],
 				[Vector3(0.0, -w * 0.66, -w * 1.15), w * 0.7, w * 0.3, foot],
 			], knee, toe, Vector3.ZERO, 10)
-			if kind in [Kind.BEAR, Kind.MOTHER, Kind.WOLF, Kind.DRAKE]:
+			if kind in [Kind.WOLF, Kind.DRAKE]:
 				for t in 4:
 					var x: float = (t - 1.5) * w * 0.42
-					Mat.add_mesh(knee, Mat.sphere(), claw, toe + Vector3(x, -w * 0.6, -w * 1.3), Vector3(w * 0.12, w * 0.1, w * 0.38) * (1.6 if kind == Kind.BEAR or kind == Kind.MOTHER else 1.0))
+					Mat.add_mesh(knee, Mat.sphere(), claw, toe + Vector3(x, -w * 0.6, -w * 1.3), Vector3(w * 0.12, w * 0.1, w * 0.38))
 		legs.append(hip)
 		knees.append(knee)
 
 
 ## A leaf-shaped ear standing along its own Y axis, pale inside.
-func _ear(key: String, coat: Color, inner: Color, pos: Vector3, rot: Vector3, length: float, width: float) -> void:
+## A `round` one is a bear's: a thick furred half-moon.
+func _ear(key: String, coat: Color, inner: Color, pos: Vector3, rot: Vector3, length: float, width: float, round: bool = false) -> void:
 	var ear := Node3D.new()
 	ear.position = pos
 	ear.rotation = rot
 	head.add_child(ear)
+	ears.append(ear)
+	ear_rest.append(rot.x)
+	if round:
+		_skin(key, [
+			[Vector3(0.0, -length * 0.3, 0.0), width * 0.85, width * 0.5, coat, inner],
+			[Vector3(0.0, length * 0.3, 0.0), width, width * 0.5, coat, inner],
+			[Vector3(0.0, length * 0.75, 0.0), width * 0.82, width * 0.42, coat, inner],
+			[Vector3(0.0, length, 0.0), width * 0.42, width * 0.26, coat, coat],
+		], ear, Vector3.ZERO, Vector3.ZERO, 10)
+		return
 	_skin(key, [
 		[Vector3(0.0, 0.0, 0.0), width * 0.8, width * 0.45, coat, inner],
 		[Vector3(0.0, length * 0.3, 0.0), width, width * 0.4, coat, inner],
 		[Vector3(0.0, length * 0.7, 0.01), width * 0.5, width * 0.22, coat, inner],
 		[Vector3(0.0, length, 0.02), width * 0.08, width * 0.06, coat, coat],
 	], ear, Vector3.ZERO, Vector3.ZERO, 8)
-	ears.append(ear)
-	ear_rest.append(rot.x)
 
 
 ## A pair of eyes set into the head, each wet and glossy so it catches a
@@ -1213,7 +1276,7 @@ func _build_deer(key: String = "deer", coat: Color = Color(0.5, 0.33, 0.2), back
 		_ring(-0.07, 0.05, 0.05, 0.035, coat, white),
 		_ring(-0.16, 0.08, 0.015, 0.012, coat, white),
 	], tail, Vector3.ZERO, Vector3.ZERO, 8)
-	_add_legs(key, coat, sock, dark, 0.88, 0.42, 0.46, 0.085, 0.14, -0.36, 0.42, 1.0)
+	_add_legs(key, coat, sock, dark, 0.88, 0.42, 0.46, 0.085, 0.14, -0.36, 0.42, 1.0, 0.0, back.lerp(coat, 0.35))
 
 
 func _build_boar(key: String = "boar", shade: Color = Color.WHITE) -> void:
@@ -1269,12 +1332,16 @@ func _build_boar(key: String = "boar", shade: Color = Color.WHITE) -> void:
 		_ring(-0.22, 0.06, 0.03, 0.025, back, back),
 		_ring(-0.28, 0.06, 0.006, 0.006, back, back),
 	], tail, Vector3.ZERO, Vector3.ZERO, 6)
-	_add_legs(key, coat, back, dark, 0.48, 0.24, 0.24, 0.085, 0.18, -0.3, 0.42, 1.0)
+	_add_legs(key, coat, back, dark, 0.48, 0.24, 0.24, 0.085, 0.18, -0.3, 0.42, 1.0, 0.0, back.lerp(under, 0.3))
 
 
 ## A shadowcat: long, low, and near black, with eyes that show in the dark.
 ## In other colours, a snowcat.
 func _build_cat(key: String = "cat", coat: Color = Color(0.07, 0.07, 0.09), back: Color = Color(0.035, 0.035, 0.05), pale: Color = Color(0.13, 0.13, 0.16), dark: Color = Color(0.02, 0.02, 0.02), eye_color: Color = Color(0.55, 1.0, 0.45), glow: float = 1.4) -> void:
+	# A snowcat is thick-furred and marked with rosettes.
+	var snowy: bool = key != "cat"
+	shag = 0.3 if snowy else 0.0
+	spots = 1.0 if snowy else 0.0
 	body = _skin(key + "_body", [
 		_ring(0.66, 0.72, 0.04, 0.05, back, coat),
 		_ring(0.67, 0.6, 0.13, 0.15, back, coat),
@@ -1283,19 +1350,33 @@ func _build_cat(key: String = "cat", coat: Color = Color(0.07, 0.07, 0.09), back
 		_ring(0.62, -0.22, 0.18, 0.22, back, pale),
 		_ring(0.66, -0.46, 0.18, 0.23, coat, pale),
 		_ring(0.74, -0.6, 0.15, 0.17, coat, pale),
-	], model)
+	], model, Vector3.ZERO, Vector3.ZERO, 18)
 	head = Node3D.new()
 	head.position = Vector3(0.0, 0.74, -0.6)
 	model.add_child(head)
-	# A short, broad head.
+	# A short, broad head: round skull, wide cheeks, and a blunt muzzle
+	# with a pad of whiskers on either side of the nose.
 	_skin(key + "_head", [
 		_ring(-0.09, 0.12, 0.11, 0.12, coat, pale),
-		_ring(0.0, 0.02, 0.17, 0.18, coat, pale),
-		_ring(0.07, -0.1, 0.165, 0.16, coat, pale),
-		_ring(0.08, -0.2, 0.14, 0.13, coat, pale),
-		_ring(0.05, -0.28, 0.1, 0.085, coat, pale),
-		_ring(0.035, -0.33, 0.06, 0.05, dark, dark),
-	], head)
+		_ring(0.0, 0.02, 0.165, 0.175, coat, pale),
+		_ring(0.055, -0.1, 0.172, 0.16, coat, pale),
+		_ring(0.065, -0.19, 0.14, 0.125, coat, pale),
+		_ring(0.03, -0.255, 0.1, 0.088, coat, pale),
+		_ring(0.01, -0.31, 0.082, 0.07, pale, pale),
+		_ring(0.005, -0.34, 0.05, 0.042, pale, pale),
+	], head, Vector3.ZERO, Vector3.ZERO, 16)
+	for side in [-1.0, 1.0]:
+		_skin(key + "_pad", [
+			[Vector3(0.0, 0.0, 0.05), 0.03, 0.03, pale],
+			[Vector3(0.0, 0.0, 0.0), 0.047, 0.042, pale],
+			[Vector3(0.0, -0.004, -0.035), 0.03, 0.028, pale],
+		], head, Vector3(0.036 * side, -0.012, -0.31), Vector3.ZERO, 8)
+	# The chin, under the pads.
+	_skin(key + "_chin", [
+		[Vector3(0.0, 0.0, 0.1), 0.06, 0.03, pale],
+		[Vector3(0.0, -0.01, 0.0), 0.05, 0.032, pale],
+		[Vector3(0.0, 0.0, -0.045), 0.025, 0.02, pale],
+	], head, Vector3(0.0, -0.055, -0.27), Vector3.ZERO, 8)
 	# Pale green eyes that glow: at night they are seen before the cat is.
 	var eye := StandardMaterial3D.new()
 	eye.albedo_color = eye_color
@@ -1305,157 +1386,244 @@ func _build_cat(key: String = "cat", coat: Color = Color(0.07, 0.07, 0.09), back
 	eye.emission_enabled = true
 	eye.emission = eye_color
 	eye.emission_energy_multiplier = glow
-	_eyes(eye, 0.078, 0.12, -0.27, 0.045)
-	_nose(Vector3(0.0, 0.042, -0.327), Vector3(0.07, 0.045, 0.04), dark)
+	_eyes(eye, 0.08, 0.115, -0.245, 0.042)
+	# The pupil: a dark slit down the eye.
+	for side in [-1.0, 1.0]:
+		Mat.add_mesh(head, Mat.sphere(), Mat.make(Color(0.01, 0.01, 0.01), 0.2), Vector3(0.086 * side, 0.115, -0.262), Vector3(0.012, 0.034, 0.014))
+	_nose(Vector3(0.0, 0.03, -0.345), Vector3(0.05, 0.036, 0.03), dark if key == "cat" else Color(0.42, 0.27, 0.26))
 	_ear(key + "_ear", coat, pale, Vector3(0.11, 0.2, -0.08), Vector3(-0.1, 0.4, -0.35), 0.09, 0.055)
 	_ear(key + "_ear", coat, pale, Vector3(-0.11, 0.2, -0.08), Vector3(-0.1, -0.4, 0.35), 0.09, 0.055)
 	# A long tail, carried low.
 	tail = Node3D.new()
 	tail.position = Vector3(0.0, 0.66, 0.7)
 	model.add_child(tail)
+	# A snowcat's tail is as thick as its leg, to wrap round it in the cold.
+	var fat: float = 1.9 if snowy else 1.0
 	_skin(key + "_tail", [
-		_ring(0.0, -0.04, 0.04, 0.045, back, coat),
-		_ring(-0.14, 0.16, 0.04, 0.042, back, coat),
-		_ring(-0.3, 0.4, 0.036, 0.038, coat, coat),
-		_ring(-0.36, 0.66, 0.034, 0.036, coat, coat),
-		_ring(-0.3, 0.84, 0.012, 0.012, back, back),
+		_ring(0.0, -0.04, 0.04 * fat, 0.045 * fat, back, coat),
+		_ring(-0.14, 0.16, 0.04 * fat, 0.042 * fat, back, coat),
+		_ring(-0.3, 0.4, 0.036 * fat, 0.038 * fat, coat, coat),
+		_ring(-0.36, 0.66, 0.034 * fat, 0.036 * fat, coat, coat),
+		_ring(-0.3, 0.84, 0.012 * fat, 0.012 * fat, back, back),
 	], tail, Vector3.ZERO, Vector3.ZERO, 10)
-	_add_legs(key, coat, pale, coat, 0.56, 0.28, 0.28, 0.075, 0.11, -0.4, 0.5, 1.35)
+	_add_legs(key, coat, pale, coat, 0.56, 0.28, 0.28, 0.075 * (1.15 if snowy else 1.0), 0.11, -0.4, 0.5, 1.35, 0.0, back.lerp(pale, 0.3))
+	shag = 0.0
+	spots = 0.0
 
 
 ## A hare: small, round-backed, with long ears and long hind legs.
 func _build_hare() -> void:
-	var coat := Color(0.55, 0.45, 0.33)
-	var back := Color(0.42, 0.34, 0.25)
+	var coat := Color(0.5, 0.4, 0.28)
+	var back := Color(0.36, 0.29, 0.21)
 	var pale := Color(0.85, 0.8, 0.7)
 	var dark := Color(0.06, 0.05, 0.04)
 	var white := Color(0.94, 0.93, 0.9)
+	# Low in front and high behind: the back arches up over the haunches.
 	body = _skin("hare_body", [
-		_ring(0.2, 0.26, 0.03, 0.04, back, coat),
-		_ring(0.24, 0.2, 0.1, 0.12, back, pale),
-		_ring(0.27, 0.06, 0.12, 0.15, back, pale),
-		_ring(0.24, -0.1, 0.1, 0.12, back, pale),
-		_ring(0.24, -0.2, 0.075, 0.085, coat, pale),
-	], model)
+		_ring(0.160, 0.27, 0.04, 0.05, back, coat),
+		_ring(0.185, 0.2, 0.1, 0.125, back, pale),
+		_ring(0.215, 0.08, 0.118, 0.155, back, pale),
+		_ring(0.205, -0.05, 0.1, 0.122, back, pale),
+		_ring(0.205, -0.15, 0.082, 0.098, coat, pale),
+		_ring(0.250, -0.22, 0.058, 0.068, coat, pale),
+	], model, Vector3.ZERO, Vector3.ZERO, 16)
 	head = Node3D.new()
-	head.position = Vector3(0.0, 0.26, -0.2)
+	head.position = Vector3(0.0, 0.29, -0.24)
 	model.add_child(head)
 	_skin("hare_head", [
-		_ring(-0.02, 0.05, 0.06, 0.065, coat, pale),
-		_ring(0.03, -0.02, 0.075, 0.08, coat, pale),
-		_ring(0.03, -0.09, 0.06, 0.06, coat, pale),
-		_ring(0.01, -0.14, 0.035, 0.035, coat, pale),
-		_ring(0.005, -0.16, 0.02, 0.02, dark, dark),
-	], head)
-	_eyes(_wet(dark), 0.052, 0.055, -0.07, 0.028)
-	_nose(Vector3(0.0, 0.012, -0.157), Vector3(0.032, 0.024, 0.02), Color(0.32, 0.22, 0.2))
-	_ear("hare_ear", coat, pale, Vector3(0.03, 0.1, -0.01), Vector3(-0.2, 0.0, -0.18), 0.2, 0.035)
-	_ear("hare_ear", coat, pale, Vector3(-0.03, 0.1, -0.01), Vector3(-0.2, 0.0, 0.18), 0.2, 0.035)
+		_ring(-0.03, 0.05, 0.052, 0.058, coat, pale),
+		_ring(0.015, -0.02, 0.068, 0.074, coat, pale),
+		_ring(0.025, -0.08, 0.06, 0.064, coat, pale),
+		_ring(0.01, -0.13, 0.044, 0.045, coat, pale),
+		_ring(-0.005, -0.16, 0.032, 0.03, pale, pale),
+		_ring(-0.008, -0.175, 0.02, 0.018, pale, pale),
+	], head, Vector3.ZERO, Vector3.ZERO, 12)
+	# Big eyes set on the sides of the head, each in a pale ring.
+	for side in [-1.0, 1.0]:
+		Mat.add_mesh(head, Mat.sphere(), Mat.make(Color(0.62, 0.53, 0.4), 0.9), Vector3(0.049 * side, 0.04, -0.068), Vector3(0.03, 0.04, 0.045))
+	_eyes(_wet(Color(0.16, 0.08, 0.03)), 0.056, 0.04, -0.07, 0.031, false)
+	_nose(Vector3(0.0, 0.0, -0.176), Vector3(0.028, 0.02, 0.018), Color(0.4, 0.26, 0.24))
+	_ear("hare_ear", coat, Color(0.74, 0.58, 0.5), Vector3(0.028, 0.09, 0.0), Vector3(-0.3, 0.0, -0.16), 0.2, 0.034)
+	_ear("hare_ear", coat, Color(0.74, 0.58, 0.5), Vector3(-0.028, 0.09, 0.0), Vector3(-0.3, 0.0, 0.16), 0.2, 0.034)
+	# Black tips to the ears.
+	for ear in ears:
+		_skin("hare_ear_tip", [
+			[Vector3(0.0, 0.0, 0.0), 0.02, 0.009, dark],
+			[Vector3(0.0, 0.03, 0.004), 0.012, 0.006, dark],
+			[Vector3(0.0, 0.055, 0.008), 0.003, 0.003, dark],
+		], ear, Vector3(0.0, 0.15, 0.011), Vector3.ZERO, 6)
 	tail = Node3D.new()
-	tail.position = Vector3(0.0, 0.25, 0.25)
+	tail.position = Vector3(0.0, 0.22, 0.26)
 	model.add_child(tail)
 	_skin("hare_tail", [
 		_ring(0.0, -0.02, 0.03, 0.03, white, white),
-		_ring(0.01, 0.03, 0.04, 0.04, white, white),
-		_ring(0.0, 0.07, 0.01, 0.01, white, white),
+		_ring(0.015, 0.03, 0.042, 0.042, dark.lerp(back, 0.5), white),
+		_ring(0.01, 0.07, 0.01, 0.01, white, white),
 	], tail, Vector3.ZERO, Vector3.ZERO, 8)
-	_add_legs("hare", coat, coat, back, 0.18, 0.09, 0.09, 0.028, 0.06, -0.13, 0.13, 1.3, 0.13)
+	_add_legs("hare", coat, coat, back, 0.145, 0.07, 0.075, 0.031, 0.062, -0.15, 0.1, 1.2, 0.14, back.lerp(pale, 0.1), 1.35, back)
 
 
 ## A bear: heavy, high at the shoulder, with a broad head and small ears.
 func _build_bear(key: String = "bear", shade: Color = Color.WHITE) -> void:
-	var coat := Color(0.27, 0.18, 0.11) * shade
-	var back := Color(0.18, 0.12, 0.08) * shade
-	var under := Color(0.32, 0.22, 0.14) * shade
-	var muzzle := Color(0.5, 0.39, 0.27)
+	var coat := Color(0.25, 0.16, 0.095) * shade
+	var back := Color(0.17, 0.11, 0.07) * shade
+	var under := Color(0.2, 0.13, 0.08) * shade
+	# The hump and shoulders are grizzled: long guard hairs with pale tips.
+	var grizzle := Color(0.3, 0.205, 0.125) * shade
+	var leg := Color(0.13, 0.085, 0.055) * shade
+	var muzzle := Color(0.5, 0.38, 0.25) * shade.lerp(Color.WHITE, 0.6)
 	var dark := Color(0.05, 0.04, 0.035)
+	shag = 1.0
+	# High at the shoulder, where a hump of muscle stands over the forelegs;
+	# the back falls away from it to a round rump, and the neck comes
+	# forward and down to a head carried low.
 	body = _skin(key + "_body", [
-		_ring(0.9, 0.86, 0.08, 0.1, back, coat),
-		_ring(0.93, 0.72, 0.3, 0.33, back, coat),
-		_ring(0.93, 0.42, 0.4, 0.42, back, under),
-		_ring(0.95, 0.05, 0.4, 0.42, back, under),
-		_ring(1.1, -0.34, 0.41, 0.5, back, under),
-		_ring(1.06, -0.6, 0.34, 0.42, back, coat),
-		_ring(1.0, -0.76, 0.24, 0.28, coat, coat),
-	], model)
+		_ring(0.86, 0.94, 0.09, 0.11, back, coat),
+		_ring(0.9, 0.82, 0.3, 0.33, back, coat),
+		_ring(0.92, 0.56, 0.41, 0.43, back, under),
+		_ring(0.88, 0.14, 0.43, 0.43, back, under),
+		_ring(0.95, -0.24, 0.42, 0.5, grizzle, under),
+		_ring(1.04, -0.52, 0.39, 0.52, grizzle, under),
+		_ring(1.01, -0.78, 0.3, 0.37, grizzle, coat),
+		_ring(0.96, -0.98, 0.23, 0.26, coat, coat),
+	], model, Vector3.ZERO, Vector3.ZERO, 22)
 	head = Node3D.new()
-	head.position = Vector3(0.0, 1.0, -0.76)
+	head.position = Vector3(0.0, 0.94, -0.96)
 	model.add_child(head)
+	shag = 0.45
+	# A broad skull with heavy cheeks, a brow that drops to a long, pale,
+	# square muzzle.
 	_skin(key + "_head", [
-		_ring(-0.02, 0.18, 0.2, 0.23, back, coat),
-		_ring(0.02, 0.0, 0.26, 0.27, coat, coat),
-		_ring(0.0, -0.18, 0.23, 0.22, coat, coat),
-		_ring(-0.06, -0.32, 0.14, 0.13, muzzle, muzzle),
-		_ring(-0.08, -0.44, 0.1, 0.09, muzzle, muzzle),
-		_ring(-0.07, -0.49, 0.06, 0.05, dark, dark),
-	], head)
-	_eyes(_wet(dark), 0.13, 0.1, -0.27, 0.04)
-	_nose(Vector3(0.0, -0.062, -0.488), Vector3(0.115, 0.075, 0.06))
-	_ear(key + "_ear", coat, back, Vector3(0.19, 0.2, -0.04), Vector3(-0.1, 0.0, -0.5), 0.1, 0.075)
-	_ear(key + "_ear", coat, back, Vector3(-0.19, 0.2, -0.04), Vector3(-0.1, 0.0, 0.5), 0.1, 0.075)
+		_ring(0.02, 0.16, 0.2, 0.22, coat, coat),
+		_ring(0.05, 0.0, 0.255, 0.25, coat, coat),
+		_ring(0.05, -0.15, 0.235, 0.22, coat, coat),
+		_ring(0.02, -0.26, 0.18, 0.165, coat, coat),
+		_ring(-0.035, -0.34, 0.125, 0.115, muzzle, muzzle),
+		_ring(-0.06, -0.46, 0.11, 0.1, muzzle, muzzle),
+		_ring(-0.065, -0.56, 0.1, 0.09, muzzle, muzzle),
+		_ring(-0.065, -0.61, 0.07, 0.06, muzzle.darkened(0.4), muzzle.darkened(0.3)),
+	], head, Vector3.ZERO, Vector3.ZERO, 18)
+	# The lower jaw, set a little apart so the mouth shows as a dark line.
+	_skin(key + "_jaw", [
+		_ring(-0.1, -0.2, 0.13, 0.07, coat, coat),
+		_ring(-0.13, -0.38, 0.09, 0.045, muzzle.darkened(0.25), muzzle.darkened(0.35)),
+		_ring(-0.135, -0.54, 0.07, 0.035, muzzle.darkened(0.25), muzzle.darkened(0.35)),
+	], head, Vector3.ZERO, Vector3.ZERO, 10)
+	Mat.add_mesh(head, Mat.sphere(), Mat.make(Color(0.03, 0.02, 0.02), 0.8), Vector3(0.0, -0.112, -0.43), Vector3(0.17, 0.02, 0.3))
+	_eyes(_wet(Color(0.09, 0.055, 0.03)), 0.118, 0.1, -0.265, 0.036)
+	_nose(Vector3(0.0, -0.035, -0.615), Vector3(0.12, 0.085, 0.07))
+	_ear(key + "_ear", coat, back, Vector3(0.2, 0.2, 0.0), Vector3(-0.1, 0.0, -0.55), 0.1, 0.075, true)
+	_ear(key + "_ear", coat, back, Vector3(-0.2, 0.2, 0.0), Vector3(-0.1, 0.0, 0.55), 0.1, 0.075, true)
+	shag = 1.0
+	# Long hair hangs from the throat and chest.
+	_skin(key + "_ruff", [
+		_ring(0.8, -0.3, 0.3, 0.3, coat, under),
+		_ring(0.86, -0.62, 0.3, 0.34, coat, under),
+		_ring(0.9, -0.86, 0.25, 0.28, coat, under),
+		_ring(0.93, -1.0, 0.17, 0.18, coat, under),
+	], model, Vector3.ZERO, Vector3.ZERO, 16)
 	tail = Node3D.new()
-	tail.position = Vector3(0.0, 0.95, 0.84)
+	tail.position = Vector3(0.0, 0.98, 0.9)
 	model.add_child(tail)
 	_skin(key + "_tail", [
 		_ring(0.0, -0.03, 0.06, 0.06, back, back),
 		_ring(-0.04, 0.04, 0.05, 0.05, back, back),
 		_ring(-0.07, 0.08, 0.01, 0.01, back, back),
 	], tail, Vector3.ZERO, Vector3.ZERO, 8)
-	_add_legs(key, coat, back, dark, 0.74, 0.37, 0.37, 0.14, 0.24, -0.48, 0.56, 1.5)
+	shag = 0.7
+	_add_legs(key, coat.lerp(leg, 0.35), leg, dark, 0.72, 0.36, 0.36, 0.15, 0.23, -0.52, 0.48, 1.75, 0.0, coat.lerp(grizzle, 0.25), 1.75, back.lerp(under, 0.5))
+	shag = 0.0
 
 
 ## A ram: stocky and shaggy, with heavy horns that curl back and round.
 func _build_ram(key: String = "ram", shade: Color = Color.WHITE) -> void:
-	var coat := Color(0.62, 0.57, 0.48) * shade
-	var back := Color(0.5, 0.45, 0.37) * shade
-	var under := Color(0.78, 0.74, 0.65) * shade
-	var face := Color(0.3, 0.26, 0.22)
+	var coat := Color(0.5, 0.43, 0.33) * shade
+	var back := Color(0.4, 0.33, 0.25) * shade
+	var under := Color(0.74, 0.7, 0.61) * shade
+	var face := Color(0.4, 0.33, 0.26) * shade
+	var muzzle := Color(0.82, 0.79, 0.72)
 	var dark := Color(0.06, 0.05, 0.04)
-	var horn := Color(0.55, 0.48, 0.36)
+	var horn := Color(0.5, 0.42, 0.3)
+	shag = 0.55
+	# Deep in the chest, with a thick neck to carry the horns, and a pale
+	# rump.
 	body = _skin(key + "_body", [
-		_ring(0.86, 0.62, 0.05, 0.06, back, coat),
-		_ring(0.86, 0.52, 0.2, 0.22, back, coat),
-		_ring(0.84, 0.3, 0.27, 0.3, back, under),
-		_ring(0.83, 0.02, 0.27, 0.3, back, under),
-		_ring(0.86, -0.26, 0.26, 0.31, back, under),
-		_ring(0.92, -0.44, 0.2, 0.25, coat, under),
-		_ring(1.02, -0.54, 0.14, 0.17, coat, under),
-	], model)
+		_ring(0.86, 0.62, 0.05, 0.06, under, under),
+		_ring(0.86, 0.52, 0.2, 0.22, under, under),
+		_ring(0.85, 0.3, 0.27, 0.3, back, under),
+		_ring(0.83, 0.02, 0.275, 0.31, back, under),
+		_ring(0.86, -0.26, 0.27, 0.34, back, under),
+		_ring(0.93, -0.44, 0.22, 0.28, coat, coat),
+		_ring(1.03, -0.55, 0.16, 0.2, coat, coat),
+	], model, Vector3.ZERO, Vector3.ZERO, 18)
+	shag = 0.0
 	head = Node3D.new()
-	head.position = Vector3(0.0, 1.02, -0.54)
+	head.position = Vector3(0.0, 1.03, -0.55)
 	model.add_child(head)
+	# A short, deep, wedge of a head: a broad brow between the horns, a
+	# nose that curves down, and a white muzzle.
 	_skin(key + "_head", [
-		_ring(-0.1, 0.1, 0.09, 0.1, coat, under),
-		_ring(0.0, 0.0, 0.13, 0.14, coat, coat),
-		_ring(0.03, -0.12, 0.115, 0.12, face, face),
-		_ring(-0.02, -0.24, 0.085, 0.09, face, face),
-		_ring(-0.07, -0.34, 0.06, 0.06, face, face),
-		_ring(-0.085, -0.38, 0.04, 0.04, dark, dark),
-	], head)
-	_eyes(_wet(dark), 0.105, 0.05, -0.13, 0.04)
-	_nose(Vector3(0.0, -0.082, -0.376), Vector3(0.07, 0.045, 0.035), Color(0.12, 0.1, 0.09))
-	_ear(key + "_ear", coat, face, Vector3(0.13, 0.03, 0.0), Vector3(-0.2, 0.0, -1.3), 0.11, 0.045)
-	_ear(key + "_ear", coat, face, Vector3(-0.13, 0.03, 0.0), Vector3(-0.2, 0.0, 1.3), 0.11, 0.045)
-	# Each horn rises, sweeps back, comes down, and turns forward again.
+		_ring(-0.1, 0.1, 0.11, 0.12, coat, coat),
+		_ring(0.0, 0.0, 0.145, 0.155, coat, coat),
+		_ring(0.015, -0.11, 0.128, 0.14, face, face),
+		_ring(-0.03, -0.2, 0.098, 0.112, face, face),
+		_ring(-0.09, -0.275, 0.074, 0.08, face.lerp(muzzle, 0.5), muzzle),
+		_ring(-0.125, -0.32, 0.058, 0.056, muzzle, muzzle),
+		_ring(-0.14, -0.345, 0.04, 0.036, muzzle, muzzle),
+	], head, Vector3.ZERO, Vector3.ZERO, 16)
+	# Amber eyes, set wide, with a dark bar of a pupil lying level.
+	_eyes(_wet(Color(0.55, 0.38, 0.12)), 0.118, 0.045, -0.13, 0.04)
 	for side in [-1.0, 1.0]:
-		_skin(key + "_horn", [
-			[Vector3(0.0, 0.0, 0.0), 0.05, 0.055, horn],
-			[Vector3(0.03, 0.1, 0.06), 0.048, 0.052, horn],
-			[Vector3(0.08, 0.12, 0.18), 0.042, 0.046, horn],
-			[Vector3(0.13, 0.04, 0.25), 0.036, 0.04, horn],
-			[Vector3(0.16, -0.08, 0.2), 0.028, 0.03, horn],
-			[Vector3(0.17, -0.13, 0.1), 0.018, 0.02, horn],
-			[Vector3(0.175, -0.1, 0.03), 0.004, 0.004, horn],
-		], head, Vector3(0.07 * side, 0.11, -0.03), Vector3.ZERO, 8).scale = Vector3(side, 1.0, 1.0)
+		Mat.add_mesh(head, Mat.sphere(), Mat.make(Color(0.02, 0.015, 0.01), 0.2), Vector3(0.132 * side, 0.045, -0.134), Vector3(0.014, 0.012, 0.03))
+	_nose(Vector3(0.0, -0.135, -0.35), Vector3(0.06, 0.04, 0.03), Color(0.12, 0.1, 0.09))
+	_ear(key + "_ear", coat, face, Vector3(0.14, 0.0, 0.03), Vector3(-0.2, 0.0, -1.35), 0.1, 0.042)
+	_ear(key + "_ear", coat, face, Vector3(-0.14, 0.0, 0.03), Vector3(-0.2, 0.0, 1.35), 0.1, 0.042)
+	# Each horn is thick as a fist where it leaves the brow, rises, sweeps
+	# back and out, comes down behind the ear, and turns forward again
+	# beside the cheek. Rings of growth ridge it all the way round.
+	var path: Array = [Vector3(0.0, 0.0, 0.0), Vector3(0.035, 0.1, 0.07), Vector3(0.095, 0.13, 0.19), Vector3(0.16, 0.06, 0.28), Vector3(0.2, -0.07, 0.25), Vector3(0.215, -0.16, 0.14), Vector3(0.22, -0.17, 0.03), Vector3(0.235, -0.11, -0.05)]
+	var girth: Array = [0.068, 0.066, 0.06, 0.052, 0.042, 0.032, 0.02, 0.005]
+	var curl: Array = []
+	for i in path.size():
+		curl.append([path[i], girth[i], girth[i] * 1.12, horn.lerp(Color(0.66, 0.6, 0.47), i / 7.0)])
+	var bone := StandardMaterial3D.new()
+	bone.vertex_color_use_as_albedo = true
+	bone.vertex_color_is_srgb = true
+	bone.roughness = 0.65
+	var ridge := Mat.make(horn.darkened(0.3), 0.8)
+	for side in [-1.0, 1.0]:
+		var at := Node3D.new()
+		at.position = Vector3(0.06 * side, 0.105, -0.02)
+		at.scale = Vector3(side, 1.0, 1.0)
+		head.add_child(at)
+		_skin(key + "_horn", curl, at, Vector3.ZERO, Vector3.ZERO, 10).material_override = bone
+		# The ridges: thin dark hoops set along the curl.
+		for n in 13:
+			var t: float = 0.3 + n * 0.48
+			var k: int = int(t)
+			var f: float = t - k
+			var along: Vector3 = (path[k + 1] - path[k]).normalized()
+			var g: float = lerpf(girth[k], girth[k + 1], f) * 2.16
+			var hoop: MeshInstance3D = Mat.add_mesh(at, Mat.sphere(), ridge, path[k].lerp(path[k + 1], f))
+			hoop.basis = Basis(Quaternion(Vector3.UP, along)).scaled_local(Vector3(g, 0.012, g * 1.12))
+	shag = 0.55
+	# The neck's thick mane.
+	_skin(key + "_mane", [
+		_ring(0.84, -0.2, 0.24, 0.3, back, coat),
+		_ring(0.9, -0.4, 0.23, 0.31, back, coat),
+		_ring(1.0, -0.53, 0.18, 0.23, coat, coat),
+		_ring(1.06, -0.6, 0.11, 0.13, coat, coat),
+	], model, Vector3.ZERO, Vector3.ZERO, 16)
 	tail = Node3D.new()
 	tail.position = Vector3(0.0, 0.88, 0.6)
 	model.add_child(tail)
 	_skin(key + "_tail", [
-		_ring(0.0, -0.02, 0.03, 0.03, coat, coat),
-		_ring(-0.07, 0.03, 0.03, 0.025, coat, coat),
-		_ring(-0.13, 0.04, 0.008, 0.008, coat, coat),
+		_ring(0.0, -0.02, 0.03, 0.03, back, back),
+		_ring(-0.07, 0.03, 0.03, 0.025, back, back),
+		_ring(-0.13, 0.04, 0.008, 0.008, back, back),
 	], tail, Vector3.ZERO, Vector3.ZERO, 8)
-	_add_legs(key, coat, face, dark, 0.68, 0.33, 0.35, 0.08, 0.15, -0.32, 0.4, 1.0)
+	shag = 0.0
+	_add_legs(key, coat, face, dark, 0.68, 0.33, 0.35, 0.08, 0.15, -0.32, 0.4, 1.0, 0.0, back.lerp(under, 0.3))
 
 
 func _build_wolf() -> void:
@@ -1516,7 +1684,7 @@ func _build_wolf() -> void:
 		_ring(-0.4, 0.32, 0.06, 0.06, dark, dark),
 		_ring(-0.46, 0.35, 0.012, 0.012, dark, dark),
 	], tail, Vector3.ZERO, Vector3.ZERO, 10)
-	_add_legs("wolf", coat, pale, coat, 0.66, 0.33, 0.33, 0.07, 0.115, -0.36, 0.46, 1.25)
+	_add_legs("wolf", coat, pale, coat, 0.66, 0.33, 0.33, 0.07, 0.115, -0.36, 0.46, 1.25, 0.0, back.lerp(pale, 0.3))
 
 
 ## A mossback: a great, slow, shaggy grazer of the southern woods, heavy in
@@ -1617,7 +1785,7 @@ func _build_mossback() -> void:
 		_ring(-0.3, 0.08, 0.06, 0.06, face, face),
 		_ring(-0.36, 0.08, 0.01, 0.01, face, face),
 	], tail, Vector3.ZERO, Vector3.ZERO, 8)
-	_add_legs("mossback", coat, face, dark, 0.85, 0.4, 0.42, 0.16, 0.3, -0.6, 0.65, 1.6)
+	_add_legs("mossback", coat, face, dark, 0.85, 0.4, 0.42, 0.16, 0.3, -0.6, 0.65, 1.6, 0.0, back.lerp(under, 0.3))
 
 
 ## An emberdrake: a wingless drake of the Red Hills, long and low like a
