@@ -34,7 +34,7 @@ Playable prototype, built with [Godot 4](https://godotengine.org/) (made on 4.7)
 - Death that costs what you carry but never your skills, storage chests, carry weight, and tools that wear out
 - Deer to hunt, and boars and wolves that hunt you; wolves see further at night, and predators keep away from campfires
 - Dark nights, and shadowcats that are out only after dark
-- Animals of their own in each region: hares, bears, rams, elk, and snowcats
+- Animals of their own in each region: hares, shaggy humped bears, heavy-horned rams, elk, and snowcats marked with rosettes
 - Three creatures found nowhere else: mossbacks with gardens on their backs, lanternstags whose antlers glow, and scaled emberdrakes
 - Four great beasts, each at its own lair, that take more than one player to kill
 - Taming: feed an animal until it is yours; it follows you, and tame boars and wolves fight wild ones

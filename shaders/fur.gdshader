@@ -9,6 +9,11 @@ shader_type spatial;
 // underside, where little light reaches.
 
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
+// How long and shaggy this animal's coat is: 0 for a sleek one, 1 for a
+// bear's. A shaggy coat hangs in clumps that break up its outline.
+instance uniform float shag = 0.0;
+// How strongly the coat is marked with dark rosettes, as a snowcat's is.
+instance uniform float spots = 0.0;
 
 varying vec3 lpos;
 varying vec3 wnormal;
@@ -24,6 +29,11 @@ float fine_at(vec3 p) {
 
 void vertex() {
 	lpos = VERTEX;
+	if (shag > 0.0) {
+		float clump = textureLod(noise_tex, VERTEX.zy * 2.1 + VERTEX.x * 1.3, 0.0).r;
+		float lock = textureLod(noise_tex, VERTEX.zy * 6.3 - VERTEX.x * 4.1, 0.0).r;
+		VERTEX += NORMAL * ((clump - 0.45) * 0.07 + (lock - 0.5) * 0.03) * shag;
+	}
 	wnormal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
@@ -32,7 +42,42 @@ void fragment() {
 	float hair = hair_at(lpos);
 	float fine = fine_at(lpos);
 	vec3 col = pow(clamp(COLOR.rgb, 0.0, 1.0), vec3(2.2));
-	col *= mix(0.74, 1.16, patch) * mix(0.78, 1.14, hair) * mix(0.86, 1.1, fine);
+	col *= mix(0.74, 1.16, patch) * mix(0.78 - 0.08 * shag, 1.14 + 0.04 * shag, hair) * mix(0.86, 1.1, fine);
+	if (shag > 0.0) {
+		// Long hair parts into locks, dark in the partings between them.
+		float lock = texture(noise_tex, vec2(lpos.x * 5.3 + lpos.z * 4.7, lpos.y * 2.9 - lpos.z * 2.1)).r;
+		col *= mix(1.0, mix(0.74, 1.12, smoothstep(0.34, 0.6, lock)), shag);
+	}
+	if (spots > 0.0) {
+		// Rosettes: dark broken rings with a duller middle, on the back
+		// and flanks and fading out towards the belly.
+		vec3 q = lpos / 0.105;
+		vec3 cell = floor(q);
+		float near = 9.0;
+		float pick = 0.0;
+		for (int i = -1; i <= 1; i++) {
+			for (int j = -1; j <= 1; j++) {
+				for (int k = -1; k <= 1; k++) {
+					vec3 c = cell + vec3(float(i), float(j), float(k));
+					vec3 h = fract(sin(vec3(dot(c, vec3(127.1, 311.7, 74.7)), dot(c, vec3(269.5, 183.3, 246.1)), dot(c, vec3(113.5, 271.9, 124.6)))) * 43758.5453);
+					float d = length(q - c - 0.25 - h * 0.5);
+					if (d < near) {
+						near = d;
+						pick = h.x;
+					}
+				}
+			}
+		}
+		// Each ring is open on one side, and no two are quite alike.
+		near += (hair - 0.5) * 0.22;
+		float size = mix(0.3, 0.42, pick);
+		float gap = smoothstep(0.38, 0.5, texture(noise_tex, lpos.zy * 6.0 + lpos.x * 5.0 + pick).r);
+		float ring = smoothstep(size - 0.16, size - 0.1, near) * (1.0 - smoothstep(size, size + 0.06, near)) * gap;
+		float middle = 1.0 - smoothstep(size - 0.16, size - 0.1, near);
+		float where = smoothstep(-0.55, 0.1, wnormal.y);
+		col = mix(col, col * 0.1, ring * spots * where);
+		col = mix(col, col * 0.8, middle * spots * where);
+	}
 
 	// The coat is shadowed underneath and in the folds between body and leg.
 	float below = smoothstep(-0.85, 0.35, wnormal.y);
@@ -49,7 +94,7 @@ void fragment() {
 	float hz = hair_at(lpos + vec3(0.0, 0.0, step_size)) - hair;
 	float fx = fine_at(lpos + vec3(step_size * 0.4, 0.0, 0.0)) - fine;
 	NORMAL_MAP = vec3(0.5 + hx * 0.6 + fx * 0.3, 0.5 + hz * 0.6, 1.0);
-	NORMAL_MAP_DEPTH = 0.35;
+	NORMAL_MAP_DEPTH = 0.35 + 0.3 * shag;
 
 	ALBEDO = col;
 	ROUGHNESS = mix(0.72, 0.95, fine);

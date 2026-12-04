@@ -27,6 +27,27 @@ Checks added and passing:
 
 ## Since the last pass
 
+- **A second pass on how animals look** (`src/creature.gd`,
+  `shaders/fur.gdshader`, `tools/creature_sheet.gd`). The bear and the
+  Red Mother are rebuilt: a hump over the shoulders, a back that falls to
+  a round rump, a neck and a low head with a long pale muzzle, a jaw, round
+  ears, thick legs with no ankle, and broad flat feet with five claws, the
+  hind ones long. Their coat is shaggy: the fur shader takes `shag`, which
+  parts the hair into locks and roughens the outline, and `spots`, which
+  marks a coat with rosettes. Hares sit low on folded hind legs with their
+  feet on the ground (they floated before), and have black ear tips. Rams
+  have a short deep head with a white muzzle, amber eyes, a mane, and
+  heavier ridged horns. Cats have a muzzle, whisker pads, a chin, and slit
+  pupils; snowcats and the Pale Hunter have rosettes and a thick tail.
+  Every animal's shoulders and haunches take the colour of the body where
+  they join it. Paws now sit on the ground by the size of the foot, which
+  lengthens wolves', cats' and emberdrakes' legs by about 4 cm; nothing
+  that is measured (height, reach, speed) changed. The sheet tool takes
+  `run`, `side`, `big` and `only=5,10`. Look at a bear asleep at its den
+  at night (it lies down by turning its legs out), a snowcat close up in
+  snow, and the frame rate with a pack of snowcats in view: rosettes cost
+  27 look-ups a pixel.
+
 - **Three new creatures** (`src/creature.gd`, `src/balance.gd`,
   `shaders/scales.gdshader`): 45 mossbacks in herds of three in the
   Meadowlands and Deepwood, 36 lanternstags in herds of three on the
