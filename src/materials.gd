@@ -74,12 +74,17 @@ static func planks() -> ShaderMaterial:
 
 ## Bundled straw for roofs.
 static func thatch() -> ShaderMaterial:
-	return built(2, Color(0.7, 0.58, 0.32))
+	return built(2, Color(0.56, 0.48, 0.32))
 
 
 ## Dressed stone laid in courses.
 static func masonry(color: Color = Color(0.5, 0.49, 0.47)) -> ShaderMaterial:
 	return built(1, color)
+
+
+## Split slates laid in overlapping courses, for stone buildings' roofs.
+static func slates(color: Color = Color(0.3, 0.32, 0.35)) -> ShaderMaterial:
+	return built(4, color)
 
 
 ## A single length of wood: posts, beams, and handles.
@@ -108,6 +113,24 @@ static func painted() -> StandardMaterial3D:
 		m.roughness = 0.8
 		_cache["painted"] = m
 	return _cache["painted"]
+
+
+## Skin, cloth, leather, and hair on people, told apart by the alpha of the
+## colour painted on the mesh: see `PERSON_*`.
+static func person() -> ShaderMaterial:
+	if not _cache.has("person"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/person.gdshader")
+		m.set_shader_parameter("noise_tex", noise_texture())
+		_cache["person"] = m
+	return _cache["person"]
+
+
+## The alpha that marks each stuff for the person material.
+const PERSON_HAIR := 0.0
+const PERSON_SKIN := 1.0 / 3.0
+const PERSON_LEATHER := 2.0 / 3.0
+const PERSON_CLOTH := 1.0
 
 
 ## Bright, self-lit material for flames.
@@ -518,7 +541,7 @@ static func tree(variant: int) -> Array:
 	var leaves := SurfaceTool.new()
 	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var round: Vector3 = Vector3(0.0, height - 0.6, 0.0) + bend * 0.8
-	_leaf_mass(leaves, rng, Vector3(0.0, height, 0.0) + bend * 0.8, Vector3(1.55, 1.2, 1.55), 130, 0.5, round)
+	_leaf_mass(leaves, rng, Vector3(0.0, height, 0.0) + bend * 0.8, Vector3(1.55, 1.2, 1.55), 175, 0.43, round)
 	var boughs: int = rng.randi_range(4, 5)
 	for i in boughs:
 		var a: float = TAU * i / boughs + rng.randf_range(-0.4, 0.4)
@@ -530,7 +553,7 @@ static func tree(variant: int) -> Array:
 			[fork.lerp(at, 0.5) + Vector3(0.0, 0.12, 0.0), 0.07, 0.07, white],
 			[at, 0.03, 0.03, white],
 		], 7), 0, Transform3D.IDENTITY)
-		_leaf_mass(leaves, rng, at, Vector3(size, size * 0.8, size), int(60.0 * size * size), 0.45, round)
+		_leaf_mass(leaves, rng, at, Vector3(size, size * 0.8, size), int(82.0 * size * size), 0.38, round)
 	_cache[key] = [wood.commit(), leaves.commit()]
 	return _cache[key]
 
@@ -545,9 +568,9 @@ static func pine(variant: int) -> Array:
 	var height: float = rng.randf_range(6.2, 7.4)
 	var white := Color.WHITE
 	var trunk: ArrayMesh = loft(key + "_trunk", [
-		[Vector3(0.0, -0.4, 0.0), 0.38, 0.38, white],
-		[Vector3(0.0, 0.1, 0.0), 0.24, 0.24, white],
-		[Vector3(0.0, 1.6, 0.0), 0.18, 0.18, white],
+		[Vector3(0.0, -0.4, 0.0), 0.44, 0.44, white],
+		[Vector3(0.0, 0.1, 0.0), 0.28, 0.28, white],
+		[Vector3(0.0, 1.6, 0.0), 0.2, 0.2, white],
 		[Vector3(0.0, height * 0.6, 0.0), 0.1, 0.1, white],
 		[Vector3(0.0, height, 0.0), 0.015, 0.015, white],
 	], 9)
@@ -557,7 +580,7 @@ static func pine(variant: int) -> Array:
 	var spin: float = 0.0
 	while y < height - 0.2:
 		var t: float = (y - 1.3) / (height - 1.5)
-		var boughs: int = 8 if t < 0.55 else 6
+		var boughs: int = 11 if t < 0.55 else 8
 		spin += 0.5
 		for k in boughs:
 			var a: float = TAU * k / boughs + spin + rng.randf_range(-0.25, 0.25)
@@ -567,8 +590,12 @@ static func pine(variant: int) -> Array:
 			var dir: Vector3 = Vector3(cos(a) * cos(droop), -sin(droop), sin(a) * cos(droop))
 			var side: Vector3 = dir.cross(Vector3.UP).normalized().rotated(dir, rng.randf_range(-0.5, 0.5))
 			var at: Vector3 = Vector3(0.0, y + rng.randf_range(-0.1, 0.1), 0.0) + dir * reach * 0.5
-			_card(st, at, dir * reach * 0.5, side * reach * 0.3, Vector3(0.0, y - 1.2, 0.0), lerpf(0.6, 1.0, t) * rng.randf_range(0.8, 1.0))
-		y += lerpf(0.36, 0.26, t)
+			_card(st, at, dir * reach * 0.5, side * reach * 0.38, Vector3(0.0, y - 1.2, 0.0), lerpf(0.6, 1.0, t) * rng.randf_range(0.8, 1.0))
+			# A shorter bough beneath, filling in towards the trunk, in shade.
+			if k % 2 == 0:
+				var under: Vector3 = Vector3(0.0, y - 0.12, 0.0) + dir.rotated(Vector3.UP, 0.4) * reach * 0.3
+				_card(st, under, dir.rotated(Vector3.UP, 0.4) * reach * 0.3, side * reach * 0.26, Vector3(0.0, y - 1.2, 0.0), lerpf(0.45, 0.7, t))
+		y += lerpf(0.32, 0.23, t)
 	for k in 3:
 		var a: float = k * TAU / 6.0
 		_card(st, Vector3(0.0, height - 0.15, 0.0), Vector3.UP * 0.5, Vector3(cos(a), 0.0, sin(a)) * 0.24, Vector3(0.0, height - 1.5, 0.0), 1.0)

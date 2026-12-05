@@ -7,8 +7,8 @@ uniform sampler2D normal_b : hint_normal, repeat_enable, filter_linear_mipmap_an
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D screen_tex : hint_screen_texture, repeat_disable, filter_linear_mipmap;
-uniform vec3 shallow_color : source_color = vec3(0.2, 0.5, 0.47);
-uniform vec3 deep_color : source_color = vec3(0.03, 0.14, 0.22);
+uniform vec3 shallow_color : source_color = vec3(0.17, 0.38, 0.36);
+uniform vec3 deep_color : source_color = vec3(0.025, 0.1, 0.14);
 
 varying vec3 wpos;
 
@@ -46,18 +46,22 @@ void fragment() {
 	vec3 bed = texture(screen_tex, bent).rgb;
 
 	// Water soaks up light with depth: red first, so the bed turns green-blue.
-	float t = 1.0 - exp(-bent_thickness * 0.55);
+	float t = 1.0 - exp(-bent_thickness * 0.75);
 	vec3 body = mix(shallow_color, deep_color, 1.0 - exp(-bent_thickness * 0.3));
 
 	float churn = texture(noise_tex, uv * 0.25 + TIME * 0.03).r;
 	float lap = sin(TIME * 1.3 + uv.x * 0.4 + uv.y * 0.3 + churn * 6.0) * 0.5 + 0.5;
-	float foam = (1.0 - smoothstep(0.0, 0.35 + lap * 0.25, thickness)) * smoothstep(0.35, 0.6, churn + lap * 0.25) * 0.75;
+	// Foam lies in a thin broken line where the water meets the shore,
+	// laced rather than solid.
+	float lace = texture(noise_tex, uv * 1.7 - TIME * 0.05).r;
+	float foam = (1.0 - smoothstep(0.0, 0.16 + lap * 0.16, thickness)) * smoothstep(0.38, 0.62, churn + lap * 0.25) * smoothstep(0.3, 0.6, lace) * 0.65;
 
 	// The water's own colour is lit like anything else; the bed seen through
 	// it was lit already, so it is passed on as it is.
 	float cover = clamp(t + foam, 0.0, 1.0) * smoothstep(0.0, 0.05, thickness);
-	ALBEDO = mix(body, vec3(0.9), foam) * cover;
-	EMISSION = bed * mix(vec3(1.0), shallow_color * 1.6, clamp(bent_thickness, 0.0, 1.0) * smoothstep(0.0, 0.05, thickness)) * (1.0 - cover);
+	ALBEDO = mix(body, vec3(0.82, 0.84, 0.82), foam) * cover;
+	// Seen through even a little water, the bed is dimmed and turned green-grey.
+	EMISSION = bed * mix(vec3(1.0), vec3(0.5, 0.66, 0.62), clamp(bent_thickness * 1.4, 0.0, 1.0) * smoothstep(0.0, 0.05, thickness)) * (1.0 - cover);
 	ROUGHNESS = mix(0.04, 0.5, foam);
 	SPECULAR = 0.5 * smoothstep(0.0, 0.05, thickness);
 }

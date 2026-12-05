@@ -16,7 +16,7 @@ func setup(k: String) -> void:
 		for x in [-1.25, 1.25]:
 			for z in [-0.6, 0.6]:
 				_box(Vector3(0.12, 2.5, 0.12), Vector3(x, 1.25, z), Mat.timber(), false)
-		_box(Vector3(3.0, 0.08, 1.7), Vector3(0.0, 2.55, 0.0), Mat.make(Color(0.75, 0.2, 0.18), 0.9), false)
+		_box(Vector3(3.0, 0.08, 1.7), Vector3(0.0, 2.55, 0.0), Mat.make(Color(0.58, 0.22, 0.18), 0.95), false)
 		_box(Vector3(0.6, 0.08, 1.72), Vector3(0.0, 2.56, 0.0), Mat.make(Color(0.92, 0.9, 0.82), 0.9), false)
 		_box(Vector3(0.5, 0.5, 0.5), Vector3(1.9, 0.25, 0.3), wood)
 		_box(Vector3(0.4, 0.3, 0.4), Vector3(-0.6, 1.05, 0.0), Mat.make(Color(0.85, 0.65, 0.15), 0.4), false)
@@ -74,9 +74,10 @@ func setup(k: String) -> void:
 		# the bank's gilded sign over it.
 		var stone: Material = Mat.masonry()
 		var dressed: Material = Mat.masonry(Color(0.66, 0.63, 0.58))
-		var slate: Material = Mat.make(Color(0.24, 0.26, 0.3), 0.75)
+		var slate: Material = Mat.slates()
 		var iron: Material = Mat.make(Color(0.2, 0.2, 0.23), 0.4)
-		var gold: Material = Mat.make(Color(0.85, 0.65, 0.15), 0.35)
+		var gold: StandardMaterial3D = Mat.make(Color(0.78, 0.6, 0.26), 0.3).duplicate()
+		gold.metallic = 1.0
 		_box(Vector3(3.9, 0.3, 3.5), Vector3(0.0, 0.15, 0.0), dressed, false)
 		_box(Vector3(3.4, 2.6, 3.0), Vector3(0.0, 1.3, 0.0), stone)
 		# Quoins up each corner, and pilasters either side of the door.

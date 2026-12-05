@@ -2,57 +2,225 @@ extends RefCounted
 ## The shape of anything that can be held in the hand: tools, weapons, the
 ## bow, the fishing rod, and the torch. Each is built with its grip at the
 ## origin and its length running up, so whoever holds it only has to turn it.
+##
+## Hafts are shaped wood that swells towards the head; axe heads are wedges
+## that thin to an edge; picks curve to points; blades are lens-shaped in
+## section and taper to a point; stone heads are lashed on with cord.
 
 const Mat := preload("res://src/materials.gd")
 const Items := preload("res://src/items.gd")
 
-## What tool heads and blades are made of, by tier.
-const HEAD_COLOR := [Color.WHITE, Color(0.5, 0.5, 0.52), Color(0.82, 0.48, 0.24), Color(0.62, 0.63, 0.66), Color(0.2, 0.36, 0.85), Color(0.9, 0.88, 1.0)]
+## What tool heads and blades are made of, by tier: stone, copper, iron,
+## cobalt, and star metal.
+const HEAD_COLOR := [Color.WHITE, Color(0.46, 0.45, 0.43), Color(0.74, 0.47, 0.33), Color(0.58, 0.58, 0.6), Color(0.36, 0.45, 0.68), Color(0.86, 0.87, 0.95)]
+const HEAD_ROUGH := [0.9, 0.9, 0.42, 0.46, 0.34, 0.22]
+
+
+## The stuff of a head or blade: worked stone, or metal that shines.
+static func head_material(tier: int) -> StandardMaterial3D:
+	var m: StandardMaterial3D = Mat.make(HEAD_COLOR[tier], HEAD_ROUGH[tier]).duplicate()
+	if tier > 1:
+		m.metallic = 1.0
+		m.metallic_specular = 0.6
+	else:
+		# Knapped stone: chipped and uneven.
+		m.normal_enabled = true
+		m.normal_texture = Mat.normal_texture(11)
+		m.normal_scale = 0.8
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3(6.0, 6.0, 6.0)
+	return m
 
 
 static func make(want: String) -> Node3D:
 	var tool := Node3D.new()
 	var wood: Material = Mat.timber()
 	var tier: int = Items.ITEMS[want]["tier"]
-	var head_mat: Material = Mat.make(HEAD_COLOR[tier], 0.8 if tier == 1 else 0.35)
+	var head_mat: Material = _head(tier)
+	var white := Color.WHITE
 	if Items.ITEMS[want].has("rod"):
-		Mat.add_mesh(tool, Mat.limb(), wood, Vector3(0.0, 0.85, 0.0), Vector3(0.022, 1.7, 0.022))
+		# A long whippy rod, thick at the butt and fine at the tip.
+		Mat.add_mesh(tool, Mat.loft("held_rod", [
+			[Vector3(0.0, -0.05, 0.0), 0.02, 0.02, white],
+			[Vector3(0.0, 0.4, 0.0), 0.016, 0.016, white],
+			[Vector3(0.0, 1.2, 0.0), 0.009, 0.009, white],
+			[Vector3(0.0, 1.7, 0.0), 0.004, 0.004, white],
+		], 7), wood, Vector3.ZERO)
+		_wrap(tool, 0.0, 0.2, 0.023)
 		if tier > 1:
 			# A metal reel by the grip and a metal tip.
-			Mat.add_mesh(tool, Mat.limb(), head_mat, Vector3(0.03, 0.34, 0.0), Vector3(0.05, 0.09, 0.05))
-			Mat.add_mesh(tool, Mat.limb(), head_mat, Vector3(0.0, 1.62, 0.0), Vector3(0.028, 0.16, 0.028))
+			Mat.add_mesh(tool, Mat.limb(), head_mat, Vector3(0.035, 0.3, 0.0), Vector3(0.06, 0.03, 0.06), Vector3(0.0, 0.0, PI * 0.5))
+			Mat.add_mesh(tool, Mat.limb(), head_mat, Vector3(0.0, 1.64, 0.0), Vector3(0.012, 0.12, 0.012))
 		var tip := Node3D.new()
 		tip.name = "Tip"
 		tip.position.y = 1.7
 		tool.add_child(tip)
 	elif want == "Bow":
-		# Its belly curves away from the archer, with the string behind.
+		# Its belly curves away from the archer, with the string behind, and
+		# a wrapped grip in the middle.
 		var stave: Array = []
-		for i in 7:
-			var along: float = i / 3.0 - 1.0
-			stave.append([Vector3(0.0, along * 0.55, -0.17 * (1.0 - along * along)), 0.012 + 0.008 * (1.0 - absf(along)), 0.016 + 0.01 * (1.0 - absf(along)), Color.WHITE])
+		for i in 9:
+			var along: float = i / 4.0 - 1.0
+			# Recurved a little at the tips.
+			var bow_out: float = -0.17 * (1.0 - along * along) + 0.03 * pow(absf(along), 6.0)
+			stave.append([Vector3(0.0, along * 0.55, bow_out), 0.01 + 0.008 * (1.0 - absf(along)), 0.013 + 0.012 * (1.0 - absf(along)), white])
 		Mat.add_mesh(tool, Mat.loft("held_bow", stave, 8), wood, Vector3.ZERO)
-		Mat.add_mesh(tool, Mat.box(Vector3(0.004, 1.1, 0.004)), Mat.make(Color(0.85, 0.8, 0.7), 0.9), Vector3.ZERO)
+		Mat.add_mesh(tool, Mat.box(Vector3(0.003, 1.08, 0.003)), Mat.make(Color(0.82, 0.78, 0.68), 0.9), Vector3(0.0, 0.0, 0.025))
+		_wrap(tool, -0.07, 0.07, 0.026, -0.17)
 	elif want == "Torch":
-		Mat.add_mesh(tool, Mat.limb(), wood, Vector3(0.0, 0.14, 0.0), Vector3(0.04, 0.5, 0.04))
-		Mat.add_mesh(tool, Mat.limb(), Mat.make(Color(0.12, 0.1, 0.08), 0.95), Vector3(0.0, 0.4, 0.0), Vector3(0.065, 0.12, 0.065))
-		var flame := StandardMaterial3D.new()
-		flame.albedo_color = Color(1.0, 0.62, 0.2)
-		flame.emission_enabled = true
-		flame.emission = Color(1.0, 0.55, 0.15)
-		flame.emission_energy_multiplier = 4.0
-		flame.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		Mat.add_mesh(tool, Mat.cone(), flame, Vector3(0.0, 0.53, 0.0), Vector3(0.07, 0.15, 0.07))
+		Mat.add_mesh(tool, Mat.loft("held_torch", [
+			[Vector3(0.0, -0.1, 0.0), 0.018, 0.018, white],
+			[Vector3(0.0, 0.25, 0.0), 0.021, 0.021, white],
+			[Vector3(0.0, 0.42, 0.0), 0.026, 0.026, white],
+		], 8), wood, Vector3.ZERO)
+		# Rags soaked in pitch, bound round the head.
+		Mat.add_mesh(tool, Mat.loft("held_torch_rag", [
+			[Vector3(0.0, 0.34, 0.0), 0.03, 0.03, white],
+			[Vector3(0.0, 0.39, 0.0), 0.048, 0.044, white],
+			[Vector3(0.0, 0.45, 0.0), 0.052, 0.05, white],
+			[Vector3(0.0, 0.5, 0.0), 0.04, 0.04, white],
+		], 9), _pitch(), Vector3.ZERO)
+		# Flame: a ragged outer tongue and a brighter heart.
+		Mat.add_mesh(tool, Mat.loft("held_flame", [
+			[Vector3(0.0, 0.47, 0.0), 0.05, 0.05, white],
+			[Vector3(0.004, 0.55, 0.0), 0.058, 0.052, white],
+			[Vector3(-0.004, 0.64, 0.004), 0.036, 0.034, white],
+			[Vector3(0.008, 0.74, -0.004), 0.012, 0.012, white],
+		], 9), Mat.glowing(Color(1.0, 0.5, 0.14), 3.0), Vector3.ZERO)
+		Mat.add_mesh(tool, Mat.loft("held_flame_heart", [
+			[Vector3(0.0, 0.48, 0.0), 0.036, 0.036, white],
+			[Vector3(0.0, 0.54, 0.0), 0.038, 0.036, white],
+			[Vector3(0.0, 0.62, 0.0), 0.016, 0.016, white],
+		], 8), Mat.glowing(Color(1.0, 0.82, 0.45), 4.5), Vector3.ZERO)
 	elif want.ends_with("Spear"):
-		Mat.add_mesh(tool, Mat.limb(), wood, Vector3(0.0, 0.2, 0.0), Vector3(0.035, 1.5, 0.035))
-		Mat.add_mesh(tool, Mat.cone(), head_mat, Vector3(0.0, 1.05, 0.0), Vector3(0.032, 0.17, 0.032))
+		Mat.add_mesh(tool, Mat.loft("held_spear", [
+			[Vector3(0.0, -0.55, 0.0), 0.016, 0.016, white],
+			[Vector3(0.0, 0.2, 0.0), 0.019, 0.019, white],
+			[Vector3(0.0, 0.96, 0.0), 0.017, 0.017, white],
+		], 8), wood, Vector3.ZERO)
+		# A leaf-shaped head on a socket, flat across and thick down the middle.
+		Mat.add_mesh(tool, Mat.loft("held_spear_head_%d" % mini(tier, 2), [
+			[Vector3(0.0, 0.92, 0.0), 0.019, 0.019, white],
+			[Vector3(0.0, 0.99, 0.0), 0.014, 0.014, white],
+			[Vector3(0.0, 1.05, 0.0), 0.008, 0.032 if tier > 1 else 0.028, white],
+			[Vector3(0.0, 1.13, 0.0), 0.005, 0.022, white],
+			[Vector3(0.0, 1.21, 0.0), 0.001, 0.003, white],
+		], 8), head_mat, Vector3.ZERO)
+		if tier == 1:
+			_wrap(tool, 0.9, 0.98, 0.022)
 	elif want.ends_with("Sword"):
-		Mat.add_mesh(tool, Mat.limb(), Mat.make(Color(0.25, 0.17, 0.11), 0.9), Vector3(0.0, 0.03, 0.0), Vector3(0.036, 0.2, 0.036))
-		Mat.add_mesh(tool, Mat.box(Vector3(0.05, 0.03, 0.2)), head_mat, Vector3(0.0, 0.14, 0.0))
-		Mat.add_mesh(tool, Mat.box(Vector3(0.014, 0.72, 0.058)), head_mat, Vector3(0.0, 0.51, 0.0))
+		# Leather-bound grip, a round pommel, a crossguard, and a blade with
+		# a ridge down its middle that narrows to a point.
+		Mat.add_mesh(tool, Mat.loft("held_sword_grip", [
+			[Vector3(0.0, -0.08, 0.0), 0.017, 0.015, white],
+			[Vector3(0.0, 0.02, 0.0), 0.019, 0.017, white],
+			[Vector3(0.0, 0.12, 0.0), 0.016, 0.014, white],
+		], 8), _leather(), Vector3.ZERO)
+		Mat.add_mesh(tool, Mat.sphere(), head_mat, Vector3(0.0, -0.1, 0.0), Vector3(0.034, 0.03, 0.026))
+		Mat.add_mesh(tool, Mat.loft("held_sword_guard", [
+			[Vector3(0.0, 0.135, -0.1), 0.012, 0.011, white],
+			[Vector3(0.0, 0.13, -0.04), 0.012, 0.01, white],
+			[Vector3(0.0, 0.13, 0.04), 0.012, 0.01, white],
+			[Vector3(0.0, 0.135, 0.1), 0.012, 0.011, white],
+		], 7), head_mat, Vector3.ZERO)
+		Mat.add_mesh(tool, Mat.loft("held_sword_blade", [
+			[Vector3(0.0, 0.14, 0.0), 0.008, 0.03, white],
+			[Vector3(0.0, 0.4, 0.0), 0.0065, 0.027, white],
+			[Vector3(0.0, 0.7, 0.0), 0.005, 0.022, white],
+			[Vector3(0.0, 0.83, 0.0), 0.003, 0.011, white],
+			[Vector3(0.0, 0.88, 0.0), 0.0006, 0.001, white],
+		], 6), head_mat, Vector3.ZERO)
 	else:
-		Mat.add_mesh(tool, Mat.limb(), wood, Vector3(0.0, 0.2, 0.0), Vector3(0.055, 0.62, 0.055))
-		var head := Vector3(0.05, 0.17, 0.22) if want.ends_with(" Axe") else Vector3(0.05, 0.07, 0.46)
-		var offset: float = -0.09 if want.ends_with(" Axe") else 0.0
-		Mat.add_mesh(tool, Mat.box(head), head_mat, Vector3(0.0, 0.47, offset))
+		# A haft that swells under the head and at the butt.
+		Mat.add_mesh(tool, Mat.loft("held_haft", [
+			[Vector3(0.0, -0.11, 0.0), 0.024, 0.022, white],
+			[Vector3(0.0, -0.06, 0.0), 0.02, 0.018, white],
+			[Vector3(0.0, 0.25, 0.004), 0.018, 0.017, white],
+			[Vector3(0.0, 0.45, 0.0), 0.023, 0.021, white],
+			[Vector3(0.0, 0.53, 0.0), 0.022, 0.02, white],
+		], 8), wood, Vector3.ZERO)
+		if want.ends_with(" Axe"):
+			# A wedge, thick at the eye and thin at the flared edge.
+			var thick: float = 0.034 if tier == 1 else 0.024
+			Mat.add_mesh(tool, Mat.loft("held_axe_head_%d" % mini(tier, 2), [
+				[Vector3(0.0, 0.47, 0.035), thick * 0.9, 0.032, white],
+				[Vector3(0.0, 0.47, -0.01), thick, 0.036, white],
+				[Vector3(0.0, 0.468, -0.09), thick * 0.45, 0.05, white],
+				[Vector3(0.0, 0.465, -0.15), thick * 0.14, 0.078, white],
+				[Vector3(0.0, 0.465, -0.168), 0.002, 0.08, white],
+			], 8), head_mat, Vector3.ZERO)
+		else:
+			# A pick: a curved bar drawn to a point at each end.
+			var bar: Array = []
+			for i in 7:
+				var along: float = i / 3.0 - 1.0
+				var thin: float = 1.0 - absf(along) * 0.82
+				bar.append([Vector3(0.0, 0.49 - 0.075 * along * along, along * 0.24), 0.018 * thin + 0.002, 0.024 * thin + 0.002, white])
+			Mat.add_mesh(tool, Mat.loft("held_pick_head", bar, 8), head_mat, Vector3.ZERO)
+		if tier == 1:
+			# Stone is lashed on with cord.
+			_wrap(tool, 0.41, 0.53, 0.03)
+		_wrap(tool, -0.08, 0.06, 0.024)
 	return tool
+
+
+static func _head(tier: int) -> StandardMaterial3D:
+	var key := "held_head_%d" % tier
+	if not Mat._cache.has(key):
+		Mat._cache[key] = head_material(tier)
+	return Mat._cache[key]
+
+
+## A band of cord or leather wound round a haft from `from` to `to`.
+static func _wrap(tool: Node3D, from: float, to: float, radius: float, z: float = 0.0) -> void:
+	Mat.add_mesh(tool, Mat.loft("held_wrap_%.3f_%.3f_%.3f_%.3f" % [from, to, radius, z], [
+		[Vector3(0.0, from, z), radius * 0.92, radius * 0.92, Color.WHITE],
+		[Vector3(0.0, (from + to) * 0.5, z), radius, radius, Color.WHITE],
+		[Vector3(0.0, to, z), radius * 0.92, radius * 0.92, Color.WHITE],
+	], 8), _cord(), Vector3.ZERO)
+
+
+static func _cord() -> StandardMaterial3D:
+	if not Mat._cache.has("held_cord"):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.5, 0.42, 0.3)
+		m.roughness = 1.0
+		# Turns of cord, as ridges round the haft.
+		m.normal_enabled = true
+		m.normal_texture = Mat.normal_texture(13)
+		m.normal_scale = 1.5
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3(2.0, 60.0, 2.0)
+		Mat._cache["held_cord"] = m
+	return Mat._cache["held_cord"]
+
+
+static func _leather() -> StandardMaterial3D:
+	if not Mat._cache.has("held_leather"):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.22, 0.14, 0.09)
+		m.roughness = 0.65
+		m.normal_enabled = true
+		m.normal_texture = Mat.normal_texture(13)
+		m.normal_scale = 1.0
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3(3.0, 40.0, 3.0)
+		Mat._cache["held_leather"] = m
+	return Mat._cache["held_leather"]
+
+
+static func _pitch() -> StandardMaterial3D:
+	if not Mat._cache.has("held_pitch"):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.1, 0.08, 0.06)
+		m.roughness = 0.75
+		m.emission_enabled = true
+		# The rag glows where it burns.
+		m.emission = Color(0.5, 0.16, 0.03)
+		m.emission_energy_multiplier = 0.3
+		m.normal_enabled = true
+		m.normal_texture = Mat.normal_texture(11)
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3(5.0, 5.0, 5.0)
+		Mat._cache["held_pitch"] = m
+	return Mat._cache["held_pitch"]
