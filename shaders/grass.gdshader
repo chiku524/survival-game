@@ -39,7 +39,7 @@ void fragment() {
 	vec3 col = base * mix(0.82, 1.08, fract(blade * 7.31));
 	col = mix(col, col * vec3(1.12, 1.05, 0.72), smoothstep(0.55, 0.85, blade) * 0.6);
 	col = mix(col, vec3(0.56, 0.5, 0.34) * mix(0.8, 1.05, patch), step(0.875, blade) * 0.85);
-	col *= mix(0.4, 1.1, up) * mix(0.84, 1.08, patch);
+	col *= mix(0.32, 1.06, up) * mix(0.82, 1.08, patch);
 	// Tips dry out to straw.
 	col = mix(col, col * vec3(1.25, 1.12, 0.72), smoothstep(0.75, 1.0, up) * 0.45);
 	col = mix(col, vec3(0.88, 0.9, 0.93), frost * mix(0.55, 0.9, up));
