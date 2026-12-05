@@ -110,6 +110,24 @@ static func painted() -> StandardMaterial3D:
 	return _cache["painted"]
 
 
+## Skin, cloth, leather, and hair on people, told apart by the alpha of the
+## colour painted on the mesh: see `PERSON_*`.
+static func person() -> ShaderMaterial:
+	if not _cache.has("person"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/person.gdshader")
+		m.set_shader_parameter("noise_tex", noise_texture())
+		_cache["person"] = m
+	return _cache["person"]
+
+
+## The alpha that marks each stuff for the person material.
+const PERSON_HAIR := 0.0
+const PERSON_SKIN := 1.0 / 3.0
+const PERSON_LEATHER := 2.0 / 3.0
+const PERSON_CLOTH := 1.0
+
+
 ## Bright, self-lit material for flames.
 static func glowing(color: Color, energy: float) -> StandardMaterial3D:
 	var key := "glow_%s_%.1f" % [color.to_html(), energy]
