@@ -31,8 +31,8 @@ const GRASS_CELL := 32.0
 const GRASS_PER_CELL := 3000
 const GRASS_VIEW_DISTANCE := 95.0
 ## Grass colours by region: lush, dark, rust, moor, and frost.
-const GRASS_FRESH := [Color.WHITE, Color(0.3, 0.45, 0.16), Color(0.18, 0.34, 0.13), Color(0.5, 0.41, 0.2), Color(0.3, 0.37, 0.28), Color(0.66, 0.7, 0.62)]
-const GRASS_DRY := [Color.WHITE, Color(0.52, 0.5, 0.25), Color(0.32, 0.4, 0.17), Color(0.58, 0.36, 0.17), Color(0.44, 0.43, 0.32), Color(0.8, 0.8, 0.72)]
+const GRASS_FRESH := [Color.WHITE, Color(0.31, 0.41, 0.18), Color(0.2, 0.31, 0.14), Color(0.5, 0.42, 0.23), Color(0.33, 0.37, 0.27), Color(0.56, 0.53, 0.4)]
+const GRASS_DRY := [Color.WHITE, Color(0.55, 0.52, 0.3), Color(0.36, 0.38, 0.2), Color(0.6, 0.45, 0.26), Color(0.5, 0.46, 0.34), Color(0.7, 0.66, 0.52)]
 
 var water_level := 0.0
 var noise := FastNoiseLite.new()
@@ -399,39 +399,44 @@ func _build_grass_cell(cell: Vector2i) -> MultiMeshInstance3D:
 	return chunk
 
 
-## One tuft: a handful of tapered blades leaning outwards.
+## One tuft: a handful of narrow blades that curve outwards as they rise,
+## each a little different in shade, as real grass is, with a few dead ones
+## among them.
 func _tuft_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	for b in 15:
+	for b in 20:
 		var a: float = rng.randf() * TAU
 		var out := Vector3(cos(a), 0.0, sin(a))
 		var base: Vector3 = out * rng.randf_range(0.0, 0.34)
 		var yaw: float = rng.randf() * TAU
-		var side: Vector3 = Vector3(cos(yaw), 0.0, sin(yaw)) * rng.randf_range(0.011, 0.02)
-		var lean: Vector3 = out * rng.randf_range(0.04, 0.3)
-		var height: float = rng.randf_range(0.18, 0.62)
-		var mid: Vector3 = base + lean * 0.3 + Vector3.UP * height * 0.6
-		var top: Vector3 = base + lean + Vector3.UP * height
+		var side: Vector3 = Vector3(cos(yaw), 0.0, sin(yaw)) * rng.randf_range(0.007, 0.014)
+		var lean: Vector3 = out * rng.randf_range(0.05, 0.32)
+		var height: float = rng.randf_range(0.16, 0.6)
+		# Bent over further near the tip than at the root.
+		var mid: Vector3 = base + lean * 0.25 + Vector3.UP * height * 0.62
+		var top: Vector3 = base + lean + Vector3.UP * height * (1.0 - lean.length() * 0.5)
 		var p0: Vector3 = base - side
 		var p1: Vector3 = base + side
-		var p2: Vector3 = mid - side * 0.7
-		var p3: Vector3 = mid + side * 0.7
-		_blade_vertex(st, p0, 1.0)
-		_blade_vertex(st, p1, 1.0)
-		_blade_vertex(st, p2, 0.45)
-		_blade_vertex(st, p1, 1.0)
-		_blade_vertex(st, p3, 0.45)
-		_blade_vertex(st, p2, 0.45)
-		_blade_vertex(st, p2, 0.45)
-		_blade_vertex(st, p3, 0.45)
-		_blade_vertex(st, top, 0.0)
+		var p2: Vector3 = mid - side * 0.75
+		var p3: Vector3 = mid + side * 0.75
+		# Which shade this blade is: most are green, some dry, a few dead.
+		var shade: float = rng.randf()
+		_blade_vertex(st, p0, 1.0, shade)
+		_blade_vertex(st, p1, 1.0, shade)
+		_blade_vertex(st, p2, 0.45, shade)
+		_blade_vertex(st, p1, 1.0, shade)
+		_blade_vertex(st, p3, 0.45, shade)
+		_blade_vertex(st, p2, 0.45, shade)
+		_blade_vertex(st, p2, 0.45, shade)
+		_blade_vertex(st, p3, 0.45, shade)
+		_blade_vertex(st, top, 0.0, shade)
 	return st.commit()
 
 
-func _blade_vertex(st: SurfaceTool, p: Vector3, v: float) -> void:
+func _blade_vertex(st: SurfaceTool, p: Vector3, v: float, shade: float = 0.5) -> void:
 	st.set_normal(Vector3.UP)
-	st.set_uv(Vector2(0.5, v))
+	st.set_uv(Vector2(shade, v))
 	st.add_vertex(p)

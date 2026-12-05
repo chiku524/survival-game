@@ -58,8 +58,13 @@ func setup(title: String, ground) -> void:
 	var wood: Material = Mat.timber()
 
 	# A tall banner in the middle, to be seen from far off.
-	Mat.add_mesh(self, Mat.box(Vector3(0.22, 9.0, 0.22)), wood, Vector3(0.0, 4.5, 0.0))
-	Mat.add_mesh(self, Mat.box(Vector3(1.8, 1.1, 0.06)), Mat.make(Color(0.85, 0.65, 0.15), 0.8), Vector3(1.0, 8.2, 0.0))
+	Mat.add_mesh(self, _post(0.1, 0.14, 9.0), wood, Vector3(0.0, 4.5, 0.0))
+	Mat.add_mesh(self, Mat.sphere(), Mat.timber(Color(0.36, 0.27, 0.19)), Vector3(0.0, 9.02, 0.0), Vector3.ONE * 0.2)
+	var flag := MeshInstance3D.new()
+	flag.mesh = _flag_mesh()
+	flag.material_override = _flag_material(Color(0.7, 0.52, 0.2))
+	flag.position = Vector3(0.08, 8.2, 0.0)
+	add_child(flag)
 	var sign := Label3D.new()
 	sign.text = title
 	sign.position.y = 9.8
@@ -88,14 +93,14 @@ func setup(title: String, ground) -> void:
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			_build_house(Vector3(sx, 0.0, sz) * HOUSE_OUT * 0.7071)
-	_build_stall(Vector3(-4.5, 0.0, -11.5), Color(0.2, 0.42, 0.62), Color(0.75, 0.3, 0.2))
-	_build_stall(Vector3(4.5, 0.0, -11.5), Color(0.3, 0.52, 0.25), Color(0.85, 0.75, 0.4))
+	_build_stall(Vector3(-4.5, 0.0, -11.5), Color(0.3, 0.4, 0.5), Color(0.68, 0.32, 0.22))
+	_build_stall(Vector3(4.5, 0.0, -11.5), Color(0.36, 0.45, 0.3), Color(0.78, 0.66, 0.38))
 	_build_well(Vector3(1.0, 0.0, -5.5))
 	var lamp: Material = Mat.glowing(Color(1.0, 0.8, 0.45), 2.5)
 	for at in [Vector3(-3.4, 0.0, 7.5), Vector3(3.4, 0.0, 7.5), Vector3(-3.4, 0.0, -7.5), Vector3(3.4, 0.0, -7.5)]:
 		var foot: Vector3 = _on_ground(at)
-		Mat.add_mesh(self, Mat.box(Vector3(0.16, 2.6, 0.16)), wood, foot + Vector3(0.0, 1.3, 0.0))
-		Mat.add_mesh(self, Mat.sphere(), lamp, foot + Vector3(0.0, 2.75, 0.0), Vector3.ONE * 0.3)
+		Mat.add_mesh(self, _post(0.065, 0.09, 2.6), wood, foot + Vector3(0.0, 1.3, 0.0))
+		_lantern(foot + Vector3(0.0, 2.78, 0.0), lamp)
 	for at in [Vector3(-5.8, 0.0, 5.2), Vector3(5.8, 0.0, 5.2)]:
 		_solid_box(Vector3(1.7, 0.12, 0.45), _on_ground(at) + Vector3(0.0, 0.45, 0.0), wood, 0.0, Vector3(1.7, 0.5, 0.45), Vector3(0.0, -0.2, 0.0))
 		for side in [-0.7, 0.7]:
@@ -211,13 +216,13 @@ func _build_wall() -> void:
 	stake.top_radius = 0.2
 	stake.bottom_radius = 0.22
 	stake.height = 1.0
-	stake.radial_segments = 7
-	stake.rings = 1
+	stake.radial_segments = 9
+	stake.rings = 2
 	var tip := CylinderMesh.new()
 	tip.top_radius = 0.0
 	tip.bottom_radius = 0.2
 	tip.height = 0.45
-	tip.radial_segments = 7
+	tip.radial_segments = 9
 	tip.rings = 1
 	var logs: Array = []
 	var tips: Array = []
@@ -249,11 +254,26 @@ func _build_wall() -> void:
 		for post in posts:
 			var tall: float = high + 4.5 - post.y + 0.8
 			_solid_box(Vector3(0.45, tall, 0.45), Vector3(post.x, high + 4.5 - tall * 0.5, post.z), wood, PI * 0.5 - gate)
-			Mat.add_mesh(self, Mat.sphere(), lamp, post + Vector3(-cos(gate) * 0.4, 3.1, -sin(gate) * 0.4), Vector3.ONE * 0.32)
+			# A lantern hung from an iron arm on the inside of each post.
+			var hang: Vector3 = post + Vector3(-cos(gate) * 0.55, 3.0, -sin(gate) * 0.55)
+			Mat.add_mesh(self, Mat.box(Vector3(0.04, 0.04, 0.5)), _iron(), post + Vector3(-cos(gate) * 0.38, 3.32, -sin(gate) * 0.38), Vector3.ONE, Vector3(0.0, atan2(-cos(gate), -sin(gate)), 0.0))
+			_lantern(hang, lamp)
 		var over: Vector3 = Vector3(cos(gate), 0.0, sin(gate)) * RADIUS * cos(gap)
 		Mat.add_mesh(self, Mat.box(Vector3(GATE * 2.0 + 0.9, 0.35, 0.35)), wood, Vector3(over.x, high + 4.3, over.z), Vector3.ONE, Vector3(0.0, PI * 0.5 - gate, 0.0))
-	_many(stake, wood, logs)
-	_many(tip, wood, tips)
+	# Each log leans a hair from upright and is a little thicker or thinner,
+	# from a generator of its own so the rest of the town is laid out as before.
+	var lean_rng := RandomNumberGenerator.new()
+	lean_rng.seed = hash("stakes " + town_name)
+	for i in logs.size():
+		var tilt := Basis(Vector3(lean_rng.randf_range(-1.0, 1.0), 0.0, lean_rng.randf_range(-1.0, 1.0)).normalized(), lean_rng.randf_range(0.0, 0.035))
+		var girth: float = lean_rng.randf_range(0.85, 1.12)
+		var log_xf: Transform3D = logs[i]
+		var tall: float = log_xf.basis.get_scale().y
+		logs[i] = Transform3D(tilt * log_xf.basis.orthonormalized().scaled(Vector3(girth, tall, girth)), log_xf.origin)
+		var tip_xf: Transform3D = tips[i]
+		tips[i] = Transform3D(tilt.scaled(Vector3(girth, 1.0, girth)), log_xf.origin + tilt * (tip_xf.origin - log_xf.origin))
+	_many(stake, Mat.bark(), logs)
+	_many(tip, Mat.timber(Color(0.58, 0.48, 0.36)), tips)
 
 
 ## Flagstones over the square and along the four roads. They are drawn as
@@ -262,6 +282,8 @@ func _build_wall() -> void:
 func _build_paving() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sett_rng := RandomNumberGenerator.new()
+	sett_rng.seed = hash("setts " + town_name)
 	var lay := func(x: float, z: float) -> void:
 		var at := Vector3(x + rng.randf_range(-0.1, 0.1), 0.0, z + rng.randf_range(-0.1, 0.1))
 		# No road is laid on the beach or into the water.
@@ -271,7 +293,16 @@ func _build_paving() -> void:
 		var along := Vector3(cos(turn), 0.0, sin(turn)) * rng.randf_range(0.43, 0.52)
 		var across := Vector3(-sin(turn), 0.0, cos(turn)) * rng.randf_range(0.43, 0.52)
 		var shade: float = rng.randf_range(0.8, 1.15)
-		_slab(st, at, along, across, Color(0.47, 0.46, 0.44) * shade)
+		# Four setts to each place a stone was once laid, each its own size,
+		# turn, and shade of grey, warm or cool.
+		for k in 4:
+			var corner := Vector3(-0.5 if k % 2 == 0 else 0.5, 0.0, -0.5 if k < 2 else 0.5)
+			var mid: Vector3 = at + along * corner.x + across * corner.z
+			var twist: float = sett_rng.randf_range(-0.12, 0.12)
+			var size_a: float = sett_rng.randf_range(0.82, 0.94) * 0.5
+			var size_b: float = sett_rng.randf_range(0.82, 0.94) * 0.5
+			var stone: Color = Color(0.43, 0.41, 0.38).lerp(Color(0.4, 0.41, 0.42), sett_rng.randf()) * shade * sett_rng.randf_range(0.86, 1.1)
+			_slab(st, mid, along.rotated(Vector3.UP, twist) * size_a, across.rotated(Vector3.UP, twist) * size_b, stone)
 	for ix in range(-9, 10):
 		for iz in range(-9, 10):
 			if Vector2(ix, iz).length() < SQUARE:
@@ -296,10 +327,10 @@ func _build_paving() -> void:
 
 
 ## How high a stone's top is over the ground, and how far its edge goes in.
-const SLAB_PROUD := 0.05
+const SLAB_PROUD := 0.045
 const SLAB_SINK := 0.06
 ## Points across a stone, each way, so that it follows the ground.
-const SLAB_POINTS := 4
+const SLAB_POINTS := 2
 
 
 ## One flagstone: its top follows the ground, and its edges go down into it.
@@ -358,9 +389,24 @@ void vertex() {
 void fragment() {
 	float broad = texture(noise_tex, wpos.xz * 0.35).r;
 	float fine = texture(noise_tex, wpos.xz * 2.7).r;
+	float grit = texture(noise_tex, wpos.xz * 11.0).r;
 	// The stone colours are given as seen, so made linear here.
-	ALBEDO = pow(COLOR.rgb, vec3(2.2)) * mix(0.78, 1.12, broad) * mix(0.9, 1.06, fine);
-	ROUGHNESS = 0.9;
+	vec3 col = pow(COLOR.rgb, vec3(2.2)) * mix(0.78, 1.12, broad) * mix(0.9, 1.06, fine) * mix(0.9, 1.05, grit);
+	// Mud and moss work in from the edges, and lie in the low places.
+	float dirt = smoothstep(0.55, 0.8, broad * 0.6 + fine * 0.4);
+	col = mix(col, vec3(0.06, 0.05, 0.035), dirt * 0.35);
+	col = mix(col, vec3(0.05, 0.07, 0.03), smoothstep(0.62, 0.78, fine) * smoothstep(0.4, 0.7, broad) * 0.3);
+	ALBEDO = col;
+	ROUGHNESS = mix(0.82, 0.95, grit);
+	// Pitted and worn: tilt the normal by the grain of the stone.
+	float height = fine * 0.004 + grit * 0.0015;
+	vec3 px = dFdx(VERTEX);
+	vec3 py = dFdy(VERTEX);
+	vec3 r1 = cross(py, NORMAL);
+	vec3 r2 = cross(NORMAL, px);
+	float det = dot(px, r1);
+	vec3 grad = sign(det) * (dFdx(height) * r1 + dFdy(height) * r2);
+	NORMAL = normalize(abs(det) * NORMAL - grad);
 }
 """
 
@@ -440,3 +486,94 @@ func _build_well(at: Vector3) -> void:
 	Mat.add_mesh(self, roof, Mat.thatch(), foot + Vector3(0.0, 2.6, 0.0), Vector3.ONE, Vector3(0.0, PI * 0.5, 0.0))
 	Mat.add_mesh(self, Mat.box(Vector3(1.9, 0.1, 0.1)), Mat.timber(), foot + Vector3(0.0, 2.0, 0.0))
 	_solid_box(Vector3(1.9, 2.0, 1.9), foot + Vector3(0.0, 0.5, 0.0), null)
+
+
+## A round post or pole, `bottom` thick at the foot and `top` at the head,
+## centred on its middle.
+static func _post(top: float, bottom: float, tall: float) -> CylinderMesh:
+	var key := "town_post_%.2f_%.2f_%.1f" % [top, bottom, tall]
+	if not Mat._cache.has(key):
+		var m := CylinderMesh.new()
+		m.top_radius = top
+		m.bottom_radius = bottom
+		m.height = tall
+		m.radial_segments = 10
+		Mat._cache[key] = m
+	return Mat._cache[key]
+
+
+static func _iron() -> StandardMaterial3D:
+	var m: StandardMaterial3D = Mat.make(Color(0.12, 0.11, 0.1), 0.6)
+	m.metallic = 0.7
+	return m
+
+
+## A lantern: an iron frame and cap round panes lit from within, hanging
+## with its middle at `at`.
+func _lantern(at: Vector3, lamp: Material) -> void:
+	var iron: StandardMaterial3D = _iron()
+	Mat.add_mesh(self, Mat.box(Vector3(0.15, 0.22, 0.15)), lamp, at)
+	for corner in [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(-1, 0, 1), Vector3(1, 0, 1)]:
+		Mat.add_mesh(self, Mat.box(Vector3(0.025, 0.26, 0.025)), iron, at + corner * 0.085)
+	Mat.add_mesh(self, Mat.box(Vector3(0.22, 0.03, 0.22)), iron, at + Vector3(0.0, -0.13, 0.0))
+	var cap := CylinderMesh.new()
+	cap.top_radius = 0.02
+	cap.bottom_radius = 0.15
+	cap.height = 0.1
+	cap.radial_segments = 4
+	Mat.add_mesh(self, cap, iron, at + Vector3(0.0, 0.18, 0.0), Vector3.ONE, Vector3(0.0, PI * 0.25, 0.0))
+	Mat.add_mesh(self, Mat.box(Vector3(0.05, 0.05, 0.05)), iron, at + Vector3(0.0, 0.25, 0.0))
+
+
+## A banner of cloth, fixed along its left edge, finely divided so that it
+## can ripple in the wind.
+static func _flag_mesh() -> PlaneMesh:
+	if not Mat._cache.has("town_flag"):
+		var m := PlaneMesh.new()
+		m.size = Vector2(1.8, 1.1)
+		m.subdivide_width = 16
+		m.subdivide_depth = 8
+		m.orientation = PlaneMesh.FACE_Z
+		m.center_offset = Vector3(0.9, 0.0, 0.0)
+		Mat._cache["town_flag"] = m
+	return Mat._cache["town_flag"]
+
+
+const FLAG_SHADER := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
+uniform vec3 cloth : source_color = vec3(0.7, 0.52, 0.2);
+varying float free_end;
+void vertex() {
+	// Still at the pole; more and more free towards the far end.
+	free_end = clamp(VERTEX.x / 1.8, 0.0, 1.0);
+	float wave = sin(VERTEX.x * 3.2 - TIME * 4.0) * 0.12 + sin(VERTEX.x * 6.1 - TIME * 6.3 + VERTEX.y * 2.0) * 0.04;
+	VERTEX.z += wave * free_end;
+	// The free corner sags a little.
+	VERTEX.y -= free_end * free_end * 0.08;
+	NORMAL = normalize(vec3(-cos(VERTEX.x * 3.2 - TIME * 4.0) * 0.38 * free_end, 0.0, 1.0));
+}
+void fragment() {
+	float weave = texture(noise_tex, UV * vec2(40.0, 25.0)).r;
+	float fade = texture(noise_tex, UV * 0.8).r;
+	vec3 col = cloth * mix(0.86, 1.06, weave) * mix(0.82, 1.08, fade);
+	// The hem is stitched in a darker thread.
+	float hem = step(0.94, max(abs(UV.x - 0.5), abs(UV.y - 0.5)) * 2.0);
+	col = mix(col, cloth * 0.55, hem);
+	ALBEDO = col;
+	ROUGHNESS = 0.95;
+	SPECULAR = 0.15;
+	BACKLIGHT = col * 0.6;
+}
+"""
+
+
+static func _flag_material(color: Color) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	var shader := Shader.new()
+	shader.code = FLAG_SHADER
+	m.shader = shader
+	m.set_shader_parameter("noise_tex", Mat.noise_texture())
+	m.set_shader_parameter("cloth", color)
+	return m

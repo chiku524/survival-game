@@ -4,7 +4,7 @@ shader_type spatial;
 // size gets boards and blocks of the same size.
 
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap_anisotropic;
-// 0 boards, 1 stone blocks, 2 thatch, 3 a single timber.
+// 0 boards, 1 stone blocks, 2 thatch, 3 a single timber, 4 slates.
 uniform int kind = 0;
 uniform vec3 tint : source_color = vec3(0.5);
 
@@ -67,6 +67,26 @@ void fragment() {
 		col = tint * mix(0.55, 1.25, straw) * mix(0.75, 1.15, fine) * mix(0.6, 1.0, smoothstep(0.0, 0.3, layer));
 		height = straw * 0.02 + fine * 0.008 + layer * 0.03;
 		rough = 1.0;
+	} else if (kind == 4) {
+		// Slates in overlapping courses: each a little different in shade,
+		// darker along its lower edge where it shades the one beneath.
+		uv = facing.z > facing.x ? lpos.xy : lpos.zy;
+		float row = floor(uv.y / 0.17);
+		float shift = mod(row, 2.0) * 0.14;
+		float slate = floor((uv.x + shift) / 0.28);
+		float id = hash(vec2(row, slate));
+		float fy = fract(uv.y / 0.17);
+		float fx = fract((uv.x + shift) / 0.28);
+		float gap = 1.0 - smoothstep(0.0, 0.03, min(fx, 1.0 - fx));
+		float lip = 1.0 - smoothstep(0.0, 0.18, fy);
+		float split = texture(noise_tex, uv * vec2(2.0, 9.0) + id * 3.0).r;
+		col = tint * mix(0.72, 1.18, id) * mix(0.85, 1.1, split);
+		col *= mix(1.0, 0.5, lip * 0.7) * mix(1.0, 0.45, gap);
+		// Lichen in spots on the older slates.
+		float lichen = smoothstep(0.7, 0.8, texture(noise_tex, uv * 1.7).r) * step(0.6, id);
+		col = mix(col, vec3(0.5, 0.5, 0.36), lichen * 0.4);
+		height = fy * 0.012 + split * 0.002 - gap * 0.004;
+		rough = mix(0.55, 0.8, split);
 	} else {
 		float grain = texture(noise_tex, vec2(uv.x * 4.5, uv.y * 0.3)).r;
 		float fine = texture(noise_tex, vec2(uv.x * 31.0, uv.y * 1.3)).r;

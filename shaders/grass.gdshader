@@ -10,9 +10,11 @@ uniform float frost = 0.0;
 
 varying float tip;
 varying float patch;
+varying float blade;
 
 void vertex() {
 	tip = 1.0 - UV.y;
+	blade = UV.x;
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	// Taller and shorter in drifts, as real grass grows.
 	patch = textureLod(noise_tex, w.xz * 0.045, 0.0).r;
@@ -31,13 +33,20 @@ void fragment() {
 	// Clamp first: on very thin blades, anti-aliasing can push the interpolated
 	// values out of range, and a negative colour turns into a glowing pixel.
 	float up = clamp(tip, 0.0, 1.0);
-	vec3 col = clamp(COLOR.rgb, 0.0, 1.0) * mix(0.42, 1.1, up) * mix(0.85, 1.1, patch);
+	vec3 base = clamp(COLOR.rgb, 0.0, 1.0);
+	// Each blade its own shade: darker and bluer, or yellower, and one in
+	// eight dead and the colour of straw.
+	vec3 col = base * mix(0.82, 1.08, fract(blade * 7.31));
+	col = mix(col, col * vec3(1.12, 1.05, 0.72), smoothstep(0.55, 0.85, blade) * 0.6);
+	col = mix(col, vec3(0.56, 0.5, 0.34) * mix(0.8, 1.05, patch), step(0.875, blade) * 0.85);
+	col *= mix(0.4, 1.1, up) * mix(0.84, 1.08, patch);
 	// Tips dry out to straw.
-	col = mix(col, col * vec3(1.3, 1.15, 0.7), smoothstep(0.7, 1.0, up) * 0.5);
+	col = mix(col, col * vec3(1.25, 1.12, 0.72), smoothstep(0.75, 1.0, up) * 0.45);
 	col = mix(col, vec3(0.88, 0.9, 0.93), frost * mix(0.55, 0.9, up));
 	ALBEDO = pow(col, vec3(2.2));
-	ROUGHNESS = 0.6;
-	SPECULAR = 0.25;
-	BACKLIGHT = ALBEDO * 0.5;
-	AO = mix(0.5, 1.0, up);
+	ROUGHNESS = 0.7;
+	SPECULAR = 0.2;
+	BACKLIGHT = ALBEDO * 0.3;
+	AO = mix(0.35, 1.0, up);
+	AO_LIGHT_AFFECT = 0.3;
 }

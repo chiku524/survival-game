@@ -297,7 +297,7 @@ func _build_bush(rng: RandomNumberGenerator) -> void:
 	_leaves(Mat.shrub(variant), green, whole)
 	berries = Node3D.new()
 	visual.add_child(berries)
-	var red: StandardMaterial3D = Mat.make(Color(0.78, 0.08, 0.16), 0.35)
+	var red: StandardMaterial3D = Mat.make(Color(0.55, 0.05, 0.13), 0.3)
 	if special == "Frostbloom":
 		red = Mat.glowing(SPECIAL_TINT[special], 0.7)
 	elif special != "":
@@ -322,4 +322,24 @@ func _build_bush(rng: RandomNumberGenerator) -> void:
 				# Flat flowers.
 				Mat.add_mesh(berries, Mat.sphere(), red, Vector3(cos(a) * r, 0.5 + up * 0.6, sin(a) * r), Vector3(0.2, 0.07, 0.2) if special == "Moorflax" else Vector3(0.24, 0.12, 0.24))
 			_:
-				Mat.add_mesh(berries, Mat.sphere(), red, Vector3(cos(a) * r, 0.45 + up * 0.58, sin(a) * r), Vector3.ONE * 0.13)
+				# A bunch of small berries on short stalks, turned each its own way.
+				Mat.add_mesh(berries, _berry_bunch(), red, Vector3(cos(a) * r, 0.45 + up * 0.58, sin(a) * r), Vector3.ONE, Vector3(0.0, a * 3.0, 0.0))
+
+
+## Six berries hanging together, one mesh, so a bush draws as before.
+static func _berry_bunch() -> ArrayMesh:
+	if Mat._cache.has("berry_bunch"):
+		return Mat._cache["berry_bunch"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ball := SphereMesh.new()
+	ball.radius = 1.0
+	ball.height = 2.0
+	ball.radial_segments = 8
+	ball.rings = 5
+	var spots: Array = [Vector3(0.0, 0.0, 0.0), Vector3(0.04, -0.02, 0.01), Vector3(-0.03, -0.025, 0.03), Vector3(0.01, -0.05, -0.035), Vector3(-0.035, 0.01, -0.02), Vector3(0.03, 0.025, -0.02)]
+	for i in spots.size():
+		var size: float = [0.026, 0.024, 0.022, 0.02, 0.023, 0.018][i]
+		st.append_from(ball, 0, Transform3D(Basis().scaled(Vector3.ONE * size), spots[i]))
+	Mat._cache["berry_bunch"] = st.commit()
+	return Mat._cache["berry_bunch"]
