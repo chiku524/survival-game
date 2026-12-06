@@ -29,7 +29,10 @@
 // today. Rare finds go out as NFTs and come back in (POST /api/item/out and
 // /api/item/in, GET /api/items/ADDRESS lists those an address holds), and
 // titles are minted as soulbound items (POST /api/title), where the sidecar
-// has their contracts (deploy-collections.mjs).
+// has their contracts (deploy-collections.mjs). And for the world: a charter
+// for each civilization founded (POST /api/charter), each season's chronicle
+// as a media blob (POST /api/chronicle), and civilizations' .boing names
+// (POST /api/name).
 //
 // Everything under /api needs the shared token: `Authorization: Bearer TOKEN`.
 // The /link pages are for players and need nothing.
@@ -246,7 +249,7 @@ export function createSidecar(options) {
 		}
 		if (req.method === 'GET' && url.pathname === '/api/bank') {
 			const account = String(url.searchParams.get('account') || '');
-			return send(res, 200, bank ? { ...bank.kinds(), left: account ? bank.leftToday(account) : null } : { coins: false, items: false, titles: false });
+			return send(res, 200, bank ? { ...bank.kinds(), left: account ? bank.leftToday(account) : null } : { coins: false, items: false, titles: false, chronicles: false, names: false });
 		}
 		if (req.method === 'POST' && (url.pathname === '/api/withdraw' || url.pathname === '/api/deposit')) {
 			if (!bank) {
@@ -256,12 +259,13 @@ export function createSidecar(options) {
 			const [status, said] = url.pathname === '/api/withdraw' ? bank.withdraw(body) : bank.deposit(body);
 			return send(res, status, said);
 		}
-		const kinds = { '/api/item/out': 'itemOut', '/api/item/in': 'itemIn', '/api/title': 'title' };
+		const kinds = { '/api/item/out': 'itemOut', '/api/item/in': 'itemIn', '/api/title': 'title', '/api/charter': 'charter', '/api/chronicle': 'chronicle', '/api/name': 'name' };
 		if (req.method === 'POST' && kinds[url.pathname]) {
 			if (!bank) {
 				return send(res, 404, { error: 'nothing goes on the chain here' });
 			}
-			const [status, said] = bank[kinds[url.pathname]](await readJson(req));
+			// A season's chronicle is longer than anything else sent here.
+			const [status, said] = bank[kinds[url.pathname]](await readJson(req, url.pathname === '/api/chronicle' ? 256 * 1024 : 4096));
 			return send(res, status, said);
 		}
 		m = url.pathname.match(/^\/api\/items\/(0x[0-9a-fA-F]{64})$/);
@@ -406,12 +410,12 @@ function page(res, status, html) {
 	res.end(html);
 }
 
-async function readJson(req) {
+async function readJson(req, most = 4096) {
 	let size = 0;
 	const parts = [];
 	for await (const part of req) {
 		size += part.length;
-		if (size > 4096) {
+		if (size > most) {
 			throw Object.assign(new Error('too large'), { status: 413 });
 		}
 		parts.push(part);
@@ -555,7 +559,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
 		console.log(`BOING sidecar listening on ${host}:${port}`);
 		if (chain) {
 			console.log(`Coins move at the bank: token ${chain.token}, treasury ${chain.treasury}`);
-			console.log(`Rare finds: ${chain.items || 'not on BOING'}. Titles: ${chain.titles || 'not on BOING'}`);
+			console.log(`Rare finds and charters: ${chain.items || 'not on BOING'}. Titles: ${chain.titles || 'not on BOING'}. Scribe (chronicles and names): ${chain.scribe}`);
 		}
 	});
 }

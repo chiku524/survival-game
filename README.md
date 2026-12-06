@@ -764,6 +764,14 @@ The game coin can be a BOING token: a fixed supply, made once, all of it held by
 - **Titles.** *Founder* (founding a civilization), *Beast Slayer* (a share in felling a great beast), *Master* (a skill taken as far as it goes) and *Relic Finder* (a relic found in a strongbox) are earned in play in a world with BOING, shown in the Esc menu, and minted to your wallet as soulbound items, which can never be passed on. A title not minted yet (no wallet yet, or BOING out of reach) is tried again at the next visit to the bank.
 - **Turning it on.** `node deploy-collections.mjs` in `tools/boing-sidecar` deploys both, with the treasury as admin, and prints `BOING_ITEMS_NFT` and `BOING_TITLES` for the sidecar. Without them, finds stay in the game and titles are not minted.
 
+### Charters, deeds, names and chronicles
+
+- **Charters.** Founding a civilization mints its charter, an NFT in the rare finds' collection, to the founder's wallet. It is a keepsake: it never comes into the game.
+- **House deeds.** At the bank, each house you have built in the wild (your own pieces outside any civilization's land that touch one another, with a floor and at least four pieces) can have its deed taken out as an NFT. The house stays yours until somebody brings the deed in at a bank from their game wallet: then every piece of it still standing and still yours becomes theirs. Bringing your own deed back in just puts it away. The deed's name says how many pieces and which region; a buyer should go and look before buying, because pieces taken down in between are not in it any more.
+- **.boing names.** A civilization's leader can claim its name (small letters, digits and hyphens, from 3 to 32) as a .boing name at the bank for 300 coins. The world's scribe commits to it, registers it for a year once the commit is old enough (a minute or two), and hands it to the leader's own wallet or game wallet. The island's history says so. If it fails, the coins come back. Names are on the testnet only for now.
+- **Chronicles.** When a season ends, everything the island's history wrote down in it, with the civilizations as they stand, is published as a media blob kept on BOING for good, and the history says at which `boing://blob/...` address. A season in which nothing was written down has none. Media blobs are on the testnet only for now.
+- **Turning it on.** Charters and deeds need `BOING_ITEMS_NFT`; names and chronicles need only the treasury key, from which the sidecar works out its scribe and keeps it topped up with BOING.
+
 ## The list of worlds
 
 Worlds on the internet can be found from the start menu, without knowing an address, once somebody keeps a list. **Nobody keeps one for this game yet**, so until then the list is something you run yourself.

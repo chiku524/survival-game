@@ -5140,6 +5140,12 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 					boing.item_out(peer, peer_key.get(peer, ""), c, arg)
 				else:
 					boing.item_in(peer, peer_key.get(peer, ""), c, arg)
+		"boing_deed":
+			if _at_service(pos, "bank") and (typeof(arg) == TYPE_INT or typeof(arg) == TYPE_FLOAT):
+				boing.deed_out(peer, peer_key.get(peer, ""), c, int(arg))
+		"boing_name":
+			if _at_service(pos, "bank"):
+				boing.claim_name(peer, peer_key.get(peer, ""), c)
 		"boing_unlink":
 			if _at_service(pos, "bank"):
 				boing.unlink(peer, c)

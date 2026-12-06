@@ -1,6 +1,8 @@
 extends RefCounted
 
 const Items := preload("res://src/items.gd")
+const Balance := preload("res://src/balance.gd")
+const StructureScript := preload("res://src/structure.gd")
 ## BOING wallets, on the server. Two kinds, both shown at the bank with their
 ## BOING balance:
 ##
@@ -43,6 +45,20 @@ const Items := preload("res://src/items.gd")
 ##   with BOING, and kept on the character as "titles". Each is also minted to the player's wallet as
 ##   a soulbound item, which can never be passed on.
 ##
+## And the world's own, where the sidecar keeps them:
+##
+## - A charter for each civilization, minted to its founder's wallet as an
+##   NFT when it is founded.
+## - A leader can claim the civilization's name as a .boing name at the bank,
+##   for coins. It is registered for a year and handed to the leader's wallet.
+## - House deeds: a house a player has built in the wild (their pieces that
+##   touch one another, with a floor) can go out at the bank as a deed, an
+##   NFT. Whoever brings that deed in, from their game wallet, has the house:
+##   every piece of it still standing and still the maker's becomes theirs.
+##   Until then it stays the maker's.
+## - Each season's history is published, when the season ends, as a chronicle
+##   kept on BOING for good, and the island's history says where.
+##
 ## No key is ever held here.
 
 ## Seconds between asking the sidecar whether a link has been signed.
@@ -58,6 +74,13 @@ const SCAN_POLLS := 20
 ## What can go out to BOING as an NFT: what is only ever found, and what the
 ## great beasts leave.
 const RARE := Items.FOUND_ONLY + ["Great Tusk", "Red Pelt", "Great Horn", "Pale Fang"]
+## What a .boing name for a civilization costs, in coins (BOING's own rent
+## is paid by the world's treasury).
+const NAME_COINS := 300
+## The fewest pieces that make a house that can have a deed.
+const DEED_LEAST := 4
+## Pieces this near one another are one house.
+const DEED_TOUCH := 3.3
 ## The titles, by the name the sidecar knows them by.
 const TITLES := {
 	"founder": "Founder",
@@ -87,6 +110,11 @@ var coins_on = null
 ## Whether rare finds go out, and titles are minted, as the sidecar says.
 var items_on := false
 var titles_on := false
+var chronicles_on := false
+var names_on := false
+## The season last seen, and chronicles on their way: id -> {title, text, at}.
+var season_seen := -1
+var chronicling := {}
 ## This world's NFTs each game wallet holds, by address: {list, at, reading}.
 var held_items := {}
 ## Coins each character can still take out today, by key, as last heard.
@@ -106,6 +134,8 @@ func setup(given_url: String, given_token: String) -> void:
 		return
 	if not call_sidecar.is_valid():
 		call_sidecar = _http
+	# Whether coins, finds, titles, chronicles and names go on the chain here.
+	_read_bank("")
 	_poll_timer = Timer.new()
 	_poll_timer.wait_time = POLL_SECONDS
 	_poll_timer.timeout.connect(_poll)
@@ -148,7 +178,102 @@ func bank_words(key: String, c: Dictionary) -> Array:
 		lines.append(_coins_line(key, c))
 	if items_on and game != "":
 		lines.append_array(_item_lines(c))
+		lines.append_array(_deed_lines(key, c))
+	if names_on and game != "":
+		var named: Dictionary = _name_line(c)
+		if not named.is_empty():
+			lines.append(named)
 	return lines
+
+
+## The bank's line about the leader's civilization's .boing name, or {}.
+func _name_line(c: Dictionary) -> Dictionary:
+	var civ_of = world.civ.civs.get(c.get("civ", -1))
+	if civ_of == null:
+		return {}
+	if str(civ_of.get("boing_name", "")) != "":
+		return {"text": "%s is %s.boing on BOING." % [civ_of["name"], civ_of["boing_name"]], "button": "", "action": "", "url": ""}
+	if int(civ_of["members"].get(world.peer_key.get(_peer_of_char(c), ""), -1)) < 2:
+		return {}
+	for p in c.get("boing_pay", {}).values():
+		if p["kind"] == "name":
+			return {"text": "Claiming %s.boing. It takes a minute or two." % str(p.get("name", "")), "button": "", "action": "", "url": ""}
+	var label: String = name_label(civ_of["name"])
+	if label == "":
+		return {}
+	return {"text": "Claim %s.boing for %s, for a year, to your own wallet or game wallet: %d coins." % [label, civ_of["name"], NAME_COINS], "button": "Claim name", "action": "boing_name", "url": ""}
+
+
+## A civilization's name as a .boing name: small letters, digits and
+## hyphens, 3 to 32 of them. "" if it cannot be one.
+static func name_label(civ_name: String) -> String:
+	var out := ""
+	for ch in civ_name.to_lower():
+		if "abcdefghijklmnopqrstuvwxyz0123456789".contains(ch):
+			out += ch
+		elif not out.ends_with("-") and out != "":
+			out += "-"
+	out = out.trim_suffix("-").substr(0, 32).trim_suffix("-")
+	return out if out.length() >= 3 else ""
+
+
+func _peer_of_char(c: Dictionary) -> int:
+	for peer in world.peer_key:
+		if world.characters.get(world.peer_key[peer]) == c:
+			return peer
+	return 0
+
+
+## The bank's lines about house deeds: each house of the player's that could
+## have one.
+func _deed_lines(key: String, c: Dictionary) -> Array:
+	var lines: Array = []
+	var busy: bool = not _open_pay(c).is_empty()
+	for house in houses(key, c):
+		lines.append({"text": "Your house of %d pieces %s: take its deed out as an NFT. Whoever brings the deed in has the house; until then it stays yours." % [house.size(), _where_is(house)], "button": "" if busy else "Deed out", "action": "boing_deed", "arg": int(house[0]), "url": ""})
+	return lines
+
+
+## Where a house is, in words.
+func _where_is(pieces: Array) -> String:
+	var at: Vector3 = world.structures[pieces[0]].position
+	var region: int = world.terrain.region_at(at.x, at.z)
+	return "in %s" % world.terrain.REGION_NAME[maxi(region, 1)]
+
+
+## Server: a character's houses that could have a deed: their own pieces
+## outside any civilization's land, not in a deed already, that touch one
+## another, with a floor and at least DEED_LEAST pieces. Each is a list of
+## piece ids, lowest first.
+func houses(key: String, c: Dictionary) -> Array:
+	var dealt := {}
+	for deed in c.get("deeds", {}).values():
+		for id in deed:
+			dealt[int(id)] = true
+	var mine: Array = []
+	for id in world.structures:
+		var node = world.structures[id]
+		if node.owner_key == key and not dealt.has(id) and node.kind in StructureScript.ENCLOSING and not node.kind in ["townhall", "outpost"] and world.claim_at(node.position).is_empty():
+			mine.append(id)
+	var found: Array = []
+	var seen := {}
+	for start in mine:
+		if seen.has(start):
+			continue
+		var group: Array = [start]
+		seen[start] = true
+		var i := 0
+		while i < group.size():
+			var from: Vector3 = world.structures[group[i]].position
+			for other in mine:
+				if not seen.has(other) and world.structures[other].position.distance_to(from) <= DEED_TOUCH:
+					seen[other] = true
+					group.append(other)
+			i += 1
+		group.sort()
+		if group.size() >= DEED_LEAST and group.any(func(id): return world.structures[id].kind == "floor"):
+			found.append(group)
+	return found
 
 
 ## The bank's lines about rare finds: what is carried, to send out, and what
@@ -170,7 +295,7 @@ func _item_lines(c: Dictionary) -> Array:
 ## The first payment of a character's still on its way, titles left out, or {}.
 func _open_pay(c: Dictionary) -> Dictionary:
 	for id in c.get("boing_pay", {}):
-		if c["boing_pay"][id]["kind"] != "title":
+		if c["boing_pay"][id]["kind"] in ["withdraw", "deposit", "item_out", "item_in"]:
 			return c["boing_pay"][id]
 	return {}
 
@@ -318,7 +443,7 @@ func _read_items(address: String) -> void:
 		var list: Array = []
 		if code == 200 and typeof(reply) == TYPE_DICTIONARY and typeof(reply.get("items")) == TYPE_ARRAY:
 			for nft in reply["items"]:
-				if typeof(nft) == TYPE_DICTIONARY and str(nft.get("item", "")) in RARE:
+				if typeof(nft) == TYPE_DICTIONARY and (str(nft.get("item", "")) in RARE or str(nft.get("item", "")).begins_with("Deed ")):
 					list.append({"token": str(nft.get("token", "")), "item": str(nft["item"])})
 		var changed: bool = list != held_items.get(address, {}).get("list", [])
 		held_items[address] = {"list": list, "at": Time.get_ticks_msec(), "reading": false}
@@ -360,6 +485,8 @@ func _read_bank(key: String) -> void:
 		var had_kinds: Array = [items_on, titles_on]
 		items_on = bool(reply.get("items", false))
 		titles_on = bool(reply.get("titles", false))
+		chronicles_on = bool(reply.get("chronicles", false))
+		names_on = bool(reply.get("names", false))
 		if titles_on:
 			_send_titles(key)
 		if reply.get("left") != null:
@@ -429,6 +556,137 @@ func item_in(peer: int, key: String, c: Dictionary, token: String) -> void:
 		return
 	var id: String = _start(key, c, "item_in", 1, {"item": item, "token": token})
 	call_sidecar.call("POST", "/api/item/in", {"id": id, "account": key, "token": token}, _on_payment.bind(key, id))
+
+
+## Server: a player at the bank takes the deed of one of their houses out,
+## as an NFT. `anchor` is the lowest piece id of the house.
+func deed_out(peer: int, key: String, c: Dictionary, anchor: int) -> void:
+	if not items_on or not _can_pay(peer, c, 1):
+		return
+	var house: Array = []
+	for found in houses(key, c):
+		if found[0] == anchor:
+			house = found
+	if house.is_empty():
+		return
+	var deed: String = "%d%04d" % [int(Time.get_unix_time_from_system()), randi() % 10000]
+	if not c.has("deeds"):
+		c["deeds"] = {}
+	c["deeds"][deed] = house
+	var item: String = "Deed %s: a house of %d pieces %s" % [deed, house.size(), _where_is(house)]
+	var to: String = c.get("boing", "") if c.get("boing", "") != "" else c.get("wallet", "")
+	var id: String = _start(key, c, "item_out", 1, {"item": item, "deed": deed})
+	call_sidecar.call("POST", "/api/item/out", {"id": id, "account": key, "to": to, "item": item}, _on_payment.bind(key, id))
+
+
+## Server: a deed has been brought in by `key`: the house is theirs. Gives
+## what they are told.
+func _deed_in(key: String, item: String) -> String:
+	var deed: String = item.trim_prefix("Deed ").get_slice(":", 0)
+	for maker in world.characters:
+		var deeds: Dictionary = world.characters[maker].get("deeds", {})
+		if not deeds.has(deed):
+			continue
+		var moved := 0
+		for id in deeds[deed]:
+			var node = world.structures.get(int(id))
+			if node != null and node.owner_key == maker:
+				node.owner_key = key
+				moved += 1
+				world.saving.soon("built-%02d" % world.saving.area_of(node.position.x, node.position.z))
+		deeds.erase(deed)
+		world.saving.soon(world.saving.char_part(maker))
+		if maker == key:
+			return "The deed is back with your house"
+		var made_by: String = world.characters[maker].get("name", "someone")
+		world.admin.note("A deed passed a house of %d pieces from %s to %s" % [moved, made_by, world.characters[key].get("name", "someone")])
+		return "The house is yours: %d piece%s, from %s" % [moved, "" if moved == 1 else "s", made_by] if moved > 0 else "The deed is in, but nothing of the house is standing"
+	return "The deed is in, but its house is gone"
+
+
+## Server: a civilization's leader at the bank claims its name as a .boing name.
+func claim_name(peer: int, key: String, c: Dictionary) -> void:
+	if not names_on or c.get("wallet", "") == "":
+		return
+	var civ_of = world.civ.civs.get(c.get("civ", -1))
+	if civ_of == null or int(civ_of["members"].get(key, -1)) < 2 or str(civ_of.get("boing_name", "")) != "":
+		return
+	for p in c.get("boing_pay", {}).values():
+		if p["kind"] == "name":
+			return
+	var label: String = name_label(civ_of["name"])
+	if label == "" or not world._charge(peer, c, NAME_COINS, "A .boing name"):
+		return
+	world.count_coins("Names on BOING", -NAME_COINS)
+	world._push_inventory(peer)
+	var to: String = c.get("boing", "") if c.get("boing", "") != "" else c.get("wallet", "")
+	var id: String = _start(key, c, "name", NAME_COINS, {"name": label, "civ_id": int(c["civ"])})
+	call_sidecar.call("POST", "/api/name", {"id": id, "account": key, "name": label, "to": to}, _on_payment.bind(key, id))
+
+
+## Server: a civilization has been founded: its charter goes to the founder.
+func charter(key: String, civ_name: String) -> void:
+	var c = world.characters.get(key)
+	if not enabled() or not items_on or c == null or c.get("wallet", "") == "":
+		return
+	var to: String = c.get("boing", "") if c.get("boing", "") != "" else c.get("wallet", "")
+	var id: String = _start(key, c, "charter", 0, {"civ": civ_name})
+	call_sidecar.call("POST", "/api/charter", {"id": id, "account": key, "to": to, "civ": civ_name}, _on_payment.bind(key, id))
+
+
+## When a season ends, its history goes to BOING as a chronicle.
+func _poll_chronicles() -> void:
+	var now_season: int = floori(world.cal_day() / float(Balance.SEASON_DAYS))
+	if season_seen < 0:
+		season_seen = now_season
+	if chronicles_on and now_season > season_seen:
+		for ended in range(season_seen, now_season):
+			_chronicle(ended)
+		season_seen = now_season
+	for id in chronicling.keys():
+		var waiting: Dictionary = chronicling[id]
+		if waiting.get("asking", false):
+			continue
+		waiting["asking"] = true
+		# The first time it is sent; after that it is asked about (sending
+		# it again with the same id is the same chronicle).
+		var path: String = "/api/chronicle" if not waiting.get("sent", false) else "/api/payment/" + id
+		var body = {"id": id, "title": waiting["title"], "text": waiting["text"]} if path == "/api/chronicle" else null
+		call_sidecar.call("POST" if body != null else "GET", path, body, func(code: int, reply) -> void:
+			waiting["asking"] = false
+			if code == 200 and typeof(reply) == TYPE_DICTIONARY:
+				waiting["sent"] = true
+				match str(reply.get("state", "")):
+					"done":
+						chronicling.erase(id)
+						world.civ.record("The chronicle of %s is kept on BOING for good: %s" % [waiting["title"], str(reply.get("uri", ""))])
+					"failed":
+						chronicling.erase(id)
+						world.admin.note("The chronicle of %s could not be published: %s" % [waiting["title"], str(reply.get("error", ""))])
+			elif code == 404 and waiting.get("sent", false):
+				waiting["sent"] = false
+		)
+
+
+## A season's history, written out, and sent on its way. Nothing is sent for
+## a season in which nothing was written down.
+func _chronicle(season_index: int) -> void:
+	var entries: Array = []
+	for entry in world.civ.annals:
+		if floori(int(entry[0]) / float(Balance.SEASON_DAYS)) == season_index:
+			entries.append(entry)
+	if entries.is_empty():
+		return
+	var title: String = "%s of year %d" % [Balance.SEASONS[season_index % 4], season_index / 4 + 1]
+	var text: String = "# %s\n\nThe history of the island, as the world kept it.\n\n" % title
+	for entry in entries:
+		text += "- Day %d: %s\n" % [int(entry[0]) + 1, str(entry[1])]
+	var civs_now: Array = world.civ.civs.values()
+	if not civs_now.is_empty():
+		text += "\n## Civilizations at the season's end\n\n"
+		for civ_of in civs_now:
+			text += "- %s: %d member%s, %d points%s\n" % [civ_of["name"], civ_of["members"].size(), "" if civ_of["members"].size() == 1 else "s", int(civ_of.get("points", 0)), (", " + str(civ_of["boing_name"]) + ".boing") if str(civ_of.get("boing_name", "")) != "" else ""]
+	chronicling["season-%04d" % season_index] = {"title": title, "text": text.substr(0, 60000)}
 
 
 ## Server: a character has earned a title. It is theirs in the game at once,
@@ -514,8 +772,19 @@ func _on_payment(code: int, reply, key: String, id: String) -> void:
 			"item_out":
 				said = "%s is in %s as an NFT" % [str(p["item"]), _where(c)]
 			"item_in":
-				c["inventory"][str(p["item"])] = int(c["inventory"].get(str(p["item"]), 0)) + 1
-				said = "%s is brought in from BOING" % str(p["item"])
+				if str(p["item"]).begins_with("Deed "):
+					said = _deed_in(key, str(p["item"]))
+				else:
+					c["inventory"][str(p["item"])] = int(c["inventory"].get(str(p["item"]), 0)) + 1
+					said = "%s is brought in from BOING" % str(p["item"])
+			"charter":
+				said = "The charter of %s is in %s as an NFT" % [str(p.get("civ", "")), _where(c)]
+			"name":
+				var named = world.civ.civs.get(int(p.get("civ_id", -1)))
+				if named != null:
+					named["boing_name"] = str(p["name"])
+					world.civ.record("%s is %s.boing on BOING" % [named["name"], str(p["name"])])
+				said = "%s.boing is yours" % str(p["name"])
 			"title":
 				c["titles"][str(p["title"])] = "chain"
 				said = "Your title %s is on BOING, bound to your wallet for good" % TITLES.get(str(p["title"]), "")
@@ -534,8 +803,15 @@ func _on_payment(code: int, reply, key: String, id: String) -> void:
 		if p["kind"] == "withdraw":
 			c["inventory"]["Coins"] = int(c["inventory"].get("Coins", 0)) + int(p["amount"])
 			world.count_coins("Taken out to BOING", int(p["amount"]))
+		elif p["kind"] == "item_out" and p.has("deed"):
+			c.get("deeds", {}).erase(str(p["deed"]))
 		elif p["kind"] == "item_out":
 			c["inventory"][str(p["item"])] = int(c["inventory"].get(str(p["item"]), 0)) + 1
+		elif p["kind"] == "name":
+			c["inventory"]["Coins"] = int(c["inventory"].get("Coins", 0)) + NAME_COINS
+			world.count_coins("Names on BOING", NAME_COINS)
+		elif p["kind"] == "charter":
+			said = ""
 		elif p["kind"] == "title":
 			# Earned all the same; tried again at the next visit to the bank.
 			c["titles"][str(p["title"])] = "earned"
@@ -574,7 +850,11 @@ func _failed_words(p: Dictionary, reply) -> String:
 		"deposit":
 			return "!The %d coins could not be brought in%s" % [int(p["amount"]), because]
 		"item_out":
+			if p.has("deed"):
+				return "!The deed could not be made, and the house is as it was%s" % because
 			return "!%s could not be sent out, and is back with you%s" % [str(p.get("item", "")), because]
+		"name":
+			return "!%s.boing could not be claimed, and the %d coins are back with you%s" % [str(p.get("name", "")), NAME_COINS, because]
 		"item_in":
 			return "!%s could not be brought in%s" % [str(p.get("item", "")), because]
 	return "!" + why
@@ -584,6 +864,7 @@ func _failed_words(p: Dictionary, reply) -> String:
 ## payment still on its way.
 func _poll() -> void:
 	_poll_payments()
+	_poll_chronicles()
 	var now: int = Time.get_ticks_msec()
 	for key in waiting.keys():
 		var link_of: Dictionary = waiting[key]

@@ -787,6 +787,7 @@ var test_left := 5000
 var test_payments := {}
 ## NFTs for rare finds the stand-in says the game wallet holds: token -> item.
 var test_nfts := {}
+var test_chronicles: Array = []
 
 
 func _test_sidecar(method: String, path: String, body, done: Callable) -> void:
@@ -806,14 +807,17 @@ func _test_sidecar(method: String, path: String, body, done: Callable) -> void:
 		if test_coins:
 			reply["coins"] = "40"
 	elif path.begins_with("/api/bank"):
-		reply = {"coins": test_coins, "items": test_coins, "titles": test_coins, "left": test_left}
+		reply = {"coins": test_coins, "items": test_coins, "titles": test_coins, "chronicles": test_coins, "names": test_coins, "left": test_left}
+	elif test_coins and method == "POST" and path == "/api/chronicle":
+		test_chronicles.append(body)
+		reply = {"id": body["id"], "state": "done", "uri": "boing://blob/0x" + "c4".repeat(32)}
 	elif path.begins_with("/api/items/"):
 		var list: Array = []
 		for token in test_nfts:
 			list.append({"token": token, "item": test_nfts[token]})
 		reply = {"items": list}
-	elif test_coins and method == "POST" and path in ["/api/item/out", "/api/item/in", "/api/title"]:
-		var kind: String = {"/api/item/out": "item_out", "/api/item/in": "item_in", "/api/title": "title"}[path]
+	elif test_coins and method == "POST" and path in ["/api/item/out", "/api/item/in", "/api/title", "/api/charter", "/api/name"]:
+		var kind: String = {"/api/item/out": "item_out", "/api/item/in": "item_in", "/api/title": "title", "/api/charter": "charter", "/api/name": "name"}[path]
 		test_payments[str(body["id"])] = {"kind": kind, "amount": 0, "item": body.get("item", ""), "token": body.get("token", "0x" + "5e".repeat(32))}
 		reply = {"id": body["id"], "state": "pending"}
 	elif test_coins and method == "POST" and (path == "/api/withdraw" or path == "/api/deposit"):
@@ -938,6 +942,61 @@ func _test_boing() -> void:
 	await wait.call(0.5)
 	print("TEST boing titles esc: '%s'" % hud.you_words())
 	hud.close_menu()
+	# A civilization led by the player: its charter, and its .boing name.
+	civ.civs[990] = {"id": 990, "name": "Test Hold", "color": 0, "members": {peer_key[1]: 2}, "invites": {}, "coins": 0, "points": 0, "unpaid": 0, "founded": cal_day()}
+	c["civ"] = 990
+	boing.charter(peer_key[1], "Test Hold")
+	request("test_set", {"Coins": 400})
+	await wait.call(0.3)
+	request("chest_open", -1)
+	await wait.call(0.5)
+	var offer: String = hud.wallet_words()
+	request("boing_name", -1)
+	await wait.call(0.3)
+	var paid: int = int(c["inventory"].get("Coins", 0))
+	await wait.call(boing.POLL_SECONDS + 1.5)
+	print("TEST boing name: offer has '%s'; coins %d then %d; civ name '%s'; charters %d" % ["Claim test-hold.boing for Test Hold" if offer.contains("Claim test-hold.boing for Test Hold, for a year, to your own wallet or game wallet: 300 coins. [Claim name]") else offer, paid, int(c["inventory"].get("Coins", 0)), civ.civs[990].get("boing_name", ""), test_payments.values().filter(func(p): return p["kind"] == "charter").size()])
+	civ.civs.erase(990)
+	c["civ"] = 0
+	# A house of four pieces in the wild: its deed out, and brought in by
+	# somebody else, whose the house then is.
+	var spot: Vector3 = town.position + Vector3(260.0, 0.0, 260.0)
+	var pieces_made: Array = []
+	for i in 4:
+		var piece = StructureScript.new()
+		piece.kind = "floor" if i == 0 else "wall"
+		piece.owner_key = peer_key[1]
+		piece.position = spot + Vector3(1.5 * i, 0.0, 0.0)
+		structures[970000 + i] = piece
+		pieces_made.append(piece)
+	var homes: Array = boing.houses(peer_key[1], c)
+	request("chest_open", -1)
+	await wait.call(0.5)
+	var deed_line: String = hud.wallet_words()
+	request("boing_deed", 970000)
+	await wait.call(boing.POLL_SECONDS + 1.5)
+	var in_deed: int = c.get("deeds", {}).values()[0].size() if not c.get("deeds", {}).is_empty() else 0
+	var left_houses: int = boing.houses(peer_key[1], c).size()
+	var buyer: String = "account:somebody"
+	characters[buyer] = {"name": "Somebody", "inventory": {}, "wallet": "0x" + "ef".repeat(32)}
+	var token: String = ""
+	for t in test_nfts:
+		if str(test_nfts[t]).begins_with("Deed "):
+			token = t
+	var told_buyer: String = boing._deed_in(buyer, str(test_nfts.get(token, "")))
+	print("TEST boing deed: houses %d; line has deed=%s; in the deed %d; houses left %d; nft '%s'; buyer told '%s'; owners %s; maker's deeds %d" % [homes.size(), deed_line.contains("Your house of 4 pieces in ") and deed_line.contains("[Deed out]"), in_deed, left_houses, str(test_nfts.get(token, "")).get_slice(":", 1).strip_edges(), told_buyer, pieces_made.map(func(n): return n.owner_key == buyer), c.get("deeds", {}).size()])
+	for i in 4:
+		structures.erase(970000 + i)
+		pieces_made[i].free()
+	characters.erase(buyer)
+	# The season ends: its history goes out as a chronicle, and the history
+	# says where it is kept.
+	civ.record("Test Hold was founded")
+	boing.season_seen = floori(cal_day() / float(Balance.SEASON_DAYS)) - 0
+	boing._chronicle(floori(cal_day() / float(Balance.SEASON_DAYS)))
+	await wait.call(boing.POLL_SECONDS * 2 + 1.5)
+	var last: Array = civ.annals[civ.annals.size() - 1]
+	print("TEST boing chronicle: sent %d; title '%s'; has entry %s; history '%s'" % [test_chronicles.size(), test_chronicles[0]["title"] if not test_chronicles.is_empty() else "", str(test_chronicles[0]["text"]).contains("Test Hold was founded") if not test_chronicles.is_empty() else false, last[1]])
 	test_coins = false
 	# Away from the bank the bank does nothing.
 	_test_go(town.bank.global_position + Vector3(0.0, 0.0, 40.0))

@@ -1,7 +1,10 @@
 // What the bank (bank.mjs) needs from BOING, on the real chain.
 //
 // The treasury key holds the game coin's whole supply and pays every
-// withdrawal. Its sends go through the SDK's payout queue, which hands out
+// withdrawal. A second key, the scribe, is worked out from it: it publishes
+// each season's chronicle as a media blob and registers .boing names, sends
+// the payout queue cannot make. The treasury tops it up with BOING when it
+// runs low. Its sends go through the SDK's payout queue, which hands out
 // nonces in order, keeps within the node's limit of pending sends per key,
 // and calls `onSigned` with the signed bytes before it sends them, so the
 // bank can keep them and never pay twice after a crash.
@@ -21,7 +24,23 @@ import {
 	fetchReferenceNftV4Token,
 	encodeMultiTokenMintCalldata,
 	fetchMultiTokenBalance,
+	fetchNextNonce,
+	hexToAccountId,
+	signTransactionInputForClient,
+	transactionIdFromSignedTransactionHex,
+	putBlobPayload,
+	blobIdOf,
+	blobIdHex,
+	mediaBlobUri,
+	buildNameCommitTransaction,
+	buildNameRegisterTransaction,
+	buildNameTransferTransaction,
+	boingNameRent,
 } from '@boing-network/boing-sdk';
+import { blake3 } from '@noble/hashes/blake3.js';
+
+/** BOING base units in one BOING. */
+const ONE = 10n ** 18n;
 
 /** How long to wait for a send to be in a block before looking again later. */
 export const RECEIPT_MS = 90 * 1000;
@@ -94,9 +113,85 @@ export async function createChain(options) {
 		return walletQueues.get(secretHex);
 	}
 
+	// The scribe: its own key, so that its sends never fight the payout
+	// queue for the treasury's nonces. One send at a time, each waited for.
+	const scribeSecret = blake3(new Uint8Array([...secret, ...new TextEncoder().encode('survival-game scribe v1')]));
+	const scribe = (await senderHexFromSecretKey(scribeSecret)).toLowerCase();
+	let scribeLock = Promise.resolve();
+
+	/** Make sure the scribe holds at least `need` BOING base units, from the treasury. */
+	async function fundScribe(need) {
+		const has = BigInt((await client.getBalance(scribe)).balance);
+		if (has >= need) {
+			return;
+		}
+		const sent = await queue.transfer(scribe, need - has + ONE / 2n, { id: `scribe-${Date.now()}` });
+		const r = await waitForReceipt(client, sent.tx_hash, { timeoutMs: RECEIPT_MS });
+		if (!r.success) {
+			throw new Error('the treasury could not top up the scribe');
+		}
+	}
+
+	/** One send from the scribe: built with the next nonce, kept (onSigned), sent, and waited for. */
+	function scribeSend(build, need, opts = {}) {
+		const job = scribeLock.then(async () => {
+			await fundScribe(need);
+			const nonce = await fetchNextNonce(client, scribe);
+			const signedHex = await signTransactionInputForClient(client, build(nonce), scribeSecret);
+			const tx_hash = transactionIdFromSignedTransactionHex(signedHex).toLowerCase();
+			if (opts.onSigned) {
+				await opts.onSigned({ signedHex, tx_hash, nonce });
+			}
+			await submitSignedTransactionIdempotent(client, signedHex);
+			await waitForReceipt(client, tx_hash, { timeoutMs: RECEIPT_MS });
+			return { tx_hash };
+		});
+		scribeLock = job.catch(() => {});
+		return job;
+	}
+
+	function selfTx(nonce, payload) {
+		const id = hexToAccountId(scribe);
+		return { nonce, sender: id, payload, accessList: { read: [id], write: [id] } };
+	}
+
 	return {
 		treasury,
+		scribe,
 		token: token.toLowerCase(),
+
+		/** Publish `text` as a media blob kept for good. Gives {tx_hash, blob, uri}. */
+		async publish(text, opts = {}) {
+			const data = new TextEncoder().encode(text);
+			const id = blobIdOf(data);
+			const sent = await scribeSend((nonce) => selfTx(nonce, putBlobPayload({ retention: { kind: 'forever' }, contentType: 'text/markdown; charset=utf-8', data })), ONE, opts);
+			return { ...sent, blob: blobIdHex(id), uri: mediaBlobUri(id) };
+		},
+
+		/** Step 1 of a .boing name: commit to it, with a salt. */
+		nameCommit(label, salt, opts = {}) {
+			return scribeSend((nonce) => buildNameCommitTransaction({ nonce, senderHex: scribe, name: label, salt }), ONE / 10n, opts);
+		},
+
+		/** Step 2: register it (the rent is burned), pointing at `target`. */
+		nameRegister(label, salt, target, opts = {}) {
+			return scribeSend((nonce) => buildNameRegisterTransaction({ nonce, senderHex: scribe, name: label, salt, targetHex: target, years: 1 }), boingNameRent(label, 1) * ONE + ONE / 10n, opts);
+		},
+
+		/** Step 3: hand it to `owner`. */
+		nameTransfer(label, owner, opts = {}) {
+			return scribeSend((nonce) => buildNameTransferTransaction({ nonce, senderHex: scribe, name: label, newOwnerHex: owner }), ONE / 10n, opts);
+		},
+
+		/** What the chain says of a name, and how long a commit must wait. */
+		async nameInfo(label) {
+			const info = await client.getNameInfo(label);
+			return { available: !!info.available, valid: !!info.valid, error: info.error, minAge: Number(info.registry?.commit_min_age ?? 2), head: Number(info.head_height), owner: info.record?.owner ? String(info.record.owner).toLowerCase() : null };
+		},
+
+		chainHeight() {
+			return client.chainHeight();
+		},
 
 		/** Treasury -> `to`: `amount` coins (token units). */
 		payToken(to, amount, opts = {}) {

@@ -132,6 +132,41 @@ function fakeChain(opts = {}) {
 			chain.land(h);
 			return { tx_hash: h };
 		},
+		// The scribe: blobs, and names in three steps, with a chain height.
+		height: 100,
+		blobs: [],
+		names: new Map(),
+		scribeLog: [],
+		async publish(text, o) {
+			const h = '0x' + (++n).toString(16).padStart(64, '0');
+			await o.onSigned({ signedHex: 'signed-' + h, tx_hash: h });
+			chain.blobs.push(text);
+			receipts.set(h, { success: true, block_height: chain.height });
+			return { tx_hash: h };
+		},
+		async nameInfo(label) {
+			return { valid: true, available: !chain.names.has(label), minAge: 2, head: chain.height };
+		},
+		async chainHeight() {
+			return chain.height;
+		},
+		scribeStep(step) {
+			return async (...args) => {
+				const o = args[args.length - 1];
+				const h = '0x' + (++n).toString(16).padStart(64, '0');
+				await o.onSigned({ signedHex: 'signed-' + h, tx_hash: h });
+				if (chain.failStep === step) {
+					// Signed, then lost on the way: sent again later, it lands.
+					chain.failStep = null;
+					chain.lost.set(h, { hash: h, kind: step, apply: () => chain.scribeLog.push([step, ...args.slice(0, -1)]) });
+					throw new Error('node down');
+				}
+				chain.scribeLog.push([step, ...args.slice(0, -1)]);
+				receipts.set(h, { success: true, block_height: chain.height });
+				sent.push({ hash: h, kind: step, apply: () => {} });
+				return { tx_hash: h };
+			};
+		},
 		async tokenBalance(address) {
 			return coins.get(address) || 0n;
 		},
@@ -152,6 +187,9 @@ function fakeChain(opts = {}) {
 			return !!err?.stale;
 		},
 	};
+	chain.nameCommit = chain.scribeStep('commit');
+	chain.nameRegister = chain.scribeStep('register');
+	chain.nameTransfer = chain.scribeStep('transfer');
 	function move(from, to, amount) {
 		coins.set(from, (coins.get(from) || 0n) - amount);
 		coins.set(to, (coins.get(to) || 0n) + amount);
@@ -165,7 +203,11 @@ function setup(extra = {}) {
 	const file = path.join(dir, 'payments.json');
 	const chain = fakeChain(extra);
 	const wallets = createWalletStore({ secret: 'a-wallet-secret-for-tests-0123456789' });
-	const make = (more = {}) => createBank({ chain, wallets, file, dailyLimit: 1000, now: () => clock, log: () => {}, ...more });
+	// Each wait for the chain lets two blocks go by.
+	const sleep = async () => {
+		chain.height += 2;
+	};
+	const make = (more = {}) => createBank({ chain, wallets, file, dailyLimit: 1000, now: () => clock, log: () => {}, sleep, ...more });
 	return { chain, wallets, file, make, bank: make(), pass: (ms) => (clock += ms) };
 }
 
@@ -337,7 +379,7 @@ test('the sidecar serves the bank to the game server', async () => {
 		return { status: res.status, body: await res.json() };
 	};
 	try {
-		assert.deepEqual((await api('/api/bank?account=acct')).body, { coins: true, items: true, titles: true, left: 1000 });
+		assert.deepEqual((await api('/api/bank?account=acct')).body, { coins: true, items: true, titles: true, chronicles: true, names: true, left: 1000 });
 		const made = await api('/api/withdraw', { method: 'POST', body: JSON.stringify({ id: 'pay-00000001', account: 'acct', to: address, amount: 40 }) });
 		assert.equal(made.status, 200);
 		await s.bank.idle();
@@ -353,7 +395,7 @@ test('the sidecar serves the bank to the game server', async () => {
 	await new Promise((ok) => bare.listen(0, '127.0.0.1', ok));
 	try {
 		const res = await fetch(`http://127.0.0.1:${bare.address().port}/api/bank`, { headers: { authorization: `Bearer ${TOKEN}` } });
-		assert.deepEqual(await res.json(), { coins: false, items: false, titles: false });
+		assert.deepEqual(await res.json(), { coins: false, items: false, titles: false, chronicles: false, names: false });
 		const w = await fetch(`http://127.0.0.1:${bare.address().port}/api/withdraw`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}` }, body: '{}' });
 		assert.equal(w.status, 404);
 	} finally {
@@ -424,4 +466,59 @@ test('a title is minted once for each account, soulbound to its wallet', async (
 	assert.equal(s.bank.title({ id: 'ttl-00000003', account: 'acct', to: PLAYER, title: 'slayer' })[0], 200);
 	assert.equal(s.bank.title({ id: 'ttl-00000004', account: 'acct', to: PLAYER, title: 'nobody' })[0], 400);
 	await s.bank.idle();
+});
+
+test('a civilization gets one charter, minted to its founder', async () => {
+	const s = setup();
+	assert.equal(s.bank.charter({ id: 'chr-00000001', account: 'acct', to: PLAYER, civ: "Ada's Hold" })[0], 200);
+	await s.bank.idle();
+	const said = s.bank.payment('chr-00000001')[1];
+	assert.equal(said.state, 'done');
+	assert.equal(s.chain.nfts.get(said.token), PLAYER);
+	assert.equal(s.bank.charter({ id: 'chr-00000002', account: 'acct', to: PLAYER, civ: "Ada's Hold" })[1].id, 'chr-00000001');
+	// A charter is not a rare find: it never comes into the game.
+	assert.deepEqual(await s.bank.itemsOf(PLAYER), []);
+});
+
+test('a season\'s chronicle is published once, as a blob named by its words', async () => {
+	const s = setup();
+	const text = '# Spring of year 1\n\n- Day 2: Ada founded Ada\'s Hold\n';
+	const [status, said] = s.bank.chronicle({ id: 'season-0001', title: 'Spring of year 1', text });
+	assert.equal(status, 200);
+	assert.match(said.uri, /^boing:\/\/blob\/0x[0-9a-f]{64}$/);
+	await s.bank.idle();
+	assert.equal(s.bank.payment('season-0001')[1].state, 'done');
+	s.bank.chronicle({ id: 'season-0001', title: 'Spring of year 1', text });
+	await s.bank.idle();
+	assert.deepEqual(s.chain.blobs, [text]);
+});
+
+test('a .boing name is committed, registered once the commit is old enough, and handed over', async () => {
+	const s = setup();
+	const [status, said] = s.bank.name({ id: 'name-0000001', account: 'acct', name: 'Adas-Hold', to: PLAYER });
+	assert.equal(status, 200, JSON.stringify(said));
+	assert.equal(said.name, 'adas-hold');
+	await s.bank.idle();
+	const done = s.bank.payment('name-0000001')[1];
+	assert.equal(done.state, 'done', done.error);
+	assert.deepEqual(s.chain.scribeLog.map((l) => l[0]), ['commit', 'register', 'transfer']);
+	assert.equal(s.chain.scribeLog[2][2], PLAYER);
+	// Claimed: not again.
+	assert.equal(s.bank.name({ id: 'name-0000002', account: 'other', name: 'adas-hold', to: PLAYER })[0], 409);
+	assert.equal(s.bank.name({ id: 'name-0000003', account: 'acct', name: "Ada's Hold", to: PLAYER })[0], 400);
+});
+
+test('a name stopped part way carries on from its step, without committing again', async () => {
+	const s = setup();
+	s.chain.failStep = 'register';
+	s.bank.name({ id: 'name-0000001', account: 'acct', name: 'northwatch', to: PLAYER });
+	await s.bank.idle();
+	const half = s.bank.payment('name-0000001')[1];
+	assert.equal(half.state, 'submitted');
+	assert.equal(half.step, 'register');
+	const again = s.make();
+	again.settleAll();
+	await again.idle();
+	assert.equal(again.payment('name-0000001')[1].state, 'done');
+	assert.deepEqual(s.chain.scribeLog.map((l) => l[0]), ['commit', 'register', 'transfer']);
 });

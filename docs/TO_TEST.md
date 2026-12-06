@@ -97,6 +97,17 @@ Checks added and passing:
   browser with `OS.shell_open`. The export page was tried with curl only;
   importing an exported key into Boing Express is untried.
 
+- **Charters, house deeds, .boing names and season chronicles** (`src/boing.gd`,
+  `tools/boing-sidecar/bank.mjs`, `chain.mjs`): `boing` covers a charter, a
+  name claimed for coins, a deed for four stand-in pieces taken out and
+  brought in by another character, and a chronicle sent with the history's
+  note, against a stand-in sidecar; `bank.test.mjs` covers the sidecar,
+  including a name stopped part way and carried on. Never run against the
+  real testnet: the scribe's blob and name sends (and its top-ups) are
+  untried, and so is a real house of placed pieces. A deed is only brought
+  in through `_deed_in` directly. Chronicles waiting to go out are kept in
+  memory only: a restart in between loses that season's.
+
 - **Rare finds as NFTs and titles as soulbound items** (`src/boing.gd`,
   `tools/boing-sidecar/bank.mjs`, `chain.mjs`, `deploy-collections.mjs`):
   `boing` covers a title earned and minted, and a Star Shard sent out and

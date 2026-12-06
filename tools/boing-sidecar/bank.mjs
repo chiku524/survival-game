@@ -32,6 +32,16 @@
 //             treasury; once that is on the chain, the game gives the find.
 //   title     the treasury mints a soulbound title (it can never be passed
 //             on) to the player's wallet, once for each account and title.
+//   charter   the treasury mints a civilization's charter, an NFT in the same
+//             collection, to its founder's wallet, once for each civilization.
+//
+// And the world's own (phase 4 of the plan), sent by the scribe (chain.mjs):
+//
+//   chronicle each season's history, published as a media blob kept for good.
+//   name      a civilization's name claimed as a .boing name: committed,
+//             registered once the commit is old enough, and handed to the
+//             leader's wallet. The game takes coins for it; BOING's rent is
+//             paid from the treasury.
 //
 // What talks to the chain is given as `chain` (chain.mjs), so that the tests
 // can stand in for it.
@@ -39,6 +49,7 @@
 import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { blake3 } from '@noble/hashes/blake3.js';
+import { normalizeBoingName, hexToBytes } from '@boing-network/boing-sdk';
 
 /** A day, for the daily limits. */
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -52,6 +63,10 @@ export const MOST_GAS_A_DAY = 3;
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
 const ADDRESS = /^0x[0-9a-f]{64}$/;
 const TOKEN_ID = /^0x[0-9a-f]{64}$/;
+/** The kinds that are one at a time for an account; titles, charters and names go beside them. */
+const BLOCKING = new Set(['withdraw', 'deposit', 'item_out', 'item_in']);
+/** How long a name's commit is waited on before giving up. */
+export const NAME_WAIT_MS = 10 * 60 * 1000;
 
 /** The titles, by the name the game gives them, with their item id in the soulbound contract. */
 export const TITLES = {
@@ -87,6 +102,7 @@ export function createBank(options) {
 	const now = options.now || Date.now;
 	const game = options.game || 'Survival Game';
 	const log = options.log || ((...words) => console.log(...words));
+	const sleep = options.sleep || ((ms) => new Promise((ok) => setTimeout(ok, ms)));
 	// id -> payment
 	const payments = file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
 	// Payments being worked on in this process, so that one is never run twice at once.
@@ -110,7 +126,7 @@ export function createBank(options) {
 		if (p.to) {
 			said.to = p.to;
 		}
-		for (const key of ['item', 'token', 'title']) {
+		for (const key of ['item', 'token', 'title', 'civ', 'name', 'blob', 'uri', 'step']) {
 			if (p[key]) {
 				said[key] = p[key];
 			}
@@ -127,7 +143,7 @@ export function createBank(options) {
 
 	/** A payment of the account's still on its way. Titles are minted beside the rest and never hold them up. */
 	function open(account) {
-		return Object.values(payments).find((p) => p.account === account && p.kind !== 'title' && onItsWay(p));
+		return Object.values(payments).find((p) => p.account === account && BLOCKING.has(p.kind) && onItsWay(p));
 	}
 
 	/** The NFTs for rare finds that are out on the chain (minted, not brought back in), by token id. */
@@ -293,7 +309,114 @@ export function createBank(options) {
 		finish(p, await chain.waitForReceipt(sent.tx_hash));
 	}
 
-	const RUN = { withdraw: runWithdraw, deposit: runDeposit, item_out: runItemOut, item_in: runItemIn, title: runTitle };
+	async function runCharter(p) {
+		const sent = await chain.mintItem(p.to, p.token, itemMetadataHash(game, `Charter of ${p.civ}`, p.token), { id: p.id, onSigned: signed(p) });
+		p.tx_hash = sent.tx_hash;
+		p.state = 'submitted';
+		save();
+		finish(p, await chain.waitForReceipt(sent.tx_hash));
+	}
+
+	async function runChronicle(p) {
+		const sent = await chain.publish(p.text, { onSigned: signed(p) });
+		p.tx_hash = sent.tx_hash;
+		p.state = 'submitted';
+		save();
+		finish(p, await chain.waitForReceipt(sent.tx_hash));
+	}
+
+	/**
+	 * A .boing name, in three sends, each kept as it is signed, so that a
+	 * restart carries on from the step it was at: commit, then (once the
+	 * commit is old enough) register, then hand it to the leader.
+	 */
+	async function runName(p) {
+		p.steps = p.steps || {};
+		const stepDone = async (step) => {
+			const had = p.steps[step];
+			if (!had) {
+				return false;
+			}
+			const r = await chain.receipt(had.tx_hash);
+			if (r) {
+				if (!r.success) {
+					throw Object.assign(new Error(`the ${step} was refused: ${r.error || 'no reason given'}`), { refused: true });
+				}
+				return true;
+			}
+			try {
+				await chain.submit(had.signedHex);
+			} catch (err) {
+				if (!chain.isStaleNonce(err)) {
+					throw err;
+				}
+				// Its nonce went to something else: sign the step again.
+				delete p.steps[step];
+				save();
+				return false;
+			}
+			const late = await chain.waitForReceipt(had.tx_hash);
+			if (!late.success) {
+				throw Object.assign(new Error(`the ${step} was refused: ${late.error || 'no reason given'}`), { refused: true });
+			}
+			return true;
+		};
+		const keep = (step) => (s) => {
+			p.steps[step] = { signedHex: s.signedHex, tx_hash: s.tx_hash };
+			p.signedHex = s.signedHex;
+			p.tx_hash = s.tx_hash;
+			save();
+		};
+		try {
+			if (!p.salt) {
+				const info = await chain.nameInfo(p.name);
+				if (!info.valid || !info.available) {
+					return fail(p, info.valid ? `${p.name}.boing is taken` : `${p.name}.boing cannot be a name: ${info.error || 'not allowed'}`);
+				}
+				p.salt = '0x' + randomBytes(32).toString('hex');
+				p.minAge = info.minAge;
+				p.step = 'commit';
+				save();
+			}
+			const salt = hexToBytes(p.salt);
+			if (!(await stepDone('commit'))) {
+				await chain.nameCommit(p.name, salt, { onSigned: keep('commit') });
+			}
+			if (!p.committedAt) {
+				p.committedAt = await chain.chainHeight();
+				p.step = 'register';
+				p.state = 'submitted';
+				save();
+			}
+			const waitUntil = now() + NAME_WAIT_MS;
+			while ((await chain.chainHeight()) < p.committedAt + p.minAge) {
+				if (now() > waitUntil) {
+					throw new Error('the commit has not grown old enough yet');
+				}
+				await sleep(2000);
+			}
+			if (!(await stepDone('register'))) {
+				await chain.nameRegister(p.name, salt, p.to, { onSigned: keep('register') });
+			}
+			p.step = 'transfer';
+			save();
+			if (!(await stepDone('transfer'))) {
+				await chain.nameTransfer(p.name, p.to, { onSigned: keep('transfer') });
+			}
+			p.step = 'done';
+			finish(p, { success: true, block_height: await chain.chainHeight() });
+		} catch (err) {
+			if (err?.refused || !p.salt) {
+				return fail(p, String(err.message).slice(0, 200));
+			}
+			// Part way: looked at again later, from the step it was at.
+			p.state = 'submitted';
+			p.note = String(err?.message ?? err).slice(0, 200);
+			save();
+		}
+	}
+
+	const RUN = { withdraw: runWithdraw, deposit: runDeposit, item_out: runItemOut, item_in: runItemIn, title: runTitle, charter: runCharter, chronicle: runChronicle, name: runName };
 
 	/** Work a payment through to the chain, once at a time. */
 	async function run(p) {
@@ -302,7 +425,9 @@ export function createBank(options) {
 		}
 		running.add(p.id);
 		try {
-			if (p.state === 'pending' && !p.signedHex) {
+			if (p.kind === 'name') {
+				await runName(p);
+			} else if (p.state === 'pending' && !p.signedHex) {
 				await RUN[p.kind](p);
 			} else {
 				await settle(p);
@@ -420,7 +545,7 @@ export function createBank(options) {
 			const account = String(body?.account ?? '');
 			const item = String(body?.item ?? '');
 			const to = String(body?.to ?? '').toLowerCase();
-			if (!ID.test(id) || !account || account.length > 64 || !item || item.length > 40 || !ADDRESS.test(to)) {
+			if (!ID.test(id) || !account || account.length > 64 || !item || item.length > 80 || !ADDRESS.test(to)) {
 				return [400, { error: 'id, account, to and item are needed' }];
 			}
 			if (payments[id]) {
@@ -497,6 +622,83 @@ export function createBank(options) {
 			return [200, view(p)];
 		},
 
+		/** `POST /api/charter {id, account, to, civ}`: a civilization's charter, once for each civilization. */
+		charter(body) {
+			if (!chain.items) {
+				return [404, { error: 'charters are not kept on BOING here' }];
+			}
+			const id = String(body?.id ?? '');
+			const account = String(body?.account ?? '');
+			const civ = String(body?.civ ?? '').slice(0, 60);
+			const to = String(body?.to ?? '').toLowerCase();
+			if (!ID.test(id) || !account || account.length > 64 || !civ || !ADDRESS.test(to)) {
+				return [400, { error: 'id, account, to and civ are needed' }];
+			}
+			if (payments[id]) {
+				return [200, view(payments[id])];
+			}
+			const had = Object.values(payments).find((q) => q.kind === 'charter' && q.civ === civ && q.state !== 'failed');
+			if (had) {
+				return [200, view(had)];
+			}
+			const p = { id, kind: 'charter', account, to, civ, token: '0x' + randomBytes(32).toString('hex'), state: 'pending', at: now() };
+			payments[id] = p;
+			save();
+			run(p);
+			return [200, view(p)];
+		},
+
+		/** `POST /api/chronicle {id, title, text}`: a season's history, published for good. */
+		chronicle(body) {
+			if (!chain.publish) {
+				return [404, { error: 'chronicles are not published here' }];
+			}
+			const id = String(body?.id ?? '');
+			const title = String(body?.title ?? '').slice(0, 120);
+			const text = String(body?.text ?? '');
+			if (!ID.test(id) || !title || !text || text.length > 60000) {
+				return [400, { error: 'id, title and text (up to 60,000 characters) are needed' }];
+			}
+			if (payments[id]) {
+				return [200, view(payments[id])];
+			}
+			const data = new TextEncoder().encode(text);
+			const blob = '0x' + Buffer.from(blake3(data)).toString('hex');
+			const p = { id, kind: 'chronicle', account: '', title, text, blob, uri: `boing://blob/${blob}`, state: 'pending', at: now() };
+			payments[id] = p;
+			save();
+			run(p);
+			return [200, view(p)];
+		},
+
+		/** `POST /api/name {id, account, name, to}`: claim name.boing for `to`. */
+		name(body) {
+			if (!chain.nameCommit) {
+				return [404, { error: 'names are not claimed here' }];
+			}
+			const id = String(body?.id ?? '');
+			const account = String(body?.account ?? '');
+			const to = String(body?.to ?? '').toLowerCase();
+			const checked = normalizeBoingName(String(body?.name ?? ''));
+			if (!ID.test(id) || !account || account.length > 64 || !ADDRESS.test(to)) {
+				return [400, { error: 'id, account, name and to are needed' }];
+			}
+			if (!checked.ok) {
+				return [400, { error: checked.error, words: `That cannot be a .boing name: ${checked.error}` }];
+			}
+			if (payments[id]) {
+				return [200, view(payments[id])];
+			}
+			if (Object.values(payments).some((q) => q.kind === 'name' && q.name === checked.label && q.state !== 'failed')) {
+				return [409, { error: 'taken', words: `${checked.label}.boing is claimed already.` }];
+			}
+			const p = { id, kind: 'name', account, to, name: checked.label, state: 'pending', at: now() };
+			payments[id] = p;
+			save();
+			run(p);
+			return [200, view(p)];
+		},
+
 		/** `GET /api/items/ADDRESS`: this world's rare finds the address holds, as [{token, item}]. */
 		async itemsOf(address) {
 			const out = itemsOut();
@@ -511,7 +713,7 @@ export function createBank(options) {
 
 		/** What this sidecar can put on the chain. */
 		kinds() {
-			return { coins: !!chain.token, items: !!chain.items, titles: !!chain.titles };
+			return { coins: !!chain.token, items: !!chain.items, titles: !!chain.titles, chronicles: !!chain.publish, names: !!chain.nameCommit };
 		},
 
 		/** `GET /api/payment/ID`. Gives [status, body]; 404 if there was never such a payment. */

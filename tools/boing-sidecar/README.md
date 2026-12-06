@@ -104,6 +104,15 @@ Payments, the same way as coins:
 - `GET /api/items/ADDRESS`: `{items: [{token, item}]}`, this world's finds the address holds. It reads each find out on the chain, so it gets slower as more go out.
 - `GET /api/bank` also says `items` and `titles`.
 
+## Charters, deeds, names and chronicles
+
+- `POST /api/charter {id, account, to, civ}`: mints a civilization's charter, an NFT in the rare finds' collection, to `to`, once for each civilization. It is not listed by `/api/items` and never comes into the game.
+- House deeds are rare finds as far as the sidecar is concerned: `POST /api/item/out` with an `item` that begins `Deed ` (up to 80 characters). The game keeps which pieces a deed is for, and moves them to whoever brings it in.
+- `POST /api/chronicle {id, title, text}`: publishes `text` (Markdown, up to 60,000 characters) as a media blob kept forever. The payment says its `blob` id and `uri` (`boing://blob/0x...`) at once. Blobs are testnet only for now.
+- `POST /api/name {id, account, name, to}`: claims `name.boing` (normalized: a-z, 0-9 and hyphens, 3 to 32) for a year: a commit, a register once the commit is `commit_min_age` blocks old, and a transfer to `to`. Each step is kept as it is signed, so a restart carries on from the step it was at. Its `step` says where it is. 409 if this sidecar has claimed that name already; `failed` if the chain says it is taken. The rent (1 BOING a year for 6 letters or more, up to 10 for 3) is burned from the scribe. Names are testnet only for now.
+
+**The scribe.** Chronicles and names are not sends the payout queue makes, so they come from a second key, worked out from the treasury key (BLAKE3 of it and a fixed phrase): nothing more to keep safe. Its sends go one at a time. Before each, the treasury tops it up with enough BOING for the fee or the rent. Its address is printed when the sidecar starts.
+
 ## How a link works
 
 1. The game server asks for a challenge: `POST /api/challenge {character, label}` gives a code and a link (`/link/CODE`).
