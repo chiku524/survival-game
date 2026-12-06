@@ -37,6 +37,11 @@
 // Everything under /api needs the shared token: `Authorization: Bearer TOKEN`.
 // The /link pages are for players and need nothing.
 //
+// One sidecar serves every official world (worlds.mjs): the one that holds
+// the treasury, since only one thing may sign with its key. Each other world's
+// game server has a token of its own, listed in the worlds file, and its
+// accounts, wallets and payments are kept apart from every other world's.
+//
 // Settings, from the environment:
 //   BOING_SIDECAR_TOKEN   the shared token (required)
 //   BOING_SIDECAR_PORT    port to listen on (8787)
@@ -55,6 +60,8 @@
 //   BOING_DAILY_LIMIT     most coins an account takes out in a day (5000)
 //   BOING_ITEMS_NFT       the rare finds' NFT collection (none: they stay in the game)
 //   BOING_TITLES          the titles' soulbound items contract (none: titles stay in the game)
+//   BOING_WORLDS_FILE     the other official worlds and their tokens (worlds.json,
+//                         beside this; none there: only the home world)
 
 import http from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -67,6 +74,7 @@ import { createClient, formatBoing, hexToBytes } from '@boing-network/boing-sdk'
 import { createWalletStore } from './wallets.mjs';
 import { createBank, SETTLE_MS } from './bank.mjs';
 import { createChain } from './chain.mjs';
+import { createWorlds, readWorldsFile, scoped, HOME } from './worlds.mjs';
 
 /** How long a player has to sign, from when the game asked. */
 export const CHALLENGE_MS = 10 * 60 * 1000;
@@ -131,13 +139,15 @@ function sameToken(given, token) {
  *   wallets    the game wallets (createWalletStore), or none
  *   bank       coins in and out (createBank), or none
  *   coinsOf    async (address) => coins (token units) held, as a bigint, or none
+ *   worlds     the other official worlds (worlds.mjs), each with its own
+ *              token; none: only the home world, whose token is `token`
  *   now        () => milliseconds, for tests
  */
 export function createSidecar(options) {
 	if (!options.token || options.token.length < 16) {
 		throw new Error('BOING_SIDECAR_TOKEN must be set, 16 characters or more');
 	}
-	const token = options.token;
+	const worlds = options.worlds || createWorlds({ homeToken: options.token });
 	const publicUrl = (options.publicUrl || 'http://localhost:8787').replace(/\/+$/, '');
 	const game = options.game || 'Survival Game';
 	const now = options.now || Date.now;
@@ -176,11 +186,31 @@ export function createSidecar(options) {
 		return code;
 	}
 
+	/** The world a token is for, or null. Every world's token is checked, so how long this takes says nothing about which. */
+	function worldOf(given) {
+		let found = null;
+		for (const [t, name] of worlds.tokens()) {
+			if (sameToken(given, t) && found === null) {
+				found = name;
+			}
+		}
+		return found;
+	}
+
+	/** The game's name as a world's players see it: "Survival Game (The North)". */
+	function gameIn(world) {
+		return world === HOME ? game : `${game} (${worlds.label(world)})`;
+	}
+
 	async function api(req, res, url) {
 		const auth = req.headers.authorization || '';
-		if (!sameToken(auth.replace(/^Bearer\s+/i, ''), token)) {
+		const world = worldOf(auth.replace(/^Bearer\s+/i, ''));
+		if (world === null) {
 			return send(res, 401, { error: 'unauthorized' });
 		}
+		// What a world's game server sends is that world's: its accounts and
+		// payments are kept apart from every other world's.
+		const readBody = async (most) => ({ ...(await readJson(req, most)), world });
 		if (req.method === 'POST' && url.pathname === '/api/challenge') {
 			const body = await readJson(req);
 			const character = String(body?.character ?? '').slice(0, 64);
@@ -190,14 +220,14 @@ export function createSidecar(options) {
 			}
 			tidy();
 			const code = freshCode();
-			challenges.set(code, { character, label, nonce: randomBytes(16).toString('hex'), made: now(), tries: 0 });
+			challenges.set(code, { world, character, label, nonce: randomBytes(16).toString('hex'), made: now(), tries: 0 });
 			return send(res, 200, { code, url: `${publicUrl}/link/${code}`, seconds: CHALLENGE_MS / 1000 });
 		}
 		let m = url.pathname.match(/^\/api\/link\/([A-Z2-9]{8})$/);
 		if (req.method === 'GET' && m) {
 			tidy();
 			const c = challenges.get(m[1]);
-			if (!c) {
+			if (!c || c.world !== world) {
 				return send(res, 200, { state: 'gone' });
 			}
 			if (!c.linked) {
@@ -212,10 +242,11 @@ export function createSidecar(options) {
 				return send(res, 404, { error: 'this service keeps no game wallets' });
 			}
 			const body = await readJson(req);
-			const account = String(body?.account ?? '');
-			if (!account || account.length > 64) {
+			const raw = String(body?.account ?? '');
+			if (!raw || raw.length > 64) {
 				return send(res, 400, { error: 'account is needed' });
 			}
+			const account = scoped(world, raw);
 			if (url.pathname === '/api/wallet') {
 				return send(res, 200, await wallets.make(account));
 			}
@@ -249,13 +280,21 @@ export function createSidecar(options) {
 		}
 		if (req.method === 'GET' && url.pathname === '/api/bank') {
 			const account = String(url.searchParams.get('account') || '');
-			return send(res, 200, bank ? { ...bank.kinds(), left: account ? bank.leftToday(account) : null } : { coins: false, items: false, titles: false, chronicles: false, names: false });
+			const said = bank ? { ...bank.kinds(), left: account ? bank.leftToday(account, world) : null } : { coins: false, items: false, titles: false, chronicles: false, names: false };
+			return send(res, 200, { ...said, world: world === HOME ? '' : worlds.label(world) });
+		}
+		if (req.method === 'GET' && url.pathname === '/api/worlds') {
+			// Only the home world's game server (whoever runs the treasury) sees every world.
+			if (world !== HOME) {
+				return send(res, 403, { error: 'only the home world sees every world' });
+			}
+			return send(res, 200, { worlds: bank ? bank.worldsToday() : {} });
 		}
 		if (req.method === 'POST' && (url.pathname === '/api/withdraw' || url.pathname === '/api/deposit')) {
 			if (!bank) {
 				return send(res, 404, { error: 'coins do not move here' });
 			}
-			const body = await readJson(req);
+			const body = await readBody();
 			const [status, said] = url.pathname === '/api/withdraw' ? bank.withdraw(body) : bank.deposit(body);
 			return send(res, status, said);
 		}
@@ -265,7 +304,7 @@ export function createSidecar(options) {
 				return send(res, 404, { error: 'nothing goes on the chain here' });
 			}
 			// A season's chronicle is longer than anything else sent here.
-			const [status, said] = bank[kinds[url.pathname]](await readJson(req, url.pathname === '/api/chronicle' ? 256 * 1024 : 4096));
+			const [status, said] = bank[kinds[url.pathname]](await readBody(url.pathname === '/api/chronicle' ? 256 * 1024 : 4096));
 			return send(res, status, said);
 		}
 		m = url.pathname.match(/^\/api\/items\/(0x[0-9a-fA-F]{64})$/);
@@ -274,7 +313,7 @@ export function createSidecar(options) {
 				return send(res, 200, { items: [] });
 			}
 			try {
-				return send(res, 200, { items: await bank.itemsOf(m[1].toLowerCase()) });
+				return send(res, 200, { items: await bank.itemsOf(m[1].toLowerCase(), world) });
 			} catch (err) {
 				return send(res, 502, { error: 'the BOING node did not answer', detail: String(err?.message ?? err).slice(0, 200) });
 			}
@@ -284,7 +323,7 @@ export function createSidecar(options) {
 			if (!bank) {
 				return send(res, 404, { error: 'coins do not move here' });
 			}
-			const [status, said] = bank.payment(m[1]);
+			const [status, said] = bank.payment(m[1], world);
 			return send(res, status, said);
 		}
 		return send(res, 404, { error: 'not found' });
@@ -299,7 +338,7 @@ export function createSidecar(options) {
 		tidy();
 		const c = CODE.test(code) ? challenges.get(code) : undefined;
 		if (req.method === 'GET' && !m[2]) {
-			return page(res, c ? 200 : 404, c ? linkPage(c.label, game) : gonePage('Links last ten minutes and work once. Ask for a new one at the bank in the game.'));
+			return page(res, c ? 200 : 404, c ? linkPage(c.label, gameIn(c.world)) : gonePage('Links last ten minutes and work once. Ask for a new one at the bank in the game.'));
 		}
 		if (!c) {
 			return send(res, 410, { error: 'This link has run out. Ask for a new one at the bank.' });
@@ -312,13 +351,13 @@ export function createSidecar(options) {
 			if (!ADDRESS.test(address)) {
 				return send(res, 400, { error: 'That is not a BOING address.' });
 			}
-			return send(res, 200, { message: linkMessage(game, c.label, address, c.nonce) });
+			return send(res, 200, { message: linkMessage(gameIn(c.world), c.label, address, c.nonce) });
 		}
 		if (req.method === 'POST' && !m[2]) {
 			const body = await readJson(req);
 			const address = String(body?.address ?? '').toLowerCase();
 			const signature = String(body?.signature ?? '').toLowerCase();
-			const good = await verifySignIn(address, linkMessage(game, c.label, address, c.nonce), signature);
+			const good = await verifySignIn(address, linkMessage(gameIn(c.world), c.label, address, c.nonce), signature);
 			if (!good) {
 				c.tries += 1;
 				if (c.tries >= MOST_TRIES) {
@@ -530,6 +569,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
 	const port = Number(process.env.BOING_SIDECAR_PORT || 8787);
 	const host = process.env.BOING_SIDECAR_HOST || '0.0.0.0';
 	const client = createClient({ baseUrl: process.env.BOING_RPC_URL || 'https://testnet-rpc.boing.network/', maxRetries: 3 });
+	const worlds = createWorlds({
+		homeToken: process.env.BOING_SIDECAR_TOKEN || '',
+		list: readWorldsFile(process.env.BOING_WORLDS_FILE || path.join(HERE, 'worlds.json')),
+	});
 	const wallets = process.env.BOING_WALLET_SECRET ? createWalletStore({ secret: process.env.BOING_WALLET_SECRET, file: process.env.BOING_WALLET_FILE || path.join(HERE, 'wallets.json') }) : null;
 	let bank = null;
 	let chain = null;
@@ -541,6 +584,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
 			file: process.env.BOING_PAYMENT_FILE || path.join(HERE, 'payments.json'),
 			dailyLimit: process.env.BOING_DAILY_LIMIT || 5000,
 			game: process.env.BOING_GAME_NAME,
+			worlds,
 		});
 		// Payments a stop left on their way are seen through, and looked at again now and then.
 		bank.settleAll();
@@ -554,9 +598,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
 		coinsOf: chain ? (address) => chain.tokenBalance(address) : null,
 		wallets,
 		bank,
+		worlds,
 	});
 	http.createServer(handle).listen(port, host, () => {
 		console.log(`BOING sidecar listening on ${host}:${port}`);
+		const others = worlds.names().filter((name) => name !== HOME);
+		if (others.length > 0) {
+			console.log(`Other worlds: ${others.map((name) => `${name} (${worlds.label(name)}, up to ${worlds.cap(name)} coins out a day)`).join(', ')}`);
+		}
 		if (chain) {
 			console.log(`Coins move at the bank: token ${chain.token}, treasury ${chain.treasury}`);
 			console.log(`Rare finds and charters: ${chain.items || 'not on BOING'}. Titles: ${chain.titles || 'not on BOING'}. Scribe (chronicles and names): ${chain.scribe}`);

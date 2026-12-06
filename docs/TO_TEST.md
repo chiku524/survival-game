@@ -108,6 +108,14 @@ Checks added and passing:
   in through `_deed_in` directly. Chronicles waiting to go out are kept in
   memory only: a restart in between loses that season's.
 
+- **More worlds on one sidecar** (`tools/boing-sidecar/worlds.mjs`, `server.mjs`,
+  `bank.mjs`): `npm test` in `tools/boing-sidecar` covers a worlds file being
+  checked, each world's accounts, payment ids, titles, charters and link
+  challenges kept apart, the per-world daily cap, a rare find taken out in one
+  world and brought into another (a deed only in its own world), and `/api/worlds`. The game needs no change
+  for it, so the game's `boing` test is unchanged. Never tried with two real
+  game servers, nor on the BOING testnet.
+
 - **Rare finds as NFTs and titles as soulbound items** (`src/boing.gd`,
   `tools/boing-sidecar/bank.mjs`, `chain.mjs`, `deploy-collections.mjs`):
   `boing` covers a title earned and minted, and a Star Shard sent out and

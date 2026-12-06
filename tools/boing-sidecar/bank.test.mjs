@@ -8,6 +8,7 @@ import path from 'node:path';
 import { createBank, DAY_MS, MOST_GAS_A_DAY, TITLES } from './bank.mjs';
 import { createWalletStore } from './wallets.mjs';
 import { createSidecar } from './server.mjs';
+import { createWorlds } from './worlds.mjs';
 
 const TREASURY = '0x' + '77'.repeat(32);
 const PLAYER = '0x' + 'ab'.repeat(32);
@@ -379,7 +380,7 @@ test('the sidecar serves the bank to the game server', async () => {
 		return { status: res.status, body: await res.json() };
 	};
 	try {
-		assert.deepEqual((await api('/api/bank?account=acct')).body, { coins: true, items: true, titles: true, chronicles: true, names: true, left: 1000 });
+		assert.deepEqual((await api('/api/bank?account=acct')).body, { coins: true, items: true, titles: true, chronicles: true, names: true, left: 1000, world: '' });
 		const made = await api('/api/withdraw', { method: 'POST', body: JSON.stringify({ id: 'pay-00000001', account: 'acct', to: address, amount: 40 }) });
 		assert.equal(made.status, 200);
 		await s.bank.idle();
@@ -395,7 +396,7 @@ test('the sidecar serves the bank to the game server', async () => {
 	await new Promise((ok) => bare.listen(0, '127.0.0.1', ok));
 	try {
 		const res = await fetch(`http://127.0.0.1:${bare.address().port}/api/bank`, { headers: { authorization: `Bearer ${TOKEN}` } });
-		assert.deepEqual(await res.json(), { coins: false, items: false, titles: false, chronicles: false, names: false });
+		assert.deepEqual(await res.json(), { coins: false, items: false, titles: false, chronicles: false, names: false, world: '' });
 		const w = await fetch(`http://127.0.0.1:${bare.address().port}/api/withdraw`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}` }, body: '{}' });
 		assert.equal(w.status, 404);
 	} finally {
@@ -521,4 +522,137 @@ test('a name stopped part way carries on from its step, without committing again
 	await again.idle();
 	assert.equal(again.payment('name-0000001')[1].state, 'done');
 	assert.deepEqual(s.chain.scribeLog.map((l) => l[0]), ['commit', 'register', 'transfer']);
+});
+
+// More worlds: one sidecar and one treasury, each world with its own token.
+const NORTH = 'north-token-0123456789';
+const ISLES = 'isles-token-0123456789';
+const WORLDS = { north: { token: NORTH, label: 'The North', dailyCap: 1500 }, isles: { token: ISLES, label: 'The Isles' } };
+
+test('the worlds file is checked before anything starts', () => {
+	assert.throws(() => createWorlds({ homeToken: TOKEN, list: { North: { token: NORTH } } }), /lowercase/);
+	assert.throws(() => createWorlds({ homeToken: TOKEN, list: { north: { token: 'short' } } }), /16 characters/);
+	assert.throws(() => createWorlds({ homeToken: TOKEN, list: { north: { token: TOKEN } } }), /another world/);
+	assert.throws(() => createWorlds({ homeToken: TOKEN, list: { north: { token: NORTH, dailyCap: -1 } } }), /dailyCap/);
+	const worlds = createWorlds({ homeToken: TOKEN, list: WORLDS });
+	assert.deepEqual(worlds.names(), ['', 'north', 'isles']);
+	assert.equal(worlds.cap(''), null);
+	assert.equal(worlds.cap('isles'), 50_000);
+	assert.equal(worlds.label('north'), 'The North');
+});
+
+test('each world\'s accounts and payment ids are its own', async () => {
+	const s = setup();
+	const worlds = createWorlds({ homeToken: TOKEN, list: WORLDS });
+	const bank = s.make({ worlds });
+	// The same id and account in two worlds are two payments.
+	bank.withdraw({ id: 'pay-00000001', account: 'ada', to: PLAYER, amount: 600 });
+	bank.withdraw({ id: 'pay-00000001', account: 'ada', to: PLAYER, amount: 700, world: 'north' });
+	await bank.idle();
+	assert.equal(bank.payment('pay-00000001')[1].amount, 600);
+	assert.equal(bank.payment('pay-00000001', 'north')[1].amount, 700);
+	assert.equal(bank.payment('pay-00000001', 'isles')[0], 404);
+	assert.equal(s.chain.coins.get(PLAYER), 1300n);
+	// Each account has its own daily limit (1000 here).
+	assert.equal(bank.leftToday('ada'), 400);
+	assert.equal(bank.leftToday('ada', 'north'), 300);
+	assert.equal(bank.leftToday('ada', 'isles'), 1000);
+	// Titles are once for each account, so once in each world.
+	bank.title({ id: 'ttl-00000001', account: 'ada', to: PLAYER, title: 'founder' });
+	bank.title({ id: 'ttl-00000002', account: 'ada', to: PLAYER, title: 'founder', world: 'north' });
+	bank.title({ id: 'ttl-00000003', account: 'ada', to: PLAYER, title: 'founder', world: 'north' });
+	await bank.idle();
+	assert.equal(bank.all().filter((p) => p.kind === 'title').length, 2);
+	// Charters are once for each civilization in a world.
+	bank.charter({ id: 'chr-00000001', account: 'ada', to: PLAYER, civ: 'Rivermark' });
+	bank.charter({ id: 'chr-00000002', account: 'bo', to: PLAYER, civ: 'Rivermark', world: 'isles' });
+	await bank.idle();
+	assert.equal(bank.all().filter((p) => p.kind === 'charter' && p.state === 'done').length, 2);
+	// Another world's chronicle says which world it is of.
+	bank.chronicle({ id: 'season-0001', title: 'Spring of year 1', text: 'Snow melts.', world: 'north' });
+	await bank.idle();
+	assert.equal(bank.payment('season-0001', 'north')[1].title, 'The North: Spring of year 1');
+});
+
+test('a world\'s players together take out no more than its daily cap', async () => {
+	const s = setup();
+	const bank = s.make({ worlds: createWorlds({ homeToken: TOKEN, list: WORLDS }) });
+	bank.withdraw({ id: 'pay-00000001', account: 'ada', to: PLAYER, amount: 1000, world: 'north' });
+	await bank.idle();
+	// 1500 a day for the North: Bo has 1000 of their own, but the world has 500 left.
+	assert.equal(bank.leftToday('bo', 'north'), 500);
+	const [status, said] = bank.withdraw({ id: 'pay-00000002', account: 'bo', to: PLAYER, amount: 600, world: 'north' });
+	assert.equal(status, 409);
+	assert.equal(said.left, 500);
+	// The home world has no cap, and the Isles' is their own.
+	assert.equal(bank.withdraw({ id: 'pay-00000003', account: 'bo', to: PLAYER, amount: 600 })[0], 200);
+	assert.equal(bank.withdraw({ id: 'pay-00000004', account: 'bo', to: PLAYER, amount: 600, world: 'isles' })[0], 200);
+	await bank.idle();
+	assert.equal(bank.worldsToday().north.left, 500);
+	assert.equal(bank.worldsToday().isles.out_today, 600);
+	s.pass(DAY_MS);
+	assert.equal(bank.leftToday('bo', 'north'), 1000);
+});
+
+test('a rare find taken out in one world comes into another', async () => {
+	const s = setup();
+	const bank = s.make({ worlds: createWorlds({ homeToken: TOKEN, list: WORLDS }) });
+	const { address } = await s.wallets.make('isles:bo');
+	bank.itemOut({ id: 'out-00000001', account: 'ada', to: address, item: 'Star Shard' });
+	await bank.idle();
+	const token = bank.payment('out-00000001')[1].token;
+	s.chain.gas.set(address, 10n ** 17n);
+	const [status, said] = bank.itemIn({ id: 'in-000000001', account: 'bo', token, world: 'isles' });
+	assert.equal(status, 200, JSON.stringify(said));
+	await bank.idle();
+	assert.equal(bank.payment('in-000000001', 'isles')[1].state, 'done');
+	assert.equal(s.chain.nfts.get(token), TREASURY);
+	// A house deed is for pieces in its own world: it comes in only there, and is listed only there.
+	bank.itemOut({ id: 'out-00000002', account: 'ada', to: address, item: 'Deed of a house of 6 pieces' });
+	await bank.idle();
+	const deed = bank.payment('out-00000002')[1].token;
+	assert.deepEqual(await bank.itemsOf(address, 'isles'), []);
+	assert.deepEqual(await bank.itemsOf(address), [{ token: deed, item: 'Deed of a house of 6 pieces' }]);
+	const [no, why] = bank.itemIn({ id: 'in-000000002', account: 'bo', token: deed, world: 'isles' });
+	assert.equal(no, 404);
+	assert.match(why.error, /house deed/);
+});
+
+test('the sidecar tells each world\'s game server apart by its token', async () => {
+	const s = setup();
+	const worlds = createWorlds({ homeToken: TOKEN, list: WORLDS });
+	const bank = s.make({ worlds });
+	const handle = createSidecar({ token: TOKEN, game: 'Survival Game', balanceOf: async () => '0', wallets: s.wallets, bank, worlds });
+	const server = http.createServer(handle);
+	await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+	const base = `http://127.0.0.1:${server.address().port}`;
+	const api = async (token, p, init = {}) => {
+		const res = await fetch(base + p, { ...init, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' } });
+		return { status: res.status, body: await res.json() };
+	};
+	try {
+		assert.equal((await api('wrong-token-0123456789', '/api/bank')).status, 401);
+		assert.equal((await api(NORTH, '/api/bank?account=ada')).body.world, 'The North');
+		// Wallets: the North's "ada" is not the home world's.
+		const home = (await api(TOKEN, '/api/wallet', { method: 'POST', body: JSON.stringify({ account: 'ada' }) })).body.address;
+		const north = (await api(NORTH, '/api/wallet', { method: 'POST', body: JSON.stringify({ account: 'ada' }) })).body.address;
+		assert.notEqual(home, north);
+		assert.equal(s.wallets.addressOf('north:ada'), north);
+		// A world cannot name another in what it sends.
+		await api(NORTH, '/api/withdraw', { method: 'POST', body: JSON.stringify({ id: 'pay-00000001', account: 'ada', to: PLAYER, amount: 5, world: '' }) });
+		await bank.idle();
+		assert.equal((await api(NORTH, '/api/payment/pay-00000001')).body.state, 'done');
+		assert.equal((await api(TOKEN, '/api/payment/pay-00000001')).status, 404);
+		// A world's link challenge is its own, and its players sign for that world.
+		const made = (await api(NORTH, '/api/challenge', { method: 'POST', body: JSON.stringify({ character: 'k', label: 'Ada' }) })).body;
+		assert.equal((await api(TOKEN, `/api/link/${made.code}`)).body.state, 'gone');
+		assert.equal((await api(NORTH, `/api/link/${made.code}`)).body.state, 'waiting');
+		const words = await (await fetch(`${base}/link/${made.code}/message?address=${PLAYER}`)).json();
+		assert.match(words.message, /in Survival Game \(The North\)\n/);
+		// Only the home world sees every world.
+		assert.equal((await api(NORTH, '/api/worlds')).status, 403);
+		assert.equal((await api(TOKEN, '/api/worlds')).body.worlds.north.out_today, 5);
+	} finally {
+		server.close();
+	}
 });

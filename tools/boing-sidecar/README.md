@@ -41,6 +41,7 @@ BOING_SIDECAR_URL=http://127.0.0.1:8787 BOING_SIDECAR_TOKEN=a-long-random-secret
 | `BOING_DAILY_LIMIT` | `5000` | Most coins an account takes out in a day |
 | `BOING_ITEMS_NFT` | none | The rare finds' NFT collection, from `deploy-collections.mjs`. Without it finds stay in the game |
 | `BOING_TITLES` | none | The titles' soulbound items contract, from `deploy-collections.mjs`. Without it titles are not minted |
+| `BOING_WORLDS_FILE` | `worlds.json`, beside `server.mjs` | The other official worlds and their tokens (see "More worlds"). Without it, only the home world |
 
 Put it behind HTTPS for players (a reverse proxy, or a tunnel). The wallet runs on the player's own PC, so the link page must be reachable from there. Only `/link/...`, `/export/...` and `/sdk/...` need to be public. `/api/...` is for the game server and needs the token.
 
@@ -113,6 +114,29 @@ Payments, the same way as coins:
 
 **The scribe.** Chronicles and names are not sends the payout queue makes, so they come from a second key, worked out from the treasury key (BLAKE3 of it and a fixed phrase): nothing more to keep safe. Its sends go one at a time. Before each, the treasury tops it up with enough BOING for the fee or the rent. Its address is printed when the sidecar starts.
 
+## More worlds
+
+One sidecar serves every official world: the one that holds the treasury key. A key's transactions go out in nonce order, so two sidecars signing with the same treasury would hand out the same nonce twice and lose one of each pair of payments. Every world's game server talks to this one sidecar instead, each with a token of its own.
+
+- **The home world** uses `BOING_SIDECAR_TOKEN`, as before. Nothing about it changes.
+- **Each other world** is listed in `worlds.json` beside `server.mjs` (or `BOING_WORLDS_FILE`). Never commit it:
+
+  ```json
+  {
+    "north": { "token": "a long random token", "label": "The North", "dailyCap": 50000 },
+    "isles": { "token": "another one", "label": "The Isles" }
+  }
+  ```
+
+  A world's name is 1 to 24 lowercase letters, digits or hyphens; its token is at least 16 characters and no other world's. Start that world's game server with the sidecar's address and its own token (`--boing=https://sidecar.example.org --boing-token=...`). A bad file stops the sidecar at start.
+- **Kept apart.** A world's accounts, game wallets, payment ids, titles, charters and link challenges are its own: the North's `ada` is kept as `north:ada`, and its payment `pay-1` as `north/pay-1`. A world can only ask about its own. Whatever `world` a game server puts in what it sends is overwritten with the one its token is for.
+- **Players see which world.** The message a player signs says `in Survival Game (The North)`, and another world's chronicles and charters carry its label. `GET /api/bank` says `world` (empty for the home world).
+- **A daily cap for each world.** On top of each account's daily limit, all of a world's players together take out at most `dailyCap` coins a day (50,000 when the file gives none; the home world has none). A world server whose token leaks can lose no more than that.
+- **One chain for all.** Coins taken out in one world can be brought into another, and so can rare finds: they are the same token and the same collection. A house deed (an item that begins `Deed `) comes in only in the world it went out from, where its house is, and `GET /api/items/ADDRESS` lists another world's deeds for no one. .boing names are one list for every world.
+- **Watching them.** `GET /api/worlds`, with the home world's token only, gives each world's coins out today, what is left of its cap, and its payments still on their way.
+
+**Your own node.** The public RPC lets one address send 30 transactions a minute, and every world's payments now come from this one sidecar. If that gets tight, run a BOING node (see the docs' "Join testnet") and point `BOING_RPC_URL` at it.
+
 ## How a link works
 
 1. The game server asks for a challenge: `POST /api/challenge {character, label}` gives a code and a link (`/link/CODE`).
@@ -133,4 +157,4 @@ A challenge lasts ten minutes and is thrown away after five wrong signatures. `G
 
 ## Tests
 
-`npm test` runs `server.test.mjs` with a wallet made in the test, and `bank.test.mjs` with a stand-in for the chain; nothing reaches BOING. `e2e-sign.mjs` runs the service with such a wallet that signs every link at once, to try the game against it by hand (its first lines say how).
+`npm test` runs `server.test.mjs` with a wallet made in the test, and `bank.test.mjs` (worlds included) with a stand-in for the chain; nothing reaches BOING. `e2e-sign.mjs` runs the service with such a wallet that signs every link at once, to try the game against it by hand (its first lines say how).

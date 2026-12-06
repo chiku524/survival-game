@@ -772,6 +772,14 @@ The game coin can be a BOING token: a fixed supply, made once, all of it held by
 - **Chronicles.** When a season ends, everything the island's history wrote down in it, with the civilizations as they stand, is published as a media blob kept on BOING for good, and the history says at which `boing://blob/...` address. A season in which nothing was written down has none. Media blobs are on the testnet only for now.
 - **Turning it on.** Charters and deeds need `BOING_ITEMS_NFT`; names and chronicles need only the treasury key, from which the sidecar works out its scribe and keeps it topped up with BOING.
 
+### More worlds
+
+More than one official world can share the game coin, the rare finds and the treasury. Every world's server talks to the one BOING sidecar that holds the treasury, each with its own token (listed in the sidecar's `worlds.json`; see its [README](tools/boing-sidecar/README.md#more-worlds)).
+
+- **Each world's players are its own.** An account in one world is not the same-named account in another: its game wallet, titles and payments are separate. A player linking a wallet signs a message that names the world.
+- **What is on BOING goes anywhere.** Coins taken out in one world can be brought in at the bank of another, and so can rare finds. A house deed comes in only in the world its house is in.
+- **A cap for each world.** On top of each player's daily limit, each world other than the first can take out only so many coins a day in all (50,000 unless set).
+
 ## The list of worlds
 
 Worlds on the internet can be found from the start menu, without knowing an address, once somebody keeps a list. **Nobody keeps one for this game yet**, so until then the list is something you run yourself.

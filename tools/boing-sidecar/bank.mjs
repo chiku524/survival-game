@@ -50,6 +50,7 @@ import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { blake3 } from '@noble/hashes/blake3.js';
 import { normalizeBoingName, hexToBytes } from '@boing-network/boing-sdk';
+import { scoped, paymentKey } from './worlds.mjs';
 
 /** A day, for the daily limits. */
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -90,7 +91,13 @@ export function itemMetadataHash(game, item, tokenId) {
  *   gasDrip      BOING base units sent to a game wallet that has too little
  *                to pay for a deposit (0.01 BOING)
  *   gasLeast     a game wallet with less than this gets the drip (0.005 BOING)
+ *   worlds       the worlds (worlds.mjs), for each world's label and daily
+ *                cap; none: only the home world
  *   now          () => milliseconds, for tests
+ *
+ * Each call's body may carry `world` (the server sets it from the token the
+ * call came with; see worlds.mjs). An account and a payment id are the
+ * world's own: the same ones in two worlds are two different ones.
  */
 export function createBank(options) {
 	const chain = options.chain;
@@ -103,6 +110,7 @@ export function createBank(options) {
 	const game = options.game || 'Survival Game';
 	const log = options.log || ((...words) => console.log(...words));
 	const sleep = options.sleep || ((ms) => new Promise((ok) => setTimeout(ok, ms)));
+	const worlds = options.worlds || null;
 	// id -> payment
 	const payments = file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
 	// Payments being worked on in this process, so that one is never run twice at once.
@@ -137,6 +145,11 @@ export function createBank(options) {
 		return said;
 	}
 
+	/** A house deed is for pieces in the world it went out from, so it comes in only there. Any other find comes in anywhere. */
+	function comesIn(found, world) {
+		return !!found && (!found.item.startsWith('Deed ') || found.world === world);
+	}
+
 	function onItsWay(p) {
 		return p.state === 'pending' || p.state === 'submitted';
 	}
@@ -146,12 +159,12 @@ export function createBank(options) {
 		return Object.values(payments).find((p) => p.account === account && BLOCKING.has(p.kind) && onItsWay(p));
 	}
 
-	/** The NFTs for rare finds that are out on the chain (minted, not brought back in), by token id. */
+	/** The NFTs for rare finds that are out on the chain (minted, not brought back in), by token id: {item, world}. */
 	function itemsOut() {
 		const out = new Map();
 		for (const p of Object.values(payments)) {
 			if (p.kind === 'item_out' && p.state === 'done') {
-				out.set(p.token, p.item);
+				out.set(p.token, { item: p.item, world: p.world || '' });
 			}
 		}
 		for (const p of Object.values(payments)) {
@@ -173,7 +186,35 @@ export function createBank(options) {
 		return sum;
 	}
 
+	/** Coins all of a world's players have withdrawn in the last day, counting any still on the way. */
+	function worldOutToday(world) {
+		let sum = 0;
+		for (const p of Object.values(payments)) {
+			if (p.kind === 'withdraw' && (p.world || '') === world && p.state !== 'failed' && now() - p.at < DAY_MS) {
+				sum += Number(p.amount);
+			}
+		}
+		return sum;
+	}
+
+	/** Coins an account can still withdraw today: its own limit, and its world's cap. */
+	function left(world, account) {
+		let most = dailyLimit - withdrawnToday(account);
+		const cap = worlds ? worlds.cap(world) : null;
+		if (cap !== null) {
+			most = Math.min(most, cap - worldOutToday(world));
+		}
+		return Math.max(0, most);
+	}
+
+	/** The world a call is for, and what it calls its payment and account, as kept here. */
+	function where(body) {
+		const world = String(body?.world ?? '');
+		return { world, key: (id) => paymentKey(world, id), who: (account) => scoped(world, account) };
+	}
+
 	function check(body) {
+		const { world, key, who } = where(body);
 		const id = String(body?.id ?? '');
 		const account = String(body?.account ?? '');
 		const amount = Number(body?.amount);
@@ -186,7 +227,7 @@ export function createBank(options) {
 		if (!Number.isInteger(amount) || amount < 1 || amount > MOST_AT_ONCE) {
 			return { error: `amount is a whole number of coins, 1 to ${MOST_AT_ONCE}` };
 		}
-		return { id, account, amount };
+		return { id, key: key(id), world, account: who(account), amount };
 	}
 
 	function fail(p, why) {
@@ -310,7 +351,9 @@ export function createBank(options) {
 	}
 
 	async function runCharter(p) {
-		const sent = await chain.mintItem(p.to, p.token, itemMetadataHash(game, `Charter of ${p.civ}`, p.token), { id: p.id, onSigned: signed(p) });
+		const label = p.world && worlds ? worlds.label(p.world) : '';
+		const what = label ? `Charter of ${p.civ}, in ${label}` : `Charter of ${p.civ}`;
+		const sent = await chain.mintItem(p.to, p.token, itemMetadataHash(game, what, p.token), { id: p.id, onSigned: signed(p) });
 		p.tx_hash = sent.tx_hash;
 		p.state = 'submitted';
 		save();
@@ -420,10 +463,11 @@ export function createBank(options) {
 
 	/** Work a payment through to the chain, once at a time. */
 	async function run(p) {
-		if (running.has(p.id)) {
+		const k = p.key || p.id;
+		if (running.has(k)) {
 			return;
 		}
-		running.add(p.id);
+		running.add(k);
 		try {
 			if (p.kind === 'name') {
 				await runName(p);
@@ -445,7 +489,7 @@ export function createBank(options) {
 				fail(p, why);
 			}
 		} finally {
-			running.delete(p.id);
+			running.delete(k);
 		}
 	}
 
@@ -493,8 +537,8 @@ export function createBank(options) {
 			if (got.error) {
 				return [400, { error: got.error }];
 			}
-			if (payments[got.id]) {
-				return [200, view(payments[got.id])];
+			if (payments[got.key]) {
+				return [200, view(payments[got.key])];
 			}
 			const to = String(body?.to ?? '').toLowerCase();
 			if (!ADDRESS.test(to)) {
@@ -503,12 +547,12 @@ export function createBank(options) {
 			if (open(got.account)) {
 				return [409, { error: 'busy', words: 'A payment of yours is still on its way. Wait for it first.' }];
 			}
-			const left = dailyLimit - withdrawnToday(got.account);
-			if (got.amount > left) {
-				return [409, { error: 'limit', left: Math.max(0, left), words: `You can take out ${Math.max(0, left)} more coins today.` }];
+			const most = left(got.world, got.account);
+			if (got.amount > most) {
+				return [409, { error: 'limit', left: most, words: `You can take out ${most} more coins today.` }];
 			}
-			const p = { id: got.id, kind: 'withdraw', account: got.account, to, amount: String(got.amount), state: 'pending', at: now() };
-			payments[p.id] = p;
+			const p = { id: got.id, key: got.key, world: got.world, kind: 'withdraw', account: got.account, to, amount: String(got.amount), state: 'pending', at: now() };
+			payments[p.key] = p;
 			save();
 			run(p);
 			return [200, view(p)];
@@ -520,8 +564,8 @@ export function createBank(options) {
 			if (got.error) {
 				return [400, { error: got.error }];
 			}
-			if (payments[got.id]) {
-				return [200, view(payments[got.id])];
+			if (payments[got.key]) {
+				return [200, view(payments[got.key])];
 			}
 			if (!wallets?.addressOf(got.account)) {
 				return [404, { error: 'that account has no game wallet' }];
@@ -529,8 +573,8 @@ export function createBank(options) {
 			if (open(got.account)) {
 				return [409, { error: 'busy', words: 'A payment of yours is still on its way. Wait for it first.' }];
 			}
-			const p = { id: got.id, kind: 'deposit', account: got.account, from: wallets.addressOf(got.account), amount: String(got.amount), state: 'pending', at: now() };
-			payments[p.id] = p;
+			const p = { id: got.id, key: got.key, world: got.world, kind: 'deposit', account: got.account, from: wallets.addressOf(got.account), amount: String(got.amount), state: 'pending', at: now() };
+			payments[p.key] = p;
 			save();
 			run(p);
 			return [200, view(p)];
@@ -541,21 +585,23 @@ export function createBank(options) {
 			if (!chain.items) {
 				return [404, { error: 'rare finds do not go out here' }];
 			}
+			const { world, key, who } = where(body);
 			const id = String(body?.id ?? '');
-			const account = String(body?.account ?? '');
+			const raw = String(body?.account ?? '');
+			const account = who(raw);
 			const item = String(body?.item ?? '');
 			const to = String(body?.to ?? '').toLowerCase();
-			if (!ID.test(id) || !account || account.length > 64 || !item || item.length > 80 || !ADDRESS.test(to)) {
+			if (!ID.test(id) || !raw || raw.length > 64 || !item || item.length > 80 || !ADDRESS.test(to)) {
 				return [400, { error: 'id, account, to and item are needed' }];
 			}
-			if (payments[id]) {
-				return [200, view(payments[id])];
+			if (payments[key(id)]) {
+				return [200, view(payments[key(id)])];
 			}
 			if (open(account)) {
 				return [409, { error: 'busy', words: 'Something of yours is still on its way. Wait for it first.' }];
 			}
-			const p = { id, kind: 'item_out', account, to, item, token: '0x' + randomBytes(32).toString('hex'), state: 'pending', at: now() };
-			payments[id] = p;
+			const p = { id, key: key(id), world, kind: 'item_out', account, to, item, token: '0x' + randomBytes(32).toString('hex'), state: 'pending', at: now() };
+			payments[p.key] = p;
 			save();
 			run(p);
 			return [200, view(p)];
@@ -566,19 +612,25 @@ export function createBank(options) {
 			if (!chain.items) {
 				return [404, { error: 'rare finds do not go out here' }];
 			}
+			const { world, key, who } = where(body);
 			const id = String(body?.id ?? '');
-			const account = String(body?.account ?? '');
+			const raw = String(body?.account ?? '');
+			const account = who(raw);
 			const token = String(body?.token ?? '').toLowerCase();
-			if (!ID.test(id) || !account || account.length > 64 || !TOKEN_ID.test(token)) {
+			if (!ID.test(id) || !raw || raw.length > 64 || !TOKEN_ID.test(token)) {
 				return [400, { error: 'id, account and token are needed' }];
 			}
-			if (payments[id]) {
-				return [200, view(payments[id])];
+			if (payments[key(id)]) {
+				return [200, view(payments[key(id)])];
 			}
-			const item = itemsOut().get(token);
-			if (!item) {
-				return [404, { error: 'not one of this world\'s rare finds, or it is back in already' }];
+			const found = itemsOut().get(token);
+			if (!found) {
+				return [404, { error: 'not one of the game\'s rare finds, or it is back in already' }];
 			}
+			if (!comesIn(found, world)) {
+				return [404, { error: 'a house deed comes in only in the world its house is in' }];
+			}
+			const item = found.item;
 			if (!wallets?.addressOf(account)) {
 				return [404, { error: 'that account has no game wallet' }];
 			}
@@ -588,8 +640,8 @@ export function createBank(options) {
 			if (Object.values(payments).some((q) => q.kind === 'item_in' && q.token === token && onItsWay(q))) {
 				return [409, { error: 'busy', words: 'It is on its way in already.' }];
 			}
-			const p = { id, kind: 'item_in', account, token, item, state: 'pending', at: now() };
-			payments[id] = p;
+			const p = { id, key: key(id), world, kind: 'item_in', account, token, item, state: 'pending', at: now() };
+			payments[p.key] = p;
 			save();
 			run(p);
 			return [200, view(p)];
@@ -600,23 +652,25 @@ export function createBank(options) {
 			if (!chain.titles) {
 				return [404, { error: 'titles are not kept on BOING here' }];
 			}
+			const { world, key, who } = where(body);
 			const id = String(body?.id ?? '');
-			const account = String(body?.account ?? '');
+			const raw = String(body?.account ?? '');
+			const account = who(raw);
 			const title = String(body?.title ?? '');
 			const to = String(body?.to ?? '').toLowerCase();
-			if (!ID.test(id) || !account || account.length > 64 || !TITLES[title] || !ADDRESS.test(to)) {
+			if (!ID.test(id) || !raw || raw.length > 64 || !TITLES[title] || !ADDRESS.test(to)) {
 				return [400, { error: `id, account, to and title (${Object.keys(TITLES).join(', ')}) are needed` }];
 			}
-			if (payments[id]) {
-				return [200, view(payments[id])];
+			if (payments[key(id)]) {
+				return [200, view(payments[key(id)])];
 			}
 			// Once for each account and title: asked again, the one there is.
 			const had = Object.values(payments).find((q) => q.kind === 'title' && q.account === account && q.title === title && q.state !== 'failed');
 			if (had) {
 				return [200, view(had)];
 			}
-			const p = { id, kind: 'title', account, to, title, state: 'pending', at: now() };
-			payments[id] = p;
+			const p = { id, key: key(id), world, kind: 'title', account, to, title, state: 'pending', at: now() };
+			payments[p.key] = p;
 			save();
 			run(p);
 			return [200, view(p)];
@@ -627,22 +681,24 @@ export function createBank(options) {
 			if (!chain.items) {
 				return [404, { error: 'charters are not kept on BOING here' }];
 			}
+			const { world, key, who } = where(body);
 			const id = String(body?.id ?? '');
-			const account = String(body?.account ?? '');
+			const raw = String(body?.account ?? '');
+			const account = who(raw);
 			const civ = String(body?.civ ?? '').slice(0, 60);
 			const to = String(body?.to ?? '').toLowerCase();
-			if (!ID.test(id) || !account || account.length > 64 || !civ || !ADDRESS.test(to)) {
+			if (!ID.test(id) || !raw || raw.length > 64 || !civ || !ADDRESS.test(to)) {
 				return [400, { error: 'id, account, to and civ are needed' }];
 			}
-			if (payments[id]) {
-				return [200, view(payments[id])];
+			if (payments[key(id)]) {
+				return [200, view(payments[key(id)])];
 			}
-			const had = Object.values(payments).find((q) => q.kind === 'charter' && q.civ === civ && q.state !== 'failed');
+			const had = Object.values(payments).find((q) => q.kind === 'charter' && (q.world || '') === world && q.civ === civ && q.state !== 'failed');
 			if (had) {
 				return [200, view(had)];
 			}
-			const p = { id, kind: 'charter', account, to, civ, token: '0x' + randomBytes(32).toString('hex'), state: 'pending', at: now() };
-			payments[id] = p;
+			const p = { id, key: key(id), world, kind: 'charter', account, to, civ, token: '0x' + randomBytes(32).toString('hex'), state: 'pending', at: now() };
+			payments[p.key] = p;
 			save();
 			run(p);
 			return [200, view(p)];
@@ -653,19 +709,22 @@ export function createBank(options) {
 			if (!chain.publish) {
 				return [404, { error: 'chronicles are not published here' }];
 			}
+			const { world, key, who } = where(body);
 			const id = String(body?.id ?? '');
-			const title = String(body?.title ?? '').slice(0, 120);
+			// Another world's chronicles say which world they are of.
+			const label = world && worlds ? worlds.label(world) : '';
+			const title = (label ? `${label}: ` : '') + String(body?.title ?? '').slice(0, 120);
 			const text = String(body?.text ?? '');
-			if (!ID.test(id) || !title || !text || text.length > 60000) {
+			if (!ID.test(id) || !String(body?.title ?? '') || !text || text.length > 60000) {
 				return [400, { error: 'id, title and text (up to 60,000 characters) are needed' }];
 			}
-			if (payments[id]) {
-				return [200, view(payments[id])];
+			if (payments[key(id)]) {
+				return [200, view(payments[key(id)])];
 			}
 			const data = new TextEncoder().encode(text);
 			const blob = '0x' + Buffer.from(blake3(data)).toString('hex');
-			const p = { id, kind: 'chronicle', account: '', title, text, blob, uri: `boing://blob/${blob}`, state: 'pending', at: now() };
-			payments[id] = p;
+			const p = { id, key: key(id), world, kind: 'chronicle', account: '', title, text, blob, uri: `boing://blob/${blob}`, state: 'pending', at: now() };
+			payments[p.key] = p;
 			save();
 			run(p);
 			return [200, view(p)];
@@ -676,36 +735,38 @@ export function createBank(options) {
 			if (!chain.nameCommit) {
 				return [404, { error: 'names are not claimed here' }];
 			}
+			const { world, key, who } = where(body);
 			const id = String(body?.id ?? '');
-			const account = String(body?.account ?? '');
+			const raw = String(body?.account ?? '');
+			const account = who(raw);
 			const to = String(body?.to ?? '').toLowerCase();
 			const checked = normalizeBoingName(String(body?.name ?? ''));
-			if (!ID.test(id) || !account || account.length > 64 || !ADDRESS.test(to)) {
+			if (!ID.test(id) || !raw || raw.length > 64 || !ADDRESS.test(to)) {
 				return [400, { error: 'id, account, name and to are needed' }];
 			}
 			if (!checked.ok) {
 				return [400, { error: checked.error, words: `That cannot be a .boing name: ${checked.error}` }];
 			}
-			if (payments[id]) {
-				return [200, view(payments[id])];
+			if (payments[key(id)]) {
+				return [200, view(payments[key(id)])];
 			}
 			if (Object.values(payments).some((q) => q.kind === 'name' && q.name === checked.label && q.state !== 'failed')) {
 				return [409, { error: 'taken', words: `${checked.label}.boing is claimed already.` }];
 			}
-			const p = { id, kind: 'name', account, to, name: checked.label, state: 'pending', at: now() };
-			payments[id] = p;
+			const p = { id, key: key(id), world, kind: 'name', account, to, name: checked.label, state: 'pending', at: now() };
+			payments[p.key] = p;
 			save();
 			run(p);
 			return [200, view(p)];
 		},
 
-		/** `GET /api/items/ADDRESS`: this world's rare finds the address holds, as [{token, item}]. */
-		async itemsOf(address) {
+		/** `GET /api/items/ADDRESS`: the game's rare finds the address holds that can come into `world`, as [{token, item}]. */
+		async itemsOf(address, world = '') {
 			const out = itemsOut();
 			const held = [];
-			for (const [token, item] of out) {
-				if ((await chain.itemOwner(token)) === address) {
-					held.push({ token, item });
+			for (const [token, found] of out) {
+				if (comesIn(found, world) && (await chain.itemOwner(token)) === address) {
+					held.push({ token, item: found.item });
 				}
 			}
 			return held;
@@ -716,15 +777,26 @@ export function createBank(options) {
 			return { coins: !!chain.token, items: !!chain.items, titles: !!chain.titles, chronicles: !!chain.publish, names: !!chain.nameCommit };
 		},
 
-		/** `GET /api/payment/ID`. Gives [status, body]; 404 if there was never such a payment. */
-		payment(id) {
-			const p = payments[id];
+		/** `GET /api/payment/ID`, for `world`'s payments only. Gives [status, body]; 404 if there was never such a payment. */
+		payment(id, world = '') {
+			const p = payments[paymentKey(world, id)];
 			return p ? [200, view(p)] : [404, { error: 'no such payment', state: 'unknown' }];
 		},
 
-		/** How many coins an account can still withdraw today. */
-		leftToday(account) {
-			return Math.max(0, dailyLimit - withdrawnToday(account));
+		/** How many coins an account of `world`'s can still withdraw today. */
+		leftToday(account, world = '') {
+			return left(world, scoped(world, account));
+		},
+
+		/** Each world's coins out today, and payments still on their way, for whoever runs the worlds. */
+		worldsToday() {
+			const out = {};
+			for (const name of worlds ? worlds.names() : ['']) {
+				const cap = worlds ? worlds.cap(name) : null;
+				const today = worldOutToday(name);
+				out[name || 'home'] = { label: worlds ? worlds.label(name) : '', out_today: today, cap, left: cap === null ? null : Math.max(0, cap - today), on_its_way: Object.values(payments).filter((p) => (p.world || '') === name && onItsWay(p)).length };
+			}
+			return out;
 		},
 
 		settleAll,
@@ -738,7 +810,7 @@ export function createBank(options) {
 
 		/** Every payment, for tests and for whoever runs the world. */
 		all() {
-			return Object.values(payments).map(view);
+			return Object.values(payments).map((p) => ({ ...view(p), world: p.world || '' }));
 		},
 	};
 }
