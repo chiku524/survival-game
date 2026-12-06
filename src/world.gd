@@ -3491,6 +3491,7 @@ func _great_fallen(killer: int, creature) -> void:
 	for id in peer_key:
 		if id == killer or creature.harm.get(peer_key[id], 0.0) >= creature.max_health() * Balance.GREAT_SHARE:
 			_grant(id, trophy, 1)
+			boing.award(peer_key[id], "slayer")
 			names.append(player_names.get(id, "Someone"))
 			if id != killer:
 				_xp(id, "Hunting", Balance.HUNT_XP[creature.kind] * (1.0 + 1.5 * (creature.tier - 1)))
@@ -4359,8 +4360,11 @@ func _xp_one(peer: int, skill: String, amount: float) -> void:
 	if c == null or amount <= 0.0:
 		return
 	var gained: int = maxi(roundi(amount), 1)
+	var was: int = Skills.level_of(c["skills"], skill)
 	var total: int = int(c["skills"].get(skill, 0)) + gained
 	c["skills"][skill] = total
+	if was < Skills.MAX_LEVEL and Skills.level_of(c["skills"], skill) >= Skills.MAX_LEVEL:
+		boing.award(peer_key.get(peer, ""), "master")
 	if _is_local(peer):
 		player.xp_gained(skill, total, gained)
 	else:
@@ -5123,6 +5127,25 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			# The Esc menu shows the player's wallets, wherever they are.
 			boing.freshen(peer, c)
 			send_wallets(peer)
+		"boing_withdraw", "boing_deposit":
+			if _at_service(pos, "bank") and (typeof(arg) == TYPE_INT or typeof(arg) == TYPE_FLOAT):
+				var amount: int = clampi(int(arg), 0, 1000000)
+				if action == "boing_withdraw":
+					boing.withdraw(peer, peer_key.get(peer, ""), c, amount)
+				else:
+					boing.deposit(peer, peer_key.get(peer, ""), c, amount)
+		"boing_item_out", "boing_item_in":
+			if _at_service(pos, "bank") and typeof(arg) == TYPE_STRING and arg.length() <= 80:
+				if action == "boing_item_out":
+					boing.item_out(peer, peer_key.get(peer, ""), c, arg)
+				else:
+					boing.item_in(peer, peer_key.get(peer, ""), c, arg)
+		"boing_deed":
+			if _at_service(pos, "bank") and (typeof(arg) == TYPE_INT or typeof(arg) == TYPE_FLOAT):
+				boing.deed_out(peer, peer_key.get(peer, ""), c, int(arg))
+		"boing_name":
+			if _at_service(pos, "bank"):
+				boing.claim_name(peer, peer_key.get(peer, ""), c)
 		"boing_unlink":
 			if _at_service(pos, "bank"):
 				boing.unlink(peer, c)
@@ -5362,6 +5385,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				var relic: String = relic_at(player_names.get(peer, ""), place)
 				if relic != "":
 					loot[relic] = 1
+					boing.award(peer_key[peer], "relic")
 					# A find worth a word to everybody else.
 					for id in peer_key:
 						if id != peer:

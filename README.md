@@ -739,13 +739,46 @@ What this does not check: trees, rocks, animals, and other players are solid onl
 
 ## BOING wallets
 
-A world can give each account a [BOING](https://boing.network/) wallet, and let players link a wallet of their own as well. Both show at the bank in any town, with their BOING balance on the testnet. It is the first step towards moving coins between the game and BOING. Nothing is sent to the chain yet.
+A world can give each account a [BOING](https://boing.network/) wallet, and let players link a wallet of their own as well. Both show at the bank in any town, with their BOING balance on the testnet. Where the world runs the game coin as a BOING token, coins also move between the game and BOING at the bank.
 
 - **The game wallet.** Made when an account is made, or the first time a character without one comes to the bank. Its key is made and kept by the BOING sidecar, never by the game. *Export key* gives a one-off link to a page that shows the key, to import it into Boing Express.
 - **A wallet of their own.** At the bank they press *Link wallet*. The game opens a link in their browser and copies it, for a browser on another PC. On that page Boing Express (the extension, or the web wallet in a popup) gives the wallet's address and signs a message naming the character and a one-off code. Signing costs nothing. Back in the game the bank shows the wallet a few seconds later. A link works once, for ten minutes. *Unlink* forgets the wallet.
 - **What runs it.** A small service, the BOING sidecar (`tools/boing-sidecar`, Node 20 or later), runs beside the server. It keeps the game wallets' keys, serves the link and export pages, checks signatures, and reads balances from the BOING node. See its [README](tools/boing-sidecar/README.md), above all on keeping `BOING_WALLET_SECRET` and the wallet file safe.
 - **Turning it on.** Start the sidecar, then give the server its address and token: `BOING_SIDECAR_URL` and `BOING_SIDECAR_TOKEN` in the environment, or `--boing=http://127.0.0.1:8787 --boing-token=...`. Without them the bank says nothing about wallets.
 - **What is kept.** The addresses are kept with the character, as `wallet` (the game wallet) and `boing` (their own). Balances are read again at most once a minute.
+
+### Coins in and out
+
+The game coin can be a BOING token: a fixed supply, made once, all of it held by the world's treasury. One coin in the game is one token. Coins only move between the treasury and players, so no more can ever be made than the supply.
+
+- **Take out.** At the bank, choose how many and press *Take out*. The coins leave your pack at once, and the treasury sends the same number of tokens to your own linked wallet, or to your game wallet if you have not linked one. It takes a few seconds. If it fails, the coins come back.
+- **Bring in.** Press *Bring in* to turn tokens in your game wallet back into coins. They come to your pack once the tokens are with the treasury on the chain. To bring in tokens from another wallet, send them to your game wallet first (*Copy address* copies its address). Every sender pays a small fee in BOING, so a game wallet with too little gets a top-up from the treasury, up to three times a day.
+- **Limits.** One payment at a time for each player, and at most 5,000 coins taken out in a day (`BOING_DAILY_LIMIT` on the sidecar). The bank says how many are left today.
+- **Nothing paid twice.** Each payment has an id and is kept with the character as `boing_pay` until it is done. The sidecar keeps its own record and the signed payment before it is sent, so a restart of either side sees it through.
+- **Turning it on.** Deploy the token once with `node deploy-token.mjs` in `tools/boing-sidecar`, then give the sidecar `BOING_TREASURY_SECRET` and `BOING_TOKEN`. See the sidecar's [README](tools/boing-sidecar/README.md#coins-in-and-out). Without them the bank shows wallets but no coins.
+- **Whoever runs the world** sees the coins in the coin-flow report as *Taken out to BOING* and *Brought in from BOING*.
+
+### Rare finds and titles
+
+- **Rare finds as NFTs.** What is only ever found (the relics, pearls and uncut gems) and what the great beasts leave (Great Tusk, Red Pelt, Great Horn, Pale Fang) can be sent out at the bank, one at a time, as an NFT to the same wallet coins go to. The find leaves your pack at once and comes back if the NFT is not made. An NFT of this world's in your game wallet shows at the bank with *Bring in*, which sends it back to the treasury and gives you the find. It can be traded on BOING in between; to bring one in from another wallet, send it to your game wallet first.
+- **Titles.** *Founder* (founding a civilization), *Beast Slayer* (a share in felling a great beast), *Master* (a skill taken as far as it goes) and *Relic Finder* (a relic found in a strongbox) are earned in play in a world with BOING, shown in the Esc menu, and minted to your wallet as soulbound items, which can never be passed on. A title not minted yet (no wallet yet, or BOING out of reach) is tried again at the next visit to the bank.
+- **Turning it on.** `node deploy-collections.mjs` in `tools/boing-sidecar` deploys both, with the treasury as admin, and prints `BOING_ITEMS_NFT` and `BOING_TITLES` for the sidecar. Without them, finds stay in the game and titles are not minted.
+
+### Charters, deeds, names and chronicles
+
+- **Charters.** Founding a civilization mints its charter, an NFT in the rare finds' collection, to the founder's wallet. It is a keepsake: it never comes into the game.
+- **House deeds.** At the bank, each house you have built in the wild (your own pieces outside any civilization's land that touch one another, with a floor and at least four pieces) can have its deed taken out as an NFT. The house stays yours until somebody brings the deed in at a bank from their game wallet: then every piece of it still standing and still yours becomes theirs. Bringing your own deed back in just puts it away. The deed's name says how many pieces and which region; a buyer should go and look before buying, because pieces taken down in between are not in it any more.
+- **.boing names.** A civilization's leader can claim its name (small letters, digits and hyphens, from 3 to 32) as a .boing name at the bank for 300 coins. The world's scribe commits to it, registers it for a year once the commit is old enough (a minute or two), and hands it to the leader's own wallet or game wallet. The island's history says so. If it fails, the coins come back. Names are on the testnet only for now.
+- **Chronicles.** When a season ends, everything the island's history wrote down in it, with the civilizations as they stand, is published as a media blob kept on BOING for good, and the history says at which `boing://blob/...` address. A season in which nothing was written down has none. Media blobs are on the testnet only for now.
+- **Turning it on.** Charters and deeds need `BOING_ITEMS_NFT`; names and chronicles need only the treasury key, from which the sidecar works out its scribe and keeps it topped up with BOING.
+
+### More worlds
+
+More than one official world can share the game coin, the rare finds and the treasury. Every world's server talks to the one BOING sidecar that holds the treasury, each with its own token (listed in the sidecar's `worlds.json`; see its [README](tools/boing-sidecar/README.md#more-worlds)).
+
+- **Each world's players are its own.** An account in one world is not the same-named account in another: its game wallet, titles and payments are separate. A player linking a wallet signs a message that names the world.
+- **What is on BOING goes anywhere.** Coins taken out in one world can be brought in at the bank of another, and so can rare finds. A house deed comes in only in the world its house is in.
+- **A cap for each world.** On top of each player's daily limit, each world other than the first can take out only so many coins a day in all (50,000 unless set).
 
 ## The list of worlds
 
