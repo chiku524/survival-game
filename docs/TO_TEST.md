@@ -102,9 +102,12 @@ Checks added and passing:
   name claimed for coins, a deed for four stand-in pieces taken out and
   brought in by another character, and a chronicle sent with the history's
   note, against a stand-in sidecar; `bank.test.mjs` covers the sidecar,
-  including a name stopped part way and carried on. Never run against the
-  real testnet: the scribe's blob and name sends (and its top-ups) are
-  untried, and so is a real house of placed pieces. A deed is only brought
+  including a name stopped part way and carried on. Run against the real
+  testnet on 2026-12-06 through the sidecar's API (no game): a charter, a
+  deed taken out (listed by `/api/items`), a chronicle published as a blob,
+  and a .boing name claimed (commit, register, transfer) all reached `done`,
+  so the scribe's sends and top-ups work. A real house of placed pieces is
+  untried. A deed is only brought
   in through `_deed_in` directly. Chronicles waiting to go out are kept in
   memory only: a restart in between loses that season's.
 
@@ -113,16 +116,21 @@ Checks added and passing:
   checked, each world's accounts, payment ids, titles, charters and link
   challenges kept apart, the per-world daily cap, a rare find taken out in one
   world and brought into another (a deed only in its own world), and `/api/worlds`. The game needs no change
-  for it, so the game's `boing` test is unchanged. Never tried with two real
-  game servers, nor on the BOING testnet.
+  for it, so the game's `boing` test is unchanged. On the real testnet
+  (2026-12-06, API only) a second world got its own game wallet, a payment
+  with the same id as a home one was kept apart, its daily cap refused a
+  take-out past it, and `/api/worlds` showed both. Never tried with two real
+  game servers.
 
 - **Rare finds as NFTs and titles as soulbound items** (`src/boing.gd`,
   `tools/boing-sidecar/bank.mjs`, `chain.mjs`, `deploy-collections.mjs`):
   `boing` covers a title earned and minted, and a Star Shard sent out and
   brought back in, against a stand-in sidecar; `bank.test.mjs` covers the
-  sidecar with a stand-in chain. Never run against the real testnet: the
-  collections are not deployed, and the NFT v4 and soulbound calls in
-  `chain.mjs` are untried. The title hooks (founding, a great beast,
+  sidecar with a stand-in chain. On the real testnet (2026-12-06, API only)
+  `deploy-collections.mjs` deployed both contracts, and a rare find went out
+  as an NFT, was listed by `/api/items`, came back in from the game wallet
+  (fee top-up included), and a Founder title was minted once (asked again,
+  the same one). The title hooks (founding, a great beast,
   a skill at its top level, a relic) are only tried through `award` directly.
 
 - **Coins in and out at the bank** (`src/boing.gd`, `tools/boing-sidecar/bank.mjs`,
@@ -131,10 +139,13 @@ Checks added and passing:
   record on both sides, a daily limit and fee top-ups. `boing` covers the
   game side with a stand-in sidecar (take out, bring in, over the limit);
   `bank.test.mjs` covers the sidecar with a stand-in chain (paying once,
-  restarts, lost sends, top-ups). Never run against the real testnet: the
-  token has not been deployed, and `chain.mjs` (the SDK's payout queue,
-  token transfers and receipts) is untried. Fee sizes for a token transfer
-  are a guess (0.01 BOING top-up).
+  restarts, lost sends, top-ups). On the real testnet (2026-12-06, API only)
+  `deploy-token.mjs` deployed and minted the token, 100 coins went out, 40
+  came back in from a game wallet with no BOING (it was topped up 0.01), and
+  a sidecar killed with a take-out signed and sent finished it once on
+  restart. A token transfer cost about 0.0004 BOING and an NFT transfer
+  about 0.0002, so the 0.01 top-up covers about 25 sends. The game itself
+  against the testnet sidecar is untried.
 
 - **Hunger and thirst go half as fast** (0.1 and 0.14 a second). Nothing
   checks the rate; feel it in a played hour.
