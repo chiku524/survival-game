@@ -5123,6 +5123,13 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			# The Esc menu shows the player's wallets, wherever they are.
 			boing.freshen(peer, c)
 			send_wallets(peer)
+		"boing_withdraw", "boing_deposit":
+			if _at_service(pos, "bank") and (typeof(arg) == TYPE_INT or typeof(arg) == TYPE_FLOAT):
+				var amount: int = clampi(int(arg), 0, 1000000)
+				if action == "boing_withdraw":
+					boing.withdraw(peer, peer_key.get(peer, ""), c, amount)
+				else:
+					boing.deposit(peer, peer_key.get(peer, ""), c, amount)
 		"boing_unlink":
 			if _at_service(pos, "bank"):
 				boing.unlink(peer, c)

@@ -20,7 +20,13 @@
 // the account is made (POST /api/wallet), sealed, and never sent to the game.
 // A player can take the key out through a one-off page (POST
 // /api/wallet/export gives the link) to hold the wallet in Boing Express.
-// Nothing is sent to the chain yet: that comes with deposits and withdrawals.
+//
+// And, given a treasury key and the game coin's token (BOING_TREASURY_SECRET
+// and BOING_TOKEN; see deploy-token.mjs), it moves coins between the game and
+// BOING at the town bank (bank.mjs): POST /api/withdraw and /api/deposit start
+// a payment, GET /api/payment/ID says how it is going, and GET /api/bank says
+// whether coins move here at all and how many an account can still take out
+// today.
 //
 // Everything under /api needs the shared token: `Authorization: Bearer TOKEN`.
 // The /link pages are for players and need nothing.
@@ -36,6 +42,11 @@
 //   BOING_WALLET_SECRET   what game wallets are sealed under, 32 characters or
 //                         more (required for game wallets; without it there are none)
 //   BOING_WALLET_FILE     where game wallets are kept (wallets.json, beside this)
+//   BOING_TREASURY_SECRET the treasury key, which holds the game coin (none:
+//                         coins do not move)
+//   BOING_TOKEN           the game coin's token address
+//   BOING_PAYMENT_FILE    where payments are recorded (payments.json, beside this)
+//   BOING_DAILY_LIMIT     most coins an account takes out in a day (5000)
 
 import http from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -46,6 +57,8 @@ import * as ed from '@noble/ed25519';
 import { blake3 } from '@noble/hashes/blake3.js';
 import { createClient, formatBoing, hexToBytes } from '@boing-network/boing-sdk';
 import { createWalletStore } from './wallets.mjs';
+import { createBank, SETTLE_MS } from './bank.mjs';
+import { createChain } from './chain.mjs';
 
 /** How long a player has to sign, from when the game asked. */
 export const CHALLENGE_MS = 10 * 60 * 1000;
@@ -108,6 +121,8 @@ function sameToken(given, token) {
  *   game       the game's name in the signed message
  *   balanceOf  async (address) => base units as a decimal string
  *   wallets    the game wallets (createWalletStore), or none
+ *   bank       coins in and out (createBank), or none
+ *   coinsOf    async (address) => coins (token units) held, as a bigint, or none
  *   now        () => milliseconds, for tests
  */
 export function createSidecar(options) {
@@ -122,6 +137,8 @@ export function createSidecar(options) {
 	// code -> {character, label, nonce, made, tries, address?, linked?}
 	const challenges = new Map();
 	const wallets = options.wallets || null;
+	const bank = options.bank || null;
+	const coinsOf = options.coinsOf || null;
 	// code -> {account, made}: export links not yet used.
 	const exports = new Map();
 
@@ -211,11 +228,36 @@ export function createSidecar(options) {
 		m = url.pathname.match(/^\/api\/balance\/(0x[0-9a-fA-F]{64})$/);
 		if (req.method === 'GET' && m) {
 			try {
-				const base = String(await balanceOf(m[1].toLowerCase()));
-				return send(res, 200, { balance: base, boing: formatBoing(BigInt(base), { maxFractionDigits: 4 }) });
+				const address = m[1].toLowerCase();
+				const [base, coins] = await Promise.all([balanceOf(address), coinsOf ? coinsOf(address) : null]);
+				const said = { balance: String(base), boing: formatBoing(BigInt(base), { maxFractionDigits: 4 }) };
+				if (coins !== null) {
+					said.coins = String(coins);
+				}
+				return send(res, 200, said);
 			} catch (err) {
 				return send(res, 502, { error: 'the BOING node did not answer', detail: String(err?.message ?? err).slice(0, 200) });
 			}
+		}
+		if (req.method === 'GET' && url.pathname === '/api/bank') {
+			const account = String(url.searchParams.get('account') || '');
+			return send(res, 200, bank ? { coins: true, left: account ? bank.leftToday(account) : null } : { coins: false });
+		}
+		if (req.method === 'POST' && (url.pathname === '/api/withdraw' || url.pathname === '/api/deposit')) {
+			if (!bank) {
+				return send(res, 404, { error: 'coins do not move here' });
+			}
+			const body = await readJson(req);
+			const [status, said] = url.pathname === '/api/withdraw' ? bank.withdraw(body) : bank.deposit(body);
+			return send(res, status, said);
+		}
+		m = url.pathname.match(/^\/api\/payment\/([A-Za-z0-9_-]{8,64})$/);
+		if (req.method === 'GET' && m) {
+			if (!bank) {
+				return send(res, 404, { error: 'coins do not move here' });
+			}
+			const [status, said] = bank.payment(m[1]);
+			return send(res, status, said);
 		}
 		return send(res, 404, { error: 'not found' });
 	}
@@ -460,14 +502,34 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
 	const port = Number(process.env.BOING_SIDECAR_PORT || 8787);
 	const host = process.env.BOING_SIDECAR_HOST || '0.0.0.0';
 	const client = createClient({ baseUrl: process.env.BOING_RPC_URL || 'https://testnet-rpc.boing.network/', maxRetries: 3 });
+	const wallets = process.env.BOING_WALLET_SECRET ? createWalletStore({ secret: process.env.BOING_WALLET_SECRET, file: process.env.BOING_WALLET_FILE || path.join(HERE, 'wallets.json') }) : null;
+	let bank = null;
+	let chain = null;
+	if (process.env.BOING_TREASURY_SECRET || process.env.BOING_TOKEN) {
+		chain = await createChain({ client, treasurySecret: process.env.BOING_TREASURY_SECRET, token: process.env.BOING_TOKEN });
+		bank = createBank({
+			chain,
+			wallets,
+			file: process.env.BOING_PAYMENT_FILE || path.join(HERE, 'payments.json'),
+			dailyLimit: process.env.BOING_DAILY_LIMIT || 5000,
+		});
+		// Payments a stop left on their way are seen through, and looked at again now and then.
+		bank.settleAll();
+		setInterval(bank.settleAll, SETTLE_MS).unref();
+	}
 	const handle = createSidecar({
 		token: process.env.BOING_SIDECAR_TOKEN,
 		publicUrl: process.env.BOING_PUBLIC_URL || `http://localhost:${port}`,
 		game: process.env.BOING_GAME_NAME,
 		balanceOf: async (address) => (await client.getBalance(address)).balance,
-		wallets: process.env.BOING_WALLET_SECRET ? createWalletStore({ secret: process.env.BOING_WALLET_SECRET, file: process.env.BOING_WALLET_FILE || path.join(HERE, 'wallets.json') }) : null,
+		coinsOf: chain ? (address) => chain.tokenBalance(address) : null,
+		wallets,
+		bank,
 	});
 	http.createServer(handle).listen(port, host, () => {
 		console.log(`BOING sidecar listening on ${host}:${port}`);
+		if (chain) {
+			console.log(`Coins move at the bank: token ${chain.token}, treasury ${chain.treasury}`);
+		}
 	});
 }

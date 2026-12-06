@@ -1,11 +1,11 @@
 # BOING sidecar
 
-A small service that runs beside a game server. It does two things for BOING (https://boing.network/):
+A small service that runs beside a game server. It does three things for BOING (https://boing.network/):
 
 - It makes and keeps a **game wallet** for each account: a BOING key made when the account is made. The key stays here and never goes to the game. A player can take it out once, through a one-off page, to hold the wallet in Boing Express themselves.
 - It **links a wallet of the player's own**. The game cannot check a BOING signature (Ed25519 over BLAKE3), and a desktop game cannot talk to a browser wallet, so this does both.
 
-It sends nothing to the chain yet.
+- It **moves coins** between the game and BOING at the town bank, where the game coin is a BOING token (see "Coins in and out" below). It holds the treasury key, which holds the token's supply.
 
 ## Running it
 
@@ -35,6 +35,10 @@ BOING_SIDECAR_URL=http://127.0.0.1:8787 BOING_SIDECAR_TOKEN=a-long-random-secret
 | `BOING_GAME_NAME` | `Survival Game` | The game's name in the message players sign |
 | `BOING_WALLET_SECRET` | none | What game wallets are sealed under. At least 32 characters. Without it there are no game wallets |
 | `BOING_WALLET_FILE` | `wallets.json`, beside `server.mjs` | Where game wallets are kept |
+| `BOING_TREASURY_SECRET` | none | The treasury key, 0x and 64 hex digits. It holds the game coin. Without it coins do not move |
+| `BOING_TOKEN` | none | The game coin's token address, from `deploy-token.mjs` |
+| `BOING_PAYMENT_FILE` | `payments.json`, beside `server.mjs` | The record of every payment |
+| `BOING_DAILY_LIMIT` | `5000` | Most coins an account takes out in a day |
 
 Put it behind HTTPS for players (a reverse proxy, or a tunnel). The wallet runs on the player's own PC, so the link page must be reachable from there. Only `/link/...`, `/export/...` and `/sdk/...` need to be public. `/api/...` is for the game server and needs the token.
 
@@ -45,6 +49,39 @@ Put it behind HTTPS for players (a reverse proxy, or a tunnel). The wallet runs 
 **Whoever has both the file and the secret has every key.** Keep the secret out of the file's folder and out of its backups. Back the file up: lose it and the wallets are lost. Lose the secret and the file cannot be opened.
 
 `POST /api/wallet/export {account}` gives a one-off link (`/export/CODE`, ten minutes). The page shows the key once, after the player presses a button, so they can import it into Boing Express. After that the same key is in two places: in the game and in their wallet.
+
+## Coins in and out
+
+The game coin is a BOING reference fungible token: a fixed supply, minted once to the treasury. It has no decimals, so one token is one coin.
+
+### Making the token, once
+
+```
+cd tools/boing-sidecar
+node deploy-token.mjs
+```
+
+With no `BOING_TREASURY_SECRET` it makes a new treasury key, prints it and its address, and stops. Give that address some testnet BOING for fees (the faucet on boing.network), then run it again with the key set:
+
+```
+BOING_TREASURY_SECRET=0x... node deploy-token.mjs
+```
+
+It deploys the token, mints the supply (`BOING_TOKEN_SUPPLY`, 100,000,000 unless set) to the treasury, and prints `BOING_TOKEN=0x...`. `BOING_TOKEN_NAME` and `BOING_TOKEN_SYMBOL` set its name (Survival Game Coin) and symbol (SGCOIN).
+
+**The treasury key holds every coin.** Keep it as you keep `BOING_WALLET_SECRET`: out of the repository, out of the sidecar's folder and its backups. The treasury also needs BOING for fees: every payout and every top-up costs a little.
+
+### How a payment works
+
+The game server names each payment with an id and asks about it until it is `done` or `failed`. Asking again with the same id gives the same payment, never a second one.
+
+- `POST /api/withdraw {id, account, to, amount}`: the game has already taken the coins; the treasury sends `amount` tokens to `to`. Refused (409) if the account has a payment on its way (`busy`) or it would go over the daily limit (`limit`, with `left`).
+- `POST /api/deposit {id, account, amount}`: the account's game wallet sends `amount` tokens to the treasury. If the wallet has too little BOING for the fee, the treasury sends it 0.01 BOING first, at most three times a day.
+- `GET /api/payment/ID`: `{id, kind, state, amount, tx_hash?, error?}`. The state is `pending`, `submitted`, `done` or `failed`. 404 if there was never such a payment.
+- `GET /api/bank?account=KEY`: `{coins: true, left}` where coins move, `{coins: false}` where they do not.
+- `GET /api/balance/ADDRESS` also gives `coins`, the tokens held, where coins move.
+
+Every payment is written to `BOING_PAYMENT_FILE` before anything is signed, and the signed bytes before they are sent. After a crash or restart the sidecar looks at every payment still on its way: one never signed is tried again, one signed is sent again as the same bytes (which cannot pay twice), and one whose nonce went to something else is `failed`. The treasury's sends go through the SDK's payout queue, one key in one process. Do not run two sidecars with the same treasury key.
 
 ## How a link works
 
@@ -66,4 +103,4 @@ A challenge lasts ten minutes and is thrown away after five wrong signatures. `G
 
 ## Tests
 
-`npm test` runs `server.test.mjs` with a wallet made in the test; nothing reaches BOING. `e2e-sign.mjs` runs the service with such a wallet that signs every link at once, to try the game against it by hand (its first lines say how).
+`npm test` runs `server.test.mjs` with a wallet made in the test, and `bank.test.mjs` with a stand-in for the chain; nothing reaches BOING. `e2e-sign.mjs` runs the service with such a wallet that signs every link at once, to try the game against it by hand (its first lines say how).

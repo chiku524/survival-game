@@ -97,6 +97,17 @@ Checks added and passing:
   browser with `OS.shell_open`. The export page was tried with curl only;
   importing an exported key into Boing Express is untried.
 
+- **Coins in and out at the bank** (`src/boing.gd`, `tools/boing-sidecar/bank.mjs`,
+  `chain.mjs`, `deploy-token.mjs`): the game coin as a BOING token, taken
+  out to a wallet and brought back in from the game wallet, with a payment
+  record on both sides, a daily limit and fee top-ups. `boing` covers the
+  game side with a stand-in sidecar (take out, bring in, over the limit);
+  `bank.test.mjs` covers the sidecar with a stand-in chain (paying once,
+  restarts, lost sends, top-ups). Never run against the real testnet: the
+  token has not been deployed, and `chain.mjs` (the SDK's payout queue,
+  token transfers and receipts) is untried. Fee sizes for a token transfer
+  are a guess (0.01 BOING top-up).
+
 - **Hunger and thirst go half as fast** (0.1 and 0.14 a second). Nothing
   checks the rate; feel it in a played hour.
 

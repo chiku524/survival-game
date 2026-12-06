@@ -1,3 +1,5 @@
 node_modules/
 wallets.json
 wallets.json.new
+payments.json
+payments.json.new

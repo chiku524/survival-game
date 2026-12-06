@@ -78,6 +78,8 @@ var chest_rent_button: Button
 ## button. `chest_wallet_lines` is what the server sent.
 var chest_wallet: VBoxContainer
 var chest_wallet_lines: Array = []
+## How many coins to take out or bring in, under the bank's line about coins.
+var chest_coins: SpinBox
 var board_state := {}
 ## Talking: the lines heard lately, the box for typing one, and who hears it.
 var chat_log: VBoxContainer
@@ -684,6 +686,32 @@ func _fill_wallets() -> void:
 		if str(line.get("button", "")) != "":
 			var button: Button = Ui.small(row, str(line["button"]), _on_wallet_button.bind(line))
 			button.custom_minimum_size = Vector2(170.0, 36.0)
+		if line.get("coins", false):
+			_coins_row(str(line.get("address", "")))
+
+
+## Under the bank's line about coins on BOING: how many, Take out, Bring in,
+## and Copy address (the game wallet's, to send tokens to it from elsewhere).
+func _coins_row(address: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	chest_wallet.add_child(row)
+	chest_coins = SpinBox.new()
+	chest_coins.min_value = 1
+	chest_coins.max_value = 1000000
+	chest_coins.step = 1
+	chest_coins.value = clampi(int(player.inventory.get("Coins", 0)), 1, 100)
+	chest_coins.suffix = "coins"
+	chest_coins.custom_minimum_size = Vector2(190.0, 36.0)
+	row.add_child(chest_coins)
+	for pair in [["Take out", "boing_withdraw"], ["Bring in", "boing_deposit"]]:
+		var b: Button = Ui.small(row, pair[0], func(): player.world.request(pair[1], int(chest_coins.value)))
+		b.custom_minimum_size = Vector2(150.0, 36.0)
+	if address != "":
+		var copy: Button = Ui.small(row, "Copy address", func():
+			DisplayServer.clipboard_set(address)
+			player.show_message("Your game wallet's address is copied"))
+		copy.custom_minimum_size = Vector2(170.0, 36.0)
 
 
 ## What the bank says about wallets, as one piece of text, buttons in [ ].
@@ -691,7 +719,7 @@ func wallet_words() -> String:
 	var said: Array = []
 	for line in chest_wallet_lines:
 		var link_to: String = line.get("url", "")
-		said.append(str(line.get("text", "")) + (" " + link_to if link_to != "" else "") + (" [%s]" % line["button"] if str(line.get("button", "")) != "" else ""))
+		said.append(str(line.get("text", "")) + (" " + link_to if link_to != "" else "") + (" [%s]" % line["button"] if str(line.get("button", "")) != "" else "") + (" [coins] [Take out] [Bring in] [Copy address]" if line.get("coins", false) else ""))
 	return " / ".join(said)
 
 

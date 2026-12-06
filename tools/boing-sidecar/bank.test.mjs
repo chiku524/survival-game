@@ -1,0 +1,328 @@
+// Run with: npm test (node --test). The chain is a stand-in; nothing reaches BOING.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { createBank, DAY_MS, MOST_GAS_A_DAY } from './bank.mjs';
+import { createWalletStore } from './wallets.mjs';
+import { createSidecar } from './server.mjs';
+
+const TREASURY = '0x' + '77'.repeat(32);
+const PLAYER = '0x' + 'ab'.repeat(32);
+const TOKEN = 'test-token-0123456789';
+
+/** A chain in memory: token and BOING balances, sends that land when told. */
+function fakeChain(opts = {}) {
+	const coins = new Map([[TREASURY, 1_000_000n]]);
+	const gas = new Map();
+	const receipts = new Map();
+	const sent = [];
+	let n = 0;
+	const chain = {
+		treasury: TREASURY,
+		coins,
+		gas,
+		sent,
+		receipts,
+		// Set to make the next send fail before it is signed, or after.
+		failBeforeSign: false,
+		failAfterSign: false,
+		// Set to make sends wait (no receipt) until land() is called.
+		hold: !!opts.hold,
+		held: [],
+		lost: new Map(),
+		land(hash, ok = true) {
+			const tx = sent.find((s) => s.hash === hash);
+			if (ok) {
+				tx.apply();
+			}
+			receipts.set(hash, { success: ok, block_height: 10 + n, error: ok ? null : 'reverted' });
+		},
+		async payToken(to, amount, o) {
+			if (chain.failBeforeSign) {
+				chain.failBeforeSign = false;
+				throw new Error('node down');
+			}
+			const hash = '0x' + (++n).toString(16).padStart(64, '0');
+			await o.onSigned({ signedHex: 'signed-' + hash, tx_hash: hash });
+			const tx = { hash, kind: 'token', from: TREASURY, to, amount, apply: () => move(TREASURY, to, amount) };
+			if (chain.failAfterSign) {
+				// Signed, then lost on the way: the node never had it.
+				chain.failAfterSign = false;
+				chain.lost.set(hash, tx);
+				throw new Error('connection reset');
+			}
+			sent.push(tx);
+			if (!chain.hold) {
+				chain.land(hash);
+			}
+			return { tx_hash: hash };
+		},
+		async payGas(to, amount) {
+			const hash = '0x' + (++n).toString(16).padStart(64, '0');
+			sent.push({ hash, kind: 'gas', to, amount, apply: () => gas.set(to, (gas.get(to) || 0n) + amount) });
+			chain.land(hash);
+			return { tx_hash: hash };
+		},
+		async signTokenFrom(secretHex, to, amount) {
+			const hash = '0x' + (++n).toString(16).padStart(64, '0');
+			chain.lastSecret = secretHex;
+			chain.pendingSign = { hash, to, amount };
+			return { signedHex: 'signed-' + hash, tx_hash: hash };
+		},
+		async submit(signedHex) {
+			const hash = signedHex.slice('signed-'.length);
+			if (chain.staleOn === hash) {
+				throw Object.assign(new Error('stale nonce: account nonce is 5, tx nonce is 4'), { stale: true });
+			}
+			if (sent.some((s) => s.hash === hash)) {
+				return 'already_pending';
+			}
+			if (chain.lost.has(hash)) {
+				sent.push(chain.lost.get(hash));
+				chain.lost.delete(hash);
+				if (!chain.hold) {
+					chain.land(hash);
+				}
+				return 'submitted';
+			}
+			const p = chain.pendingSign;
+			if (p && p.hash === hash) {
+				const from = chain.depositFrom;
+				sent.push({ hash, kind: 'token', from, to: p.to, amount: p.amount, apply: () => move(from, p.to, p.amount) });
+				if (!chain.hold) {
+					chain.land(hash);
+				}
+			}
+			return 'submitted';
+		},
+		async tokenBalance(address) {
+			return coins.get(address) || 0n;
+		},
+		async nativeBalance(address) {
+			return gas.get(address) || 0n;
+		},
+		async receipt(hash) {
+			return receipts.get(hash) || null;
+		},
+		async waitForReceipt(hash) {
+			const r = receipts.get(hash);
+			if (!r) {
+				throw new Error('timeout');
+			}
+			return r;
+		},
+		isStaleNonce(err) {
+			return !!err?.stale;
+		},
+	};
+	function move(from, to, amount) {
+		coins.set(from, (coins.get(from) || 0n) - amount);
+		coins.set(to, (coins.get(to) || 0n) + amount);
+	}
+	return chain;
+}
+
+function setup(extra = {}) {
+	let clock = 5_000_000;
+	const dir = mkdtempSync(path.join(tmpdir(), 'bank-'));
+	const file = path.join(dir, 'payments.json');
+	const chain = fakeChain(extra);
+	const wallets = createWalletStore({ secret: 'a-wallet-secret-for-tests-0123456789' });
+	const make = (more = {}) => createBank({ chain, wallets, file, dailyLimit: 1000, now: () => clock, log: () => {}, ...more });
+	return { chain, wallets, file, make, bank: make(), pass: (ms) => (clock += ms) };
+}
+
+test('a withdrawal sends tokens from the treasury, once for one id', async () => {
+	const s = setup();
+	const [status, said] = s.bank.withdraw({ id: 'pay-00000001', account: 'acct', to: PLAYER, amount: 250 });
+	assert.equal(status, 200);
+	assert.equal(said.kind, 'withdraw');
+	await s.bank.idle();
+	assert.equal(s.bank.payment('pay-00000001')[1].state, 'done');
+	assert.equal(s.chain.coins.get(PLAYER), 250n);
+	// Asked again with the same id: the same payment, nothing sent again.
+	assert.equal(s.bank.withdraw({ id: 'pay-00000001', account: 'acct', to: PLAYER, amount: 250 })[1].state, 'done');
+	await s.bank.idle();
+	assert.equal(s.chain.sent.length, 1);
+	// Kept in the file.
+	assert.equal(JSON.parse(readFileSync(s.file, 'utf8'))['pay-00000001'].state, 'done');
+});
+
+test('the daily limit counts what was taken out in the last day', async () => {
+	const s = setup();
+	s.bank.withdraw({ id: 'pay-00000001', account: 'acct', to: PLAYER, amount: 700 });
+	await s.bank.idle();
+	const [status, said] = s.bank.withdraw({ id: 'pay-00000002', account: 'acct', to: PLAYER, amount: 400 });
+	assert.equal(status, 409);
+	assert.equal(said.error, 'limit');
+	assert.equal(said.left, 300);
+	assert.equal(s.bank.leftToday('acct'), 300);
+	// Another account has its own limit.
+	assert.equal(s.bank.withdraw({ id: 'pay-00000003', account: 'other', to: PLAYER, amount: 400 })[0], 200);
+	s.pass(DAY_MS + 1);
+	assert.equal(s.bank.withdraw({ id: 'pay-00000004', account: 'acct', to: PLAYER, amount: 400 })[0], 200);
+	await s.bank.idle();
+});
+
+test('bad asks are refused', () => {
+	const s = setup();
+	assert.equal(s.bank.withdraw({ id: 'short', account: 'acct', to: PLAYER, amount: 5 })[0], 400);
+	assert.equal(s.bank.withdraw({ id: 'pay-00000001', account: 'acct', to: 'nowhere', amount: 5 })[0], 400);
+	assert.equal(s.bank.withdraw({ id: 'pay-00000001', account: 'acct', to: PLAYER, amount: 0 })[0], 400);
+	assert.equal(s.bank.withdraw({ id: 'pay-00000001', account: 'acct', to: PLAYER, amount: 2.5 })[0], 400);
+	assert.equal(s.bank.deposit({ id: 'pay-00000001', account: 'no-wallet', amount: 5 })[0], 404);
+	assert.equal(s.bank.payment('pay-00000009')[0], 404);
+});
+
+test('one payment at a time for an account', async () => {
+	const s = setup({ hold: true });
+	assert.equal(s.bank.withdraw({ id: 'pay-00000001', account: 'acct', to: PLAYER, amount: 10 })[0], 200);
+	await new Promise((ok) => setTimeout(ok, 10));
+	const [status, said] = s.bank.withdraw({ id: 'pay-00000002', account: 'acct', to: PLAYER, amount: 10 });
+	assert.equal(status, 409);
+	assert.equal(said.error, 'busy');
+	await s.bank.idle();
+});
+
+test('a send that fails before it is signed fails, and nothing was paid', async () => {
+	const s = setup();
+	s.chain.failBeforeSign = true;
+	s.bank.withdraw({ id: 'pay-00000001', account: 'acct', to: PLAYER, amount: 10 });
+	await s.bank.idle();
+	const said = s.bank.payment('pay-00000001')[1];
+	assert.equal(said.state, 'failed');
+	assert.match(said.error, /node down/);
+	assert.equal(s.chain.coins.get(PLAYER), undefined);
+	// A failed withdrawal does not count against the day.
+	assert.equal(s.bank.leftToday('acct'), 1000);
+});
+
+test('a send that fails after it is signed waits, and is seen through later without paying twice', async () => {
+	const s = setup();
+	s.chain.failAfterSign = true;
+	s.bank.withdraw({ id: 'pay-00000001', account: 'acct', to: PLAYER, amount: 10 });
+	await s.bank.idle();
+	assert.equal(s.bank.payment('pay-00000001')[1].state, 'submitted');
+	// The sidecar stops and starts again: the same bytes go out again, once.
+	const again = s.make();
+	again.settleAll();
+	await again.idle();
+	assert.equal(again.payment('pay-00000001')[1].state, 'done');
+	assert.equal(s.chain.coins.get(PLAYER), 10n);
+	assert.equal(s.chain.sent.filter((t) => t.kind === 'token').length, 1);
+});
+
+test('a send whose nonce went to something else fails', async () => {
+	const s = setup({ hold: true });
+	s.bank.withdraw({ id: 'pay-00000001', account: 'acct', to: PLAYER, amount: 10 });
+	await s.bank.idle();
+	const hash = s.bank.payment('pay-00000001')[1].tx_hash;
+	s.chain.staleOn = hash;
+	s.bank.settleAll();
+	await s.bank.idle();
+	assert.equal(s.bank.payment('pay-00000001')[1].state, 'failed');
+});
+
+test('a payment recorded but never signed when the sidecar stopped is tried again', async () => {
+	const s = setup({ hold: true });
+	s.chain.payToken = async () => new Promise(() => {}); // stops forever before signing
+	s.bank.withdraw({ id: 'pay-00000001', account: 'acct', to: PLAYER, amount: 10 });
+	const kept = JSON.parse(readFileSync(s.file, 'utf8'));
+	assert.equal(kept['pay-00000001'].state, 'pending');
+	// A new process, with a working chain.
+	const chain = fakeChain();
+	const again = createBank({ chain, wallets: s.wallets, file: s.file, now: () => 0, log: () => {} });
+	again.settleAll();
+	await again.idle();
+	assert.equal(again.payment('pay-00000001')[1].state, 'done');
+	assert.equal(chain.coins.get(PLAYER), 10n);
+});
+
+test('a deposit sends tokens from the game wallet to the treasury, topping up its fee first', async () => {
+	const s = setup();
+	const { address } = await s.wallets.make('acct');
+	s.chain.coins.set(address, 300n);
+	s.chain.depositFrom = address;
+	const [status] = s.bank.deposit({ id: 'dep-00000001', account: 'acct', amount: 120 });
+	assert.equal(status, 200);
+	await s.bank.idle();
+	const said = s.bank.payment('dep-00000001')[1];
+	assert.equal(said.state, 'done', said.error);
+	assert.equal(s.chain.coins.get(address), 180n);
+	assert.equal(s.chain.coins.get(TREASURY), 1_000_120n);
+	assert.equal(s.chain.sent.filter((t) => t.kind === 'gas').length, 1);
+	// It was signed with the game wallet's own key.
+	assert.equal(s.chain.lastSecret, await s.wallets.secretOf('acct'));
+	// With the fee there now, the next one needs no top-up.
+	s.bank.deposit({ id: 'dep-00000002', account: 'acct', amount: 80 });
+	await s.bank.idle();
+	assert.equal(s.chain.sent.filter((t) => t.kind === 'gas').length, 1);
+	assert.equal(s.chain.coins.get(address), 100n);
+});
+
+test('a deposit of more than the game wallet holds fails, and sends nothing', async () => {
+	const s = setup();
+	const { address } = await s.wallets.make('acct');
+	s.chain.coins.set(address, 50n);
+	s.bank.deposit({ id: 'dep-00000001', account: 'acct', amount: 120 });
+	await s.bank.idle();
+	const said = s.bank.payment('dep-00000001')[1];
+	assert.equal(said.state, 'failed');
+	assert.match(said.error, /holds 50 coins/);
+	assert.equal(s.chain.sent.length, 0);
+});
+
+test('a game wallet gets only a few fee top-ups a day', async () => {
+	const s = setup();
+	const { address } = await s.wallets.make('acct');
+	s.chain.coins.set(address, 1000n);
+	s.chain.depositFrom = address;
+	for (let i = 0; i < MOST_GAS_A_DAY + 1; i += 1) {
+		// The fee is spent each time.
+		s.chain.gas.set(address, 0n);
+		s.bank.deposit({ id: `dep-0000000${i}`, account: 'acct', amount: 1 });
+		await s.bank.idle();
+	}
+	const last = s.bank.payment(`dep-0000000${MOST_GAS_A_DAY}`)[1];
+	assert.equal(last.state, 'failed');
+	assert.match(last.error, /top-ups today/);
+});
+
+test('the sidecar serves the bank to the game server', async () => {
+	const s = setup();
+	const { address } = await s.wallets.make('acct');
+	const handle = createSidecar({ token: TOKEN, balanceOf: async () => '0', coinsOf: async (a) => s.chain.coins.get(a) || 0n, wallets: s.wallets, bank: s.bank });
+	const server = http.createServer(handle);
+	await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+	const base = `http://127.0.0.1:${server.address().port}`;
+	const api = async (p, init = {}) => {
+		const res = await fetch(base + p, { ...init, headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' } });
+		return { status: res.status, body: await res.json() };
+	};
+	try {
+		assert.deepEqual((await api('/api/bank?account=acct')).body, { coins: true, left: 1000 });
+		const made = await api('/api/withdraw', { method: 'POST', body: JSON.stringify({ id: 'pay-00000001', account: 'acct', to: address, amount: 40 }) });
+		assert.equal(made.status, 200);
+		await s.bank.idle();
+		assert.equal((await api('/api/payment/pay-00000001')).body.state, 'done');
+		assert.equal((await api('/api/payment/pay-00000009')).status, 404);
+		assert.equal((await api(`/api/balance/${address}`)).body.coins, '40');
+		assert.equal((await api('/api/bank?account=acct')).body.left, 960);
+	} finally {
+		server.close();
+	}
+	// Without a bank, coins do not move.
+	const bare = http.createServer(createSidecar({ token: TOKEN, balanceOf: async () => '0' }));
+	await new Promise((ok) => bare.listen(0, '127.0.0.1', ok));
+	try {
+		const res = await fetch(`http://127.0.0.1:${bare.address().port}/api/bank`, { headers: { authorization: `Bearer ${TOKEN}` } });
+		assert.deepEqual(await res.json(), { coins: false });
+		const w = await fetch(`http://127.0.0.1:${bare.address().port}/api/withdraw`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}` }, body: '{}' });
+		assert.equal(w.status, 404);
+	} finally {
+		bare.close();
+	}
+});

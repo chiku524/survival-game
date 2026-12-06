@@ -17,7 +17,20 @@ extends RefCounted
 ## in BOING_SIDECAR_URL and BOING_SIDECAR_TOKEN (or --boing= and
 ## --boing-token=). Without them none of this shows.
 ##
-## Nothing here moves coins or holds a key: that is the next step.
+## Coins move too, where the sidecar has the game coin's token and the
+## treasury's key (see its README). At the bank a player can take coins out,
+## as tokens sent from the treasury to their own linked wallet (or to their
+## game wallet if they have linked none), and bring tokens in from their game
+## wallet as coins. Each move is a payment with an id, kept on the character
+## as "boing_pay" until the sidecar says it is done or failed, so that a
+## restart of either side picks it up:
+##
+## - Taking out: the coins leave the character first, and come back if the
+##   payment fails, or if the sidecar never heard of it.
+## - Bringing in: the coins come to the character only once the tokens are
+##   with the treasury on the chain.
+##
+## No key is ever held here.
 
 ## Seconds between asking the sidecar whether a link has been signed.
 const POLL_SECONDS := 3.0
@@ -25,6 +38,10 @@ const POLL_SECONDS := 3.0
 const BALANCE_SECONDS := 60.0
 ## How long to wait on the sidecar before giving up on a call.
 const TIMEOUT_SECONDS := 10.0
+## A payment the sidecar has never heard of after this long was never made.
+const UNHEARD_SECONDS := 60.0
+## Polls between looks over every character for payments still on their way.
+const SCAN_POLLS := 20
 
 var world
 var url := ""
@@ -42,6 +59,16 @@ var balances := {}
 ## tests put a stand-in here.
 var call_sidecar := Callable()
 var _poll_timer: Timer
+## Whether coins move here, as the sidecar says: null until it has said.
+var coins_on = null
+## Coins each character can still take out today, by key, as last heard.
+var left_today := {}
+## When each character's bank terms were last asked for, by key.
+var bank_read := {}
+## Characters with payments on their way, by key, and those being asked about.
+var paying := {}
+var asking := {}
+var _polls := 0
 
 
 func setup(given_url: String, given_token: String) -> void:
@@ -89,7 +116,29 @@ func bank_words(key: String, c: Dictionary) -> Array:
 		lines.append({"text": "Open this link in a browser with Boing Express and sign. It works once, for ten minutes:", "button": "Open link", "action": "", "url": waiting[key]["url"]})
 	else:
 		lines.append({"text": "Have a Boing Express wallet of your own? Link it to see it here too.", "button": "Link wallet", "action": "boing_link", "url": ""})
+	if coins_on == true and game != "":
+		lines.append(_coins_line(key, c))
 	return lines
+
+
+## The bank's line about moving coins: what is on its way, or the amount box
+## with Take out and Bring in.
+func _coins_line(key: String, c: Dictionary) -> Dictionary:
+	var pay: Dictionary = c.get("boing_pay", {})
+	if not pay.is_empty():
+		var p: Dictionary = pay.values()[0]
+		var words: String = ("Sending %d coins to %s as tokens. This takes a few seconds." % [int(p["amount"]), _where(c)]) if p["kind"] == "withdraw" else ("Bringing in %d coins from your game wallet. This takes a few seconds." % int(p["amount"]))
+		return {"text": words, "button": "", "action": "", "url": ""}
+	var words := "Coins on BOING: take coins out as tokens to %s, or bring tokens in from your game wallet. To bring in tokens from another wallet, send them to your game wallet first; its address is copied with Copy address." % _where(c)
+	if left_today.has(key):
+		words += " You can take out %d more today." % int(left_today[key])
+	return {"text": words, "button": "", "action": "", "url": "", "coins": true, "address": c.get("wallet", "")}
+
+
+## Where coins taken out go: the player's own wallet, else the game wallet.
+func _where(c: Dictionary) -> String:
+	var own: String = c.get("boing", "")
+	return "your own wallet %s" % short(own) if own != "" else "your game wallet %s" % short(c.get("wallet", ""))
 
 
 ## What the Esc menu says about the player's wallets: a line for each, with
@@ -106,12 +155,13 @@ func menu_words(c: Dictionary) -> Array:
 	return lines
 
 
-## A balance as the bank says it.
+## A balance as the bank says it: BOING, and the game coin where coins move.
 func _worth(address: String) -> String:
 	var read: Dictionary = balances.get(address, {})
 	var amount: String = read.get("boing", "")
 	if amount != "":
-		return "%s BOING (testnet)" % amount
+		var coins: String = read.get("coins", "")
+		return ("%s BOING and %s coin%s (testnet)" % [amount, coins, "" if coins == "1" else "s"]) if coins != "" else "%s BOING (testnet)" % amount
 	return "reading the balance" if read.is_empty() or read.get("reading", false) else "the balance could not be read"
 
 
@@ -184,6 +234,8 @@ func freshen(peer: int, c: Dictionary) -> void:
 		return
 	if c.get("wallet", "") == "":
 		make_wallet(world.peer_key.get(peer, ""))
+	if coins_on != false:
+		_read_bank(world.peer_key.get(peer, ""))
 	for address in [c.get("wallet", ""), c.get("boing", "")]:
 		if address != "":
 			_read_balance(address)
@@ -197,14 +249,159 @@ func _read_balance(address: String) -> void:
 	# that fails is not tried again for a while either.
 	balances[address] = {"boing": read.get("boing", ""), "at": Time.get_ticks_msec(), "reading": true}
 	call_sidecar.call("GET", "/api/balance/" + address, null, func(code: int, reply) -> void:
-		var amount: String = str(reply.get("boing", "")) if code == 200 and typeof(reply) == TYPE_DICTIONARY else ""
-		balances[address] = {"boing": amount, "at": Time.get_ticks_msec(), "reading": false}
+		var good: bool = code == 200 and typeof(reply) == TYPE_DICTIONARY
+		var amount: String = str(reply.get("boing", "")) if good else ""
+		var coins: String = str(reply.get("coins", "")) if good and reply.has("coins") else ""
+		balances[address] = {"boing": amount, "coins": coins, "at": Time.get_ticks_msec(), "reading": false}
 		_show_if_open(address)
 	)
 
 
-## Ask the sidecar about each link still waiting to be signed.
+## Ask the sidecar whether coins move here, and how many a character can
+## still take out today; show the bank again when it says.
+## Read at most once a minute for a character, like a balance.
+func _read_bank(key: String) -> void:
+	var now: int = Time.get_ticks_msec()
+	if bank_read.has(key) and now - int(bank_read[key]) < BALANCE_SECONDS * 1000.0:
+		return
+	bank_read[key] = now
+	call_sidecar.call("GET", "/api/bank?account=" + key.uri_encode(), null, func(code: int, reply) -> void:
+		if code != 200 or typeof(reply) != TYPE_DICTIONARY:
+			return
+		var was = coins_on
+		var had = left_today.get(key)
+		coins_on = bool(reply.get("coins", false))
+		if reply.get("left") != null:
+			left_today[key] = int(reply["left"])
+		var peer: int = _peer_of(key)
+		# Shown again only if it says something new, or this would go round for ever.
+		if peer != 0 and (was != coins_on or had != left_today.get(key)):
+			_show(peer)
+	)
+
+
+# --- Coins in and out ----------------------------------------------------------
+
+
+## Server: a player at the bank takes `amount` coins out to BOING.
+func withdraw(peer: int, key: String, c: Dictionary, amount: int) -> void:
+	if not _can_pay(peer, c, amount):
+		return
+	var have: int = int(c["inventory"].get("Coins", 0))
+	if have < amount:
+		world._notice(peer, "You have %d coins" % have)
+		return
+	if left_today.has(key) and amount > int(left_today[key]):
+		world._notice(peer, "You can take out %d more coins today" % int(left_today[key]))
+		return
+	var to: String = c.get("boing", "") if c.get("boing", "") != "" else c.get("wallet", "")
+	# The coins leave first, so they cannot be spent while they are on their way.
+	c["inventory"]["Coins"] = have - amount
+	world.count_coins("Taken out to BOING", -amount)
+	world._push_inventory(peer)
+	var id: String = _start(key, c, "withdraw", amount)
+	call_sidecar.call("POST", "/api/withdraw", {"id": id, "account": key, "to": to, "amount": amount}, _on_payment.bind(key, id))
+
+
+## Server: a player at the bank brings `amount` coins in from their game wallet.
+func deposit(peer: int, key: String, c: Dictionary, amount: int) -> void:
+	if not _can_pay(peer, c, amount):
+		return
+	var id: String = _start(key, c, "deposit", amount)
+	call_sidecar.call("POST", "/api/deposit", {"id": id, "account": key, "amount": amount}, _on_payment.bind(key, id))
+
+
+func _can_pay(peer: int, c: Dictionary, amount: int) -> bool:
+	if not enabled() or coins_on != true or c.get("wallet", "") == "":
+		return false
+	if not c.get("boing_pay", {}).is_empty():
+		world._notice(peer, "Wait for the coins already on their way")
+		return false
+	if amount < 1:
+		world._notice(peer, "Say how many coins")
+		return false
+	return true
+
+
+## Keep a new payment on the character, and say so at the bank.
+func _start(key: String, c: Dictionary, kind: String, amount: int) -> String:
+	var id: String = "%s-%d-%08x" % [kind.substr(0, 3), int(Time.get_unix_time_from_system()), randi()]
+	if not c.has("boing_pay"):
+		c["boing_pay"] = {}
+	c["boing_pay"][id] = {"kind": kind, "amount": amount, "at": int(Time.get_unix_time_from_system())}
+	paying[key] = true
+	world.saving.soon(world.saving.char_part(key))
+	var peer: int = _peer_of(key)
+	if peer != 0:
+		_show(peer)
+	return id
+
+
+## What the sidecar says about a payment, when it is started or asked about.
+func _on_payment(code: int, reply, key: String, id: String) -> void:
+	asking.erase(id)
+	var c = world.characters.get(key)
+	if c == null or not c.get("boing_pay", {}).has(id):
+		return
+	var p: Dictionary = c["boing_pay"][id]
+	var state: String = str(reply.get("state", "")) if typeof(reply) == TYPE_DICTIONARY else ""
+	var peer: int = _peer_of(key)
+	var said := ""
+	if code == 200 and state == "done":
+		if p["kind"] == "withdraw":
+			said = "%d coins are in %s as tokens" % [int(p["amount"]), _where(c)]
+		else:
+			c["inventory"]["Coins"] = int(c["inventory"].get("Coins", 0)) + int(p["amount"])
+			world.count_coins("Brought in from BOING", int(p["amount"]))
+			said = "%d coins are brought in from BOING" % int(p["amount"])
+	elif (code == 200 and state == "failed") or code == 400 or code == 409 or (code == 404 and typeof(reply) == TYPE_DICTIONARY and not reply.has("state")):
+		said = _failed_words(p, reply)
+		if typeof(reply) == TYPE_DICTIONARY and reply.has("left"):
+			left_today[key] = int(reply["left"])
+	elif code == 404 and int(Time.get_unix_time_from_system()) - int(p["at"]) > UNHEARD_SECONDS:
+		# The sidecar never had it, so nothing was sent.
+		said = _failed_words(p, null)
+	else:
+		# On its way, or the sidecar could not be reached: asked again later.
+		return
+	if said.begins_with("!"):
+		said = said.substr(1)
+		if p["kind"] == "withdraw":
+			c["inventory"]["Coins"] = int(c["inventory"].get("Coins", 0)) + int(p["amount"])
+			world.count_coins("Taken out to BOING", int(p["amount"]))
+	c["boing_pay"].erase(id)
+	if c["boing_pay"].is_empty():
+		c.erase("boing_pay")
+		paying.erase(key)
+	world.saving.soon(world.saving.char_part(key))
+	# The wallets hold something else now: read them again.
+	for address in [c.get("wallet", ""), c.get("boing", "")]:
+		balances.erase(address)
+	if p["kind"] == "withdraw":
+		bank_read.erase(key)
+		_read_bank(key)
+	if peer != 0:
+		world._push_inventory(peer)
+		world._notice(peer, said)
+		freshen(peer, c)
+		_show(peer)
+
+
+## What a player is told when a payment fails, marked with ! so the caller
+## knows to give coins taken out back.
+func _failed_words(p: Dictionary, reply) -> String:
+	var why: String = ""
+	if typeof(reply) == TYPE_DICTIONARY:
+		why = str(reply.get("words", reply.get("error", "")))
+	if p["kind"] == "withdraw":
+		return "!The %d coins could not be sent, and are back with you%s" % [int(p["amount"]), (": " + why) if why != "" else ""]
+	return "!The %d coins could not be brought in%s" % [int(p["amount"]), (": " + why) if why != "" else ""]
+
+
+## Ask the sidecar about each link still waiting to be signed, and each
+## payment still on its way.
 func _poll() -> void:
+	_poll_payments()
 	var now: int = Time.get_ticks_msec()
 	for key in waiting.keys():
 		var link_of: Dictionary = waiting[key]
@@ -216,6 +413,25 @@ func _poll() -> void:
 				_show(gone_peer)
 			continue
 		call_sidecar.call("GET", "/api/link/" + str(link_of["code"]), null, _on_link.bind(key, str(link_of["code"])))
+
+
+func _poll_payments() -> void:
+	# Now and then (and first of all, after a restart) every character is
+	# looked over, so that none with a payment on its way is missed.
+	if _polls % SCAN_POLLS == 0:
+		for key in world.characters:
+			if not world.characters[key].get("boing_pay", {}).is_empty():
+				paying[key] = true
+	_polls += 1
+	for key in paying.keys():
+		var c = world.characters.get(key)
+		if c == null or c.get("boing_pay", {}).is_empty():
+			paying.erase(key)
+			continue
+		for id in c["boing_pay"].keys():
+			if not asking.has(id):
+				asking[id] = true
+				call_sidecar.call("GET", "/api/payment/" + id, null, _on_payment.bind(key, id))
 
 
 func _on_link(code: int, reply, key: String, link_code: String) -> void:

@@ -780,6 +780,11 @@ func _test_site(from: Vector3, far: float) -> Vector3:
 var test_signed := false
 var test_signed_for := ""
 var test_sidecar_calls: Array = []
+## Once set, the stand-in moves coins too: every payment is done the first
+## time it is asked about, and a withdrawal of 13 is over the daily limit.
+var test_coins := false
+var test_left := 5000
+var test_payments := {}
 
 
 func _test_sidecar(method: String, path: String, body, done: Callable) -> void:
@@ -796,6 +801,26 @@ func _test_sidecar(method: String, path: String, body, done: Callable) -> void:
 		reply = {"state": "linked", "character": test_signed_for, "address": "0x" + "ab".repeat(32)} if test_signed else {"state": "waiting"}
 	elif path.begins_with("/api/balance/"):
 		reply = {"balance": "1500000000000000000", "boing": "1.5"}
+		if test_coins:
+			reply["coins"] = "40"
+	elif path.begins_with("/api/bank"):
+		reply = {"coins": test_coins, "left": test_left}
+	elif test_coins and method == "POST" and (path == "/api/withdraw" or path == "/api/deposit"):
+		if path == "/api/withdraw" and int(body["amount"]) == 13:
+			done.call_deferred(409, {"error": "limit", "left": 5, "words": "You can take out 5 more coins today."})
+			return
+		test_payments[str(body["id"])] = {"kind": path.trim_prefix("/api/"), "amount": int(body["amount"])}
+		reply = {"id": body["id"], "state": "pending", "amount": body["amount"]}
+	elif path.begins_with("/api/payment/"):
+		var paid = test_payments.get(path.trim_prefix("/api/payment/"))
+		if paid != null:
+			if paid["kind"] == "withdraw" and not paid.has("counted"):
+				paid["counted"] = true
+				test_left -= int(paid["amount"])
+			reply = {"state": "done", "kind": paid["kind"], "amount": paid["amount"]}
+		else:
+			done.call_deferred(404, {"error": "no such payment", "state": "unknown"})
+			return
 	# Answered later, as a real call would be.
 	done.call_deferred(200 if reply != null else 404, reply)
 
@@ -847,6 +872,33 @@ func _test_boing() -> void:
 	request("boing_unlink", -1)
 	await wait.call(0.5)
 	print("TEST boing unlink: stayed shut=%s; balances read %d time(s); now '%s'; kept own '%s' game '%s'; message '%s'" % [shut, calls.call("GET /api/balance/"), hud.wallet_words(), c.get("boing", ""), c.get("wallet", ""), player.message])
+	# Coins move: take some out, bring some in, and one over the day's limit.
+	test_coins = true
+	boing.coins_on = null
+	boing.bank_read.clear()
+	boing.balances.clear()
+	request("test_set", {"Coins": 100})
+	request("chest_open", -1)
+	await wait.call(0.5)
+	var offered: String = hud.wallet_words()
+	var flow_before: int = int(coin_flow.get("Taken out to BOING", 0))
+	request("boing_withdraw", 30)
+	await wait.call(0.3)
+	var sending: String = hud.wallet_words()
+	var held: int = int(c["inventory"].get("Coins", 0))
+	var kept: int = c.get("boing_pay", {}).size()
+	await wait.call(boing.POLL_SECONDS + 1.0)
+	print("TEST boing withdraw: offered '%s'; sending '%s'; coins %d kept %d; then coins %d kept %d; message '%s'; flow %d" % [offered, sending, held, kept, int(c["inventory"].get("Coins", 0)), c.get("boing_pay", {}).size(), player.message, int(coin_flow.get("Taken out to BOING", 0)) - flow_before])
+	request("boing_deposit", 20)
+	await wait.call(boing.POLL_SECONDS + 1.0)
+	print("TEST boing deposit: coins %d kept %d; message '%s'; now '%s'" % [int(c["inventory"].get("Coins", 0)), c.get("boing_pay", {}).size(), player.message, hud.wallet_words()])
+	request("boing_withdraw", 13)
+	await wait.call(0.5)
+	var over: String = player.message
+	request("boing_withdraw", 500)
+	await wait.call(0.3)
+	print("TEST boing limit: coins %d kept %d; over '%s'; too many '%s'" % [int(c["inventory"].get("Coins", 0)), c.get("boing_pay", {}).size(), over, player.message])
+	test_coins = false
 	# Away from the bank the bank does nothing.
 	_test_go(town.bank.global_position + Vector3(0.0, 0.0, 40.0))
 	await wait.call(0.5)

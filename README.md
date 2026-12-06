@@ -739,13 +739,24 @@ What this does not check: trees, rocks, animals, and other players are solid onl
 
 ## BOING wallets
 
-A world can give each account a [BOING](https://boing.network/) wallet, and let players link a wallet of their own as well. Both show at the bank in any town, with their BOING balance on the testnet. It is the first step towards moving coins between the game and BOING. Nothing is sent to the chain yet.
+A world can give each account a [BOING](https://boing.network/) wallet, and let players link a wallet of their own as well. Both show at the bank in any town, with their BOING balance on the testnet. Where the world runs the game coin as a BOING token, coins also move between the game and BOING at the bank.
 
 - **The game wallet.** Made when an account is made, or the first time a character without one comes to the bank. Its key is made and kept by the BOING sidecar, never by the game. *Export key* gives a one-off link to a page that shows the key, to import it into Boing Express.
 - **A wallet of their own.** At the bank they press *Link wallet*. The game opens a link in their browser and copies it, for a browser on another PC. On that page Boing Express (the extension, or the web wallet in a popup) gives the wallet's address and signs a message naming the character and a one-off code. Signing costs nothing. Back in the game the bank shows the wallet a few seconds later. A link works once, for ten minutes. *Unlink* forgets the wallet.
 - **What runs it.** A small service, the BOING sidecar (`tools/boing-sidecar`, Node 20 or later), runs beside the server. It keeps the game wallets' keys, serves the link and export pages, checks signatures, and reads balances from the BOING node. See its [README](tools/boing-sidecar/README.md), above all on keeping `BOING_WALLET_SECRET` and the wallet file safe.
 - **Turning it on.** Start the sidecar, then give the server its address and token: `BOING_SIDECAR_URL` and `BOING_SIDECAR_TOKEN` in the environment, or `--boing=http://127.0.0.1:8787 --boing-token=...`. Without them the bank says nothing about wallets.
 - **What is kept.** The addresses are kept with the character, as `wallet` (the game wallet) and `boing` (their own). Balances are read again at most once a minute.
+
+### Coins in and out
+
+The game coin can be a BOING token: a fixed supply, made once, all of it held by the world's treasury. One coin in the game is one token. Coins only move between the treasury and players, so no more can ever be made than the supply.
+
+- **Take out.** At the bank, choose how many and press *Take out*. The coins leave your pack at once, and the treasury sends the same number of tokens to your own linked wallet, or to your game wallet if you have not linked one. It takes a few seconds. If it fails, the coins come back.
+- **Bring in.** Press *Bring in* to turn tokens in your game wallet back into coins. They come to your pack once the tokens are with the treasury on the chain. To bring in tokens from another wallet, send them to your game wallet first (*Copy address* copies its address). Every sender pays a small fee in BOING, so a game wallet with too little gets a top-up from the treasury, up to three times a day.
+- **Limits.** One payment at a time for each player, and at most 5,000 coins taken out in a day (`BOING_DAILY_LIMIT` on the sidecar). The bank says how many are left today.
+- **Nothing paid twice.** Each payment has an id and is kept with the character as `boing_pay` until it is done. The sidecar keeps its own record and the signed payment before it is sent, so a restart of either side sees it through.
+- **Turning it on.** Deploy the token once with `node deploy-token.mjs` in `tools/boing-sidecar`, then give the sidecar `BOING_TREASURY_SECRET` and `BOING_TOKEN`. See the sidecar's [README](tools/boing-sidecar/README.md#coins-in-and-out). Without them the bank shows wallets but no coins.
+- **Whoever runs the world** sees the coins in the coin-flow report as *Taken out to BOING* and *Brought in from BOING*.
 
 ## The list of worlds
 

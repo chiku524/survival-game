@@ -2,7 +2,7 @@
   "name": "survival-game-boing-sidecar",
   "private": true,
   "version": "0.1.0",
-  "description": "Links players' BOING wallets to their characters for the game server.",
+  "description": "Links players' BOING wallets to their characters, keeps game wallets, and moves the game coin between the game and BOING.",
   "type": "module",
   "main": "server.mjs",
   "scripts": {
