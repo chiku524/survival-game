@@ -26,7 +26,10 @@
 // BOING at the town bank (bank.mjs): POST /api/withdraw and /api/deposit start
 // a payment, GET /api/payment/ID says how it is going, and GET /api/bank says
 // whether coins move here at all and how many an account can still take out
-// today.
+// today. Rare finds go out as NFTs and come back in (POST /api/item/out and
+// /api/item/in, GET /api/items/ADDRESS lists those an address holds), and
+// titles are minted as soulbound items (POST /api/title), where the sidecar
+// has their contracts (deploy-collections.mjs).
 //
 // Everything under /api needs the shared token: `Authorization: Bearer TOKEN`.
 // The /link pages are for players and need nothing.
@@ -47,6 +50,8 @@
 //   BOING_TOKEN           the game coin's token address
 //   BOING_PAYMENT_FILE    where payments are recorded (payments.json, beside this)
 //   BOING_DAILY_LIMIT     most coins an account takes out in a day (5000)
+//   BOING_ITEMS_NFT       the rare finds' NFT collection (none: they stay in the game)
+//   BOING_TITLES          the titles' soulbound items contract (none: titles stay in the game)
 
 import http from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -241,7 +246,7 @@ export function createSidecar(options) {
 		}
 		if (req.method === 'GET' && url.pathname === '/api/bank') {
 			const account = String(url.searchParams.get('account') || '');
-			return send(res, 200, bank ? { coins: true, left: account ? bank.leftToday(account) : null } : { coins: false });
+			return send(res, 200, bank ? { ...bank.kinds(), left: account ? bank.leftToday(account) : null } : { coins: false, items: false, titles: false });
 		}
 		if (req.method === 'POST' && (url.pathname === '/api/withdraw' || url.pathname === '/api/deposit')) {
 			if (!bank) {
@@ -250,6 +255,25 @@ export function createSidecar(options) {
 			const body = await readJson(req);
 			const [status, said] = url.pathname === '/api/withdraw' ? bank.withdraw(body) : bank.deposit(body);
 			return send(res, status, said);
+		}
+		const kinds = { '/api/item/out': 'itemOut', '/api/item/in': 'itemIn', '/api/title': 'title' };
+		if (req.method === 'POST' && kinds[url.pathname]) {
+			if (!bank) {
+				return send(res, 404, { error: 'nothing goes on the chain here' });
+			}
+			const [status, said] = bank[kinds[url.pathname]](await readJson(req));
+			return send(res, status, said);
+		}
+		m = url.pathname.match(/^\/api\/items\/(0x[0-9a-fA-F]{64})$/);
+		if (req.method === 'GET' && m) {
+			if (!bank) {
+				return send(res, 200, { items: [] });
+			}
+			try {
+				return send(res, 200, { items: await bank.itemsOf(m[1].toLowerCase()) });
+			} catch (err) {
+				return send(res, 502, { error: 'the BOING node did not answer', detail: String(err?.message ?? err).slice(0, 200) });
+			}
 		}
 		m = url.pathname.match(/^\/api\/payment\/([A-Za-z0-9_-]{8,64})$/);
 		if (req.method === 'GET' && m) {
@@ -506,12 +530,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
 	let bank = null;
 	let chain = null;
 	if (process.env.BOING_TREASURY_SECRET || process.env.BOING_TOKEN) {
-		chain = await createChain({ client, treasurySecret: process.env.BOING_TREASURY_SECRET, token: process.env.BOING_TOKEN });
+		chain = await createChain({ client, treasurySecret: process.env.BOING_TREASURY_SECRET, token: process.env.BOING_TOKEN, items: process.env.BOING_ITEMS_NFT, titles: process.env.BOING_TITLES });
 		bank = createBank({
 			chain,
 			wallets,
 			file: process.env.BOING_PAYMENT_FILE || path.join(HERE, 'payments.json'),
 			dailyLimit: process.env.BOING_DAILY_LIMIT || 5000,
+			game: process.env.BOING_GAME_NAME,
 		});
 		// Payments a stop left on their way are seen through, and looked at again now and then.
 		bank.settleAll();
@@ -530,6 +555,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
 		console.log(`BOING sidecar listening on ${host}:${port}`);
 		if (chain) {
 			console.log(`Coins move at the bank: token ${chain.token}, treasury ${chain.treasury}`);
+			console.log(`Rare finds: ${chain.items || 'not on BOING'}. Titles: ${chain.titles || 'not on BOING'}`);
 		}
 	});
 }

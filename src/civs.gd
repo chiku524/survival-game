@@ -264,6 +264,7 @@ func founded(peer: int, c: Dictionary, node) -> void:
 	c["civ"] = id
 	node.civ = id
 	world._notice(peer, "You have founded %s. Press C to run it." % title)
+	world.boing.award(world.peer_key[peer], "founder")
 	record("%s founded %s" % [c["name"], title])
 
 

@@ -97,6 +97,15 @@ Checks added and passing:
   browser with `OS.shell_open`. The export page was tried with curl only;
   importing an exported key into Boing Express is untried.
 
+- **Rare finds as NFTs and titles as soulbound items** (`src/boing.gd`,
+  `tools/boing-sidecar/bank.mjs`, `chain.mjs`, `deploy-collections.mjs`):
+  `boing` covers a title earned and minted, and a Star Shard sent out and
+  brought back in, against a stand-in sidecar; `bank.test.mjs` covers the
+  sidecar with a stand-in chain. Never run against the real testnet: the
+  collections are not deployed, and the NFT v4 and soulbound calls in
+  `chain.mjs` are untried. The title hooks (founding, a great beast,
+  a skill at its top level, a relic) are only tried through `award` directly.
+
 - **Coins in and out at the bank** (`src/boing.gd`, `tools/boing-sidecar/bank.mjs`,
   `chain.mjs`, `deploy-token.mjs`): the game coin as a BOING token, taken
   out to a wallet and brought back in from the game wallet, with a payment

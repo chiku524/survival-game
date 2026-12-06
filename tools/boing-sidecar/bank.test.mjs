@@ -5,7 +5,7 @@ import http from 'node:http';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createBank, DAY_MS, MOST_GAS_A_DAY } from './bank.mjs';
+import { createBank, DAY_MS, MOST_GAS_A_DAY, TITLES } from './bank.mjs';
 import { createWalletStore } from './wallets.mjs';
 import { createSidecar } from './server.mjs';
 
@@ -20,8 +20,16 @@ function fakeChain(opts = {}) {
 	const receipts = new Map();
 	const sent = [];
 	let n = 0;
+	// NFTs for rare finds: token id -> owner. Soulbound titles: address -> Set of ids.
+	const nfts = new Map();
+	const titleHeld = new Map();
 	const chain = {
 		treasury: TREASURY,
+		token: '0x' + '70'.repeat(32),
+		items: '0x' + '71'.repeat(32),
+		titles: '0x' + '72'.repeat(32),
+		nfts,
+		titleHeld,
 		coins,
 		gas,
 		sent,
@@ -97,6 +105,32 @@ function fakeChain(opts = {}) {
 				}
 			}
 			return 'submitted';
+		},
+		async mintItem(to, tokenId, hash, o) {
+			const h = '0x' + (++n).toString(16).padStart(64, '0');
+			await o.onSigned({ signedHex: 'signed-' + h, tx_hash: h });
+			chain.lastHash = hash;
+			sent.push({ hash: h, kind: 'mint', to, tokenId, apply: () => nfts.set(tokenId, to) });
+			chain.land(h);
+			return { tx_hash: h };
+		},
+		async itemOwner(tokenId) {
+			return nfts.get(tokenId) || '0x' + '0'.repeat(64);
+		},
+		async sendItemFrom(secretHex, to, tokenId, o) {
+			const h = '0x' + (++n).toString(16).padStart(64, '0');
+			chain.lastSecret = secretHex;
+			await o.onSigned({ signedHex: 'signed-' + h, tx_hash: h });
+			sent.push({ hash: h, kind: 'nft', to, tokenId, apply: () => nfts.set(tokenId, to) });
+			chain.land(h);
+			return { tx_hash: h };
+		},
+		async mintTitle(to, titleId, o) {
+			const h = '0x' + (++n).toString(16).padStart(64, '0');
+			await o.onSigned({ signedHex: 'signed-' + h, tx_hash: h });
+			sent.push({ hash: h, kind: 'title', to, titleId, apply: () => titleHeld.set(to, new Set([...(titleHeld.get(to) || []), titleId])) });
+			chain.land(h);
+			return { tx_hash: h };
 		},
 		async tokenBalance(address) {
 			return coins.get(address) || 0n;
@@ -303,7 +337,7 @@ test('the sidecar serves the bank to the game server', async () => {
 		return { status: res.status, body: await res.json() };
 	};
 	try {
-		assert.deepEqual((await api('/api/bank?account=acct')).body, { coins: true, left: 1000 });
+		assert.deepEqual((await api('/api/bank?account=acct')).body, { coins: true, items: true, titles: true, left: 1000 });
 		const made = await api('/api/withdraw', { method: 'POST', body: JSON.stringify({ id: 'pay-00000001', account: 'acct', to: address, amount: 40 }) });
 		assert.equal(made.status, 200);
 		await s.bank.idle();
@@ -319,10 +353,75 @@ test('the sidecar serves the bank to the game server', async () => {
 	await new Promise((ok) => bare.listen(0, '127.0.0.1', ok));
 	try {
 		const res = await fetch(`http://127.0.0.1:${bare.address().port}/api/bank`, { headers: { authorization: `Bearer ${TOKEN}` } });
-		assert.deepEqual(await res.json(), { coins: false });
+		assert.deepEqual(await res.json(), { coins: false, items: false, titles: false });
 		const w = await fetch(`http://127.0.0.1:${bare.address().port}/api/withdraw`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}` }, body: '{}' });
 		assert.equal(w.status, 404);
 	} finally {
 		bare.close();
 	}
+});
+
+test('a rare find goes out as an NFT, and comes back in from the game wallet', async () => {
+	const s = setup();
+	const { address } = await s.wallets.make('acct');
+	const [status, said] = s.bank.itemOut({ id: 'out-00000001', account: 'acct', to: address, item: 'Star Shard' });
+	assert.equal(status, 200);
+	assert.match(said.token, /^0x[0-9a-f]{64}$/);
+	await s.bank.idle();
+	const out = s.bank.payment('out-00000001')[1];
+	assert.equal(out.state, 'done');
+	assert.equal(s.chain.nfts.get(out.token), address);
+	assert.match(s.chain.lastHash, /^0x[0-9a-f]{64}$/);
+	assert.deepEqual(await s.bank.itemsOf(address), [{ token: out.token, item: 'Star Shard' }]);
+	// Back in: the game wallet sends it to the treasury, signed with its own key.
+	s.chain.gas.set(address, 10n ** 17n);
+	const [inStatus, inSaid] = s.bank.itemIn({ id: 'in-000000001', account: 'acct', token: out.token });
+	assert.equal(inStatus, 200, JSON.stringify(inSaid));
+	await s.bank.idle();
+	const back = s.bank.payment('in-000000001')[1];
+	assert.equal(back.state, 'done');
+	assert.equal(back.item, 'Star Shard');
+	assert.equal(s.chain.nfts.get(out.token), TREASURY);
+	assert.equal(s.chain.lastSecret, await s.wallets.secretOf('acct'));
+	// It is in, so it is no longer listed, and cannot come in twice.
+	assert.deepEqual(await s.bank.itemsOf(address), []);
+	assert.equal(s.bank.itemIn({ id: 'in-000000002', account: 'acct', token: out.token })[0], 404);
+});
+
+test('an NFT that is not the game wallet\'s, or not this world\'s, does not come in', async () => {
+	const s = setup();
+	const { address } = await s.wallets.make('acct');
+	await s.wallets.make('other');
+	s.bank.itemOut({ id: 'out-00000001', account: 'acct', to: PLAYER, item: 'Pearl' });
+	await s.bank.idle();
+	const token = s.bank.payment('out-00000001')[1].token;
+	// Minted to the player's own wallet, not the game wallet: it has to be sent there first.
+	s.bank.itemIn({ id: 'in-000000001', account: 'acct', token });
+	await s.bank.idle();
+	assert.match(s.bank.payment('in-000000001')[1].error, /does not hold it/);
+	assert.equal(s.bank.itemIn({ id: 'in-000000002', account: 'acct', token: '0x' + '99'.repeat(32) })[0], 404);
+	// Once it is in the game wallet, it comes in, whoever had it first.
+	s.chain.nfts.set(token, address);
+	s.chain.gas.set(address, 10n ** 17n);
+	s.bank.itemIn({ id: 'in-000000003', account: 'acct', token });
+	await s.bank.idle();
+	assert.equal(s.bank.payment('in-000000003')[1].state, 'done');
+});
+
+test('a title is minted once for each account, soulbound to its wallet', async () => {
+	const s = setup();
+	const [status, said] = s.bank.title({ id: 'ttl-00000001', account: 'acct', to: PLAYER, title: 'founder' });
+	assert.equal(status, 200, JSON.stringify(said));
+	await s.bank.idle();
+	assert.equal(s.bank.payment('ttl-00000001')[1].state, 'done');
+	assert.ok(s.chain.titleHeld.get(PLAYER).has(TITLES.founder.id));
+	// Asked again with a new id: the one already there.
+	const again = s.bank.title({ id: 'ttl-00000002', account: 'acct', to: PLAYER, title: 'founder' })[1];
+	assert.equal(again.id, 'ttl-00000001');
+	assert.equal(s.chain.sent.filter((t) => t.kind === 'title').length, 1);
+	// A title never holds up coins, and coins never hold up a title.
+	assert.equal(s.bank.withdraw({ id: 'pay-00000001', account: 'acct', to: PLAYER, amount: 5 })[0], 200);
+	assert.equal(s.bank.title({ id: 'ttl-00000003', account: 'acct', to: PLAYER, title: 'slayer' })[0], 200);
+	assert.equal(s.bank.title({ id: 'ttl-00000004', account: 'acct', to: PLAYER, title: 'nobody' })[0], 400);
+	await s.bank.idle();
 });

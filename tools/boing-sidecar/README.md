@@ -39,6 +39,8 @@ BOING_SIDECAR_URL=http://127.0.0.1:8787 BOING_SIDECAR_TOKEN=a-long-random-secret
 | `BOING_TOKEN` | none | The game coin's token address, from `deploy-token.mjs` |
 | `BOING_PAYMENT_FILE` | `payments.json`, beside `server.mjs` | The record of every payment |
 | `BOING_DAILY_LIMIT` | `5000` | Most coins an account takes out in a day |
+| `BOING_ITEMS_NFT` | none | The rare finds' NFT collection, from `deploy-collections.mjs`. Without it finds stay in the game |
+| `BOING_TITLES` | none | The titles' soulbound items contract, from `deploy-collections.mjs`. Without it titles are not minted |
 
 Put it behind HTTPS for players (a reverse proxy, or a tunnel). The wallet runs on the player's own PC, so the link page must be reachable from there. Only `/link/...`, `/export/...` and `/sdk/...` need to be public. `/api/...` is for the game server and needs the token.
 
@@ -82,6 +84,25 @@ The game server names each payment with an id and asks about it until it is `don
 - `GET /api/balance/ADDRESS` also gives `coins`, the tokens held, where coins move.
 
 Every payment is written to `BOING_PAYMENT_FILE` before anything is signed, and the signed bytes before they are sent. After a crash or restart the sidecar looks at every payment still on its way: one never signed is tried again, one signed is sent again as the same bytes (which cannot pay twice), and one whose nonce went to something else is `failed`. The treasury's sends go through the SDK's payout queue, one key in one process. Do not run two sidecars with the same treasury key.
+
+## Rare finds and titles
+
+```
+BOING_TREASURY_SECRET=0x... node deploy-collections.mjs
+```
+
+deploys two contracts with the treasury as admin and prints `BOING_ITEMS_NFT` and `BOING_TITLES`:
+
+- **Rare finds:** a Reference NFT v4 collection. Each find sent out is one NFT with a fresh random id, and a metadata hash of the game, the find and the id. The sidecar keeps which id is which find in its payment record, so keep that file as you keep the wallet file.
+- **Titles:** soulbound items (`transfer` always fails; the holder or the admin can burn). Item 1 is Founder, 2 Beast Slayer, 3 Master, 4 Relic Finder, each with its name and words as the item's metadata hash.
+
+Payments, the same way as coins:
+
+- `POST /api/item/out {id, account, to, item}`: the game has taken the find; the treasury mints its NFT to `to`. The payment says its `token`.
+- `POST /api/item/in {id, account, token}`: the game wallet sends one of this world's NFTs back to the treasury (topped up for the fee if need be); once done, the game gives the find (`item`). 404 if the token is not one of this world's finds out on the chain.
+- `POST /api/title {id, account, to, title}`: mints title `founder`, `slayer`, `master` or `relic` to `to`, once for each account and title: asked again, it gives the one there is. Titles never wait on a coin or a find, or hold one up.
+- `GET /api/items/ADDRESS`: `{items: [{token, item}]}`, this world's finds the address holds. It reads each find out on the chain, so it gets slower as more go out.
+- `GET /api/bank` also says `items` and `titles`.
 
 ## How a link works
 

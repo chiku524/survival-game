@@ -736,7 +736,7 @@ func _on_wallet_button(line: Dictionary) -> void:
 		else:
 			player.show_message("The link is copied")
 	elif line.get("action", "") != "":
-		player.world.request(line["action"], -1)
+		player.world.request(line["action"], line.get("arg", -1))
 
 
 ## Grey out what the player cannot make right now, and say why.

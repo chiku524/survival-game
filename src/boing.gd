@@ -1,4 +1,6 @@
 extends RefCounted
+
+const Items := preload("res://src/items.gd")
 ## BOING wallets, on the server. Two kinds, both shown at the bank with their
 ## BOING balance:
 ##
@@ -30,6 +32,17 @@ extends RefCounted
 ## - Bringing in: the coins come to the character only once the tokens are
 ##   with the treasury on the chain.
 ##
+## Rare finds and titles too, where the sidecar has their contracts:
+##
+## - A rare find (a relic, a gem, a pearl, a great beast's trophy) can be sent
+##   out at the bank as an NFT, to the same wallet coins go to, and an NFT of
+##   this world's in the game wallet brought back in as the find. It leaves
+##   the pack first, and comes back if the NFT is not made.
+## - Titles are earned in play (founding a civilization, a share in felling a
+##   great beast, a skill taken as far as it goes, a relic found), in a world
+##   with BOING, and kept on the character as "titles". Each is also minted to the player's wallet as
+##   a soulbound item, which can never be passed on.
+##
 ## No key is ever held here.
 
 ## Seconds between asking the sidecar whether a link has been signed.
@@ -42,6 +55,16 @@ const TIMEOUT_SECONDS := 10.0
 const UNHEARD_SECONDS := 60.0
 ## Polls between looks over every character for payments still on their way.
 const SCAN_POLLS := 20
+## What can go out to BOING as an NFT: what is only ever found, and what the
+## great beasts leave.
+const RARE := Items.FOUND_ONLY + ["Great Tusk", "Red Pelt", "Great Horn", "Pale Fang"]
+## The titles, by the name the sidecar knows them by.
+const TITLES := {
+	"founder": "Founder",
+	"slayer": "Beast Slayer",
+	"master": "Master",
+	"relic": "Relic Finder",
+}
 
 var world
 var url := ""
@@ -61,6 +84,11 @@ var call_sidecar := Callable()
 var _poll_timer: Timer
 ## Whether coins move here, as the sidecar says: null until it has said.
 var coins_on = null
+## Whether rare finds go out, and titles are minted, as the sidecar says.
+var items_on := false
+var titles_on := false
+## This world's NFTs each game wallet holds, by address: {list, at, reading}.
+var held_items := {}
 ## Coins each character can still take out today, by key, as last heard.
 var left_today := {}
 ## When each character's bank terms were last asked for, by key.
@@ -118,17 +146,47 @@ func bank_words(key: String, c: Dictionary) -> Array:
 		lines.append({"text": "Have a Boing Express wallet of your own? Link it to see it here too.", "button": "Link wallet", "action": "boing_link", "url": ""})
 	if coins_on == true and game != "":
 		lines.append(_coins_line(key, c))
+	if items_on and game != "":
+		lines.append_array(_item_lines(c))
 	return lines
+
+
+## The bank's lines about rare finds: what is carried, to send out, and what
+## the game wallet holds, to bring in.
+func _item_lines(c: Dictionary) -> Array:
+	var lines: Array = []
+	var busy: bool = not _open_pay(c).is_empty()
+	for item in RARE:
+		if Items.has(c["inventory"], item):
+			lines.append({"text": "%s: send one out to %s as an NFT." % [item, _where(c)], "button": "" if busy else "Send out", "action": "boing_item_out", "arg": item, "url": ""})
+	var held: Dictionary = held_items.get(c.get("wallet", ""), {})
+	for nft in held.get("list", []):
+		lines.append({"text": "In your game wallet: %s, as an NFT. Bring it in to have it back." % str(nft["item"]), "button": "" if busy else "Bring in", "action": "boing_item_in", "arg": str(nft["token"]), "url": ""})
+	if lines.is_empty():
+		lines.append({"text": "Rare finds (relics, gems, pearls and great beasts' trophies) can go out to BOING as NFTs here. To bring one in, it must be in your game wallet.", "button": "", "action": "", "url": ""})
+	return lines
+
+
+## The first payment of a character's still on its way, titles left out, or {}.
+func _open_pay(c: Dictionary) -> Dictionary:
+	for id in c.get("boing_pay", {}):
+		if c["boing_pay"][id]["kind"] != "title":
+			return c["boing_pay"][id]
+	return {}
 
 
 ## The bank's line about moving coins: what is on its way, or the amount box
 ## with Take out and Bring in.
 func _coins_line(key: String, c: Dictionary) -> Dictionary:
-	var pay: Dictionary = c.get("boing_pay", {})
-	if not pay.is_empty():
-		var p: Dictionary = pay.values()[0]
-		var words: String = ("Sending %d coins to %s as tokens. This takes a few seconds." % [int(p["amount"]), _where(c)]) if p["kind"] == "withdraw" else ("Bringing in %d coins from your game wallet. This takes a few seconds." % int(p["amount"]))
-		return {"text": words, "button": "", "action": "", "url": ""}
+	var p: Dictionary = _open_pay(c)
+	if not p.is_empty():
+		var words: String = {
+			"withdraw": "Sending %d coins to %s as tokens." % [int(p["amount"]), _where(c)],
+			"deposit": "Bringing in %d coins from your game wallet." % int(p["amount"]),
+			"item_out": "Sending %s out to %s as an NFT." % [str(p.get("item", "")), _where(c)],
+			"item_in": "Bringing in %s from your game wallet." % str(p.get("item", "")),
+		}.get(p["kind"], "Something is on its way.")
+		return {"text": words + " This takes a few seconds.", "button": "", "action": "", "url": ""}
 	var words := "Coins on BOING: take coins out as tokens to %s, or bring tokens in from your game wallet. To bring in tokens from another wallet, send them to your game wallet first; its address is copied with Copy address." % _where(c)
 	if left_today.has(key):
 		words += " You can take out %d more today." % int(left_today[key])
@@ -152,6 +210,13 @@ func menu_words(c: Dictionary) -> Array:
 	var own: String = c.get("boing", "")
 	if own != "":
 		lines.append("Your own wallet %s: %s" % [short(own), _worth(own)])
+	var titles: Dictionary = c.get("titles", {})
+	if not titles.is_empty():
+		var named := PackedStringArray()
+		for title in TITLES:
+			if titles.has(title):
+				named.append(TITLES[title] + (" (on BOING)" if titles[title] == "chain" else ""))
+		lines.append("Titles: " + ", ".join(named))
 	return lines
 
 
@@ -239,6 +304,27 @@ func freshen(peer: int, c: Dictionary) -> void:
 	for address in [c.get("wallet", ""), c.get("boing", "")]:
 		if address != "":
 			_read_balance(address)
+	if items_on and c.get("wallet", "") != "":
+		_read_items(c["wallet"])
+
+
+## Which of this world's NFTs a game wallet holds, read at most once a minute.
+func _read_items(address: String) -> void:
+	var read: Dictionary = held_items.get(address, {})
+	if not read.is_empty() and Time.get_ticks_msec() - int(read["at"]) < BALANCE_SECONDS * 1000.0:
+		return
+	held_items[address] = {"list": read.get("list", []), "at": Time.get_ticks_msec(), "reading": true}
+	call_sidecar.call("GET", "/api/items/" + address, null, func(code: int, reply) -> void:
+		var list: Array = []
+		if code == 200 and typeof(reply) == TYPE_DICTIONARY and typeof(reply.get("items")) == TYPE_ARRAY:
+			for nft in reply["items"]:
+				if typeof(nft) == TYPE_DICTIONARY and str(nft.get("item", "")) in RARE:
+					list.append({"token": str(nft.get("token", "")), "item": str(nft["item"])})
+		var changed: bool = list != held_items.get(address, {}).get("list", [])
+		held_items[address] = {"list": list, "at": Time.get_ticks_msec(), "reading": false}
+		if changed:
+			_show_if_open(address)
+	)
 
 
 func _read_balance(address: String) -> void:
@@ -271,11 +357,16 @@ func _read_bank(key: String) -> void:
 		var was = coins_on
 		var had = left_today.get(key)
 		coins_on = bool(reply.get("coins", false))
+		var had_kinds: Array = [items_on, titles_on]
+		items_on = bool(reply.get("items", false))
+		titles_on = bool(reply.get("titles", false))
+		if titles_on:
+			_send_titles(key)
 		if reply.get("left") != null:
 			left_today[key] = int(reply["left"])
 		var peer: int = _peer_of(key)
 		# Shown again only if it says something new, or this would go round for ever.
-		if peer != 0 and (was != coins_on or had != left_today.get(key)):
+		if peer != 0 and (was != coins_on or had != left_today.get(key) or had_kinds != [items_on, titles_on]):
 			_show(peer)
 	)
 
@@ -311,11 +402,75 @@ func deposit(peer: int, key: String, c: Dictionary, amount: int) -> void:
 	call_sidecar.call("POST", "/api/deposit", {"id": id, "account": key, "amount": amount}, _on_payment.bind(key, id))
 
 
+## Server: a player at the bank sends a rare find out to BOING as an NFT.
+func item_out(peer: int, key: String, c: Dictionary, item: String) -> void:
+	if not items_on or not item in RARE or not _can_pay(peer, c, 1):
+		return
+	if not Items.has(c["inventory"], item):
+		world._notice(peer, "You carry no %s" % item.to_lower())
+		return
+	var to: String = c.get("boing", "") if c.get("boing", "") != "" else c.get("wallet", "")
+	# It leaves first, so it cannot be used or sold while it is on its way.
+	c["inventory"][item] = int(c["inventory"][item]) - 1
+	world._push_inventory(peer)
+	var id: String = _start(key, c, "item_out", 1, {"item": item})
+	call_sidecar.call("POST", "/api/item/out", {"id": id, "account": key, "to": to, "item": item}, _on_payment.bind(key, id))
+
+
+## Server: a player at the bank brings in an NFT from their game wallet.
+func item_in(peer: int, key: String, c: Dictionary, token: String) -> void:
+	if not items_on or not _can_pay(peer, c, 1):
+		return
+	var item := ""
+	for nft in held_items.get(c.get("wallet", ""), {}).get("list", []):
+		if nft["token"] == token:
+			item = nft["item"]
+	if item == "":
+		return
+	var id: String = _start(key, c, "item_in", 1, {"item": item, "token": token})
+	call_sidecar.call("POST", "/api/item/in", {"id": id, "account": key, "token": token}, _on_payment.bind(key, id))
+
+
+## Server: a character has earned a title. It is theirs in the game at once,
+## and goes to BOING as a soulbound item where titles are kept there.
+func award(key: String, title: String) -> void:
+	var c = world.characters.get(key)
+	# Only in a world with BOING, where the Esc menu shows them.
+	if not enabled() or c == null or not TITLES.has(title) or c.get("titles", {}).has(title):
+		return
+	if not c.has("titles"):
+		c["titles"] = {}
+	c["titles"][title] = "earned"
+	world.saving.soon(world.saving.char_part(key))
+	var peer: int = _peer_of(key)
+	if peer != 0:
+		world._notice(peer, "A new title: %s" % TITLES[title])
+	_send_titles(key)
+
+
+## Titles a character has earned that are not on BOING yet go there now.
+var titles_tried := {}
+
+
+func _send_titles(key: String) -> void:
+	var c = world.characters.get(key)
+	if not enabled() or not titles_on or c == null or c.get("wallet", "") == "":
+		return
+	var to: String = c.get("boing", "") if c.get("boing", "") != "" else c.get("wallet", "")
+	for title in c.get("titles", {}):
+		if c["titles"][title] != "earned" or titles_tried.has(key + "/" + title):
+			continue
+		titles_tried[key + "/" + title] = true
+		c["titles"][title] = "sending"
+		var id: String = _start(key, c, "title", 0, {"title": title})
+		call_sidecar.call("POST", "/api/title", {"id": id, "account": key, "to": to, "title": title}, _on_payment.bind(key, id))
+
+
 func _can_pay(peer: int, c: Dictionary, amount: int) -> bool:
 	if not enabled() or coins_on != true or c.get("wallet", "") == "":
 		return false
-	if not c.get("boing_pay", {}).is_empty():
-		world._notice(peer, "Wait for the coins already on their way")
+	if not _open_pay(c).is_empty():
+		world._notice(peer, "Wait for what is already on its way")
 		return false
 	if amount < 1:
 		world._notice(peer, "Say how many coins")
@@ -324,11 +479,12 @@ func _can_pay(peer: int, c: Dictionary, amount: int) -> bool:
 
 
 ## Keep a new payment on the character, and say so at the bank.
-func _start(key: String, c: Dictionary, kind: String, amount: int) -> String:
-	var id: String = "%s-%d-%08x" % [kind.substr(0, 3), int(Time.get_unix_time_from_system()), randi()]
+func _start(key: String, c: Dictionary, kind: String, amount: int, more := {}) -> String:
+	var id: String = "%s-%d-%08x" % [kind.replace("_", "").substr(0, 4), int(Time.get_unix_time_from_system()), randi()]
 	if not c.has("boing_pay"):
 		c["boing_pay"] = {}
 	c["boing_pay"][id] = {"kind": kind, "amount": amount, "at": int(Time.get_unix_time_from_system())}
+	c["boing_pay"][id].merge(more)
 	paying[key] = true
 	world.saving.soon(world.saving.char_part(key))
 	var peer: int = _peer_of(key)
@@ -348,12 +504,21 @@ func _on_payment(code: int, reply, key: String, id: String) -> void:
 	var peer: int = _peer_of(key)
 	var said := ""
 	if code == 200 and state == "done":
-		if p["kind"] == "withdraw":
-			said = "%d coins are in %s as tokens" % [int(p["amount"]), _where(c)]
-		else:
-			c["inventory"]["Coins"] = int(c["inventory"].get("Coins", 0)) + int(p["amount"])
-			world.count_coins("Brought in from BOING", int(p["amount"]))
-			said = "%d coins are brought in from BOING" % int(p["amount"])
+		match str(p["kind"]):
+			"withdraw":
+				said = "%d coins are in %s as tokens" % [int(p["amount"]), _where(c)]
+			"deposit":
+				c["inventory"]["Coins"] = int(c["inventory"].get("Coins", 0)) + int(p["amount"])
+				world.count_coins("Brought in from BOING", int(p["amount"]))
+				said = "%d coins are brought in from BOING" % int(p["amount"])
+			"item_out":
+				said = "%s is in %s as an NFT" % [str(p["item"]), _where(c)]
+			"item_in":
+				c["inventory"][str(p["item"])] = int(c["inventory"].get(str(p["item"]), 0)) + 1
+				said = "%s is brought in from BOING" % str(p["item"])
+			"title":
+				c["titles"][str(p["title"])] = "chain"
+				said = "Your title %s is on BOING, bound to your wallet for good" % TITLES.get(str(p["title"]), "")
 	elif (code == 200 and state == "failed") or code == 400 or code == 409 or (code == 404 and typeof(reply) == TYPE_DICTIONARY and not reply.has("state")):
 		said = _failed_words(p, reply)
 		if typeof(reply) == TYPE_DICTIONARY and reply.has("left"):
@@ -369,6 +534,13 @@ func _on_payment(code: int, reply, key: String, id: String) -> void:
 		if p["kind"] == "withdraw":
 			c["inventory"]["Coins"] = int(c["inventory"].get("Coins", 0)) + int(p["amount"])
 			world.count_coins("Taken out to BOING", int(p["amount"]))
+		elif p["kind"] == "item_out":
+			c["inventory"][str(p["item"])] = int(c["inventory"].get(str(p["item"]), 0)) + 1
+		elif p["kind"] == "title":
+			# Earned all the same; tried again at the next visit to the bank.
+			c["titles"][str(p["title"])] = "earned"
+			said = ""
+			titles_tried.erase(key + "/" + str(p["title"]))
 	c["boing_pay"].erase(id)
 	if c["boing_pay"].is_empty():
 		c.erase("boing_pay")
@@ -377,12 +549,14 @@ func _on_payment(code: int, reply, key: String, id: String) -> void:
 	# The wallets hold something else now: read them again.
 	for address in [c.get("wallet", ""), c.get("boing", "")]:
 		balances.erase(address)
+		held_items.erase(address)
 	if p["kind"] == "withdraw":
 		bank_read.erase(key)
 		_read_bank(key)
 	if peer != 0:
 		world._push_inventory(peer)
-		world._notice(peer, said)
+		if said != "":
+			world._notice(peer, said)
 		freshen(peer, c)
 		_show(peer)
 
@@ -393,9 +567,17 @@ func _failed_words(p: Dictionary, reply) -> String:
 	var why: String = ""
 	if typeof(reply) == TYPE_DICTIONARY:
 		why = str(reply.get("words", reply.get("error", "")))
-	if p["kind"] == "withdraw":
-		return "!The %d coins could not be sent, and are back with you%s" % [int(p["amount"]), (": " + why) if why != "" else ""]
-	return "!The %d coins could not be brought in%s" % [int(p["amount"]), (": " + why) if why != "" else ""]
+	var because: String = (": " + why) if why != "" else ""
+	match str(p["kind"]):
+		"withdraw":
+			return "!The %d coins could not be sent, and are back with you%s" % [int(p["amount"]), because]
+		"deposit":
+			return "!The %d coins could not be brought in%s" % [int(p["amount"]), because]
+		"item_out":
+			return "!%s could not be sent out, and is back with you%s" % [str(p.get("item", "")), because]
+		"item_in":
+			return "!%s could not be brought in%s" % [str(p.get("item", "")), because]
+	return "!" + why
 
 
 ## Ask the sidecar about each link still waiting to be signed, and each

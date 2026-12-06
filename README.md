@@ -758,6 +758,12 @@ The game coin can be a BOING token: a fixed supply, made once, all of it held by
 - **Turning it on.** Deploy the token once with `node deploy-token.mjs` in `tools/boing-sidecar`, then give the sidecar `BOING_TREASURY_SECRET` and `BOING_TOKEN`. See the sidecar's [README](tools/boing-sidecar/README.md#coins-in-and-out). Without them the bank shows wallets but no coins.
 - **Whoever runs the world** sees the coins in the coin-flow report as *Taken out to BOING* and *Brought in from BOING*.
 
+### Rare finds and titles
+
+- **Rare finds as NFTs.** What is only ever found (the relics, pearls and uncut gems) and what the great beasts leave (Great Tusk, Red Pelt, Great Horn, Pale Fang) can be sent out at the bank, one at a time, as an NFT to the same wallet coins go to. The find leaves your pack at once and comes back if the NFT is not made. An NFT of this world's in your game wallet shows at the bank with *Bring in*, which sends it back to the treasury and gives you the find. It can be traded on BOING in between; to bring one in from another wallet, send it to your game wallet first.
+- **Titles.** *Founder* (founding a civilization), *Beast Slayer* (a share in felling a great beast), *Master* (a skill taken as far as it goes) and *Relic Finder* (a relic found in a strongbox) are earned in play in a world with BOING, shown in the Esc menu, and minted to your wallet as soulbound items, which can never be passed on. A title not minted yet (no wallet yet, or BOING out of reach) is tried again at the next visit to the bank.
+- **Turning it on.** `node deploy-collections.mjs` in `tools/boing-sidecar` deploys both, with the treasury as admin, and prints `BOING_ITEMS_NFT` and `BOING_TITLES` for the sidecar. Without them, finds stay in the game and titles are not minted.
+
 ## The list of worlds
 
 Worlds on the internet can be found from the start menu, without knowing an address, once somebody keeps a list. **Nobody keeps one for this game yet**, so until then the list is something you run yourself.

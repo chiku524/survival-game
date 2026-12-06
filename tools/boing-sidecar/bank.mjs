@@ -22,10 +22,23 @@
 //   done       on the chain
 //   failed     will never be on the chain (its `error` says why)
 //
+// Rare finds and titles go the same way, where the chain has the contracts
+// for them (deploy-collections.mjs):
+//
+//   item_out  the game server has already taken a rare find from the
+//             character; the treasury mints an NFT for it to their wallet.
+//             Each NFT is one find, named in its record here.
+//   item_in   the player's game wallet sends one of those NFTs back to the
+//             treasury; once that is on the chain, the game gives the find.
+//   title     the treasury mints a soulbound title (it can never be passed
+//             on) to the player's wallet, once for each account and title.
+//
 // What talks to the chain is given as `chain` (chain.mjs), so that the tests
 // can stand in for it.
 
 import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { blake3 } from '@noble/hashes/blake3.js';
 
 /** A day, for the daily limits. */
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -38,6 +51,20 @@ export const MOST_GAS_A_DAY = 3;
 
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
 const ADDRESS = /^0x[0-9a-f]{64}$/;
+const TOKEN_ID = /^0x[0-9a-f]{64}$/;
+
+/** The titles, by the name the game gives them, with their item id in the soulbound contract. */
+export const TITLES = {
+	founder: { id: 1, name: 'Founder', words: 'Founded a civilization.' },
+	slayer: { id: 2, name: 'Beast Slayer', words: 'Had a hand in felling a great beast.' },
+	master: { id: 3, name: 'Master', words: 'Took a skill as far as it goes.' },
+	relic: { id: 4, name: 'Relic Finder', words: 'Found a relic in a strongbox.' },
+};
+
+/** The metadata hash an NFT for a rare find carries: BLAKE3 of what it is. */
+export function itemMetadataHash(game, item, tokenId) {
+	return '0x' + Buffer.from(blake3(new TextEncoder().encode(JSON.stringify({ game, item, token: tokenId })))).toString('hex');
+}
 
 /**
  * The bank. `options`:
@@ -58,6 +85,7 @@ export function createBank(options) {
 	const gasDrip = BigInt(options.gasDrip ?? 10_000_000_000_000_000n);
 	const gasLeast = BigInt(options.gasLeast ?? 5_000_000_000_000_000n);
 	const now = options.now || Date.now;
+	const game = options.game || 'Survival Game';
 	const log = options.log || ((...words) => console.log(...words));
 	// id -> payment
 	const payments = file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
@@ -75,12 +103,17 @@ export function createBank(options) {
 
 	/** What the game server is told about a payment. */
 	function view(p) {
-		const said = { id: p.id, kind: p.kind, state: p.state, amount: Number(p.amount) };
+		const said = { id: p.id, kind: p.kind, state: p.state, amount: Number(p.amount || 0) };
 		if (p.tx_hash) {
 			said.tx_hash = p.tx_hash;
 		}
 		if (p.to) {
 			said.to = p.to;
+		}
+		for (const key of ['item', 'token', 'title']) {
+			if (p[key]) {
+				said[key] = p[key];
+			}
 		}
 		if (p.error) {
 			said.error = p.error;
@@ -88,8 +121,29 @@ export function createBank(options) {
 		return said;
 	}
 
+	function onItsWay(p) {
+		return p.state === 'pending' || p.state === 'submitted';
+	}
+
+	/** A payment of the account's still on its way. Titles are minted beside the rest and never hold them up. */
 	function open(account) {
-		return Object.values(payments).find((p) => p.account === account && (p.state === 'pending' || p.state === 'submitted'));
+		return Object.values(payments).find((p) => p.account === account && p.kind !== 'title' && onItsWay(p));
+	}
+
+	/** The NFTs for rare finds that are out on the chain (minted, not brought back in), by token id. */
+	function itemsOut() {
+		const out = new Map();
+		for (const p of Object.values(payments)) {
+			if (p.kind === 'item_out' && p.state === 'done') {
+				out.set(p.token, p.item);
+			}
+		}
+		for (const p of Object.values(payments)) {
+			if (p.kind === 'item_in' && p.state === 'done') {
+				out.delete(p.token);
+			}
+		}
+		return out;
 	}
 
 	/** Coins an account has withdrawn in the last day, counting any still on the way. */
@@ -165,22 +219,8 @@ export function createBank(options) {
 		if (held < BigInt(p.amount)) {
 			return fail(p, `the game wallet holds ${held} coins, not ${p.amount}`);
 		}
-		// Every sender pays its own fee on BOING, so a game wallet with too
-		// little gets a little from the treasury, a few times a day at most.
-		if ((await chain.nativeBalance(from)) < gasLeast) {
-			const drips = Object.values(payments).filter((q) => q.account === p.account && q.gasAt && now() - q.gasAt < DAY_MS).length;
-			if (drips >= MOST_GAS_A_DAY) {
-				return fail(p, 'the game wallet has no BOING left to pay the fee, and has had all its top-ups today');
-			}
-			p.gasAt = now();
-			save();
-			const gas = await chain.payGas(from, gasDrip, { id: `${p.id}-gas` });
-			p.gasTx = gas.tx_hash;
-			save();
-			const r = await chain.waitForReceipt(gas.tx_hash);
-			if (!r.success) {
-				return fail(p, 'the fee could not be sent to the game wallet');
-			}
+		if (!(await topUp(p, from))) {
+			return;
 		}
 		const secret = await wallets.secretOf(p.account);
 		const s = await chain.signTokenFrom(secret, chain.treasury, BigInt(p.amount));
@@ -191,6 +231,70 @@ export function createBank(options) {
 		finish(p, await chain.waitForReceipt(s.tx_hash));
 	}
 
+	/**
+	 * Every sender pays its own fee on BOING, so a game wallet with too
+	 * little gets a little from the treasury, a few times a day at most.
+	 * False (and the payment failed) if it could not.
+	 */
+	async function topUp(p, from) {
+		if ((await chain.nativeBalance(from)) >= gasLeast) {
+			return true;
+		}
+		const drips = Object.values(payments).filter((q) => q.account === p.account && q.gasAt && now() - q.gasAt < DAY_MS).length;
+		if (drips >= MOST_GAS_A_DAY) {
+			fail(p, 'the game wallet has no BOING left to pay the fee, and has had all its top-ups today');
+			return false;
+		}
+		p.gasAt = now();
+		save();
+		const gas = await chain.payGas(from, gasDrip, { id: `${p.id}-gas` });
+		p.gasTx = gas.tx_hash;
+		save();
+		const r = await chain.waitForReceipt(gas.tx_hash);
+		if (!r.success) {
+			fail(p, 'the fee could not be sent to the game wallet');
+			return false;
+		}
+		return true;
+	}
+
+	async function runItemOut(p) {
+		const sent = await chain.mintItem(p.to, p.token, itemMetadataHash(game, p.item, p.token), { id: p.id, onSigned: signed(p) });
+		p.tx_hash = sent.tx_hash;
+		p.state = 'submitted';
+		save();
+		finish(p, await chain.waitForReceipt(sent.tx_hash));
+	}
+
+	async function runItemIn(p) {
+		const from = wallets?.addressOf(p.account);
+		if (!from) {
+			return fail(p, 'this account has no game wallet');
+		}
+		if ((await chain.itemOwner(p.token)) !== from) {
+			return fail(p, 'the game wallet does not hold it');
+		}
+		if (!(await topUp(p, from))) {
+			return;
+		}
+		const secret = await wallets.secretOf(p.account);
+		const sent = await chain.sendItemFrom(secret, chain.treasury, p.token, { id: p.id, onSigned: signed(p) });
+		p.tx_hash = sent.tx_hash;
+		p.state = 'submitted';
+		save();
+		finish(p, await chain.waitForReceipt(sent.tx_hash));
+	}
+
+	async function runTitle(p) {
+		const sent = await chain.mintTitle(p.to, TITLES[p.title].id, { id: p.id, onSigned: signed(p) });
+		p.tx_hash = sent.tx_hash;
+		p.state = 'submitted';
+		save();
+		finish(p, await chain.waitForReceipt(sent.tx_hash));
+	}
+
+	const RUN = { withdraw: runWithdraw, deposit: runDeposit, item_out: runItemOut, item_in: runItemIn, title: runTitle };
+
 	/** Work a payment through to the chain, once at a time. */
 	async function run(p) {
 		if (running.has(p.id)) {
@@ -199,7 +303,7 @@ export function createBank(options) {
 		running.add(p.id);
 		try {
 			if (p.state === 'pending' && !p.signedHex) {
-				await (p.kind === 'withdraw' ? runWithdraw(p) : runDeposit(p));
+				await RUN[p.kind](p);
 			} else {
 				await settle(p);
 			}
@@ -305,6 +409,109 @@ export function createBank(options) {
 			save();
 			run(p);
 			return [200, view(p)];
+		},
+
+		/** `POST /api/item/out {id, account, to, item}`: a rare find out as an NFT. */
+		itemOut(body) {
+			if (!chain.items) {
+				return [404, { error: 'rare finds do not go out here' }];
+			}
+			const id = String(body?.id ?? '');
+			const account = String(body?.account ?? '');
+			const item = String(body?.item ?? '');
+			const to = String(body?.to ?? '').toLowerCase();
+			if (!ID.test(id) || !account || account.length > 64 || !item || item.length > 40 || !ADDRESS.test(to)) {
+				return [400, { error: 'id, account, to and item are needed' }];
+			}
+			if (payments[id]) {
+				return [200, view(payments[id])];
+			}
+			if (open(account)) {
+				return [409, { error: 'busy', words: 'Something of yours is still on its way. Wait for it first.' }];
+			}
+			const p = { id, kind: 'item_out', account, to, item, token: '0x' + randomBytes(32).toString('hex'), state: 'pending', at: now() };
+			payments[id] = p;
+			save();
+			run(p);
+			return [200, view(p)];
+		},
+
+		/** `POST /api/item/in {id, account, token}`: an NFT for a rare find back from the game wallet. */
+		itemIn(body) {
+			if (!chain.items) {
+				return [404, { error: 'rare finds do not go out here' }];
+			}
+			const id = String(body?.id ?? '');
+			const account = String(body?.account ?? '');
+			const token = String(body?.token ?? '').toLowerCase();
+			if (!ID.test(id) || !account || account.length > 64 || !TOKEN_ID.test(token)) {
+				return [400, { error: 'id, account and token are needed' }];
+			}
+			if (payments[id]) {
+				return [200, view(payments[id])];
+			}
+			const item = itemsOut().get(token);
+			if (!item) {
+				return [404, { error: 'not one of this world\'s rare finds, or it is back in already' }];
+			}
+			if (!wallets?.addressOf(account)) {
+				return [404, { error: 'that account has no game wallet' }];
+			}
+			if (open(account)) {
+				return [409, { error: 'busy', words: 'Something of yours is still on its way. Wait for it first.' }];
+			}
+			if (Object.values(payments).some((q) => q.kind === 'item_in' && q.token === token && onItsWay(q))) {
+				return [409, { error: 'busy', words: 'It is on its way in already.' }];
+			}
+			const p = { id, kind: 'item_in', account, token, item, state: 'pending', at: now() };
+			payments[id] = p;
+			save();
+			run(p);
+			return [200, view(p)];
+		},
+
+		/** `POST /api/title {id, account, to, title}`: a soulbound title, once for each account and title. */
+		title(body) {
+			if (!chain.titles) {
+				return [404, { error: 'titles are not kept on BOING here' }];
+			}
+			const id = String(body?.id ?? '');
+			const account = String(body?.account ?? '');
+			const title = String(body?.title ?? '');
+			const to = String(body?.to ?? '').toLowerCase();
+			if (!ID.test(id) || !account || account.length > 64 || !TITLES[title] || !ADDRESS.test(to)) {
+				return [400, { error: `id, account, to and title (${Object.keys(TITLES).join(', ')}) are needed` }];
+			}
+			if (payments[id]) {
+				return [200, view(payments[id])];
+			}
+			// Once for each account and title: asked again, the one there is.
+			const had = Object.values(payments).find((q) => q.kind === 'title' && q.account === account && q.title === title && q.state !== 'failed');
+			if (had) {
+				return [200, view(had)];
+			}
+			const p = { id, kind: 'title', account, to, title, state: 'pending', at: now() };
+			payments[id] = p;
+			save();
+			run(p);
+			return [200, view(p)];
+		},
+
+		/** `GET /api/items/ADDRESS`: this world's rare finds the address holds, as [{token, item}]. */
+		async itemsOf(address) {
+			const out = itemsOut();
+			const held = [];
+			for (const [token, item] of out) {
+				if ((await chain.itemOwner(token)) === address) {
+					held.push({ token, item });
+				}
+			}
+			return held;
+		},
+
+		/** What this sidecar can put on the chain. */
+		kinds() {
+			return { coins: !!chain.token, items: !!chain.items, titles: !!chain.titles };
 		},
 
 		/** `GET /api/payment/ID`. Gives [status, body]; 404 if there was never such a payment. */

@@ -785,6 +785,8 @@ var test_sidecar_calls: Array = []
 var test_coins := false
 var test_left := 5000
 var test_payments := {}
+## NFTs for rare finds the stand-in says the game wallet holds: token -> item.
+var test_nfts := {}
 
 
 func _test_sidecar(method: String, path: String, body, done: Callable) -> void:
@@ -804,7 +806,16 @@ func _test_sidecar(method: String, path: String, body, done: Callable) -> void:
 		if test_coins:
 			reply["coins"] = "40"
 	elif path.begins_with("/api/bank"):
-		reply = {"coins": test_coins, "left": test_left}
+		reply = {"coins": test_coins, "items": test_coins, "titles": test_coins, "left": test_left}
+	elif path.begins_with("/api/items/"):
+		var list: Array = []
+		for token in test_nfts:
+			list.append({"token": token, "item": test_nfts[token]})
+		reply = {"items": list}
+	elif test_coins and method == "POST" and path in ["/api/item/out", "/api/item/in", "/api/title"]:
+		var kind: String = {"/api/item/out": "item_out", "/api/item/in": "item_in", "/api/title": "title"}[path]
+		test_payments[str(body["id"])] = {"kind": kind, "amount": 0, "item": body.get("item", ""), "token": body.get("token", "0x" + "5e".repeat(32))}
+		reply = {"id": body["id"], "state": "pending"}
 	elif test_coins and method == "POST" and (path == "/api/withdraw" or path == "/api/deposit"):
 		if path == "/api/withdraw" and int(body["amount"]) == 13:
 			done.call_deferred(409, {"error": "limit", "left": 5, "words": "You can take out 5 more coins today."})
@@ -814,9 +825,14 @@ func _test_sidecar(method: String, path: String, body, done: Callable) -> void:
 	elif path.begins_with("/api/payment/"):
 		var paid = test_payments.get(path.trim_prefix("/api/payment/"))
 		if paid != null:
-			if paid["kind"] == "withdraw" and not paid.has("counted"):
+			if not paid.has("counted"):
 				paid["counted"] = true
-				test_left -= int(paid["amount"])
+				if paid["kind"] == "withdraw":
+					test_left -= int(paid["amount"])
+				elif paid["kind"] == "item_out":
+					test_nfts[paid["token"]] = paid["item"]
+				elif paid["kind"] == "item_in":
+					test_nfts.erase(paid["token"])
 			reply = {"state": "done", "kind": paid["kind"], "amount": paid["amount"]}
 		else:
 			done.call_deferred(404, {"error": "no such payment", "state": "unknown"})
@@ -898,6 +914,30 @@ func _test_boing() -> void:
 	request("boing_withdraw", 500)
 	await wait.call(0.3)
 	print("TEST boing limit: coins %d kept %d; over '%s'; too many '%s'" % [int(c["inventory"].get("Coins", 0)), c.get("boing_pay", {}).size(), over, player.message])
+	# A title, earned and minted; and a rare find out as an NFT and back in.
+	boing.award(peer_key[1], "founder")
+	var told: String = player.message
+	boing.award(peer_key[1], "founder")
+	await wait.call(boing.POLL_SECONDS + 1.0)
+	print("TEST boing title: told '%s'; titles %s; minted %d time(s)" % [told, c.get("titles", {}), test_payments.values().filter(func(p): return p["kind"] == "title").size()])
+	request("test_set", {"Star Shard": 1})
+	await wait.call(0.3)
+	request("chest_open", -1)
+	await wait.call(0.5)
+	var finds: String = hud.wallet_words()
+	request("boing_item_out", "Star Shard")
+	await wait.call(0.3)
+	var gone: int = int(c["inventory"].get("Star Shard", 0))
+	await wait.call(boing.POLL_SECONDS + 1.5)
+	var held_out: String = hud.wallet_words()
+	var after_out: int = int(c["inventory"].get("Star Shard", 0))
+	request("boing_item_in", test_nfts.keys()[0] if not test_nfts.is_empty() else "")
+	await wait.call(boing.POLL_SECONDS + 1.5)
+	print("TEST boing finds: offered '%s'; carried %d then %d; held '%s'; brought in %d, nfts left %d" % [finds, gone, after_out, held_out, int(c["inventory"].get("Star Shard", 0)), test_nfts.size()])
+	hud.open_panel(hud.pause_panel)
+	await wait.call(0.5)
+	print("TEST boing titles esc: '%s'" % hud.you_words())
+	hud.close_menu()
 	test_coins = false
 	# Away from the bank the bank does nothing.
 	_test_go(town.bank.global_position + Vector3(0.0, 0.0, 40.0))
