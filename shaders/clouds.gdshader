@@ -2,6 +2,10 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never, fog_disabled;
 // A drifting cloud layer drawn on a large plane high above the island.
 
+// At night, curtains of coloured light hang in the sky among the clouds.
+
+#include "res://shaders/myth.gdshaderinc"
+
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 cloud_color = vec3(1.0);
 // 0 = scattered fair-weather cloud, 1 = overcast.
@@ -19,6 +23,20 @@ void fragment() {
 	float a = smoothstep(0.5 - cover * 0.38, 0.72 - cover * 0.34, n);
 	float dist = length(wpos.xz - CAMERA_POSITION_WORLD.xz);
 	a *= 1.0 - smoothstep(1200.0, 2600.0, dist);
-	ALBEDO = cloud_color * mix(0.82, 1.0, smoothstep(0.5, 0.9, n));
-	ALPHA = a * 0.92;
+	vec3 cloud = cloud_color * mix(0.82, 1.0, smoothstep(0.5, 0.9, n));
+	// The sky-lights: long folded ribbons that drift and waver, green
+	// running to violet, fading under cloud and in bad weather.
+	vec2 auv = wpos.xz * 0.0003;
+	float fold = texture(noise_tex, auv * 0.5 + TIME * 0.002).r;
+	float band = sin((auv.x + fold * 1.1) * 4.0 + TIME * 0.03);
+	float ribbon = pow(1.0 - abs(band), 3.0);
+	float rays = 0.5 + 0.5 * texture(noise_tex, vec2(auv.x * 14.0 + fold * 2.0, auv.y * 0.5 + TIME * 0.01)).r;
+	// Only here and there: most of the sky is left to the stars.
+	float gaps = smoothstep(0.5, 0.72, texture(noise_tex, auv * 0.8 - TIME * 0.0025 + 0.5).r);
+	float lights = ribbon * rays * gaps * night * (1.0 - cover) * (1.0 - smoothstep(900.0, 2400.0, dist));
+	vec3 hue = mix(vec3(0.1, 1.0, 0.55), vec3(0.6, 0.25, 1.0), smoothstep(0.4, 0.65, fold));
+	float veil = a * 0.92;
+	float shine = lights * 0.5 * (1.0 - veil * 0.85);
+	ALBEDO = (cloud * veil + hue * 1.2 * shine) / max(veil + shine, 0.001);
+	ALPHA = max(veil, shine) + min(veil, shine) * 0.5;
 }

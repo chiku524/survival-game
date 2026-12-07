@@ -261,6 +261,9 @@ var is_host := false
 var testing := false
 ## Server: let clients run the command-line self-tests against this world.
 var allow_tests := false
+## Motes of light adrift round the player, and what they are drawn with.
+var motes: GPUParticles3D
+var mote_mat: StandardMaterial3D
 ## Command line: stand in this region for a screenshot.
 var look_region := 0
 ## Where the world is saved; "" means it is not.
@@ -3086,7 +3089,7 @@ func _grow_pieces(delta: float) -> void:
 			# game and every time it is made.
 			var own := RandomNumberGenerator.new()
 			own.seed = record["id"] * 7919 + 13
-			node.setup(record["kind"], own, record["pos"].y, record["tier"], record["special"])
+			node.setup(record["kind"], own, record["pos"].y, record["tier"], record["special"], terrain.region_at(record["pos"].x, record["pos"].z))
 			node.cull_beyond(RESOURCE_VIEW_DISTANCE)
 			add_child(node)
 			node.position = record["pos"]
@@ -6005,7 +6008,11 @@ func _build_sky() -> void:
 	moon = DirectionalLight3D.new()
 	moon.light_color = Color(0.6, 0.7, 1.0)
 	moon.rotation_degrees = Vector3(-55.0, -120.0, 0.0)
+	# It lights the ground but is not drawn as a second sun: the moon
+	# itself is painted among the stars.
+	moon.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	add_child(moon)
+	_build_motes()
 
 	cloud_mat = Mat.shader("res://shaders/clouds.gdshader")
 	var plane := PlaneMesh.new()
@@ -6028,16 +6035,25 @@ func _update_sky() -> void:
 	sun.light_energy = daylight * 1.9 * (1.0 - 0.7 * rain_amount - 0.15 * storm_amount) * (1.0 - 0.5 * fog_amount)
 	sun.light_color = Color(1.0, 0.95, 0.86).lerp(Color(1.0, 0.55, 0.3), warmth)
 	sun.visible = daylight > 0.01
-	moon.light_energy = (1.0 - daylight) * 0.28
+	moon.light_energy = (1.0 - daylight) * 0.3
+	# Everything that glows is told how far into the night it is, and its
+	# light is let bloom further in the dark.
+	var dark: float = 1.0 - daylight
+	RenderingServer.global_shader_parameter_set("night", dark)
+	env.glow_intensity = lerpf(0.35, 0.8, dark)
+	env.glow_bloom = lerpf(0.02, 0.1, dark)
+	env.glow_hdr_threshold = lerpf(1.1, 0.85, dark)
+	_show_motes(dark)
 
-	sky_mat.sky_top_color = Color(0.015, 0.02, 0.06).lerp(Color(0.2, 0.4, 0.78), daylight)
+	# The night sky is deep violet overhead, with sea-green low down.
+	sky_mat.sky_top_color = Color(0.03, 0.015, 0.075).lerp(Color(0.2, 0.4, 0.78), daylight)
 	var horizon: Color = Color(0.68, 0.79, 0.9).lerp(Color(0.98, 0.66, 0.45), warmth * 0.75)
-	sky_mat.sky_horizon_color = Color(0.04, 0.05, 0.1).lerp(horizon, daylight)
+	sky_mat.sky_horizon_color = Color(0.03, 0.075, 0.11).lerp(horizon, daylight)
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
 	sky_mat.ground_bottom_color = Color(0.02, 0.03, 0.05).lerp(Color(0.2, 0.3, 0.36), daylight)
 	env.fog_light_color = sky_mat.sky_horizon_color
 	env.ambient_light_energy = lerpf(0.42, 1.15, daylight) + flash * 3.0
-	env.ambient_light_color = Color(0.3, 0.37, 0.55).lerp(Color(0.7, 0.76, 0.82), daylight)
+	env.ambient_light_color = Color(0.3, 0.36, 0.6).lerp(Color(0.7, 0.76, 0.82), daylight)
 
 	var cloud: Color = Color(0.07, 0.08, 0.13).lerp(Color(1.0, 1.0, 1.0), daylight)
 	cloud = cloud.lerp(Color(1.0, 0.68, 0.5), warmth * daylight * 0.6)
@@ -6078,7 +6094,131 @@ func _star_texture() -> ImageTexture:
 		image.set_pixel(x, y, Color(tint.r, tint.g, tint.b, bright))
 		if bright > 0.7:
 			image.set_pixel((x + 1) % 2048, y, Color(tint.r, tint.g, tint.b, bright * 0.5))
-	return ImageTexture.create_from_image(image)
+	# A river of coloured mist across the sky behind the stars. It is soft,
+	# so it is worked out small and stretched to fit.
+	var mist := FastNoiseLite.new()
+	mist.seed = 77
+	mist.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	mist.frequency = 1.6
+	mist.fractal_octaves = 4
+	var pole := Vector3(0.45, 0.6, 0.66).normalized()
+	var sky_image := Image.create(512, 256, false, Image.FORMAT_RGBA8)
+	for y in 256:
+		var polar: float = (y + 0.5) / 256.0 * PI
+		for x in 512:
+			var around: float = ((x + 0.5) / 512.0 - 0.5) * TAU
+			var d := Vector3(sin(polar) * sin(around), cos(polar), -sin(polar) * cos(around))
+			var band: float = 1.0 - smoothstep(0.0, 0.42, absf(d.dot(pole)))
+			if band <= 0.0:
+				sky_image.set_pixel(x, y, Color(0.3, 0.6, 0.8, 0.0))
+				continue
+			var cloud: float = clampf(mist.get_noise_3dv(d) * 0.5 + 0.5, 0.0, 1.0)
+			var hue: Color = Color(0.25, 0.9, 0.8).lerp(Color(0.75, 0.3, 1.0), clampf(mist.get_noise_3dv(d * 0.5 + Vector3(4.0, 0.0, 0.0)) + 0.5, 0.0, 1.0))
+			sky_image.set_pixel(x, y, Color(hue.r, hue.g, hue.b, band * smoothstep(0.35, 0.8, cloud) * 0.3))
+	sky_image.resize(2048, 1024, Image.INTERPOLATE_BILINEAR)
+	# The moon, where its light comes from: a great pale disc with grey
+	# seas, in a wide halo.
+	var moon_dir: Vector3 = Basis.from_euler(Vector3(deg_to_rad(-55.0), deg_to_rad(-120.0), 0.0)).z
+	var moon_size := 0.075
+	var reach: float = moon_size * 4.0
+	var moon_polar: float = acos(moon_dir.y)
+	var moon_x: int = int((atan2(moon_dir.x, -moon_dir.z) / TAU + 0.5) * 2048.0)
+	var rows: int = int(reach / PI * 1024.0) + 2
+	var columns: int = int(reach / maxf(sin(moon_polar) - reach, 0.2) / TAU * 2048.0) + 2
+	for y in range(maxi(int(moon_polar / PI * 1024.0) - rows, 0), mini(int(moon_polar / PI * 1024.0) + rows, 1023) + 1):
+		var polar: float = (y + 0.5) / 1024.0 * PI
+		for column in range(moon_x - columns, moon_x + columns + 1):
+			var x: int = posmod(column, 2048)
+			var around: float = ((x + 0.5) / 2048.0 - 0.5) * TAU
+			var d := Vector3(sin(polar) * sin(around), cos(polar), -sin(polar) * cos(around))
+			var away: float = acos(clampf(d.dot(moon_dir), -1.0, 1.0))
+			if away >= reach:
+				continue
+			var disc: float = 1.0 - smoothstep(moon_size * 0.96, moon_size, away)
+			var seas: float = smoothstep(0.45, 0.65, clampf(mist.get_noise_3dv(d * 9.0) * 0.5 + 0.5, 0.0, 1.0))
+			var face: Color = Color(0.86, 0.95, 1.0).lerp(Color(0.5, 0.62, 0.78), seas * 0.6)
+			var halo: float = pow(1.0 - away / reach, 3.0) * 0.4
+			var under: Color = sky_image.get_pixel(x, y)
+			var lit: Color = under.lerp(Color(0.5, 0.8, 1.0), halo / maxf(halo + under.a, 0.001)).lerp(face, disc)
+			sky_image.set_pixel(x, y, Color(lit.r, lit.g, lit.b, lerpf(maxf(under.a, halo), 1.0, disc)))
+			# No star shines through the moon.
+			if disc > 0.0:
+				var star: Color = image.get_pixel(x, y)
+				image.set_pixel(x, y, Color(star.r, star.g, star.b, star.a * (1.0 - disc)))
+	sky_image.blend_rect(image, Rect2i(0, 0, 2048, 1024), Vector2i.ZERO)
+	return ImageTexture.create_from_image(sky_image)
+
+
+## Motes of light that drift on the air around the player: a few by day,
+## many at night, in the colour of the region.
+func _build_motes() -> void:
+	var dot := GradientTexture2D.new()
+	dot.fill = GradientTexture2D.FILL_RADIAL
+	dot.fill_from = Vector2(0.5, 0.5)
+	dot.fill_to = Vector2(0.5, 0.0)
+	dot.width = 32
+	dot.height = 32
+	var fade := Gradient.new()
+	fade.colors = PackedColorArray([Color(1.0, 1.0, 1.0, 1.0), Color(1.0, 1.0, 1.0, 0.35), Color(1.0, 1.0, 1.0, 0.0)])
+	fade.offsets = PackedFloat32Array([0.0, 0.3, 1.0])
+	dot.gradient = fade
+	mote_mat = StandardMaterial3D.new()
+	mote_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mote_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mote_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mote_mat.albedo_texture = dot
+	mote_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mote_mat.vertex_color_use_as_albedo = true
+	mote_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.11, 0.11)
+	quad.material = mote_mat
+
+	var drift := ParticleProcessMaterial.new()
+	drift.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	drift.emission_box_extents = Vector3(22.0, 3.0, 22.0)
+	drift.direction = Vector3(0.3, 1.0, 0.1)
+	drift.spread = 70.0
+	drift.initial_velocity_min = 0.05
+	drift.initial_velocity_max = 0.35
+	drift.gravity = Vector3.ZERO
+	drift.turbulence_enabled = true
+	drift.turbulence_noise_strength = 0.6
+	drift.turbulence_noise_scale = 3.0
+	drift.scale_min = 0.5
+	drift.scale_max = 1.6
+	# Each one swells and fades, like a firefly.
+	var swell := Curve.new()
+	swell.add_point(Vector2(0.0, 0.0))
+	swell.add_point(Vector2(0.2, 1.0))
+	swell.add_point(Vector2(0.5, 0.45))
+	swell.add_point(Vector2(0.75, 1.0))
+	swell.add_point(Vector2(1.0, 0.0))
+	var swell_tex := CurveTexture.new()
+	swell_tex.curve = swell
+	drift.scale_curve = swell_tex
+
+	motes = GPUParticles3D.new()
+	motes.amount = 420
+	motes.lifetime = 9.0
+	motes.preprocess = 9.0
+	motes.process_material = drift
+	motes.draw_pass_1 = quad
+	motes.visibility_aabb = AABB(Vector3(-30.0, -12.0, -30.0), Vector3(60.0, 24.0, 60.0))
+	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(motes)
+
+
+## Keep the motes round the player, in the region's colour, and thicker
+## and brighter the darker it is. Rain and storms beat them down.
+func _show_motes(dark: float) -> void:
+	if motes == null or player == null:
+		return
+	motes.global_position = player.global_position + Vector3(0.0, 2.2, 0.0)
+	var hue: Color = Mat.REGION_GLOW[clampi(player.region, 1, 5)]
+	var bright: float = lerpf(0.3, 1.0, dark) * (1.0 - 0.8 * rain_amount)
+	mote_mat.albedo_color = Color(hue.r * 1.6, hue.g * 1.6, hue.b * 1.6, bright)
+	motes.amount_ratio = lerpf(0.25, 1.0, dark) * (1.0 - 0.7 * rain_amount)
 
 
 ## Streaks of rain that fall around the player and stop at roofs.

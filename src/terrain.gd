@@ -30,6 +30,8 @@ const REGION_NAME := ["", "Meadowlands", "Deepwood", "Red Hills", "Ironmoor", "S
 const GRASS_CELL := 32.0
 const GRASS_PER_CELL := 3000
 const GRASS_VIEW_DISTANCE := 95.0
+## How many places in each chunk of grass are tried for a glowing plant.
+const GLOW_PLANTS_PER_CELL := 150
 ## Grass colours by region: lush, dark, rust, moor, and frost.
 const GRASS_FRESH := [Color.WHITE, Color(0.31, 0.41, 0.18), Color(0.2, 0.31, 0.14), Color(0.5, 0.42, 0.23), Color(0.33, 0.37, 0.27), Color(0.56, 0.53, 0.4)]
 const GRASS_DRY := [Color.WHITE, Color(0.55, 0.52, 0.3), Color(0.36, 0.38, 0.2), Color(0.6, 0.45, 0.26), Color(0.5, 0.46, 0.34), Color(0.7, 0.66, 0.52)]
@@ -376,6 +378,8 @@ func _build_grass_cell(cell: Vector2i) -> MultiMeshInstance3D:
 		if bare.is_valid() and bare.call(x, z):
 			continue
 		xforms.append(Transform3D(basis, Vector3(x - origin.x, h, z - origin.z)))
+		# The alpha carries the region, for the colour the tips glow.
+		tint.a = region_value(x, z) / 6.0
 		colors.append(tint)
 	if xforms.is_empty():
 		return null
@@ -396,7 +400,62 @@ func _build_grass_cell(cell: Vector2i) -> MultiMeshInstance3D:
 	chunk.visibility_range_end = GRASS_VIEW_DISTANCE
 	chunk.visibility_range_end_margin = 8.0
 	add_child(chunk)
+	_build_glow_plants(cell, origin, chunk)
 	return chunk
+
+
+## The glowing plants of one chunk of grass: each region's own kind, in
+## drifts and rings, with a rare great one among them. They hang on the
+## chunk, so they come and go with it. They have their own random numbers
+## and are only looked at: nothing is gathered from them.
+func _build_glow_plants(cell: Vector2i, origin: Vector3, chunk: Node3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = (cell.x * 83492791) ^ (cell.y * 2971215073) ^ 4177
+	var region: int = region_at(origin.x, origin.z)
+	var xforms: Array[Transform3D] = []
+	var colors := PackedColorArray()
+	for i in GLOW_PLANTS_PER_CELL:
+		var x: float = origin.x + rng.randf_range(-0.5, 0.5) * GRASS_CELL
+		var z: float = origin.z + rng.randf_range(-0.5, 0.5) * GRASS_CELL
+		var roll: float = rng.randf()
+		var s: float = rng.randf_range(0.55, 1.3) * (2.3 if rng.randf() < 0.07 else 1.0)
+		var turn: float = rng.randf() * TAU
+		var shade: float = rng.randf()
+		var beat: float = rng.randf()
+		var h: float = height_at(x, z)
+		if h < 0.9 or h > 13.0:
+			continue
+		# They gather where the veins of light run in the ground, and
+		# thickly under trees.
+		var thick: float = 0.25 + 0.5 * wooded(x, z) + (0.25 if region == 2 else 0.0)
+		thick *= 0.55 + 0.9 * smoothstep(-0.1, 0.35, detail.get_noise_2d(x * 0.7 + 90.0, z * 0.7))
+		if roll > thick:
+			continue
+		if bare.is_valid() and bare.call(x, z):
+			continue
+		xforms.append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3(s, s, s)), Vector3(x - origin.x, h, z - origin.z)))
+		# Mostly the region's colour; some lean towards a neighbour of it.
+		var hue: Color = Mat.REGION_GLOW[region_at(x, z)]
+		hue = Color.from_hsv(fposmod(hue.h + (shade - 0.5) * 0.14, 1.0), hue.s * lerpf(0.75, 1.0, shade), 1.0)
+		hue.a = beat
+		colors.append(hue)
+	if xforms.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = Mat.glow_plant(region)
+	mm.instance_count = xforms.size()
+	for i in xforms.size():
+		mm.set_instance_transform(i, xforms[i])
+		mm.set_instance_color(i, colors[i])
+	var plants := MultiMeshInstance3D.new()
+	plants.multimesh = mm
+	plants.material_override = Mat.glow_plant_material(region >= 4)
+	plants.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	plants.visibility_range_end = GRASS_VIEW_DISTANCE
+	plants.visibility_range_end_margin = 8.0
+	chunk.add_child(plants)
 
 
 ## One tuft: a handful of narrow blades that curve outwards as they rise,

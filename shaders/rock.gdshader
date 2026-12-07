@@ -2,8 +2,12 @@ shader_type spatial;
 // Boulders: mottled stone with dark veins, a rough surface, and moss and
 // lichen where the top catches the rain.
 
+#include "res://shaders/myth.gdshaderinc"
+
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 instance uniform vec3 tint : source_color = vec3(0.5, 0.49, 0.46);
+// The colour of the light in this stone's veins and in the lichen on it.
+instance uniform vec3 glow : source_color = vec3(0.2, 1.0, 0.8);
 
 varying vec3 lpos;
 varying vec3 wnormal;
@@ -32,6 +36,9 @@ void fragment() {
 	col = mix(col, vec3(0.1, 0.16, 0.05) * mix(0.7, 1.3, fine), moss * 0.8);
 	ALBEDO = col;
 	ROUGHNESS = mix(0.82, 1.0, moss);
+	// The veins hold a thread of light, and the lichen glows after dark.
+	float thread = 1.0 - smoothstep(0.0, 0.012, abs(mid - 0.5));
+	EMISSION = glow * (thread * 1.8 + lichen * mix(0.3, 1.0, fine) * 0.7) * glow_level(0.2) * (0.8 + 0.2 * sin(TIME * 1.1 + big * 20.0));
 	SPECULAR = 0.3;
 
 	// Roughen the surface: tilt the normal by the slope of the stone's grain.

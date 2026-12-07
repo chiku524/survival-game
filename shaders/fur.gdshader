@@ -8,7 +8,19 @@ shader_type spatial;
 // light passes through the hairs, and it is darker in the folds and on the
 // underside, where little light reaches.
 
+//
+// Every animal is also marked with light: stripes, dapples, or the rings
+// of its rosettes glow in a colour of its own kind, and beat with its blood.
+
+#include "res://shaders/myth.gdshaderinc"
+
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
+// The colour of this animal's markings of light, and how strong they are.
+instance uniform vec3 glow_color : source_color = vec3(0.3, 0.8, 1.0);
+instance uniform float glow = 0.0;
+// How close its stripes lie, along the body. Below zero it is dappled
+// with spots of light instead, as a fawn is with white.
+instance uniform float glow_bands = 14.0;
 // How long and shaggy this animal's coat is: 0 for a sleek one, 1 for a
 // bear's. A shaggy coat hangs in clumps that break up its outline.
 instance uniform float shag = 0.0;
@@ -40,6 +52,7 @@ void vertex() {
 void fragment() {
 	float patch = texture(noise_tex, lpos.zy * 1.3 + lpos.x * 0.7).r;
 	float hair = hair_at(lpos);
+	float marks = 0.0;
 	float fine = fine_at(lpos);
 	vec3 col = pow(clamp(COLOR.rgb, 0.0, 1.0), vec3(2.2));
 	col *= mix(0.74, 1.16, patch) * mix(0.78 - 0.08 * shag, 1.14 + 0.04 * shag, hair) * mix(0.86, 1.1, fine);
@@ -77,6 +90,7 @@ void fragment() {
 		float where = smoothstep(-0.55, 0.1, wnormal.y);
 		col = mix(col, col * 0.1, ring * spots * where);
 		col = mix(col, col * 0.8, middle * spots * where);
+		marks = ring * spots * where;
 	}
 
 	// The coat is shadowed underneath and in the folds between body and leg.
@@ -96,7 +110,28 @@ void fragment() {
 	NORMAL_MAP = vec3(0.5 + hx * 0.6 + fx * 0.3, 0.5 + hz * 0.6, 1.0);
 	NORMAL_MAP_DEPTH = 0.35 + 0.3 * shag;
 
+	if (glow > 0.0 && spots <= 0.0) {
+		float upper = smoothstep(-0.45, 0.3, wnormal.y);
+		if (glow_bands > 0.0) {
+			// Thin stripes that slant down over the back and flanks,
+			// each wavering a little, narrowing and breaking up
+			// towards the belly, with a bright heart.
+			float wob = texture(noise_tex, lpos.zy * 0.6 + 0.2).r - 0.5;
+			float s = sin((lpos.z + lpos.y * 0.35 + wob * 0.2) * glow_bands);
+			float broken = smoothstep(0.32, 0.5, texture(noise_tex, lpos.zy * 1.7 + lpos.x + 0.3).r);
+			float width = 0.11 * upper * broken;
+			marks = smoothstep(1.0 - width, 1.0 - width * 0.35, s);
+		} else {
+			float dapple = texture(noise_tex, (lpos.zy * 0.9 + lpos.x * 0.6) * -glow_bands).r;
+			marks = smoothstep(0.7, 0.75, dapple) * smoothstep(0.0, 0.5, wnormal.y);
+		}
+	}
+	// The hair over a marking is bleached pale by it.
+	col = mix(col, col * 0.5 + glow_color * 0.2, marks * min(glow, 1.0) * 0.8);
+
 	ALBEDO = col;
+	float pulse = 0.78 + 0.22 * sin(TIME * 1.7 + lpos.z * 2.5);
+	EMISSION = glow_color * marks * glow * pulse * mix(0.7, 1.15, hair) * glow_level(0.55) * 2.2;
 	ROUGHNESS = mix(0.72, 0.95, fine);
 	SPECULAR = 0.3;
 	// Light passing through the thin fur at the edges.

@@ -1,13 +1,13 @@
 # Survival Game
 
-A desktop open-world survival game with a cartoon-realistic look: gather, craft, build a home, and stay alive among animals that hunt you. Players work together; the danger comes from the world.
+A desktop open-world survival game with a mythical, glowing look: gather, craft, build a home, and stay alive among animals that hunt you. Players work together; the danger comes from the world.
 
 ![A player-built house with a campfire](docs/house.png)
 
 ## Vision
 
 - **Platform:** desktop (Windows first).
-- **Art style:** leaning realistic. Natural colours and lighting, leafy trees, weathered rock, animals with one-piece furred bodies, and boarded, thatched, and stone buildings. Everything is still made in code, so shapes are simple close up.
+- **Art style:** mythical. The shapes are natural (leafy trees, weathered rock, animals with one-piece furred bodies, boarded and thatched buildings), but the island is alive with light: trees with glowing leaves, lamps in their crowns and veins of light in their bark, grass whose tips glow in drifts, veins of light in the ground, glowing mushrooms, flowers and crystals, sea-light in the surf, motes on the air, and sky-lights and a great moon at night. Each region glows its own colour: gold, sea-green, ember, violet, and ice-blue. Animals are marked with glowing stripes and dapples, and the hunters carry crests of crystal, long fangs, and burning eyes. Everything is still made in code, so shapes are simple close up.
 - **Feel:** survival first, with permanent skills to level, safe market towns to trade in, and player-run civilizations that can go to war. Today's game is the co-op survival core; players cannot yet hurt each other.
 - **Creatures:** wildlife is central. Some animals are prey, some hunt you, and any of them can be tamed.
 - **Activities:** things to do beyond staying alive, such as fishing, farming, cooking, exploring, and building.

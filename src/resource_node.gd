@@ -44,6 +44,8 @@ var tier := 1
 ## "" for an ordinary one, or the name of what this region's own kind gives.
 var special := ""
 var stock := 4
+## The region it stands in, which sets the colour of its light.
+var region := 1
 var visual: Node3D
 var berries: Node3D
 var shape: CollisionShape3D
@@ -53,7 +55,8 @@ var fall: Tween
 
 ## `rng` must be used the same way whatever the tier, so that every game
 ## still places everything identically.
-func setup(k: int, rng: RandomNumberGenerator, ground_height: float, t: int = 1, what: String = "") -> void:
+func setup(k: int, rng: RandomNumberGenerator, ground_height: float, t: int = 1, what: String = "", where: int = 1) -> void:
+	region = clampi(where, 1, Mat.REGION_GLOW.size() - 1)
 	kind = k
 	tier = t
 	special = what
@@ -85,6 +88,7 @@ func setup(k: int, rng: RandomNumberGenerator, ground_height: float, t: int = 1,
 			var boulder: MeshInstance3D = Mat.add_mesh(visual, Mat.rock(rng.randi()), Mat.shader("res://shaders/rock.gdshader"), Vector3(0.0, 0.25, 0.0), stretch)
 			boulder.set_instance_shader_parameter("tint", Color(grey, grey * 0.97, grey * 0.92))
 			boulder.rotation.y = id * 1.7
+			boulder.set_instance_shader_parameter("glow", light())
 			if special != "":
 				boulder.set_instance_shader_parameter("tint", SPECIAL_TINT[special].lerp(Color(grey, grey, grey), 0.25))
 				_build_ore(stretch)
@@ -232,6 +236,11 @@ func _build_ore(stretch: Vector3) -> void:
 	own.seed = id * 977 + 5
 	var ore: StandardMaterial3D = Mat.glowing(ORE_TINT[tier], 1.2) if tier == 5 else Mat.make(ORE_TINT[tier], 0.35)
 	ore.metallic = 0.0 if tier == 5 else 0.8
+	if tier > 1 and tier < 5:
+		# Ore catches a light of its own, enough to find a seam by in the dark.
+		ore.emission_enabled = true
+		ore.emission = ORE_TINT[tier].lightened(0.25)
+		ore.emission_energy_multiplier = 0.5
 	if special != "":
 		# Lumps of the mineral itself: dull salt, glassy flint and coal.
 		ore = Mat.make(SPECIAL_TINT[special].lightened(0.12), 0.9 if special == "Salt" else 0.25)
@@ -242,13 +251,37 @@ func _build_ore(stretch: Vector3) -> void:
 		Mat.add_mesh(visual, Mat.sphere(), ore, Vector3(cos(a) * out * stretch.x, 0.25 + up * 0.5 * stretch.y, sin(a) * out * stretch.z), Vector3.ONE * own.randf_range(0.12, 0.22))
 
 
+## The colour this glows: its region's, or for one of the better trees
+## the colour of its own leaves, and the brighter the better the tree.
+func light() -> Color:
+	if kind == Kind.TREE and tier > 1:
+		var own: Color = LEAF_TINT[tier]
+		return Color.from_hsv(own.h, minf(own.s, 0.75), 1.0)
+	return Mat.REGION_GLOW[region]
+
+
+func light_power() -> float:
+	return 1.0 + 0.25 * (tier - 1) if kind == Kind.TREE else 0.8
+
+
 func _leaves(mesh: Mesh, tint: Color, parent: Node3D, needles: bool = false) -> void:
 	# Real leaves are duller than paint.
 	tint = Color(tint.r * 0.8, tint.g * 0.74, tint.b * 0.72)
 	if kind == Kind.TREE and tier > 1:
 		tint = tint.lerp(LEAF_TINT[tier], 0.75)
+	else:
+		# Each region's woods have a cast of their own.
+		tint = tint.lerp(Mat.REGION_LEAF[region], 0.0 if region == 1 else 0.55)
 	var mi: MeshInstance3D = Mat.add_mesh(parent, mesh, Mat.foliage(needles), Vector3.ZERO)
 	mi.set_instance_shader_parameter("tint", tint)
+	mi.set_instance_shader_parameter("glow", light())
+	mi.set_instance_shader_parameter("glow_power", light_power())
+
+
+func _trunk(mesh: Mesh, parent: Node3D) -> void:
+	var mi: MeshInstance3D = Mat.add_mesh(parent, mesh, Mat.living_bark(), Vector3.ZERO)
+	mi.set_instance_shader_parameter("glow", light())
+	mi.set_instance_shader_parameter("glow_power", light_power())
 
 
 ## The numbers drawn here once shaped the old crowns. They are still drawn,
@@ -271,7 +304,7 @@ func _build_broadleaf(rng: RandomNumberGenerator) -> void:
 	whole.rotation = Vector3(lean.x, (variant >> 4) % 628 * 0.01, lean.z)
 	visual.add_child(whole)
 	var meshes: Array = Mat.tree(variant)
-	Mat.add_mesh(whole, meshes[0], Mat.bark(), Vector3.ZERO)
+	_trunk(meshes[0], whole)
 	_leaves(meshes[1], green, whole)
 
 
@@ -282,7 +315,7 @@ func _build_pine(rng: RandomNumberGenerator) -> void:
 	whole.scale = Vector3.ONE * 0.9
 	visual.add_child(whole)
 	var meshes: Array = Mat.pine(id)
-	Mat.add_mesh(whole, meshes[0], Mat.bark(), Vector3.ZERO)
+	_trunk(meshes[0], whole)
 	_leaves(meshes[1], Color(green.r * 1.25, green.g * 1.15, green.b * 0.8), whole, true)
 
 

@@ -2,12 +2,14 @@ shader_type spatial;
 // Water: ripples that bend the view of the bed below, colour that deepens
 // with depth, a mirror-like sheen at shallow angles, and foam at the shore.
 
+#include "res://shaders/myth.gdshaderinc"
+
 uniform sampler2D normal_a : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D normal_b : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D screen_tex : hint_screen_texture, repeat_disable, filter_linear_mipmap;
-uniform vec3 shallow_color : source_color = vec3(0.17, 0.38, 0.36);
+uniform vec3 shallow_color : source_color = vec3(0.13, 0.42, 0.42);
 uniform vec3 deep_color : source_color = vec3(0.025, 0.1, 0.14);
 
 varying vec3 wpos;
@@ -62,6 +64,13 @@ void fragment() {
 	ALBEDO = mix(body, vec3(0.82, 0.84, 0.82), foam) * cover;
 	// Seen through even a little water, the bed is dimmed and turned green-grey.
 	EMISSION = bed * mix(vec3(1.0), vec3(0.5, 0.66, 0.62), clamp(bent_thickness * 1.4, 0.0, 1.0) * smoothstep(0.0, 0.05, thickness)) * (1.0 - cover);
+	// Sea-light: the foam glows where it breaks, a band of light follows
+	// the shallows, and sparks drift in the water further out.
+	float shallows = (1.0 - smoothstep(0.2, 2.6, thickness)) * smoothstep(0.0, 0.1, thickness);
+	float swirl = texture(noise_tex, uv * 0.6 + ripple.xy * 0.4 + TIME * 0.02).r;
+	float sparks = smoothstep(0.74, 0.8, texture(noise_tex, uv * 2.9 + TIME * vec2(0.03, -0.02)).r) * smoothstep(0.45, 0.6, swirl);
+	vec3 sea_light = vec3(0.08, 0.85, 1.0) * (foam * 2.2 + shallows * smoothstep(0.4, 0.7, swirl) * 0.5 + sparks * calm * 0.9 * (1.0 - smoothstep(40.0, 110.0, dist)));
+	EMISSION += sea_light * glow_level(0.04);
 	ROUGHNESS = mix(0.04, 0.5, foam);
 	SPECULAR = 0.5 * smoothstep(0.0, 0.05, thickness);
 }

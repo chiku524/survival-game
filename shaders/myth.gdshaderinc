@@ -1,0 +1,22 @@
+// What every glowing thing in the world shares: how far into the night it
+// is, and the colour each region glows.
+
+// 0 by day, 1 in the dead of night. The world sets it from the clock.
+global uniform float night;
+
+// The glow of each region: gold in the Meadowlands, sea-green in the
+// Deepwood, ember in the Red Hills, violet on the Ironmoor, and ice-blue
+// on the Starfall Peaks. `region` runs from 1 to just under 6.
+vec3 region_glow(float region) {
+	vec3 col = vec3(1.0, 0.78, 0.3);
+	col = mix(col, vec3(0.15, 1.0, 0.8), smoothstep(1.9, 2.1, region));
+	col = mix(col, vec3(1.0, 0.36, 0.08), smoothstep(2.9, 3.1, region));
+	col = mix(col, vec3(0.62, 0.36, 1.0), smoothstep(3.9, 4.1, region));
+	col = mix(col, vec3(0.5, 0.82, 1.0), smoothstep(4.9, 5.1, region));
+	return col;
+}
+
+// How brightly living light shows: faint by day, full by night.
+float glow_level(float by_day) {
+	return mix(by_day, 1.0, night);
+}

@@ -50,6 +50,21 @@ const BODY_SECONDS := Balance.BODY_SECONDS
 ## Predators leave players alone this close to a campfire.
 const FIRE_FEAR := Balance.FIRE_FEAR
 
+## The light each kind is marked with, and what makes it fierce: the
+## colour of its markings and how strong they are; how close its stripes
+## lie (below zero it is dappled instead, and a spotted coat's rosettes
+## glow whatever this says); how tall a crest of crystal stands along its
+## back; how long its fangs hang; how long the horns on its brow are; and
+## whether its eyes burn with the same light.
+const MYTH_GLOW := [Color(1.0, 0.8, 0.35), Color(1.0, 0.35, 0.08), Color(0.3, 0.75, 1.0), Color(0.75, 0.3, 1.0), Color(0.45, 1.0, 0.9), Color(1.0, 0.62, 0.15), Color(1.0, 0.78, 0.3), Color(0.3, 1.0, 0.8), Color(0.45, 0.8, 1.0), Color(1.0, 0.3, 0.05), Color(1.0, 0.16, 0.1), Color(0.5, 0.62, 1.0), Color(0.7, 0.9, 1.0), Color(0.5, 1.0, 0.3), Color(0.35, 1.0, 0.85), Color(1.0, 0.35, 0.08)]
+const MYTH_POWER := [0.8, 1.0, 1.0, 1.1, 0.7, 1.0, 0.9, 0.9, 1.0, 1.4, 1.4, 1.4, 1.5, 0.9, 1.0, 0.0]
+const MYTH_BANDS := [-5.0, 30.0, 34.0, 40.0, -11.0, 20.0, 26.0, -5.0, 15.0, 26.0, 18.0, 24.0, 15.0, -3.5, -5.0, 0.0]
+const MYTH_CREST := [0.0, 0.24, 0.2, 0.1, 0.0, 0.34, 0.0, 0.0, 0.12, 0.3, 0.36, 0.2, 0.18, 0.0, 0.0, 0.0]
+const MYTH_FANG := [0.0, 0.0, 0.085, 0.075, 0.0, 0.07, 0.0, 0.0, 0.08, 0.0, 0.08, 0.0, 0.1, 0.0, 0.0, 0.0]
+const MYTH_HORN := [0.0, 0.0, 0.0, 0.07, 0.1, 0.0, 0.0, 0.0, 0.0, 0.11, 0.11, 0.0, 0.09, 0.0, 0.0, 0.0]
+const MYTH_EYES := [false, true, true, false, false, true, false, false, false, true, true, true, false, false, false, false]
+const FUR := "res://shaders/fur.gdshader"
+
 var world
 var terrain
 var kind: int = Kind.DEER
@@ -130,6 +145,14 @@ var coat := "res://shaders/fur.gdshader"
 ## How shaggy its coat is, from 0 to 1, and how strongly marked with rosettes.
 var shag := 0.0
 var spots := 0.0
+## Its markings of light (see MYTH_GLOW), stronger in the higher tiers.
+var glow_color := Color.WHITE
+var glow_power := 0.0
+var glow_bands := 14.0
+## The rings its body and head were skinned over, for setting a crest,
+## fangs, and horns on them afterwards.
+var body_rings: Array = []
+var head_rings: Array = []
 var tail: Node3D
 var idle_time := 0.0
 ## How far into a run it is, from 0 to 1, so it eases into and out of a gallop.
@@ -197,6 +220,14 @@ func _dress() -> void:
 	if dressed:
 		return
 	dressed = true
+	glow_color = MYTH_GLOW[kind]
+	glow_power = MYTH_POWER[kind] * (1.0 + 0.15 * (tier - 1))
+	glow_bands = MYTH_BANDS[kind]
+	_build_kind()
+	_mythic()
+
+
+func _build_kind() -> void:
 	match kind:
 		Kind.DEER:
 			_build_deer()
@@ -988,6 +1019,93 @@ func _lunge() -> void:
 	t.tween_property(model, "position:z", 0.0, 0.22)
 
 
+## A wet, bright stuff that gives its own light: burning eyes, and the
+## crystal of crests and horns.
+func _burning(color: Color, energy: float) -> StandardMaterial3D:
+	var key := "burning_%s_%.1f" % [color.to_html(), energy]
+	if not Mat._cache.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = color.darkened(0.35)
+		m.roughness = 0.12
+		m.clearcoat_enabled = true
+		m.clearcoat_roughness = 0.05
+		m.emission_enabled = true
+		m.emission = color
+		m.emission_energy_multiplier = energy
+		Mat._cache[key] = m
+	return Mat._cache[key]
+
+
+## Where the skin over `rings` is at a distance `z` along it: the ring
+## there, as [centre, half-width, half-height].
+func _ring_at(rings: Array, z: float) -> Array:
+	for i in rings.size() - 1:
+		var a: Array = rings[i]
+		var b: Array = rings[i + 1]
+		var az: float = (a[0] as Vector3).z
+		var bz: float = (b[0] as Vector3).z
+		if (z - az) * (z - bz) <= 0.0 and az != bz:
+			var w: float = (z - az) / (bz - az)
+			return [(a[0] as Vector3).lerp(b[0], w), lerpf(a[1], b[1], w), lerpf(a[2], b[2], w)]
+	return [rings[0][0], rings[0][1], rings[0][2]]
+
+
+## One shard of crystal: four-sided, sharp, standing along `rot`.
+func _shard(parent: Node3D, pos: Vector3, height: float, rot: Vector3, material: Material) -> void:
+	var white := Color.WHITE
+	var mi: MeshInstance3D = Mat.add_mesh(parent, Mat.loft("shard", [
+		[Vector3(0.0, 0.0, 0.0), 0.15, 0.26, white],
+		[Vector3(0.0, 0.45, 0.0), 0.11, 0.18, white],
+		[Vector3(0.0, 1.0, 0.0), 0.004, 0.008, white],
+	], 4), material, pos, Vector3(height, height, height), rot)
+	mi.extra_cull_margin = 0.1
+
+
+## What makes each kind a thing out of a story, set on the body once it is
+## built: a crest of glowing crystal down the back, long fangs, and horns
+## of crystal on the brow, each where MYTH_* gives it to this kind.
+func _mythic() -> void:
+	var crystal: StandardMaterial3D = _burning(glow_color, 1.9)
+	var crest: float = MYTH_CREST[kind]
+	if crest > 0.0 and body_rings.size() >= 3:
+		# From the neck back to the rump, tallest over the shoulders.
+		var front: float = (body_rings[body_rings.size() - 1][0] as Vector3).z
+		var back: float = (body_rings[0][0] as Vector3).z
+		var count: int = 9
+		for i in count:
+			var u: float = i / float(count - 1)
+			var z: float = lerpf(front, back, lerpf(0.1, 0.84, u))
+			var ring: Array = _ring_at(body_rings, z)
+			var tall: float = crest * lerpf(1.0, 0.4, u) * (0.75 if i == 0 else 1.0) * (1.15 if i % 2 == 1 else 0.9)
+			var top: Vector3 = (ring[0] as Vector3) + Vector3(0.0, ring[2] - tall * 0.22, 0.0)
+			_shard(model, top, tall, Vector3(0.45 + 0.25 * u, 0.0, 0.0), crystal)
+			# A smaller one to either side over the shoulders.
+			if i in [1, 2] and crest >= 0.12:
+				for side in [-1.0, 1.0]:
+					_shard(model, top + Vector3(ring[1] * 0.42 * side, -ring[2] * 0.1, 0.0), tall * 0.6, Vector3(0.5, 0.0, -0.55 * side), crystal)
+	var fang: float = MYTH_FANG[kind]
+	if fang > 0.0 and head_rings.size() >= 4:
+		# Two long teeth from the upper jaw, behind the nose.
+		var at: Array = head_rings[head_rings.size() - 3]
+		var ivory: StandardMaterial3D = Mat.make(Color(0.93, 0.9, 0.8), 0.25)
+		for side in [-1.0, 1.0]:
+			var root: Vector3 = (at[0] as Vector3) + Vector3(at[1] * 0.62 * side, -at[2] * 0.55, 0.0)
+			Mat.add_mesh(head, Mat.loft("fang", [
+				[Vector3(0.0, 0.0, 0.0), 0.16, 0.2, Color.WHITE],
+				[Vector3(0.0, -0.5, -0.03), 0.11, 0.14, Color.WHITE],
+				[Vector3(0.0, -1.0, 0.1), 0.008, 0.01, Color.WHITE],
+			], 6), ivory, root, Vector3(fang, fang, fang), Vector3(0.0, 0.0, 0.12 * side))
+	var horn: float = MYTH_HORN[kind]
+	if horn > 0.0 and head_rings.size() >= 3:
+		# On the widest part of the skull, swept up and back.
+		var widest: Array = head_rings[0]
+		for ring in head_rings:
+			if ring[1] > widest[1]:
+				widest = ring
+		for side in [-1.0, 1.0]:
+			_shard(head, (widest[0] as Vector3) + Vector3(widest[1] * 0.5 * side, widest[2] * 0.78, 0.02), horn, Vector3(0.5, 0.0, -0.35 * side), crystal)
+
+
 ## One ring of a body's skin: height, distance back, half-width, half-height.
 func _ring(y: float, z: float, rx: float, ry: float, top: Color, under: Color) -> Array:
 	return [Vector3(0.0, y, z), rx, ry, top, under]
@@ -995,6 +1113,14 @@ func _ring(y: float, z: float, rx: float, ry: float, top: Color, under: Color) -
 
 func _skin(key: String, rings: Array, parent: Node3D, pos: Vector3 = Vector3.ZERO, rot: Vector3 = Vector3.ZERO, sides: int = 14) -> MeshInstance3D:
 	var mi: MeshInstance3D = Mat.add_mesh(parent, Mat.loft(key, rings, sides), Mat.shader(coat), pos, Vector3.ONE, rot)
+	if key.ends_with("_body") and body_rings.is_empty():
+		body_rings = rings
+	elif key.ends_with("_head") and head_rings.is_empty():
+		head_rings = rings
+	if glow_power > 0.0 and coat == FUR:
+		mi.set_instance_shader_parameter("glow_color", glow_color)
+		mi.set_instance_shader_parameter("glow", glow_power)
+		mi.set_instance_shader_parameter("glow_bands", glow_bands)
 	if shag > 0.0:
 		mi.set_instance_shader_parameter("shag", shag)
 		# The hair stands out past the skin the mesh was measured by.
@@ -1153,6 +1279,8 @@ func _ear(key: String, coat: Color, inner: Color, pos: Vector3, rot: Vector3, le
 ## point of light, in a dark rim of lid.
 func _eyes(material: Material, x: float, y: float, z: float, size: float, lids: bool = true) -> void:
 	var lid := Mat.make(Color(0.05, 0.04, 0.035), 0.6)
+	if lids and MYTH_EYES[kind]:
+		material = _burning(glow_color, 2.4)
 	for side in [-1.0, 1.0]:
 		if lids:
 			Mat.add_mesh(head, Mat.sphere(), lid, Vector3(x * side * 0.97, y, z + size * 0.05), Vector3(size * 1.05, size * 1.18, size * 1.32))
@@ -1239,6 +1367,12 @@ func _build_deer(key: String = "deer", coat: Color = Color(0.5, 0.33, 0.2), back
 			glow.emission_enabled = true
 			glow.emission = Color(0.35, 1.0, 0.85)
 			glow.emission_energy_multiplier = 3.0
+		else:
+			# Every stag and elk carries a little of the same light.
+			glow.albedo_color = glow_color.lightened(0.4)
+			glow.emission_enabled = true
+			glow.emission = glow_color
+			glow.emission_energy_multiplier = 2.2
 		for side in [-1.0, 1.0]:
 			var antler := Node3D.new()
 			antler.position = Vector3(0.055 * side, 0.37, -0.17)
@@ -1263,11 +1397,9 @@ func _build_deer(key: String = "deer", coat: Color = Color(0.5, 0.33, 0.2), back
 					[Vector3(0.0, tine[2] * 0.6, 0.0), 0.01, 0.01, bone],
 					[Vector3(0.0, tine[2], 0.02), 0.003, 0.003, bone],
 				], antler, Vector3(0.0, tine[0], 0.01), Vector3(tine[1], 0.0, 0.0), 6)
-				if lantern:
-					var tip: Vector3 = Vector3(0.0, tine[0], 0.01) + Basis(Vector3.RIGHT, tine[1]) * Vector3(0.0, tine[2], 0.02)
-					Mat.add_mesh(antler, Mat.sphere(), glow, tip, Vector3.ONE * 0.02)
-			if lantern:
-				Mat.add_mesh(antler, Mat.sphere(), glow, Vector3(0.0, 0.56, -0.14), Vector3.ONE * 0.024)
+				var tip: Vector3 = Vector3(0.0, tine[0], 0.01) + Basis(Vector3.RIGHT, tine[1]) * Vector3(0.0, tine[2], 0.02)
+				Mat.add_mesh(antler, Mat.sphere(), glow, tip, Vector3.ONE * (0.02 if lantern else 0.016))
+			Mat.add_mesh(antler, Mat.sphere(), glow, Vector3(0.0, 0.56, -0.14), Vector3.ONE * (0.024 if lantern else 0.018))
 	tail = Node3D.new()
 	tail.position = Vector3(0.0, 1.06, 0.66)
 	model.add_child(tail)
@@ -1770,7 +1902,7 @@ func _build_mossback() -> void:
 			[Vector3(0.0, 0.22, -0.25), 0.004, 0.003, frond.lightened(0.15)],
 		], garden, Vector3(at[0] + cos(turn) * 0.06, at[1] + 0.04, at[2] + sin(turn) * 0.06), Vector3(0.0, turn, 0.0), 6)
 	var stalk := Mat.make(Color(0.85, 0.8, 0.68), 0.7)
-	var cap := Mat.make(Color(0.55, 0.3, 0.16), 0.55)
+	var cap: StandardMaterial3D = _burning(Color(0.6, 1.0, 0.35), 1.8)
 	for i in 4:
 		var at: Array = mounds[(i * 2 + 1) % mounds.size()]
 		var p := Vector3(at[0] - 0.08 + i * 0.03, at[1] + 0.05, at[2] + 0.08)

@@ -66,6 +66,9 @@ void fragment() {
 	RIM_TINT = 0.4;
 	AO = mix(0.55, 1.0, scale_top);
 	// Heat shows in the seams of the belly and throat.
-	float warmth = (1.0 - scale_top) * (1.0 - below) * (0.6 + 0.4 * patch);
-	EMISSION = ember * warmth * 0.6;
+	// It runs like slow fire along the flanks and back too, in drifting
+	// bands, and beats with the creature's breath.
+	float band = smoothstep(0.5, 0.75, texture(noise_tex, vec2(lpos.z * 0.9 + TIME * 0.03, lpos.y * 1.4 + abs(lpos.x))).r);
+	float warmth = (1.0 - scale_top) * mix(band * 0.9, 1.0, 1.0 - below) * (0.6 + 0.4 * patch);
+	EMISSION = ember * warmth * (1.5 + 0.4 * sin(TIME * 1.6 + lpos.z * 3.0));
 }

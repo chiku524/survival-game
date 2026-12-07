@@ -67,6 +67,25 @@ static func bark() -> StandardMaterial3D:
 	return _cache["bark"]
 
 
+## The bark of a living tree, with veins of light in it (see bark.gdshader).
+static func living_bark() -> ShaderMaterial:
+	if not _cache.has("living_bark"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/bark.gdshader")
+		m.set_shader_parameter("noise_tex", noise_texture())
+		m.set_shader_parameter("normal_tex", normal_texture(3))
+		_cache["living_bark"] = m
+	return _cache["living_bark"]
+
+
+## The colour each region glows, by region (index 0 is unused): gold,
+## sea-green, ember, violet, and ice-blue. myth.gdshaderinc has the same.
+const REGION_GLOW := [Color.WHITE, Color(1.0, 0.78, 0.3), Color(0.15, 1.0, 0.8), Color(1.0, 0.36, 0.08), Color(0.62, 0.36, 1.0), Color(0.5, 0.82, 1.0)]
+## What each region's ordinary leaves lean towards: lush green, deep
+## sea-green, autumn red, dusk purple, and frosted silver.
+const REGION_LEAF := [Color.WHITE, Color(0.2, 0.5, 0.18), Color(0.05, 0.42, 0.36), Color(0.62, 0.2, 0.1), Color(0.4, 0.24, 0.58), Color(0.55, 0.72, 0.82)]
+
+
 ## Sawn boards for walls and floors.
 static func planks() -> ShaderMaterial:
 	return built(0, Color(0.5, 0.38, 0.27))
@@ -517,6 +536,26 @@ static func _leaf_mass(st: SurfaceTool, rng: RandomNumberGenerator, centre: Vect
 		_card(st, at, x_axis * half, face.cross(x_axis) * half, round, lerpf(0.42, 1.0, (depth - 0.5) * 2.0) * lerpf(0.7, 1.0, d.y * 0.5 + 0.5))
 
 
+## Small lamps hung through a rounded space of leaves: cards the leaf
+## shader draws as beads of light. Green 1 marks a lamp; blue sets its beat.
+static func _lamps(st: SurfaceTool, rng: RandomNumberGenerator, centre: Vector3, radii: Vector3, count: int, size: float) -> void:
+	var corners: Array = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]]
+	for n in count:
+		var d := Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 0.5), rng.randf_range(-1.0, 1.0)).normalized()
+		var at: Vector3 = centre + d * radii * rng.randf_range(0.75, 1.08)
+		var half: float = size * rng.randf_range(0.7, 1.3)
+		var beat: float = rng.randf()
+		# Two cards crossed, so the bead is round from every side.
+		for turn in 3:
+			var x_axis: Vector3 = [Vector3.RIGHT, Vector3.BACK, Vector3.RIGHT][turn] * half
+			var y_axis: Vector3 = [Vector3.UP, Vector3.UP, Vector3.BACK][turn] * half
+			for corner in corners:
+				st.set_color(Color(1.0, 1.0, beat))
+				st.set_normal(Vector3.UP)
+				st.set_uv(Vector2(corner[0] * 0.5 + 0.5, 0.5 - corner[1] * 0.5))
+				st.add_vertex(at + x_axis * corner[0] + y_axis * corner[1])
+
+
 ## A broadleaf tree: [trunk and branches, crown of leaves]. Four variants.
 static func tree(variant: int) -> Array:
 	var key := "tree_%d" % (variant % 4)
@@ -554,6 +593,9 @@ static func tree(variant: int) -> Array:
 			[at, 0.03, 0.03, white],
 		], 7), 0, Transform3D.IDENTITY)
 		_leaf_mass(leaves, rng, at, Vector3(size, size * 0.8, size), int(82.0 * size * size), 0.38, round)
+	var lamp_rng := RandomNumberGenerator.new()
+	lamp_rng.seed = 150 + variant % 4
+	_lamps(leaves, lamp_rng, Vector3(0.0, height - 0.2, 0.0) + bend * 0.8, Vector3(2.2, 1.5, 2.2), 26, 0.055)
 	_cache[key] = [wood.commit(), leaves.commit()]
 	return _cache[key]
 
@@ -596,6 +638,13 @@ static func pine(variant: int) -> Array:
 				var under: Vector3 = Vector3(0.0, y - 0.12, 0.0) + dir.rotated(Vector3.UP, 0.4) * reach * 0.3
 				_card(st, under, dir.rotated(Vector3.UP, 0.4) * reach * 0.3, side * reach * 0.26, Vector3(0.0, y - 1.2, 0.0), lerpf(0.45, 0.7, t))
 		y += lerpf(0.32, 0.23, t)
+	var lamp_rng := RandomNumberGenerator.new()
+	lamp_rng.seed = 250 + variant % 3
+	for n in 22:
+		var t: float = lamp_rng.randf()
+		var a: float = lamp_rng.randf() * TAU
+		var out: float = lerpf(1.9, 0.4, pow(t, 0.85)) * 0.92
+		_lamps(st, lamp_rng, Vector3(cos(a) * out, lerpf(1.2, height - 0.4, t) - out * 0.3, sin(a) * out), Vector3.ZERO, 1, 0.05)
 	for k in 3:
 		var a: float = k * TAU / 6.0
 		_card(st, Vector3(0.0, height - 0.15, 0.0), Vector3.UP * 0.5, Vector3(cos(a), 0.0, sin(a)) * 0.24, Vector3(0.0, height - 1.5, 0.0), 1.0)
@@ -616,5 +665,94 @@ static func shrub(variant: int) -> ArrayMesh:
 	_leaf_mass(st, rng, Vector3(0.0, 0.45, 0.0), Vector3(0.75, 0.6, 0.75), 80, 0.24, round)
 	_leaf_mass(st, rng, Vector3(0.4, 0.35, 0.2), Vector3(0.5, 0.42, 0.5), 40, 0.22, round)
 	_leaf_mass(st, rng, Vector3(-0.35, 0.32, -0.25), Vector3(0.5, 0.4, 0.5), 40, 0.22, round)
+	var lamp_rng := RandomNumberGenerator.new()
+	lamp_rng.seed = 350 + variant % 3
+	_lamps(st, lamp_rng, Vector3(0.0, 0.5, 0.0), Vector3(0.8, 0.5, 0.8), 7, 0.03)
 	_cache[key] = st.commit()
+	return _cache[key]
+
+
+## A shape turned round an upright axis, added to `st`: `profile` is a row
+## of [height, radius, glow], from the foot up. `basis` and `origin` place
+## it. The glow goes into the UV for glowplant.gdshader.
+static func _lathe(st: SurfaceTool, origin: Vector3, basis: Basis, profile: Array, sides: int) -> void:
+	for i in profile.size() - 1:
+		var a: Array = profile[i]
+		var b: Array = profile[i + 1]
+		for j in sides:
+			var t0: float = TAU * j / sides
+			var t1: float = TAU * (j + 1) / sides
+			var d0 := Vector3(cos(t0), 0.0, sin(t0))
+			var d1 := Vector3(cos(t1), 0.0, sin(t1))
+			# The surface leans by how fast the radius changes with height.
+			var slope: float = (a[1] - b[1]) / maxf(absf(b[0] - a[0]), 0.001)
+			var corners: Array = [[d0, a], [d1, a], [d1, b], [d0, a], [d1, b], [d0, b]]
+			for corner in corners:
+				var d: Vector3 = corner[0]
+				var ring: Array = corner[1]
+				st.set_normal((basis * (d + Vector3.UP * slope)).normalized())
+				st.set_uv(Vector2(ring[2], ring[0]))
+				st.add_vertex(origin + basis * (d * ring[1] + Vector3.UP * ring[0]))
+
+
+## The glowing plant of each region, as one mesh: a clump of lantern
+## flowers, mushrooms, ember blooms, or crystals. Kinds 4 and 5 are crystal.
+static func glow_plant(region: int) -> ArrayMesh:
+	var key := "glow_plant_%d" % region
+	if _cache.has(key):
+		return _cache[key]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 400 + region
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	match region:
+		1:
+			# Lantern flowers: thin stalks that bow under a hanging bell.
+			for n in 4:
+				var a: float = n * 1.7 + rng.randf()
+				var h: float = rng.randf_range(0.28, 0.55)
+				var at: Vector3 = Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(0.03, 0.14)
+				var lean := Basis(Vector3(sin(a), 0.0, -cos(a)), rng.randf_range(0.08, 0.3))
+				_lathe(st, at, lean, [[0.0, 0.012, 0.0], [h, 0.008, 0.1]], 5)
+				_lathe(st, at + lean * Vector3(0.0, h - 0.07, 0.0), lean, [[0.0, 0.0, 0.7], [0.015, 0.05, 0.85], [0.06, 0.06, 1.0], [0.1, 0.035, 1.0], [0.115, 0.0, 1.0]], 8)
+		2:
+			# Mushrooms: a tall one and its smaller neighbours.
+			for n in 4:
+				var a: float = n * 2.1 + rng.randf()
+				var h: float = [0.55, 0.34, 0.22, 0.14][n]
+				var r: float = h * rng.randf_range(0.32, 0.4)
+				var at: Vector3 = Vector3(cos(a), 0.0, sin(a)) * (0.0 if n == 0 else rng.randf_range(0.14, 0.26))
+				var lean := Basis(Vector3(sin(a), 0.0, -cos(a)), rng.randf_range(0.0, 0.2))
+				_lathe(st, at, lean, [[0.0, r * 0.26, 0.05], [h * 0.9, r * 0.17, 0.35]], 7)
+				_lathe(st, at + lean * Vector3(0.0, h * 0.86, 0.0), lean, [[0.02, r * 0.2, 0.9], [0.0, r, 0.75], [r * 0.22, r * 0.94, 1.0], [r * 0.52, r * 0.58, 1.0], [r * 0.66, 0.0, 0.9]], 10)
+		3:
+			# Ember blooms: a burst of long tongues, hot at the tips.
+			for n in 9:
+				var a: float = n * TAU / 9.0 + rng.randf_range(-0.2, 0.2)
+				var lean := Basis(Vector3(sin(a), 0.0, -cos(a)), rng.randf_range(0.15, 0.75))
+				var h: float = rng.randf_range(0.3, 0.6)
+				_lathe(st, Vector3.ZERO, lean, [[0.0, 0.02, 0.05], [h * 0.45, 0.03, 0.35], [h * 0.8, 0.018, 0.9], [h, 0.0, 1.0]], 4)
+		_:
+			# Crystals: a cluster of six-sided shards. On the peaks they
+			# are longer, thinner, and more of them, like frost.
+			var icy: bool = region >= 5
+			for n in (9 if icy else 6):
+				var a: float = n * 2.4 + rng.randf()
+				var lean := Basis(Vector3(sin(a), 0.0, -cos(a)), 0.0 if n == 0 else rng.randf_range(0.25, 1.05 if icy else 0.8))
+				var h: float = (0.7 if n == 0 else rng.randf_range(0.22, 0.5)) * (1.15 if icy else 1.0)
+				var r: float = h * (0.07 if icy else 0.13)
+				_lathe(st, Vector3(0.0, -0.03, 0.0), lean, [[0.0, r * 0.8, 0.12], [h * 0.82, r, 0.7], [h, 0.0, 1.0]], 6)
+	_cache[key] = st.commit()
+	return _cache[key]
+
+
+## What the glowing plants are drawn with: soft, or glassy for crystal.
+static func glow_plant_material(glassy: bool) -> ShaderMaterial:
+	var key := "glow_plant_mat_%s" % glassy
+	if not _cache.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/glowplant.gdshader")
+		m.set_shader_parameter("noise_tex", noise_texture())
+		m.set_shader_parameter("glassy", 1.0 if glassy else 0.0)
+		_cache[key] = m
 	return _cache[key]
