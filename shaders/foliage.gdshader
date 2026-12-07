@@ -2,17 +2,29 @@ shader_type spatial;
 render_mode cull_disabled;
 // Tree and bush leaves: cards of cut-out leaves or needles, coloured per
 // tree, swaying, lit as one rounded crown, with light glowing through.
+//
+// The leaves carry light of their own: drifts of them glow along their
+// veins, brighter towards the edge of the crown and brightest at night,
+// and among them hang small lamps of the same light (cards whose painted
+// green is 1).
+
+#include "res://shaders/myth.gdshaderinc"
 
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D leaf_tex : repeat_disable, filter_linear_mipmap;
 instance uniform vec3 tint : source_color = vec3(0.2, 0.5, 0.2);
+// The colour this tree glows, and how strongly.
+instance uniform vec3 glow : source_color = vec3(0.2, 1.0, 0.8);
+instance uniform float glow_power = 1.0;
 
 varying vec3 lpos;
 varying vec3 round_normal;
+varying float seed;
 
 void vertex() {
 	lpos = VERTEX;
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	seed = MODEL_MATRIX[3].x * 0.37 + MODEL_MATRIX[3].z * 0.53;
 	float sway = sin(TIME * 1.2 + w.x * 0.5 + w.z * 0.4);
 	float flutter = sin(TIME * 3.1 + w.x * 2.3 + w.y * 1.9 + w.z * 2.7);
 	VERTEX.x += sway * 0.04 + flutter * 0.012;
@@ -22,23 +34,44 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 leaf = texture(leaf_tex, UV);
-	// Far away the cut-outs would thin to nothing; fill them in a little.
-	float alpha = leaf.a * (1.0 + length(VERTEX) * 0.035);
-	// A card seen edge-on is a stray line; let it drop out instead.
-	vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
-	alpha *= smoothstep(0.06, 0.3, abs(dot(face, normalize(VERTEX))));
-	float n = texture(noise_tex, lpos.xz * 0.35 + lpos.y * 0.21).r;
-	// Shaded in the heart of the crown, bright at its edge.
-	vec3 col = tint * leaf.rgb * COLOR.r * mix(0.7, 1.3, n);
-	// Young leaves at the edge are yellower.
-	col = mix(col, col * vec3(1.25, 1.12, 0.6), smoothstep(0.75, 1.0, COLOR.r) * n * 0.6);
-	ALBEDO = col;
-	ALPHA = alpha;
-	ALPHA_SCISSOR_THRESHOLD = 0.45;
-	NORMAL = round_normal;
-	ROUGHNESS = 0.65;
-	SPECULAR = 0.3;
-	BACKLIGHT = col * 0.75;
-	AO = mix(0.7, 1.0, COLOR.r);
+	if (COLOR.g > 0.5) {
+		// A lamp: a round bead of light with a bright heart, breathing.
+		float d = length(UV - 0.5) * 2.0;
+		float beat = 0.75 + 0.25 * sin(TIME * (0.7 + COLOR.b) + COLOR.b * 40.0 + seed);
+		ALBEDO = glow * 0.4;
+		ALPHA = 1.0 - smoothstep(0.55, 0.62, d);
+		ALPHA_SCISSOR_THRESHOLD = 0.5;
+		NORMAL = round_normal;
+		ROUGHNESS = 0.4;
+		EMISSION = mix(glow, vec3(1.0), (1.0 - smoothstep(0.0, 0.5, d)) * 0.6) * glow_power * beat * glow_level(0.5) * 3.0;
+	} else {
+		vec4 leaf = texture(leaf_tex, UV);
+		// Far away the cut-outs would thin to nothing; fill them in a little.
+		float alpha = leaf.a * (1.0 + length(VERTEX) * 0.035);
+		// A card seen edge-on is a stray line; let it drop out instead.
+		vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+		alpha *= smoothstep(0.06, 0.3, abs(dot(face, normalize(VERTEX))));
+		float n = texture(noise_tex, lpos.xz * 0.35 + lpos.y * 0.21).r;
+		// Shaded in the heart of the crown, bright at its edge.
+		vec3 col = tint * leaf.rgb * COLOR.r * mix(0.7, 1.3, n);
+		// Young leaves at the edge are yellower.
+		col = mix(col, col * vec3(1.25, 1.12, 0.6), smoothstep(0.75, 1.0, COLOR.r) * n * 0.6);
+		// The outermost leaves take a wash of the tree's own light.
+		float outer = smoothstep(0.6, 1.0, COLOR.r);
+		col = mix(col, glow * leaf.rgb * 0.55, outer * 0.38 * glow_power);
+		ALBEDO = col;
+		ALPHA = alpha;
+		ALPHA_SCISSOR_THRESHOLD = 0.45;
+		NORMAL = round_normal;
+		ROUGHNESS = 0.65;
+		SPECULAR = 0.3;
+		BACKLIGHT = col * 0.75;
+		AO = mix(0.7, 1.0, COLOR.r);
+		// Light moves through the crown in slow drifts, along the veins
+		// and pale ribs of the leaves.
+		float drift = texture(noise_tex, lpos.xz * 0.22 + lpos.y * 0.17 + vec2(TIME * 0.012, seed)).r;
+		float lit = smoothstep(0.42, 0.7, drift) * mix(0.35, 1.0, outer);
+		float rib = smoothstep(0.55, 1.0, leaf.r);
+		EMISSION = glow * leaf.rgb * lit * mix(0.35, 1.6, rib) * glow_power * glow_level(0.35) * 0.85;
+	}
 }

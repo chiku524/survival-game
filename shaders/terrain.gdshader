@@ -3,6 +3,8 @@ shader_type spatial;
 // noise, tinted by region (meadow, deep forest, red hills, moor, and snow),
 // with a rough surface that catches the light.
 
+#include "res://shaders/myth.gdshaderinc"
+
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D normal_a : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D normal_b : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -79,5 +81,21 @@ void fragment() {
 	vec2 bump = (texture(normal_a, wpos.xz * 0.19).rg - 0.5) * 2.0 + (texture(normal_b, wpos.xz * 0.83).rg - 0.5) * 1.4;
 	float rough = mix(mix(0.35, 0.55, bare), 1.1, rocky) * mix(1.0, 0.35, snowy);
 	vec3 n = normalize(wnormal + vec3(bump.x, 0.0, bump.y) * rough * 0.5);
+
+	// Veins of light run through the ground like roots, in each region's
+	// colour: broad wandering ones, a finer web between them, and specks
+	// of glowing moss. They beat slowly, and show most at night.
+	vec3 light = region_glow(region + edge);
+	float wander = texture(noise_tex, wpos.xz * 0.021 + 0.31).r + (n2 - 0.5) * 0.05;
+	float vein = 1.0 - smoothstep(0.0, 0.0045, abs(wander - 0.5));
+	float halo = 1.0 - smoothstep(0.0, 0.016, abs(wander - 0.5));
+	float web = 1.0 - smoothstep(0.0, 0.008, abs(n4 - 0.5 + (n3 - 0.5) * 0.08));
+	float speck = smoothstep(0.76, 0.82, n5) * smoothstep(0.55, 0.7, n2);
+	float beat = 0.7 + 0.3 * sin(TIME * 0.8 + wander * 60.0 + wpos.x * 0.05);
+	float land = smoothstep(0.4, 1.2, h) * (1.0 - snowy * 0.5);
+	// Wet sand at the water's edge sparkles with sea-light.
+	float shore = wet * smoothstep(-1.2, -0.1, wpos.y) * smoothstep(0.62, 0.72, n5);
+	EMISSION = light * light * (vein * 0.55 + halo * 0.04 + web * 0.16 * smoothstep(0.45, 0.6, n1) + speck * 0.22) * land * beat * glow_level(0.12)
+		+ vec3(0.1, 0.9, 1.0) * shore * glow_level(0.0) * 1.2;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 }

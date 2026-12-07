@@ -3,6 +3,8 @@ render_mode cull_disabled;
 // Grass blades: sway in the wind, darker at the root, lit like the ground,
 // and shrinking into the turf with distance rather than popping out.
 
+#include "res://shaders/myth.gdshaderinc"
+
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 
 // How far the blades round the player are under snow.
@@ -11,6 +13,9 @@ uniform float frost = 0.0;
 varying float tip;
 varying float patch;
 varying float blade;
+// How brightly this blade's tip glows: light lies over the grass in slow
+// drifts that wander with the wind.
+varying float lit;
 
 void vertex() {
 	tip = 1.0 - UV.y;
@@ -23,6 +28,9 @@ void vertex() {
 	float gust = textureLod(noise_tex, w.xz * 0.02 + TIME * 0.04, 0.0).r - 0.5;
 	float flutter = sin(TIME * 2.3 + w.x * 1.7 + w.z * 1.3) * 0.03;
 	float bend = (gust * 0.6 + flutter) * tip * tip;
+	float drift = textureLod(noise_tex, w.xz * 0.021 + vec2(TIME * 0.006, -TIME * 0.004), 0.0).r;
+	float ripple = 0.75 + 0.25 * sin(TIME * 0.9 + w.x * 0.35 + w.z * 0.27);
+	lit = smoothstep(0.5, 0.68, drift) * ripple * (1.0 - smoothstep(55.0, 90.0, far));
 	VERTEX.x += bend;
 	VERTEX.z += bend * 0.6;
 }
@@ -49,4 +57,8 @@ void fragment() {
 	BACKLIGHT = ALBEDO * 0.3;
 	AO = mix(0.35, 1.0, up);
 	AO_LIGHT_AFFECT = 0.3;
+	// One blade in three carries light in its tip, in its region's colour
+	// (painted into the alpha of each tuft).
+	float carries = step(0.66, fract(blade * 3.77));
+	EMISSION = region_glow(COLOR.a * 6.0) * lit * carries * up * up * glow_level(0.06) * 1.1;
 }
