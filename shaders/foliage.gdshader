@@ -72,6 +72,6 @@ void fragment() {
 		float drift = texture(noise_tex, lpos.xz * 0.22 + lpos.y * 0.17 + vec2(TIME * 0.012, seed)).r;
 		float lit = smoothstep(0.42, 0.7, drift) * mix(0.35, 1.0, outer);
 		float rib = smoothstep(0.55, 1.0, leaf.r);
-		EMISSION = glow * leaf.rgb * lit * mix(0.35, 1.6, rib) * glow_power * glow_level(0.35) * 0.85;
+		EMISSION = glow * leaf.rgb * lit * mix(0.35, 1.6, rib) * glow_power * glow_level(0.3) * 1.1;
 	}
 }
