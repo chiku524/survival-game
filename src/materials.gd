@@ -79,11 +79,13 @@ static func living_bark() -> ShaderMaterial:
 
 
 ## The colour each region glows, by region (index 0 is unused): gold,
-## sea-green, ember, violet, and ice-blue. myth.gdshaderinc has the same.
-const REGION_GLOW := [Color.WHITE, Color(1.0, 0.78, 0.3), Color(0.15, 1.0, 0.8), Color(1.0, 0.36, 0.08), Color(0.62, 0.36, 1.0), Color(0.5, 0.82, 1.0)]
+## sea-green, ember, violet, and ice-blue; then the three moons' (see
+## realms.gd). myth.gdshaderinc has the same.
+const REGION_GLOW := [Color.WHITE, Color(1.0, 0.78, 0.3), Color(0.15, 1.0, 0.8), Color(1.0, 0.36, 0.08), Color(0.62, 0.36, 1.0), Color(0.5, 0.82, 1.0), Color(1.0, 0.3, 0.1), Color(1.0, 0.36, 0.85), Color(0.4, 1.0, 0.6)]
 ## What each region's ordinary leaves lean towards: lush green, deep
-## sea-green, autumn red, dusk purple, and frosted silver.
-const REGION_LEAF := [Color.WHITE, Color(0.2, 0.5, 0.18), Color(0.05, 0.42, 0.36), Color(0.62, 0.2, 0.1), Color(0.4, 0.24, 0.58), Color(0.55, 0.72, 0.82)]
+## sea-green, autumn red, dusk purple, and frosted silver; on the moons,
+## charred red, violet, and frosted teal.
+const REGION_LEAF := [Color.WHITE, Color(0.2, 0.5, 0.18), Color(0.05, 0.42, 0.36), Color(0.62, 0.2, 0.1), Color(0.4, 0.24, 0.58), Color(0.55, 0.72, 0.82), Color(0.42, 0.1, 0.06), Color(0.42, 0.14, 0.52), Color(0.5, 0.78, 0.76)]
 
 
 ## Sawn boards for walls and floors.

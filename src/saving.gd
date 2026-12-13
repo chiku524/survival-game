@@ -33,6 +33,8 @@ const BACKUP_SECONDS := 7200.0
 const KEEP_BACKUPS := 6
 const COPIES_A_STEP := 4
 
+const Realms := preload("res://src/realms.gd")
+
 var world
 ## Where the parts are kept, or "" for a world that is not saved.
 var folder := ""
@@ -71,7 +73,11 @@ func name_part(lower: String) -> String:
 	return "names-%03d" % (lower.hash() % NAME_PARTS)
 
 
+## Each moon is one area of its own, after the island's.
 func area_of(x: float, z: float) -> int:
+	var realm: int = world.terrain.realm_at(x, z)
+	if realm > 0:
+		return _island_areas() + realm - 1
 	var piece: Vector2i = world.terrain.piece_at(x, z)
 	var side: int = world.terrain.PIECES
 	return clampi(piece.x, 0, side - 1) / AREA + clampi(piece.y, 0, side - 1) / AREA * (side / AREA)
@@ -80,12 +86,18 @@ func area_of(x: float, z: float) -> int:
 func area_of_id(id: int) -> int:
 	var piece: int = id / world.field.SLOTS
 	var side: int = world.terrain.PIECES
+	if piece >= world.terrain.MOON_FIRST_PIECE:
+		return _island_areas() + (piece - world.terrain.MOON_FIRST_PIECE) / world.terrain.PIECES_ON_MOON
 	return (piece % side) / AREA + (piece / side) / AREA * (side / AREA)
 
 
-func areas() -> int:
+func _island_areas() -> int:
 	var side: int = world.terrain.PIECES / AREA
 	return side * side
+
+
+func areas() -> int:
+	return _island_areas() + Realms.COUNT
 
 
 ## A character the world has just made.
@@ -218,6 +230,8 @@ func _make(part: String) -> Variant:
 					entry.append([node.text])
 				elif node.kind == "campfire":
 					entry.append([node.lit])
+				elif node.kind == "skiff":
+					entry.append([node.fitted, node.docks])
 				elif node.kind == "plot":
 					# Rounded, so that a growing plot is not written every round.
 					entry.append([node.planted, roundi(node.growth * 50.0) / 50.0, ceili(node.wet / 60.0) * 60.0])
@@ -468,6 +482,10 @@ func _apply(head: Dictionary, characters: Dictionary, built: Array, stocks: Dict
 		elif entry.size() > 9 and entry[9] != null and node.kind == "sign":
 			node.text = entry[9][0]
 			node.show_text()
+		elif entry.size() > 9 and entry[9] != null and node.kind == "skiff":
+			node.fitted = entry[9][0]
+			node.docks = entry[9][1]
+			node.show_fitted()
 		elif entry.size() > 9 and entry[9] != null and node.kind == "campfire":
 			if not entry[9][0]:
 				node.set_lit(false)

@@ -1183,7 +1183,8 @@ func show_board(state: Dictionary) -> void:
 		what.add_theme_color_override("font_color", Ui.DIM if entry[3] == "" and entry[4] in ["Paid", "You have not been there"] else Color.WHITE)
 		row.add_child(what)
 		var pay := Label.new()
-		pay.text = "%d coins" % entry[2]
+		# A price in coins, or in words (a star skiff's fuel, a fitting's cost).
+		pay.text = "%d coins" % entry[2] if typeof(entry[2]) == TYPE_INT else str(entry[2])
 		pay.custom_minimum_size = Vector2(100.0, 0.0)
 		pay.add_theme_color_override("font_color", Ui.ACCENT)
 		row.add_child(pay)

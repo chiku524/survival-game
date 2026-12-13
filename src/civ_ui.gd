@@ -3,6 +3,7 @@ extends Node
 ## sent and ask it for changes.
 
 const Items := preload("res://src/items.gd")
+const Realms := preload("res://src/realms.gd")
 const Civs := preload("res://src/civs.gd")
 const TownScript := preload("res://src/town.gd")
 const Ui := preload("res://src/ui.gd")
@@ -620,8 +621,13 @@ class MapView extends Control:
 			draw_colored_polygon(PackedVector2Array([at + Vector2(0.0, -13.5), at + Vector2(9.0, -10.0), at + Vector2(0.0, -6.5)]), MARK)
 			_label(at + Vector2(8.0, 5.0), mark[0], MARK)
 
-		# You: an arrow pointing the way you face.
+		# You: an arrow pointing the way you face. On a moon the map is of
+		# the island still, so it says where you are instead.
 		var me: Vector3 = ui.player.global_position
+		var realm: int = ui.player.terrain.realm_at(me.x, me.z)
+		if realm > 0:
+			_label(Vector2(16.0, 28.0), "You are on %s, far from the island. This map is of the island" % Realms.NAME[realm], Color.WHITE)
+			return
 		var here: Vector2 = spot(me.x, me.z)
 		var yaw: float = ui.player.rotation.y
 		var ahead := Vector2(-sin(yaw), -cos(yaw))

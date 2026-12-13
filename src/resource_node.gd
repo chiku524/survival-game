@@ -7,6 +7,7 @@ const Mat := preload("res://src/materials.gd")
 const Sounds := preload("res://src/sounds.gd")
 const Items := preload("res://src/items.gd")
 const Skills := preload("res://src/skills.gd")
+const Realms := preload("res://src/realms.gd")
 
 enum Kind { TREE, ROCK, BUSH }
 
@@ -25,16 +26,21 @@ const ORE_TINT := [Color.WHITE, Color.WHITE, Color(0.85, 0.45, 0.2), Color(0.3, 
 
 ## What grows or lies in one region only, by region (index 0 is unused): a
 ## plant in place of some of the berry bushes, and a mineral in place of
-## some of the plain rocks. The first region has neither.
-const PLANT := ["", "", "Mushrooms", "Fireroot", "Moorflax", "Frostbloom"]
-const MINERAL := ["", "", "Flint", "Salt", "Coal", ""]
+## some of the plain rocks. The first region has neither. The moons'
+## follow the island's five.
+const PLANT := ["", "", "Mushrooms", "Fireroot", "Moorflax", "Frostbloom", Realms.PLANT[1], Realms.PLANT[2], Realms.PLANT[3]]
+const MINERAL := ["", "", "Flint", "Salt", "Coal", "", Realms.MINERAL[1], Realms.MINERAL[2], Realms.MINERAL[3]]
 ## How many of a region's bushes and plain rocks are its own kind.
 const SPECIAL_SHARE := 0.4
 ## The colour of each: of the fruit or flower, or of the rock and its bits.
 const SPECIAL_TINT := {
 	"Mushrooms": Color(0.78, 0.6, 0.42), "Fireroot": Color(0.95, 0.42, 0.08), "Moorflax": Color(0.5, 0.62, 0.95), "Frostbloom": Color(0.35, 0.75, 1.0),
 	"Flint": Color(0.2, 0.2, 0.23), "Salt": Color(0.93, 0.86, 0.84), "Coal": Color(0.07, 0.07, 0.08),
+	"Cinderbloom": Color(1.0, 0.36, 0.08), "Glowcap": Color(0.9, 0.42, 1.0), "Rimeberry": Color(0.5, 0.88, 1.0),
+	"Emberglass": Color(0.5, 0.08, 0.04), "Lumen Crystal": Color(0.8, 0.6, 1.0), "Aurorite": Color(0.4, 0.95, 0.65),
 }
+## The moons' own things that shine.
+const SHINING := ["Frostbloom", "Cinderbloom", "Glowcap", "Rimeberry"]
 
 ## Index in the world's resource list; identical on every connected game.
 var id := -1
@@ -183,7 +189,7 @@ static func item_for(k: int, t: int, what: String = "") -> String:
 static func special_for(k: int, t: int, region: int, number: int) -> String:
 	if region < 1 or region >= PLANT.size() or k == Kind.TREE or t != 1:
 		return ""
-	if float((number * 40503 + 977) % 1000) / 1000.0 >= SPECIAL_SHARE:
+	if float((number * 40503 + 977) % 1000) / 1000.0 >= (SPECIAL_SHARE if region < Realms.FIRST_REGION else Realms.SPECIAL_SHARE):
 		return ""
 	return PLANT[region] if k == Kind.BUSH else MINERAL[region]
 
@@ -244,6 +250,9 @@ func _build_ore(stretch: Vector3) -> void:
 	if special != "":
 		# Lumps of the mineral itself: dull salt, glassy flint and coal.
 		ore = Mat.make(SPECIAL_TINT[special].lightened(0.12), 0.9 if special == "Salt" else 0.25)
+		if special in Realms.MINERAL:
+			# The moons' minerals are crystals that shine.
+			ore = Mat.glowing(SPECIAL_TINT[special].lightened(0.2), 1.4)
 	for n in 9:
 		var a: float = own.randf() * TAU
 		var up: float = own.randf_range(0.15, 0.9)
@@ -254,7 +263,8 @@ func _build_ore(stretch: Vector3) -> void:
 ## The colour this glows: its region's, or for one of the better trees
 ## the colour of its own leaves, and the brighter the better the tree.
 func light() -> Color:
-	if kind == Kind.TREE and tier > 1:
+	# On a moon every tree glows in the moon's own colour.
+	if kind == Kind.TREE and tier > 1 and region < Realms.FIRST_REGION:
 		var own: Color = LEAF_TINT[tier]
 		return Color.from_hsv(own.h, minf(own.s, 0.75), 1.0)
 	return Mat.REGION_GLOW[region]
@@ -267,7 +277,7 @@ func light_power() -> float:
 func _leaves(mesh: Mesh, tint: Color, parent: Node3D, needles: bool = false) -> void:
 	# Real leaves are duller than paint.
 	tint = Color(tint.r * 0.8, tint.g * 0.74, tint.b * 0.72)
-	if kind == Kind.TREE and tier > 1:
+	if kind == Kind.TREE and tier > 1 and region < Realms.FIRST_REGION:
 		tint = tint.lerp(LEAF_TINT[tier], 0.75)
 	else:
 		# Each region's woods have a cast of their own.
@@ -331,11 +341,11 @@ func _build_bush(rng: RandomNumberGenerator) -> void:
 	berries = Node3D.new()
 	visual.add_child(berries)
 	var red: StandardMaterial3D = Mat.make(Color(0.55, 0.05, 0.13), 0.3)
-	if special == "Frostbloom":
+	if special in SHINING:
 		red = Mat.glowing(SPECIAL_TINT[special], 0.7)
 	elif special != "":
 		red = Mat.make(SPECIAL_TINT[special], 0.6)
-	if special == "Mushrooms":
+	if special == "Mushrooms" or special == "Glowcap":
 		# A low tuft with the caps standing round it.
 		whole.scale = Vector3(0.5, 0.3, 0.5)
 	for i in 12:
@@ -343,15 +353,15 @@ func _build_bush(rng: RandomNumberGenerator) -> void:
 		var up: float = rng.randf_range(0.1, 0.85)
 		var r: float = 0.74 * sqrt(1.0 - up * up)
 		match special:
-			"Mushrooms":
+			"Mushrooms", "Glowcap":
 				var out: float = 0.35 + up * 0.75
 				var tall: float = 0.1 + (i % 3) * 0.07
 				Mat.add_mesh(berries, Mat.box(Vector3(0.05, tall, 0.05)), Mat.make(Color(0.9, 0.87, 0.8), 0.8), Vector3(cos(a) * out, tall * 0.5, sin(a) * out))
 				Mat.add_mesh(berries, Mat.sphere(), red, Vector3(cos(a) * out, tall, sin(a) * out), Vector3(0.2, 0.09, 0.2))
-			"Fireroot":
+			"Fireroot", "Cinderbloom":
 				# Long orange spikes standing out of the leaves.
 				Mat.add_mesh(berries, Mat.box(Vector3(0.035, 0.3, 0.035)), red, Vector3(cos(a) * r * 0.85, 0.7 + up * 0.5, sin(a) * r * 0.85), Vector3.ONE, Vector3(cos(a) * 0.3, 0.0, sin(a) * 0.3))
-			"Moorflax", "Frostbloom":
+			"Moorflax", "Frostbloom", "Rimeberry":
 				# Flat flowers.
 				Mat.add_mesh(berries, Mat.sphere(), red, Vector3(cos(a) * r, 0.5 + up * 0.6, sin(a) * r), Vector3(0.2, 0.07, 0.2) if special == "Moorflax" else Vector3(0.24, 0.12, 0.24))
 			_:

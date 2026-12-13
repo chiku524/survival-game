@@ -124,6 +124,16 @@ const ITEMS := {
 	"Red Mantle": {"tier": 3, "insulation": 0.15, "weight": 3.0},
 	"Horn Shield": {"tier": 4, "block": 0.3, "weight": 4.0},
 	"Fang Spear": {"tier": 5, "tool": "spear", "damage": 110.0, "reach": Balance.SPEAR_REACH},
+	# What is found on the moons beyond the island (see realms.gd), and
+	# what a star skiff burns to fly there.
+	"Emberglass": {"tier": 4, "weight": 0.5, "value": 45},
+	"Lumen Crystal": {"tier": 5, "weight": 0.3, "value": 70},
+	"Aurorite": {"tier": 5, "weight": 0.4, "value": 110},
+	"Cinderbloom": {"tier": 4, "weight": 0.1, "value": 30},
+	"Glowcap": {"tier": 4, "food": 18.0, "water": 6.0, "weight": 0.1, "value": 35},
+	"Rimeberry": {"tier": 5, "food": 10.0, "water": 18.0, "weight": 0.1, "value": 50},
+	"Starfuel": {"tier": 5, "weight": 0.5, "value": 60},
+	"Aurorite Sword": {"tier": 5, "tool": "sword", "damage": 124.0, "reach": 3.5},
 }
 ## Fighting with nothing in hand.
 const FISTS := Balance.FISTS
@@ -193,6 +203,10 @@ static func _recipes() -> Array:
 	list.append({"item": "Red Mantle", "cost": {"Red Pelt": 1, "Leather": 4, "Fiber": 6}, "once": true, "tier": 3, "station": "", "info": "You lose warmth 85% slower. Worn over any armor. Made from the pelt of the Red Mother"})
 	list.append({"item": "Horn Shield", "cost": {"Great Horn": 1, "Ironwood": 6, "Leather": 3}, "once": true, "tier": 4, "station": "", "info": "A raised guard stops 91% of a blow. Made from the horn of Grey Horn"})
 	list.append({"item": "Fang Spear", "cost": {"Pale Fang": 1, "Elderwood": 3, "Star Bar": 1}, "once": true, "tier": 5, "station": "workbench", "info": "Hits for 110 at long reach; Q throws it. Made from the fang of the Pale Hunter"})
+	# For the star skiff, and from the moons it reaches.
+	list.append({"item": "Starfuel", "cost": {"Star Ore": 1, "Coal": 2}, "once": false, "makes": 2, "tier": 5, "station": "furnace", "info": "Makes two. A star skiff burns it to fly to the moons: 2 to the Ember Moon, 3 to the Glimmer Moon, 4 to the Rime Moon. The way home costs none"})
+	list.append({"item": "Starfuel", "cost": {"Emberglass": 1, "Cinderbloom": 2}, "once": false, "makes": 3, "tier": 4, "station": "furnace", "info": "Makes three, from what is found on the Ember Moon, so a skiff can be fuelled away from home"})
+	list.append({"item": "Aurorite Sword", "cost": {"Aurorite": 6, "Star Bar": 2, "Leather": 1}, "once": true, "tier": 5, "station": "workbench", "info": "Hits for 124, harder than any blade of the island. Aurorite is found only on the Rime Moon"})
 	return list
 
 

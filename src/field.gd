@@ -11,6 +11,7 @@ extends RefCounted
 ## is in and which place it has there, and never changes.
 
 const ResourceScript := preload("res://src/resource_node.gd")
+const Realms := preload("res://src/realms.gd")
 
 ## Ids are a piece's number times this, plus the place within the piece.
 const SLOTS := 64
@@ -36,8 +37,9 @@ func in_piece(piece: int) -> Array:
 	var out: Array = []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = piece * 7919 + 17
-	var x0: float = (piece % terrain.PIECES) * terrain.PIECE - terrain.SIZE * 0.5
-	var z0: float = (piece / terrain.PIECES) * terrain.PIECE - terrain.SIZE * 0.5
+	var corner: Vector2 = terrain.piece_origin(piece)
+	var x0: float = corner.x
+	var z0: float = corner.y
 	var slot := 0
 	for kind in TRIES.size():
 		for n in TRIES[kind]:
@@ -69,7 +71,7 @@ func in_piece(piece: int) -> Array:
 
 ## The record with this id, or {} if nothing has it.
 func find(id: int) -> Dictionary:
-	if id < 0 or id >= terrain.PIECES * terrain.PIECES * SLOTS:
+	if id < 0 or id >= terrain.all_pieces() * SLOTS:
 		return {}
 	in_piece(id / SLOTS)
 	return by_id.get(id, {})
@@ -81,7 +83,8 @@ func nearest(from: Vector3, kind: int, tier: int = 0) -> Dictionary:
 	var middle: Vector2i = terrain.piece_at(from.x, from.z)
 	var best := {}
 	var best_d: float = INF
-	for ring in terrain.PIECES:
+	# A moon is small: nothing on the island is looked for from one.
+	for ring in (terrain.PIECES if terrain.realm_at(from.x, from.z) == 0 else Realms.PIECES):
 		# Nothing in this ring or beyond can be nearer than what is in hand.
 		if best_d < (ring - 1) * terrain.PIECE:
 			break
@@ -105,5 +108,14 @@ func nearest(from: Vector3, kind: int, tier: int = 0) -> Dictionary:
 func everything() -> Array:
 	var out: Array = []
 	for piece in terrain.PIECES * terrain.PIECES:
+		out.append_array(in_piece(piece))
+	return out
+
+
+## Every record on one moon. For tests.
+func on_moon(realm: int) -> Array:
+	var out: Array = []
+	var first: int = terrain.MOON_FIRST_PIECE + (realm - 1) * terrain.PIECES_ON_MOON
+	for piece in range(first, first + terrain.PIECES_ON_MOON):
 		out.append_array(in_piece(piece))
 	return out

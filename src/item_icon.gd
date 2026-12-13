@@ -90,6 +90,20 @@ static func look(item: String) -> Array:
 			return ["rock", Color(0.93, 0.86, 0.84), Color(1.0, 0.97, 0.95)]
 		"Coal":
 			return ["rock", Color(0.09, 0.09, 0.1), Color(0.25, 0.25, 0.28)]
+		"Emberglass":
+			return ["rock", Color(0.45, 0.07, 0.04), Color(1.0, 0.42, 0.12)]
+		"Lumen Crystal":
+			return ["rock", Color(0.6, 0.42, 0.9), Color(1.0, 0.85, 1.0)]
+		"Aurorite":
+			return ["rock", Color(0.2, 0.62, 0.45), Color(0.6, 1.0, 0.8)]
+		"Starfuel":
+			return ["jar", Color(1.0, 0.82, 0.4), Color(0.4, 0.42, 0.6)]
+		"Cinderbloom":
+			return ["berries", Color(1.0, 0.36, 0.08), Color(0.25, 0.12, 0.1)]
+		"Glowcap":
+			return ["berries", Color(0.9, 0.42, 1.0), Color(0.85, 0.82, 0.9)]
+		"Rimeberry":
+			return ["berries", Color(0.5, 0.88, 1.0), Color(0.6, 0.75, 0.78)]
 		"Mushroom Soup":
 			return ["bowl", WOODS[1], Color(0.78, 0.66, 0.5)]
 		"Fireroot Stew":
