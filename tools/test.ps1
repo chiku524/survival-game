@@ -34,8 +34,8 @@ if (-not $godot) {
 
 # What each test must print. Each entry is a pattern that some line must match.
 # "Pair" tests run a host and a client together; "Client" is what the client
-# must print. "Menu" tests start at the start screen, with 40 seconds to
-# finish unless "Limit" gives more. A "Crowd" test runs a server
+# must print. A test has 150 seconds to finish unless "Limit" gives more;
+# "Menu" tests start at the start screen, with 40 unless "Limit" gives more. A "Crowd" test runs a server
 # with nobody at it and that many stand-in players. An "Again" test is run a
 # second time on the world the first run left, and must then print those
 # lines. A "Fixture" is a saved world to start from. The "Accounts" test runs
@@ -122,7 +122,7 @@ function Start-Game([string]$tag, [string[]]$gameArgs, [switch]$Headless) {
 
 function Start-Test($test) {
     $name = $test.Name
-    $run = @{ Test = $test; Began = Get-Date; Games = @(); Helpers = @(); Limit = 150 }
+    $run = @{ Test = $test; Began = Get-Date; Games = @(); Helpers = @(); Limit = $(if ($test.Limit) { $test.Limit } else { 150 }) }
     if ($test.Crowd) {
         # The server never ends by itself; it is stopped when the crowd has gone.
         $run.Helpers += Start-Game "$name-host" @("--server", "--new-world", "--mute", "--stats", "--crowd-start", "--max-players=200", "--save=`"$work\$name.sav`"") -Headless
