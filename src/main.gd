@@ -38,7 +38,14 @@ var new_box: CheckBox
 var status: Label
 var buttons: Array[Button] = []
 var world: Node3D
-var max_players := 8
+## How many players this game will take when it hosts; 0 until it hosts, when
+## it becomes one of the two below unless `--max-players=N` said otherwise.
+var max_players := 0
+## A server with nobody playing on it (`server.cmd`). A hundred stand-in
+## players held for an hour at under 40% of one core and 5 KB a second each.
+const SERVER_PLAYERS := 100
+## A game hosted from the menu, whose PC also draws the world for its host.
+const HOSTED_PLAYERS := 32
 ## The most players a server will take, whatever it is asked for.
 const MOST_PLAYERS := 500
 var settings: Control
@@ -62,14 +69,26 @@ var closing := false
 var close_guard: Thread
 
 ## Where the list of worlds is kept, like "http://203.0.113.7:24567", or ""
-## for none. `--list=ADDRESS` says otherwise. Nobody keeps one for this game
-## yet; when somebody does, its address goes here.
+## for none. `--list=ADDRESS` says otherwise. None is open to the internet yet:
+## the main world's tunnel carries the game (UDP) and not the list (TCP).
 const LIST_ADDRESS := ""
 ## Games that cannot play together have different numbers here.
 const NET_VERSION := 37
 const TELL_SECONDS := 60.0
 const ASK_SECONDS := 20.0
 var list_address := LIST_ADDRESS
+## A server tells the list only if asked to: with `--list`, `--world-name`,
+## or `--public`. Any other server, a test's above all, stays off it.
+var list_chosen := false
+## The world kept always running for everyone, as "HOST" or "HOST:PORT", or ""
+## for none. It is shown first on the start menu. `--main=ADDRESS` says
+## otherwise.
+const MAIN_ADDRESS := "cheerleader-expedited.tun.ply.gg:11805"
+var main_address := MAIN_ADDRESS
+## A server started with `--stop-file=PATH` saves and stops when that file
+## appears, for a server with no window to type `stop` into.
+var stop_file := ""
+var stop_timer := 0.0
 var world_name := ""
 ## A game hosted from the menu is put on the list only if asked.
 var public_host := false
@@ -171,10 +190,17 @@ func _ready() -> void:
 			mode = "--test-signin"
 		elif arg.begins_with("--list="):
 			list_address = arg.trim_prefix("--list=").strip_edges().trim_suffix("/")
+			list_chosen = true
+		elif arg.begins_with("--main="):
+			main_address = arg.trim_prefix("--main=").strip_edges()
+		elif arg.begins_with("--stop-file="):
+			stop_file = arg.trim_prefix("--stop-file=").strip_edges()
 		elif arg.begins_with("--world-name="):
 			world_name = arg.trim_prefix("--world-name=").strip_edges()
+			list_chosen = true
 		elif arg == "--public":
 			public_host = true
+			list_chosen = true
 		elif arg == "--test-worlds":
 			worlds_test = 9.0
 		elif arg == "--list-server" or arg.begins_with("--list-port="):
@@ -215,6 +241,10 @@ func _ready() -> void:
 			for arg in OS.get_cmdline_user_args():
 				if arg.begins_with("--list-port="):
 					keeper.port = clampi(int(arg.trim_prefix("--list-port=")), 1024, 65535)
+				elif arg.begins_with("--main-address="):
+					keeper.main_address = arg.trim_prefix("--main-address=").strip_edges()
+				elif arg == "--trust-proxy":
+					keeper.trust_proxy = true
 			add_child(keeper)
 			list_address = ""
 		"--test-signin":
@@ -380,6 +410,17 @@ func _process(delta: float) -> void:
 			print("TEST lan: listening=%s games=%s rows=%d" % [listener != null and listener.is_bound(), seen, games_box.get_child_count()])
 			get_tree().quit()
 
+	if stop_file != "" and hosting and world != null:
+		stop_timer -= delta
+		if stop_timer <= 0.0:
+			stop_timer = 2.0
+			if FileAccess.file_exists(stop_file):
+				DirAccess.remove_absolute(stop_file)
+				print("Asked to stop by %s" % stop_file)
+				typed_lock.lock()
+				typed.append("stop")
+				typed_lock.unlock()
+
 	typed_lock.lock()
 	var lines: Array = typed.duplicate()
 	typed.clear()
@@ -390,7 +431,7 @@ func _process(delta: float) -> void:
 
 ## A server tells the list of worlds that it is up, about once a minute.
 func _tell_list(delta: float) -> void:
-	if not hosting or world == null or list_address == "" or not (world.dedicated or public_host):
+	if not hosting or world == null or list_address == "" or not list_chosen or not (world.dedicated or public_host):
 		return
 	tell_timer -= delta
 	if tell_timer > 0.0:
@@ -449,7 +490,7 @@ func _test_worlds() -> void:
 		await get_tree().create_timer(1.0).timeout
 	var seen: Array = []
 	for w in listed:
-		seen.append("%s (%d of %d) at %s accounts=%s hours=%s" % [w.get("name"), w.get("players"), w.get("max"), w.get("address"), w.get("accounts"), w.get("hours")])
+		seen.append("%s (%d of %d) at %s main=%s accounts=%s hours=%s" % [w.get("name"), w.get("players"), w.get("max"), w.get("address"), w.get("main"), w.get("accounts"), w.get("hours")])
 	_fill_games()
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -463,6 +504,17 @@ func _test_worlds() -> void:
 		codes.append(answer[1])
 		http.queue_free()
 	print("TEST list manners: unknown=%d junk=%d long=%d twice=%d" % [codes[0], codes[1], codes[2], codes[4]])
+	# Who a message is taken as coming from, behind a proxy and not.
+	var keeper = ListingScript.new()
+	keeper.main_address = "main.test:24565"
+	var cf: PackedStringArray = ["POST /worlds HTTP/1.1", "CF-Connecting-IP: 203.0.113.9", "X-Forwarded-For: 198.51.100.1, 172.17.0.1"]
+	var xff: PackedStringArray = ["POST /worlds HTTP/1.1", "X-Forwarded-For: 198.51.100.1, 198.51.100.2"]
+	var plain: PackedStringArray = ["POST /worlds HTTP/1.1"]
+	var untrusted: Array = [keeper.caller_address("127.0.0.1", cf), keeper.caller_address("198.51.100.7", plain), keeper.caller_address("::1", plain)]
+	keeper.trust_proxy = true
+	var trusted: Array = [keeper.caller_address("172.17.0.2", cf), keeper.caller_address("127.0.0.1", xff), keeper.caller_address("198.51.100.7", cf), keeper.caller_address("::ffff:127.0.0.1", plain)]
+	keeper.free()
+	print("TEST list proxy: untrusted=%s trusted=%s" % [untrusted, trusted])
 	get_tree().quit()
 
 
@@ -483,6 +535,21 @@ func _fill_games() -> void:
 		if now - found[address]["heard"] > 6000:
 			found.erase(address)
 	var shown := {}
+	if main_address != "":
+		# The main world is listed under its own name; if the list has not
+		# heard of it, it is still shown, since it is meant to be always up.
+		var main: Dictionary = {}
+		for w in listed:
+			if w.get("main", false) == true or w["address"] == main_address:
+				main = w
+		var under := "Always running, open to everyone"
+		var same := true
+		if not main.is_empty():
+			under = "%d of %d players   %s" % [int(main.get("players", 0)), int(main.get("max", 0)), "needs a password" if main.get("accounts", false) else "no password"]
+			same = int(main.get("version", 0)) == NET_VERSION
+			shown[main["address"]] = true
+		shown[main_address] = true
+		_join_button(str(main.get("name", "The main world")).left(40), under, "Main server" if same else "Needs another version of the game", Ui.GOOD if same else Ui.DIM, main_address)
 	for w in listed:
 		var address: String = w["address"]
 		if shown.has(address):
@@ -554,8 +621,10 @@ func _start_solo() -> void:
 
 ## Host a game. A `dedicated` host is a server with nobody playing on it.
 func _start_host(dedicated: bool = false) -> void:
+	if max_players == 0:
+		max_players = SERVER_PLAYERS if dedicated else HOSTED_PLAYERS
 	var peer := ENetMultiplayerPeer.new()
-	if peer.create_server(PORT, max_players - 1) != OK:
+	if peer.create_server(PORT, max_players if dedicated else max_players - 1) != OK:
 		status.text = "Could not host. Is another game already hosting on this PC?"
 		if dedicated:
 			print(status.text)
@@ -589,8 +658,14 @@ func _start_join() -> void:
 		return
 	if address == "":
 		address = "127.0.0.1"
+	# "HOST:PORT" joins a world on another port than the usual one.
+	var host: String = address
+	var port: int = PORT
+	if address.count(":") == 1:
+		host = address.get_slice(":", 0)
+		port = address.get_slice(":", 1).to_int()
 	var peer := ENetMultiplayerPeer.new()
-	if peer.create_client(address, PORT) != OK:
+	if host == "" or port < 1 or port > 65535 or peer.create_client(host, port) != OK:
 		status.text = "That address does not look right."
 		return
 	multiplayer.multiplayer_peer = peer

@@ -187,7 +187,7 @@ def main() -> int:
             time.sleep(6)
             run.games.append(start_game(f"{name}-client", ["--join=127.0.0.1", "--mute", f"--crowd={test['Crowd']}", "--crowd-seconds=22", "--password=stand-in-pass"], True))
         elif test.get("Worlds"):
-            run.helpers.append(start_game(f"{name}-list", ["--list-server", "--mute"], True))
+            run.helpers.append(start_game(f"{name}-list", ["--list-server", "--mute", "--main-address=main.test:24565"], True))
             time.sleep(3)
             run.helpers.append(start_game(f"{name}-host", ["--server", "--new-world", "--mute", "--list=http://127.0.0.1:24567", "--world-name=Test World", "--war-hours=18.5-21", save(name)], True))
             time.sleep(6)
