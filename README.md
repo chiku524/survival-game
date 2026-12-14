@@ -750,7 +750,7 @@ Press **Enter**, type, and press **Enter** again. **Esc** puts the box away with
 
 ### A server on its own
 
-`server.cmd` runs the world with no window and nobody playing on it, so it can stay up while players come and go. It uses the same saved world and the same port. It keeps accounts, so every player needs a password (see "Accounts"). Type `stop` into its window and press Enter to save the world and end the server. Closing the window instead loses anything from the last minute that was not yet saved. What else can be typed there is under "Running a world". A game holds eight players unless started with `--max-players=N` (up to 500). Add `--stats` and the server says every five seconds how many are playing, how many frames a second it manages (fewer than sixty means it cannot keep up), and how much it sends.
+`server.cmd` runs the world with no window and nobody playing on it, so it can stay up while players come and go. It uses the same saved world and the same port. It keeps accounts, so every player needs a password (see "Accounts"). Type `stop` into its window and press Enter to save the world and end the server. Closing the window instead loses anything from the last minute that was not yet saved. What else can be typed there is under "Running a world". A server holds 100 players, and a game hosted from the menu 32, unless started with `--max-players=N` (up to 500). A hundred is what a server has been seen to hold for an hour with room to spare (see "Trying a crowd"); the PC hosting from the menu also draws the world for its own player, so it is given fewer. `--stop-file=PATH` makes a server save and stop when that file appears, for a server with no window to type `stop` into. Add `--stats` and the server says every five seconds how many are playing, how many frames a second it manages (fewer than sixty means it cannot keep up), and how much it sends.
 
 ### Who is told what
 
@@ -848,6 +848,21 @@ Worlds on the internet can be found from the start menu, without knowing an addr
 - **Putting a world on it:** start the server with `server.cmd --list=http://ADDRESS:24567 --world-name="Some Name"`. A game hosted from the menu is listed only if started with `--public` as well.
 - **Seeing it:** start the game with `play.cmd -- --list=http://ADDRESS:24567`. Listed worlds appear on the start menu marked "On the internet", with how many are playing, whether a password is needed, and the war hours. Click one to join.
 - **For everyone to see it without typing that,** the address goes in `LIST_ADDRESS` at the top of `src/main.gd`.
+- **Behind a proxy.** A list reached through Caddy or a Cloudflare tunnel would see every message as coming from the proxy. Start it with `--trust-proxy` and it takes the address from `CF-Connecting-IP`, or the last `X-Forwarded-For`, when the message came from this PC or the local network. Without the switch those headers are ignored.
+- **The main world.** Start the list with `--main-address=HOST[:PORT]`, and a server on the same PC that tells it at `http://127.0.0.1:24567` is listed under that address, marked as the main one, and put first. A message that came through a proxy is never taken for it.
+
+### The main world
+
+One world can be kept always running for everyone. Its address goes in `MAIN_ADDRESS` at the top of `src/main.gd` (or `--main=ADDRESS`), and every start menu shows it first, marked "Main server", with how many are playing once the list has heard from it, and "Always running" before.
+
+`tools/main-server.ps1` keeps it running on a Windows PC, and `tools/install-main-server.ps1`, run once as administrator, makes it start with the PC whether or not anyone signs in. Together they:
+
+- download the newest release into `C:\SurvivalGameServer\game`, so the server is always the same game players have, and look for a newer one every half hour; on finding one they ask the server to save and stop, put it in place, and start again;
+- run the list of worlds and the server side by side, and start either again if it ends, waiting longer each time one keeps failing at once;
+- keep the world in `C:\SurvivalGameServer\world.sav.d`, outside any folder OneDrive syncs, and write what they do to `main-server.log` there;
+- read the world's name, its public address, the number of players, and anything else for the server from `settings.json` in that folder.
+
+For players outside the PC's own network, the router must pass UDP 24565 to the PC (the game speaks UDP, which a Cloudflare tunnel does not carry), and the list's port, 24567, must be reachable over HTTP, directly or through a proxy. `install-main-server.ps1 -Remove` takes the task and the firewall rules away again and leaves the world.
 
 What it does and does not guard against:
 
@@ -952,7 +967,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | --- | --- |
 | `--solo` | Skip the menu and play alone |
 | `--host` | Skip the menu and host a game |
-| `--join=ADDRESS` | Skip the menu and join a host |
+| `--join=ADDRESS` | Skip the menu and join a host, as `HOST` or `HOST:PORT` |
 | `--name=NAME` | Set your player name |
 | `--time=HOUR` | Start at a given hour (0 to 24) |
 | `--screenshot=PATH` | Save a screenshot and quit (`--delay=SECONDS` to wait first) |
@@ -970,7 +985,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--list=ADDRESS` | Where the list of worlds is kept, like `http://203.0.113.7:24567`. A server tells it; a game at the menu asks it |
 | `--world-name=NAME` | With `--server`: the name on the list of worlds |
 | `--public` | With `--host`: put this game on the list of worlds too |
-| `--list-server` | Keep the list of worlds and nothing else (`list.cmd` does this). `--list-port=N` uses another port |
+| `--list-server` | Keep the list of worlds and nothing else (`list.cmd` does this). `--list-port=N` uses another port, `--main-address=HOST[:PORT]` names the main world, and `--trust-proxy` reads players' addresses from a proxy on this PC or network |
 | `--real-time` | With `--host`: wars and upkeep go by the real clock, as on a server |
 | `--game-time` | With `--server`: wars and upkeep go by the game's days |
 | `--war-hours=A-B` | The hours of the day when buildings can be broken in a war, like `19-22` |
@@ -985,7 +1000,9 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-party` | Self-test with two players: a name nobody has is refused; one asks the other to be a friend, who sees it in the window and agrees, and each is then told where the other is; one asks the other into a party, who joins; experience earned by one is shared at 30% in Hunting and not at all in Crafting or when too little, and a kill counts towards the other's hunt; with the two 120 m apart neither is shared, and each sees the other on the map as friend and party; words to the party are heard; leaving ends the party, after which the party cannot be spoken to; and removing a friend removes it for both and from the map |
 | `--test-prices` | Self-test: nothing has sold at first; sales are made over six days and the window's days, words, chart, and rising and falling marks are read back; picking another thing shows its own days; days older than 14 are forgotten while the last price is kept; nothing is told from across the square or about coins; and what is kept survives being saved |
 | `--test-civ` | Self-test: founding a civilization, giving, an outpost, upkeep, and taking the hall down |
-| `--max-players=N` | With `--host` or `--server`: how many can play, from 2 to 500 (8 if not given) |
+| `--max-players=N` | With `--host` or `--server`: how many can play, from 2 to 500 (100 on a server and 32 hosted from the menu if not given) |
+| `--stop-file=PATH` | With `--server`: save and stop when this file appears |
+| `--main=ADDRESS` | The main world, shown first on the start menu, as `HOST` or `HOST:PORT` |
 | `--stats` | With `--host` or `--server`: print every five seconds how hard the server is working, and how many times it has put a player back |
 | `--crowd=N` | With `--join=ADDRESS`: join as N stand-in players and no real one. `--crowd-seconds=S` leaves after S seconds; `--crowd-together` starts them all in the first town. `crowd.cmd` does all of it |
 | `--test-far` | Self-test for a host and a client together: going out of view of each other and of animals, and coming back |
