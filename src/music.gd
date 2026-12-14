@@ -28,6 +28,12 @@ const MOODS := {
 	3: {"scale": [0, 2, 4, 5, 7, 9, 10], "key": 67, "chords": [0, 6, 3, 0], "hold": 5.5, "notes": 5},
 	4: {"scale": [0, 2, 3, 5, 7, 8, 10], "key": 57, "chords": [0, 5, 3, 4], "hold": 7.0, "notes": 4},
 	5: {"scale": [0, 2, 4, 6, 7, 9, 11], "key": 65, "chords": [0, 1, 4, 0], "hold": 7.5, "notes": 3},
+	# The moons: a low, smouldering Phrygian for the Ember Moon, a dreamy
+	# whole-tone drift for the Glimmer Moon, and a slow, bright, cold one
+	# for the Rime Moon.
+	6: {"scale": [0, 1, 3, 5, 7, 8, 10], "key": 52, "chords": [0, 1, 5, 0], "hold": 6.5, "notes": 4},
+	7: {"scale": [0, 2, 4, 6, 8, 10], "key": 66, "chords": [0, 2, 4, 1], "hold": 8.0, "notes": 4},
+	8: {"scale": [0, 2, 4, 7, 9, 11], "key": 71, "chords": [0, 4, 2, 3], "hold": 9.0, "notes": 3},
 }
 
 var world
@@ -50,7 +56,7 @@ func _process(delta: float) -> void:
 	if Settings.music <= 0.0 or player.playing:
 		return
 	wait -= delta
-	var region: int = clampi(world.player.region, 1, 5)
+	var region: int = clampi(world.player.region, 1, MOODS.size())
 	var key: String = "%d-%s" % [region, "night" if world.is_night() else "day"]
 	# Start making the piece a little before it is wanted.
 	if wait < 20.0 and not pieces.has(key) and not making.has(key):
@@ -92,7 +98,7 @@ static func _note(scale: Array, key: int, step: int) -> int:
 
 ## One whole piece for a region, by day or by night.
 static func piece(region: int, night: bool) -> AudioStreamWAV:
-	var mood: Dictionary = MOODS[clampi(region, 1, 5)]
+	var mood: Dictionary = MOODS[clampi(region, 1, MOODS.size())]
 	var scale: Array = mood["scale"]
 	var key: int = mood["key"] - (5 if night else 0)
 	var hold: float = mood["hold"] * (1.35 if night else 1.0)

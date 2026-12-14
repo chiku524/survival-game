@@ -236,6 +236,14 @@ func cl_whose(_id: int, _whose: int) -> void:
 	pass
 
 
+func cl_skiff(_id: int, _fitted: int) -> void:
+	pass
+
+
+func cl_skiff_flown(_id: int, _from: Vector3, _to: Vector3) -> void:
+	pass
+
+
 func cl_fell(_id: int, _at: Vector3, _yaw: float) -> void:
 	pass
 
@@ -296,8 +304,8 @@ func cl_structure_remove(_id: int) -> void:
 	pass
 
 
-func cl_inventory(_items: Dictionary, _gained: Dictionary, _wear: Dictionary) -> void:
-	pass
+func cl_inventory(items: Dictionary, _gained: Dictionary, _wear: Dictionary) -> void:
+	carried = items
 
 
 func cl_bag_add(_id: int, _at: Vector3, _label: String) -> void:

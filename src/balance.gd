@@ -59,8 +59,9 @@ const EXCHANGE_FEE := 0.05
 ## How many days of what things sold for the exchange remembers.
 const PRICE_DAYS := 14
 const MAX_OFFERS := 10
-## How much colder the last two regions are than anywhere else.
-const REGION_COLD := [0.0, 0.0, 0.0, 0.0, 0.15, 0.4]
+## How much colder the last two regions are than anywhere else; then the
+## three moons (see realms.gd): warm ash, a mild dusk, and ice.
+const REGION_COLD := [0.0, 0.0, 0.0, 0.0, 0.15, 0.4, 0.0, 0.05, 0.45]
 
 # --- The player --------------------------------------------------------------
 

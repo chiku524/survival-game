@@ -27,6 +27,20 @@ Checks added and passing:
 
 ## Since the last pass
 
+- **Three moons and the star skiff** (`src/realms.gd`, `src/voyage.gd`,
+  `src/waystone.gd`, `src/terrain.gd`, `src/world.gd`, `src/structure.gd`,
+  shaders). The Ember, Glimmer and Rime moons lie 6 km out from the
+  island in the same space, each a realm of its own (regions 6 to 8) with
+  its own lie of the land, ground colours, sea (the Ember Moon's burns),
+  sky, glow, grass, plants and minerals, and 220 animals in all, made after
+  the island's from their own random numbers. Map pieces, the saved areas
+  and trees and rocks run on past the island's for the moons. A star skiff
+  is built from the menu, flown with starfuel, fitted from its list, and
+  carries its pilot's party with it; waystones and death bring a player and
+  their skiff home. New test: `skiff`. `animals` and `kinds` now count the
+  island's animals and dens only. Worth trying by hand: two players flying
+  together, a skiff flown by a member of its builder's civilization, and a
+  server restart with a skiff left on a moon.
 - **A second pass on how animals look** (`src/creature.gd`,
   `shaders/fur.gdshader`, `tools/creature_sheet.gd`). The bear and the
   Red Mother are rebuilt: a hump over the shoulders, a back that falls to

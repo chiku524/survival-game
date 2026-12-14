@@ -71,6 +71,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_spend(shot_path)
 	elif on["boing"]:
 		_test_boing()
+	elif on["skiff"]:
+		_test_skiff(shot_path)
 	elif on["ride"]:
 		_test_ride()
 	elif on["prices"]:
@@ -1235,6 +1237,188 @@ func _test_spend(shot_path: String) -> void:
 
 ## `--test-ride`, with two players: the one who joined has the smith mend an
 ## axe, rents a second box, and rides to another town, and the host sees it.
+## `--test-skiff` looks over the three moons (their land, waystones,
+## animals, and what grows there), builds a star skiff, finds what it cannot
+## yet do, flies to the Ember Moon, mines emberglass there, fits a keel,
+## flies on to the Glimmer Moon, comes home by the waystone with the skiff
+## after it, and checks that the skiff is saved with its fitting.
+func _test_skiff(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var wait := func(seconds: float) -> void:
+		await get_tree().create_timer(seconds).timeout
+	# The moons.
+	var regions: Array = []
+	var dry := 0
+	var found: Array = []
+	var best: Array = []
+	for r in range(1, Realms.COUNT + 1):
+		var middle: Vector2 = Realms.CENTER[r]
+		regions.append(terrain.region_at(middle.x, middle.y))
+		if voyage.waystone_point(r).y > 1.5 and terrain.realm_at(voyage.waystone_point(r).x, voyage.waystone_point(r).z) == r:
+			dry += 1
+		var specials := {}
+		var top := 0
+		for record in field.on_moon(r):
+			if record["special"] != "":
+				specials[record["special"]] = true
+			top = maxi(top, record["tier"])
+		found.append(specials.keys())
+		best.append(top)
+	var animals := [0, 0, 0, 0]
+	var astray := 0
+	for animal in creatures:
+		animals[animal.realm] += 1
+		if animal.realm > 0 and terrain.realm_at(animal.lair.x, animal.lair.z) != animal.realm:
+			astray += 1
+	var round_trip := 0
+	for piece in terrain.all_pieces():
+		if terrain.piece_number(terrain.piece_cell(piece)) == piece:
+			round_trip += 1
+	var name_of: String = ""
+	for animal in creatures:
+		if animal.realm == 1 and animal.kind == CreatureScript.Kind.WOLF:
+			name_of = animal.creature_name()
+			break
+	print("TEST moons: regions %s; waystones on dry ground %d; animals %s astray %d, an Ember wolf is '%s'; found there %s; best tier %s; pieces %d of %d find their way back" % [regions, dry, animals, astray, name_of, found, best, round_trip, terrain.all_pieces()])
+
+	# Build one just outside the first town.
+	var site: Vector3 = _test_site(towns[0].position, 40.0)
+	_test_go(site + Vector3(0.0, 0.0, 6.0))
+	await wait.call(0.6)
+	request("test_xp", {"Building": 2000})
+	request("test_set", {"Ironwood": 30, "Cobalt Bar": 12, "Star Bar": 4, "Leather": 6, "Fiber": 20})
+	await wait.call(0.3)
+	request_place("skiff", site, 0.0)
+	await wait.call(0.6)
+	var skiff = null
+	for node in structures.values():
+		if node.kind == "skiff":
+			skiff = node
+	if skiff == null:
+		print("TEST built: no skiff; message '%s'" % player.message)
+		get_tree().quit()
+		return
+	request("skiff_open", skiff.id)
+	await wait.call(0.4)
+	var rows: Array = hud.board_state.get("rows", []).map(func(row): return "%s/%s/%s/%s" % [row[1], row[2], row[3], row[4]])
+	print("TEST built: left %s; open=%s title='%s'; rows %s" % [player.inventory, hud.menu_open, hud.board_title.text, rows])
+	hud.close_menu()
+	if shot_path != "":
+		await _test_view(_test_clear_view(skiff.position, 12.0), skiff.position + Vector3(0.0, 2.6, 0.0), 17.0, shot_path.replace(".png", "-skiff.png"))
+		_test_go(skiff.position + Vector3(0.0, 0.0, 6.0))
+		await wait.call(0.4)
+
+	# Off to the Ember Moon.
+	var before: Vector3 = player.global_position
+	request("test_set", {"Starfuel": 3, "Iron Pickaxe": 1, "Star Bar": 4})
+	await wait.call(0.3)
+	var put_back: int = corrections
+	request("skiff_do", "%d:fly:1" % skiff.id)
+	await wait.call(2.5)
+	var realm_now: int = terrain.realm_at(player.global_position.x, player.global_position.z)
+	print("TEST flew: realm %d '%s' %d m from the skiff, which is on realm %d; %d m from home; starfuel left %d; message '%s'; put back %d times" % [realm_now, terrain.REGION_NAME[player.region], roundi(player.global_position.distance_to(skiff.position)), terrain.realm_at(skiff.position.x, skiff.position.z), roundi(before.distance_to(player.global_position)), player.count("Starfuel"), player.message, corrections - put_back])
+	if shot_path != "":
+		var cone: Vector3 = Realms.centre3(1) + Vector3(-70.0, 0.0, -50.0)
+		var from: Vector3 = skiff.position + (skiff.position - cone).normalized() * 14.0 + Vector3(4.0, 0.0, 0.0)
+		await _test_view(from, cone + Vector3(0.0, 18.0, 0.0), 20.0, shot_path.replace(".png", "-ember.png"))
+		request("test_time", 9.0)
+
+	# Emberglass, from one of its rocks.
+	var rock: Dictionary = {}
+	for record in field.on_moon(1):
+		if record["special"] == "Emberglass" and (rock.is_empty() or record["pos"].distance_to(player.global_position) < rock["pos"].distance_to(player.global_position)):
+			rock = record
+	_test_go(rock["pos"] + Vector3(1.6, 0.0, 0.0))
+	await wait.call(1.0)
+	request_harvest(rock["id"])
+	await wait.call(0.6)
+	var mined: int = player.count("Emberglass")
+	# The sea of fire burns.
+	var sea := Vector3.ZERO
+	for n in 64:
+		var a: float = n * TAU / 64.0
+		var at: Vector3 = Realms.centre3(1) + Vector3(cos(a), 0.0, sin(a)) * (Realms.RADIUS - 40.0)
+		if terrain.height_at(at.x, at.z) < -1.2:
+			sea = at
+			break
+	var health: float = player.health
+	player.global_position = Vector3(sea.x, terrain.water_level - 1.0, sea.z)
+	await wait.call(2.5)
+	print("TEST ember moon: mined emberglass %d; in the sea of fire for a while, health %.0f to %.0f" % [mined, health, player.health])
+
+	# A keel, and on to the Glimmer Moon.
+	_test_go(skiff.position + Vector3(0.0, 0.0, 5.0))
+	request("test_set", {"Emberglass": 16, "Star Bar": 4, "Starfuel": 3})
+	await wait.call(0.6)
+	request("skiff_do", "%d:fit:0" % skiff.id)
+	await wait.call(0.6)
+	var fitted_message: String = player.message
+	var rows_now: Array = hud.board_state.get("rows", []).map(func(row): return "%s/%s/%s" % [row[1], row[3], row[4]])
+	request("skiff_do", "%d:fly:2" % skiff.id)
+	await wait.call(2.5)
+	print("TEST fitted: fitted %d shown %s; '%s'; rows %s; then realm %d, skiff on %d, starfuel %d" % [skiff.fitted, skiff.keel.visible, fitted_message, rows_now, terrain.realm_at(player.global_position.x, player.global_position.z), terrain.realm_at(skiff.position.x, skiff.position.z), player.count("Starfuel")])
+	if shot_path != "":
+		hud.close_menu()
+		await _test_view(_test_clear_view(voyage.waystone_point(2), 17.0), voyage.waystone_point(2) + Vector3(0.0, 3.0, 0.0), 19.6, shot_path.replace(".png", "-glimmer.png"))
+		var rime: Vector3 = voyage.waystone_point(3)
+		await _test_view(rime + Vector3(14.0, 0.0, 16.0), rime + Vector3(0.0, 6.0, 0.0), 23.0, shot_path.replace(".png", "-rime.png"))
+		request("test_time", 9.0)
+		await wait.call(0.3)
+
+	# Home by the waystone, and the skiff after.
+	var stone: Vector3 = voyage.waystone_point(2)
+	_test_go(stone + Vector3(0.0, 0.0, 2.6))
+	for n in 4:
+		player.look_at_point(stone + Vector3(0.0, 1.8, 0.0))
+		await wait.call(0.2)
+	var prompt: String = player.prompt
+	request("waystone", 2)
+	await wait.call(2.0)
+	var dock: Vector3 = skiff.docks.get(0, Vector3.INF)
+	print("TEST home: prompt '%s'; realm %d, %d m from the town; skiff on realm %d, %d m from where it was built; called home %d; '%s'" % [prompt.replace("\n", " / "), terrain.realm_at(player.global_position.x, player.global_position.z), roundi(player.global_position.distance_to(towns[0].position)), terrain.realm_at(skiff.position.x, skiff.position.z), roundi(skiff.position.distance_to(site)), voyage.recalled, player.message])
+
+	# Saved with its fitting and where it has stood.
+	saving._begin_round()
+	var part: Variant = saving._make("built-%02d" % saving.area_of(skiff.position.x, skiff.position.z))
+	var entry: Array = []
+	for one in part if part != null else []:
+		if one[1] == "skiff":
+			entry = one
+	print("TEST saved: kind '%s' fitted %s docks on %s" % [entry[1] if not entry.is_empty() else "", entry[9][0] if not entry.is_empty() else "", (entry[9][1].keys() if not entry.is_empty() else [])])
+	get_tree().quit()
+
+
+## Somewhere this far from a place, on dry ground, with no tree or rock
+## between it and the place, to look at it from. Front quarters first.
+func _test_clear_view(at: Vector3, far: float) -> Vector3:
+	for n in 16:
+		var a: float = -2.2 + n * TAU / 16.0
+		var from: Vector3 = at + Vector3(cos(a), 0.0, sin(a)) * far
+		if terrain.height_at(from.x, from.z) < 1.0:
+			continue
+		var clear := true
+		for piece in [terrain.piece_at(from.x, from.z), terrain.piece_at(at.x, at.z)]:
+			for record in field.in_piece(terrain.piece_number(piece)):
+				var p: Vector3 = record["pos"]
+				var t: float = clampf((p - from).dot(at - from) / from.distance_squared_to(at), 0.0, 1.0)
+				if Vector2(p.x, p.z).distance_to(Vector2(from.x, from.z).lerp(Vector2(at.x, at.z), t)) < 3.5 and record["kind"] != ResourceScript.Kind.BUSH:
+					clear = false
+		if clear:
+			return from
+	return at + Vector3(far, 0.0, 0.0)
+
+
+## Stand somewhere, look at something, at an hour of the day, and keep a
+## picture of it, with time for the ground round it to be made.
+func _test_view(from: Vector3, target: Vector3, hour: float, path: String) -> void:
+	request("test_time", hour)
+	_test_go(from)
+	for n in 14:
+		player.look_at_point(target)
+		await get_tree().create_timer(0.25).timeout
+	get_viewport().get_texture().get_image().save_png(path)
+
+
 func _test_ride() -> void:
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
@@ -2942,13 +3126,14 @@ func _test_animals() -> void:
 		if homes.is_empty():
 			continue
 		var count := 0
+		# The island's own: the moons' animals are looked at in --test-skiff.
 		for c in creatures:
-			if c.kind == kind:
+			if c.kind == kind and c.realm == 0:
 				count += 1
 				if not c.tier in homes or terrain.region_at(c.global_position.x, c.global_position.z) != c.tier:
 					astray += 1
 		parts.append("%s=%d" % [CreatureScript.NAME[kind].to_lower(), count])
-	print("TEST regions: %s astray=%d of %d animals" % [" ".join(parts), astray, creatures.size()])
+	print("TEST regions: %s astray=%d of %d animals" % [" ".join(parts), astray, creatures.filter(func(c): return c.realm == 0).size()])
 
 	var ram = _test_lone(CreatureScript.Kind.RAM)
 	# This is about one ram: the rest of its herd is sent off out of the way.
@@ -4675,16 +4860,18 @@ func _test_kinds(shot_path: String) -> void:
 	var herds := {K.DEER: 0, K.RAM: 0, K.ELK: 0, K.WOLF: 0}
 	var widest := 0.0
 	var shared := true
+	# The island's: the moons have their own (see --test-skiff).
 	for animal in creatures:
-		if herds.has(animal.kind):
+		if herds.has(animal.kind) and animal.realm == 0:
 			if animal.group[0] == animal:
 				herds[animal.kind] += 1
 			widest = maxf(widest, animal.global_position.distance_to(animal.group[0].global_position))
 			shared = shared and animal.lair == animal.group[0].lair and animal.group.size() <= Balance.GROUP_SIZE[animal.kind]
 	var wolf_dens := 0
-	for den in dens:
+	var island_dens: Array = dens.filter(func(den): return terrain.realm_at(den["at"].x, den["at"].z) == 0)
+	for den in island_dens:
 		wolf_dens += 1 if den["kind"] == K.WOLF else 0
-	print("TEST herds: deer %d of %d, rams %d of %d, elk %d of %d, wolf packs %d of %d; furthest from its leader %.0f m; each shares its ground=%s; dens: wolves %d bears %d" % [herds[K.DEER], Balance.GROUP_SIZE[K.DEER], herds[K.RAM], Balance.GROUP_SIZE[K.RAM], herds[K.ELK], Balance.GROUP_SIZE[K.ELK], herds[K.WOLF], Balance.GROUP_SIZE[K.WOLF], widest, shared, wolf_dens, dens.size() - wolf_dens])
+	print("TEST herds: deer %d of %d, rams %d of %d, elk %d of %d, wolf packs %d of %d; furthest from its leader %.0f m; each shares its ground=%s; dens: wolves %d bears %d" % [herds[K.DEER], Balance.GROUP_SIZE[K.DEER], herds[K.RAM], Balance.GROUP_SIZE[K.RAM], herds[K.ELK], Balance.GROUP_SIZE[K.ELK], herds[K.WOLF], Balance.GROUP_SIZE[K.WOLF], widest, shared, wolf_dens, island_dens.size() - wolf_dens])
 
 	# The herd of deer nearest the start, on ground with room round it.
 	var start: Vector3 = player.global_position

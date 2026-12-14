@@ -60,5 +60,5 @@ void fragment() {
 	// One blade in three carries light in its tip, in its region's colour
 	// (painted into the alpha of each tuft).
 	float carries = step(0.66, fract(blade * 3.77));
-	EMISSION = region_glow(COLOR.a * 6.0) * lit * carries * up * up * glow_level(0.06) * 1.1;
+	EMISSION = region_glow(COLOR.a * 10.0) * lit * carries * up * up * glow_level(0.06) * 1.1;
 }

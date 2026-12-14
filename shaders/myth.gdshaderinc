@@ -6,13 +6,18 @@ global uniform float night;
 
 // The glow of each region: gold in the Meadowlands, sea-green in the
 // Deepwood, ember in the Red Hills, violet on the Ironmoor, and ice-blue
-// on the Starfall Peaks. `region` runs from 1 to just under 6.
+// on the Starfall Peaks; then the moons beyond: ember-red on the Ember
+// Moon, rose-violet on the Glimmer Moon, and aurora green on the Rime Moon.
+// `region` runs from 1 to just under 9.
 vec3 region_glow(float region) {
 	vec3 col = vec3(1.0, 0.78, 0.3);
 	col = mix(col, vec3(0.15, 1.0, 0.8), smoothstep(1.9, 2.1, region));
 	col = mix(col, vec3(1.0, 0.36, 0.08), smoothstep(2.9, 3.1, region));
 	col = mix(col, vec3(0.62, 0.36, 1.0), smoothstep(3.9, 4.1, region));
 	col = mix(col, vec3(0.5, 0.82, 1.0), smoothstep(4.9, 5.1, region));
+	col = mix(col, vec3(1.0, 0.3, 0.1), step(5.5, region));
+	col = mix(col, vec3(1.0, 0.36, 0.85), step(6.5, region));
+	col = mix(col, vec3(0.4, 1.0, 0.6), step(7.5, region));
 	return col;
 }
 

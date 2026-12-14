@@ -11,6 +11,7 @@ extends StaticBody3D
 ## gone; one coarse sheet stands in for everything further off.
 
 const Mat := preload("res://src/materials.gd")
+const Realms := preload("res://src/realms.gd")
 
 const SIZE := 2560.0
 ## The island is cut into square pieces this wide. Ground, and the trees and
@@ -26,15 +27,21 @@ const GROUND_REACH := 5
 const FAR_STEP := 20.0
 const FAR_SINK := 1.2
 const REGIONS := 5
-const REGION_NAME := ["", "Meadowlands", "Deepwood", "Red Hills", "Ironmoor", "Starfall Peaks"]
+## The island's five regions, then the three moons (see realms.gd).
+const REGION_NAME := ["", "Meadowlands", "Deepwood", "Red Hills", "Ironmoor", "Starfall Peaks", "Ember Moon", "Glimmer Moon", "Rime Moon"]
 const GRASS_CELL := 32.0
 const GRASS_PER_CELL := 3000
 const GRASS_VIEW_DISTANCE := 95.0
 ## How many places in each chunk of grass are tried for a glowing plant.
 const GLOW_PLANTS_PER_CELL := 150
-## Grass colours by region: lush, dark, rust, moor, and frost.
-const GRASS_FRESH := [Color.WHITE, Color(0.31, 0.41, 0.18), Color(0.2, 0.31, 0.14), Color(0.5, 0.42, 0.23), Color(0.33, 0.37, 0.27), Color(0.56, 0.53, 0.4)]
-const GRASS_DRY := [Color.WHITE, Color(0.55, 0.52, 0.3), Color(0.36, 0.38, 0.2), Color(0.6, 0.45, 0.26), Color(0.5, 0.46, 0.34), Color(0.7, 0.66, 0.52)]
+## Grass colours by region: lush, dark, rust, moor, and frost; then the
+## moons' own.
+const GRASS_FRESH := [Color.WHITE, Color(0.31, 0.41, 0.18), Color(0.2, 0.31, 0.14), Color(0.5, 0.42, 0.23), Color(0.33, 0.37, 0.27), Color(0.56, 0.53, 0.4), Realms.GRASS_FRESH[1], Realms.GRASS_FRESH[2], Realms.GRASS_FRESH[3]]
+const GRASS_DRY := [Color.WHITE, Color(0.55, 0.52, 0.3), Color(0.36, 0.38, 0.2), Color(0.6, 0.45, 0.26), Color(0.5, 0.46, 0.34), Color(0.7, 0.66, 0.52), Realms.GRASS_DRY[1], Realms.GRASS_DRY[2], Realms.GRASS_DRY[3]]
+## Pieces of the map from this number on are the moons', PIECES_ON_MOON to
+## each, after the island's.
+const MOON_FIRST_PIECE := PIECES * PIECES
+const PIECES_ON_MOON := Realms.PIECES * Realms.PIECES
 
 var water_level := 0.0
 var noise := FastNoiseLite.new()
@@ -54,6 +61,8 @@ var bare := Callable()
 var tuft: ArrayMesh
 var grass_mat: ShaderMaterial
 var tidy_timer := 0.0
+## The north-west piece of each moon, by realm.
+var moon_corner: Array[Vector2i] = [Vector2i.ZERO]
 
 
 func _init() -> void:
@@ -75,12 +84,31 @@ func _init() -> void:
 	# are simply put at its height and never have to push against it.
 	collision_layer = 2
 	collision_mask = 0
+	for r in range(1, Realms.COUNT + 1):
+		var c: Vector2 = Realms.CENTER[r]
+		moon_corner.append(Vector2i(floori((c.x - Realms.RADIUS + SIZE * 0.5) / PIECE), floori((c.y - Realms.RADIUS + SIZE * 0.5) / PIECE)))
 
 
 ## Radius the player and creatures are kept inside.
 func play_radius() -> float:
 	return SIZE * 0.5 - 6.0
 
+
+## Which realm a place is in: 0 for the island, 1 to 3 for a moon.
+func realm_at(x: float, z: float) -> int:
+	return Realms.realm_at(x, z)
+
+
+## A place moved in, if need be, to within the land of the realm it is in.
+func keep_inside(at: Vector3) -> Vector3:
+	var r: int = realm_at(at.x, at.z)
+	var middle: Vector2 = Realms.CENTER[r]
+	var limit: float = play_radius() if r == 0 else Realms.RADIUS - 6.0
+	var flat: Vector2 = Vector2(at.x, at.z) - middle
+	if flat.length() <= limit:
+		return at
+	flat = flat.limit_length(limit) + middle
+	return Vector3(flat.x, at.y, flat.y)
 
 ## Where new players arrive: the middle of the south.
 func start_point() -> Vector2:
@@ -90,6 +118,9 @@ func start_point() -> Vector2:
 ## How far through the regions a place is, from 1.0 (the start) up to just
 ## under 6.0. The whole part is the region; the borders wander a little.
 func region_value(x: float, z: float) -> float:
+	var r: int = realm_at(x, z)
+	if r > 0:
+		return Realms.region_of(r) + 0.5
 	var far: float = Vector2(x, z).distance_to(start_point()) / (SIZE * 0.6)
 	far += wobble.get_noise_2d(x, z) * 0.03
 	return 1.0 + clampf(far, 0.0, 0.999) * REGIONS
@@ -101,6 +132,9 @@ func region_at(x: float, z: float) -> int:
 
 
 func height_at(x: float, z: float) -> float:
+	var r: int = realm_at(x, z)
+	if r > 0:
+		return _moon_height(r, x - Realms.CENTER[r].x, z - Realms.CENTER[r].y)
 	# The land gets hillier region by region.
 	var rise: float = region_value(x, z) - 1.0
 	var h: float = noise.get_noise_2d(x, z) * (10.0 + 1.5 * rise) + 3.0 + 0.5 * rise
@@ -108,6 +142,34 @@ func height_at(x: float, z: float) -> float:
 	var d: float = Vector2(x, z).length() / (SIZE * 0.5)
 	var edge: float = clampf((d - 0.8) / 0.2, 0.0, 1.0)
 	return h - edge * edge * 22.0
+
+
+## The lie of a moon's land, from its own middle. Each is drawn from the
+## same noise as the island, far from where the island draws it.
+func _moon_height(r: int, lx: float, lz: float) -> float:
+	var d: float = Vector2(lx, lz).length() / Realms.RADIUS
+	var edge: float = clampf((d - 0.72) / 0.28, 0.0, 1.0)
+	var sx: float = lx + r * 3001.0
+	var sz: float = lz - r * 1777.0
+	var n: float = noise.get_noise_2d(sx, sz)
+	var fine: float = detail.get_noise_2d(sx, sz)
+	var h := 0.0
+	match r:
+		1:
+			# Sharp ridges of ash, and a great burnt cone with a crater.
+			var ridge: float = 1.0 - absf(noise.get_noise_2d(sx * 1.7 + 50.0, sz * 1.7))
+			h = 2.4 + n * 5.0 + ridge * ridge * ridge * 9.0 + fine * 1.3
+			var cone: float = maxf(1.0 - Vector2(lx + 70.0, lz + 50.0).length() / 140.0, 0.0)
+			h += cone * cone * 30.0 - smoothstep(0.86, 1.0, cone) * 12.0
+		2:
+			# Low and soft, with still pools in the hollows.
+			h = 2.3 + n * 5.5 + fine * 0.7
+			h -= smoothstep(0.25, 0.55, wobble.get_noise_2d(sx * 3.0, sz * 3.0)) * 4.0
+		3:
+			# Long rolling drifts and high ridges of ice.
+			var swell: float = absf(wobble.get_noise_2d(sx * 2.0, sz * 2.0))
+			h = 3.6 + n * 9.0 + swell * 7.0 + fine * 0.9
+	return h - edge * edge * 26.0
 
 
 ## The height of the ground as it is drawn: straight between its points,
@@ -136,8 +198,12 @@ func ground_at(x: float, z: float) -> float:
 ## forest). The second region is wooded nearly everywhere.
 func wooded(x: float, z: float) -> float:
 	var thick: float = 0.5 + woods.get_noise_2d(x, z) * 1.1
-	if region_at(x, z) == 2:
+	var region: int = region_at(x, z)
+	if region == 2 or region == 7:
 		thick += 0.25
+	elif region == 6:
+		# Little but burnt stumps grows on the Ember Moon.
+		thick -= 0.3
 	return clampf(thick, 0.1, 1.0)
 
 
@@ -146,11 +212,36 @@ func piece_at(x: float, z: float) -> Vector2i:
 	return Vector2i(floori((x + SIZE * 0.5) / PIECE), floori((z + SIZE * 0.5) / PIECE))
 
 
-## A piece's number, or -1 if it is off the map.
+## A piece's number, or -1 if it is off the map. The island's come first,
+## then each moon's.
 func piece_number(cell: Vector2i) -> int:
-	if cell.x < 0 or cell.y < 0 or cell.x >= PIECES or cell.y >= PIECES:
-		return -1
-	return cell.y * PIECES + cell.x
+	if cell.x >= 0 and cell.y >= 0 and cell.x < PIECES and cell.y < PIECES:
+		return cell.y * PIECES + cell.x
+	for r in range(1, Realms.COUNT + 1):
+		var at: Vector2i = cell - moon_corner[r]
+		if at.x >= 0 and at.y >= 0 and at.x < Realms.PIECES and at.y < Realms.PIECES:
+			return MOON_FIRST_PIECE + (r - 1) * PIECES_ON_MOON + at.y * Realms.PIECES + at.x
+	return -1
+
+
+## Where a piece is, from its number: the other way from piece_number.
+func piece_cell(piece: int) -> Vector2i:
+	if piece < MOON_FIRST_PIECE:
+		return Vector2i(piece % PIECES, piece / PIECES)
+	var n: int = piece - MOON_FIRST_PIECE
+	var at: int = n % PIECES_ON_MOON
+	return moon_corner[n / PIECES_ON_MOON + 1] + Vector2i(at % Realms.PIECES, at / Realms.PIECES)
+
+
+## How many pieces there are in all, the moons' included.
+func all_pieces() -> int:
+	return MOON_FIRST_PIECE + Realms.COUNT * PIECES_ON_MOON
+
+
+## The north-west corner of a piece.
+func piece_origin(piece: int) -> Vector2:
+	var cell: Vector2i = piece_cell(piece)
+	return Vector2(cell.x * PIECE - SIZE * 0.5, cell.y * PIECE - SIZE * 0.5)
 
 
 ## Where along the line from `from` to `to` the ground is first met, or `to`
@@ -174,30 +265,32 @@ func build() -> void:
 		for xi in cells:
 			var i: int = zi * (cells + 1) + xi
 			piece_indices.append_array([i, i + 1, i + cells + 1, i + 1, i + cells + 2, i + cells + 1])
-	_build_far()
-	_build_water()
+	_build_far(Vector2.ZERO, SIZE * 0.5, FAR_STEP)
+	_build_water(0)
+	for r in range(1, Realms.COUNT + 1):
+		_build_far(Realms.CENTER[r], Realms.RADIUS, FAR_STEP * 0.6)
+		_build_water(r)
 	tuft = _tuft_mesh()
 	grass_mat = Mat.shader("res://shaders/grass.gdshader")
 
 
-## The whole island as one coarse sheet, for looking at from far away. It
-## lies a little under the real ground, so wherever the real ground has been
-## made it is hidden.
-func _build_far() -> void:
+## The whole island (or a moon) as one coarse sheet, for looking at from
+## far away. It lies a little under the real ground, so wherever the real
+## ground has been made it is hidden.
+func _build_far(middle: Vector2, half: float, step: float) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var count: int = int(SIZE / FAR_STEP)
-	var half: float = SIZE * 0.5
-	var near: float = FAR_STEP * 0.5
+	var count: int = int(half * 2.0 / step)
+	var near: float = step * 0.5
 	for zi in count + 1:
 		for xi in count + 1:
-			var x: float = -half + xi * FAR_STEP
-			var z: float = -half + zi * FAR_STEP
+			var x: float = middle.x - half + xi * step
+			var z: float = middle.y - half + zi * step
 			var low: float = INF
 			for dz in range(-1, 2):
 				for dx in range(-1, 2):
 					low = minf(low, height_at(x + dx * near, z + dz * near))
-			st.set_color(Color(region_value(x, z) / 6.0, 0.0, 0.0))
+			st.set_color(Color(region_value(x, z) / 10.0, 0.0, 0.0))
 			st.add_vertex(Vector3(x, low - FAR_SINK, z))
 	for zi in count:
 		for xi in count:
@@ -245,7 +338,7 @@ func _build_piece(cell: Vector2i) -> void:
 			points[i] = Vector3(x, heights[at], z)
 			normals[i] = Vector3(heights[at - 1] - heights[at + 1], 2.0 * STEP, heights[at - wide] - heights[at + wide]).normalized()
 			# The shader colours the ground by region, carried in red.
-			colors[i] = Color(region_value(x, z) / 6.0, 0.0, 0.0)
+			colors[i] = Color(region_value(x, z) / 10.0, 0.0, 0.0)
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
@@ -279,16 +372,28 @@ func stand_on(at: Vector3) -> void:
 				_build_piece(cell)
 
 
-func _build_water() -> void:
+## The sea round the island, or round a moon: each moon's is its own colour,
+## and the Ember Moon's burns.
+func _build_water(r: int) -> void:
 	var mat: ShaderMaterial = Mat.shader("res://shaders/water.gdshader")
+	if r > 0:
+		# Mat.shader hands out one material per shader; a moon's sea needs
+		# its own.
+		mat = mat.duplicate()
 	mat.set_shader_parameter("normal_a", Mat.normal_texture(1))
 	mat.set_shader_parameter("normal_b", Mat.normal_texture(2))
+	var shallow: Color = Realms.SEA_SHALLOW[r]
+	var deep: Color = Realms.SEA_DEEP[r]
+	mat.set_shader_parameter("shallow_color", Vector3(shallow.r, shallow.g, shallow.b))
+	mat.set_shader_parameter("deep_color", Vector3(deep.r, deep.g, deep.b))
+	mat.set_shader_parameter("fire", Realms.SEA_FIRE[r])
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(SIZE * 5.0, SIZE * 5.0)
+	# The island's sea reaches out to where the moons' begin, and no further.
+	plane.size = Vector2(SIZE * 3.6, SIZE * 3.6) if r == 0 else Vector2(3000.0, 3000.0)
 	var water := MeshInstance3D.new()
 	water.mesh = plane
 	water.material_override = mat
-	water.position.y = water_level
+	water.position = Vector3(Realms.CENTER[r].x, water_level, Realms.CENTER[r].y)
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
 
@@ -353,7 +458,10 @@ func _process(delta: float) -> void:
 ## random numbers, so it looks the same every time it is made.
 func _build_grass_cell(cell: Vector2i) -> MultiMeshInstance3D:
 	var origin := Vector3((cell.x + 0.5) * GRASS_CELL, 0.0, (cell.y + 0.5) * GRASS_CELL)
-	if absf(origin.x) > SIZE * 0.5 or absf(origin.z) > SIZE * 0.5:
+	var realm: int = realm_at(origin.x, origin.z)
+	if realm == 0 and (absf(origin.x) > SIZE * 0.5 or absf(origin.z) > SIZE * 0.5):
+		return null
+	if realm > 0 and Vector2(origin.x, origin.z).distance_to(Realms.CENTER[realm]) > Realms.RADIUS + GRASS_CELL:
 		return null
 	var rng := RandomNumberGenerator.new()
 	rng.seed = (cell.x * 73856093) ^ (cell.y * 19349663) ^ 99
@@ -370,6 +478,7 @@ func _build_grass_cell(cell: Vector2i) -> MultiMeshInstance3D:
 		var density: float = smoothstep(1.2, 2.2, h) * (1.0 - smoothstep(8.5, 11.0, h))
 		if region == REGIONS:
 			density *= 0.35
+		density *= Realms.GRASS_SHARE[realm]
 		if rng.randf() > density:
 			continue
 		var s: float = rng.randf_range(0.7, 1.5)
@@ -379,7 +488,7 @@ func _build_grass_cell(cell: Vector2i) -> MultiMeshInstance3D:
 			continue
 		xforms.append(Transform3D(basis, Vector3(x - origin.x, h, z - origin.z)))
 		# The alpha carries the region, for the colour the tips glow.
-		tint.a = region_value(x, z) / 6.0
+		tint.a = region_value(x, z) / 10.0
 		colors.append(tint)
 	if xforms.is_empty():
 		return null
@@ -427,7 +536,7 @@ func _build_glow_plants(cell: Vector2i, origin: Vector3, chunk: Node3D) -> void:
 			continue
 		# They gather where the veins of light run in the ground, and
 		# thickly under trees.
-		var thick: float = 0.25 + 0.5 * wooded(x, z) + (0.25 if region == 2 else 0.0)
+		var thick: float = 0.25 + 0.5 * wooded(x, z) + (0.25 if region == 2 or region == 7 else 0.0) + (0.3 if region == 6 else 0.0)
 		thick *= 0.55 + 0.9 * smoothstep(-0.1, 0.35, detail.get_noise_2d(x * 0.7 + 90.0, z * 0.7))
 		if roll > thick:
 			continue
@@ -444,14 +553,15 @@ func _build_glow_plants(cell: Vector2i, origin: Vector3, chunk: Node3D) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = Mat.glow_plant(region)
+	# A moon's plants are shaped as one of the island's, in its own light.
+	mm.mesh = Mat.glow_plant(region if region <= REGIONS else Realms.PLANT_SHAPE[Realms.realm_of_region(region)])
 	mm.instance_count = xforms.size()
 	for i in xforms.size():
 		mm.set_instance_transform(i, xforms[i])
 		mm.set_instance_color(i, colors[i])
 	var plants := MultiMeshInstance3D.new()
 	plants.multimesh = mm
-	plants.material_override = Mat.glow_plant_material(region >= 4)
+	plants.material_override = Mat.glow_plant_material(region in [4, 5, 8])
 	plants.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	plants.visibility_range_end = GRASS_VIEW_DISTANCE
 	plants.visibility_range_end_margin = 8.0

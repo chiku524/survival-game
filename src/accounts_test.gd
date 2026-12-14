@@ -161,8 +161,13 @@ func _run() -> void:
 		return
 	# A new name, with a password, is let in and is given something to carry.
 	var first = await _join("Robin", "first-pass")
-	first.srv_do.rpc_id(1, "test_set", {"Wood": 7})
-	await get_tree().create_timer(0.5).timeout
+	# The server takes requests only once it knows where a player stands, which
+	# can be a moment after they are let in: ask until the wood is there.
+	for attempt in 20:
+		first.srv_do.rpc_id(1, "test_set", {"Wood": 7})
+		await get_tree().create_timer(0.5).timeout
+		if first.carried.get("Wood", 0) == 7:
+			break
 	# While Robin is in, nobody else can be Robin, even with the password.
 	var twin = await _join("Robin", "first-pass")
 	_leave(first)

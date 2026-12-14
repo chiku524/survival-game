@@ -763,6 +763,10 @@ func _interact() -> void:
 			if hit["distance"] <= REACH + 1.0:
 				world.request("loot", obj.bag_id())
 			return
+		if obj.has_method("waystone_realm"):
+			if hit["distance"] <= REACH + 1.5:
+				world.request("waystone", obj.waystone_realm())
+			return
 		if obj.has_method("place_cache"):
 			if hit["distance"] <= REACH + 1.0:
 				if obj.place.searched:
@@ -790,6 +794,9 @@ func _interact() -> void:
 					return
 				"townhall":
 					world.request("civ_open")
+					return
+				"skiff":
+					world.request("skiff_open", obj.id)
 					return
 				"door", "irondoor":
 					if hit["distance"] <= REACH + 1.0:
@@ -1198,11 +1205,10 @@ func _update_needs(delta: float, sprinting: bool) -> void:
 
 
 func _keep_in_bounds() -> void:
-	var limit: float = terrain.play_radius()
-	var flat := Vector2(global_position.x, global_position.z)
-	if flat.length() > limit:
-		flat = flat.limit_length(limit)
-		global_position = Vector3(flat.x, global_position.y, flat.y)
+	# On the island or on a moon, whichever this is.
+	var inside: Vector3 = terrain.keep_inside(global_position)
+	if inside != global_position:
+		global_position = inside
 	if global_position.y < -40.0:
 		# Fell through the world: back onto it.
 		global_position.y = maxf(terrain.height_at(global_position.x, global_position.z), terrain.water_level) + 1.0

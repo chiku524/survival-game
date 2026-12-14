@@ -5,6 +5,7 @@ extends StaticBody3D
 const Mat := preload("res://src/materials.gd")
 const Sounds := preload("res://src/sounds.gd")
 const Balance := preload("res://src/balance.gd")
+const Realms := preload("res://src/realms.gd")
 
 const GRID := 3.0
 const WALL_HEIGHT := 2.8
@@ -45,7 +46,7 @@ const WORK_SKIRT := 2.0
 ## Siege engines stand on wheels, and are moved after they are built.
 const ENGINES := ["ram", "catapult"]
 
-const ORDER := ["floor", "wall", "window", "doorway", "door", "stairs", "roof", "stonewall", "stonedoorway", "irondoor", "campfire", "bed", "workbench", "furnace", "rack", "plot", "chest", "table", "sign", "townhall", "outpost", "rampartsite", "gatesite", "forgesite", "ram", "catapult"]
+const ORDER := ["floor", "wall", "window", "doorway", "door", "stairs", "roof", "stonewall", "stonedoorway", "irondoor", "campfire", "bed", "workbench", "furnace", "rack", "plot", "chest", "table", "sign", "townhall", "outpost", "rampartsite", "gatesite", "forgesite", "ram", "catapult", "skiff"]
 const PIECES := {
 	"floor": {"health": 300, "name": "Floor", "cost": {"Wood": 4}, "grid": true, "info": "A level wooden floor on posts"},
 	"wall": {"health": 400, "name": "Wall", "cost": {"Wood": 4}, "grid": true, "info": "Snaps to the nearest edge of a floor square"},
@@ -75,6 +76,7 @@ const PIECES := {
 	"gate": {"health": 3000, "name": "Gate", "cost": {"Stone": 80, "Hardwood": 30, "Iron Bar": 8}, "grid": false, "info": "Opens for its people and their allies"},
 	"ram": {"level": 6, "health": 600, "name": "Battering Ram", "cost": {"Hardwood": 30, "Iron Bar": 6, "Fiber": 12}, "grid": false, "info": "On wheels. E takes its shafts and it rolls ahead of you; click to strike an enemy's building. 150 a blow. A civilization's"},
 	"catapult": {"level": 6, "health": 450, "name": "Catapult", "cost": {"Hardwood": 40, "Iron Bar": 8, "Fiber": 20, "Hide": 4}, "grid": false, "info": "On wheels. Click to throw 6 stone 20 to 60 m, over walls: look higher to throw further. 120 to a building. A civilization's"},
+	"skiff": {"level": 10, "health": 2000, "name": "Star Skiff", "cost": {"Ironwood": 30, "Cobalt Bar": 12, "Star Bar": 4, "Leather": 6, "Fiber": 20}, "grid": false, "info": "A ship that sails the dark between worlds. E boards it: it flies you, and your party beside it, to the moons, burning starfuel. The way home is free"},
 	"forge": {"health": 2500, "name": "Great Forge", "cost": {"Stone": 150, "Hardwood": 20, "Copper Bar": 20, "Iron Bar": 20}, "grid": false, "info": "A furnace and a workbench in one"},
 }
 
@@ -140,6 +142,13 @@ var arm: Node3D
 var taken := false
 ## The iron band on a chest that is kept for officers.
 var band: Node3D
+## A star skiff: how many fittings it has (see realms.gd), what shows them,
+## and, on the server, where it last stood on each world it has been to.
+var fitted := 0
+var keel: Node3D
+var sail_mat: StandardMaterial3D
+var side_sails: Node3D
+var docks := {}
 
 
 func max_health() -> float:
@@ -431,6 +440,8 @@ func setup(k: String, ghost_material: Material = null) -> void:
 				glow.light_energy = 1.8
 				glow.omni_range = 8.0
 				add_child(glow)
+		"skiff":
+			_build_skiff(wood, beam)
 		"ram":
 			_build_cart(wood, beam, 0.75, 3.4)
 			# A pennant at the back, so that it can be told whose it is from afar.
@@ -794,6 +805,93 @@ func _ready() -> void:
 	set_process(flame != null)
 
 
+## A star skiff: a long hull on four legs, a mast with a sail of light,
+## swept wings with glowing edges, and a star caught in a cage at the
+## stern that carries it. It points along -Z, as everything built faces.
+func _build_skiff(wood: Material, beam: Material) -> void:
+	var dark: Material = _m(Mat.timber(Color(0.3, 0.22, 0.17)))
+	var brass: Material = _m(Mat.make(Color(0.78, 0.62, 0.3), 0.35))
+	var light: Color = Color(0.75, 0.88, 1.0)
+	for x in [-1.0, 1.0]:
+		for z in [-2.1, 2.1]:
+			Mat.add_mesh(self, Mat.box(Vector3(0.14, 1.5, 0.14)), beam, Vector3(x * 0.9, 0.6, z), Vector3.ONE, Vector3(z * -0.06, 0.0, x * -0.22))
+			_box(Vector3(0.5, 0.08, 0.5), Vector3(x * 1.05, 0.04, z), brass, false)
+	# The hull: a body of dark planks, flared sides, a pointed prow and a
+	# raised stern.
+	_box(Vector3(1.8, 0.9, 5.8), Vector3(0.0, 1.75, 0.2), dark)
+	# Narrower below, so that it tapers to the keel as a boat does.
+	_box(Vector3(1.1, 0.4, 5.2), Vector3(0.0, 1.15, 0.1), dark, false)
+	_box(Vector3(0.45, 0.3, 5.6), Vector3(0.0, 0.92, -0.1), wood, false)
+	for x in [-1.0, 1.0]:
+		Mat.add_mesh(self, Mat.box(Vector3(0.14, 1.1, 6.0)), wood, Vector3(x * 1.0, 1.95, 0.2), Vector3.ONE, Vector3(0.0, 0.0, x * 0.32))
+		_box(Vector3(0.1, 0.1, 5.6), Vector3(x * 1.2, 2.5, 0.25), brass, false)
+	var prow := PrismMesh.new()
+	prow.size = Vector3(1.8, 1.9, 0.9)
+	Mat.add_mesh(self, prow, dark, Vector3(0.0, 1.75, -3.55), Vector3.ONE, Vector3(-PI * 0.5, 0.0, 0.0))
+	_box(Vector3(0.12, 0.12, 1.6), Vector3(0.0, 2.25, -3.9), brass, false).rotation.x = 0.35
+	_box(Vector3(2.0, 0.12, 5.4), Vector3(0.0, 2.26, 0.3), wood)
+	# A low cabin at the stern under a pitched roof, with a lit window.
+	_box(Vector3(1.6, 0.8, 1.3), Vector3(0.0, 2.7, 2.3), dark)
+	var cabin_roof := PrismMesh.new()
+	cabin_roof.size = Vector3(1.9, 0.5, 1.5)
+	Mat.add_mesh(self, cabin_roof, _m(Mat.thatch()), Vector3(0.0, 3.35, 2.3))
+	_box(Vector3(0.5, 0.3, 0.04), Vector3(0.0, 2.8, 1.63), _m(Mat.glowing(Color(1.0, 0.8, 0.45), 1.6)), false)
+	# Mast and sail.
+	_box(Vector3(0.18, 4.6, 0.18), Vector3(0.0, 4.5, -0.6), beam, false)
+	_box(Vector3(0.1, 0.1, 2.6), Vector3(0.0, 6.4, -0.2), beam, false)
+	# A sail of light: thin and clear, with the stars seen through it.
+	sail_mat = StandardMaterial3D.new()
+	sail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sail_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	sail_mat.albedo_color = Color(light.r * 0.5, light.g * 0.55, light.b * 0.7, 0.6)
+	sail_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_box(Vector3(0.04, 3.4, 2.3), Vector3(0.0, 4.6, -0.2), _m(sail_mat), false)
+	for y in [2.95, 6.25]:
+		_box(Vector3(0.06, 0.06, 2.4), Vector3(0.0, y, -0.2), _m(Mat.glowing(light, 1.8)), false)
+	# Wings, swept back, with their edges alight.
+	for x in [-1.0, 1.0]:
+		var wing := Node3D.new()
+		wing.position = Vector3(x * 1.2, 2.0, 0.9)
+		wing.rotation = Vector3(0.0, x * 0.35, x * 0.22)
+		add_child(wing)
+		Mat.add_mesh(wing, Mat.box(Vector3(2.6, 0.07, 1.6)), wood, Vector3(x * 1.3, 0.0, 0.0))
+		Mat.add_mesh(wing, Mat.box(Vector3(2.7, 0.1, 0.08)), _m(Mat.glowing(light, 2.2)), Vector3(x * 1.3, 0.0, -0.82))
+		Mat.add_mesh(wing, Mat.box(Vector3(0.08, 0.1, 1.6)), _m(Mat.glowing(light, 2.2)), Vector3(x * 2.62, 0.0, 0.0))
+	# The caught star, in its cage of brass.
+	Mat.add_mesh(self, Mat.sphere(), _m(Mat.glowing(Color(1.0, 0.92, 0.7), 4.0)), Vector3(0.0, 2.1, 3.45), Vector3.ONE * 0.75)
+	for a in 4:
+		Mat.add_mesh(self, Mat.box(Vector3(0.05, 1.0, 0.05)), brass, Vector3(cos(a * PI * 0.5) * 0.45, 2.1, 3.45 + sin(a * PI * 0.5) * 0.45))
+	# Fittings, shown once they are on: a keel of emberglass below, and
+	# two more sails of light.
+	keel = Node3D.new()
+	add_child(keel)
+	Mat.add_mesh(keel, Mat.box(Vector3(0.28, 0.32, 5.6)), _m(Mat.glowing(Realms.GLOW[1], 2.6)), Vector3(0.0, 1.2, 0.0))
+	side_sails = Node3D.new()
+	add_child(side_sails)
+	for x in [-1.0, 1.0]:
+		Mat.add_mesh(side_sails, Mat.box(Vector3(0.04, 2.2, 1.6)), _m(Mat.glowing(Realms.GLOW[2], 1.6)), Vector3(x * 0.9, 4.0, 1.3), Vector3.ONE, Vector3(0.0, 0.0, x * 0.5))
+	if ghost == null:
+		var glow := OmniLight3D.new()
+		glow.position = Vector3(0.0, 2.4, 3.9)
+		glow.light_color = Color(1.0, 0.88, 0.65)
+		glow.light_energy = 2.2
+		glow.omni_range = 11.0
+		add_child(glow)
+	show_fitted()
+
+
+## Show what is fitted to a star skiff.
+func show_fitted() -> void:
+	if keel == null:
+		return
+	keel.visible = fitted >= 1 and ghost == null
+	side_sails.visible = fitted >= 2 and ghost == null
+	if sail_mat != null and ghost == null:
+		var hue: Color = Color(0.37, 0.48, 0.7) if fitted < 2 else Realms.GLOW[2] * 0.6
+		sail_mat.albedo_color = Color(hue.r, hue.g, hue.b, 0.6)
+
+
 func structure_kind() -> String:
 	return kind
 
@@ -838,6 +936,11 @@ func prompt_text() -> String:
 			return "Great forge%s: stand here and press Tab to smelt ore and to craft metal tools" % whose()
 		"ram", "catapult":
 			return "%s%s\n%s" % [PIECES[kind]["name"], whose(), "Somebody has its shafts" if holder != 0 else "[E] Take its shafts and wheel it"]
+		"skiff":
+			var parts: Array = []
+			for i in fitted:
+				parts.append(Realms.FITTINGS[i]["name"].to_lower())
+			return "Star skiff%s\n[E] Board it and choose where to fly" % (" with %s" % " and ".join(parts) if not parts.is_empty() else "")
 		"door", "irondoor":
 			return "%s   [R] %s" % ["[E] Shut the door" if open else ("[E] Open the door (locked)" if locked else "[E] Open the door"), "Unlock" if locked else "Lock"]
 		"plot":

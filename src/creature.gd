@@ -6,6 +6,7 @@ extends CharacterBody3D
 
 const Balance := preload("res://src/balance.gd")
 const Mat := preload("res://src/materials.gd")
+const Realms := preload("res://src/realms.gd")
 const Sounds := preload("res://src/sounds.gd")
 
 enum Kind { DEER, BOAR, WOLF, CAT, HARE, BEAR, RAM, ELK, SNOWCAT, TUSK, MOTHER, HORN, PALE, MOSSBACK, LANTERN, DRAKE }
@@ -70,6 +71,8 @@ var terrain
 var kind: int = Kind.DEER
 ## The region this animal belongs to, 1 to 5. Set before it enters the world.
 var tier := 1
+## The moon it lives on (see realms.gd), or 0 for the island.
+var realm := 0
 ## Position in the world's creature list; identical on every connected game.
 var index := -1
 ## True on a client: position comes from the server.
@@ -221,6 +224,9 @@ func _dress() -> void:
 		return
 	dressed = true
 	glow_color = MYTH_GLOW[kind]
+	if realm > 0:
+		# A moon's animals are marked in its own light.
+		glow_color = MYTH_GLOW[kind].lerp(Realms.GLOW[realm], 0.8)
 	glow_power = MYTH_POWER[kind] * (1.0 + 0.15 * (tier - 1))
 	glow_bands = MYTH_BANDS[kind]
 	_build_kind()
@@ -264,6 +270,8 @@ func _build_kind() -> void:
 
 
 func creature_name() -> String:
+	if realm > 0 and not kind in GREAT:
+		return "%s %s" % [Realms.PREFIX[realm], NAME[kind].to_lower()]
 	return NAME[kind] if tier == 1 or kind in GREAT else "%s %s" % [TIER_PREFIX[tier], NAME[kind].to_lower()]
 
 
@@ -580,7 +588,7 @@ func _return_point() -> Vector3:
 		var who: Dictionary = world.nearest_player(at)
 		if who["id"] == 0 or who["pos"].distance_to(at) > 60.0:
 			return Vector3(at.x, terrain.height_at(at.x, at.z), at.z)
-	return world.creature_point(kind, true, tier)
+	return world.creature_point(kind, true, tier if realm == 0 else Realms.region_of(realm))
 
 
 ## Server: decide what to do and which way to go.

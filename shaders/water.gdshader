@@ -11,6 +11,9 @@ uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest
 uniform sampler2D screen_tex : hint_screen_texture, repeat_disable, filter_linear_mipmap;
 uniform vec3 shallow_color : source_color = vec3(0.13, 0.42, 0.42);
 uniform vec3 deep_color : source_color = vec3(0.025, 0.1, 0.14);
+// 1 for a sea of fire, as round the Ember Moon: it glows by day and night,
+// and its foam is flame.
+uniform float fire = 0.0;
 
 varying vec3 wpos;
 
@@ -69,8 +72,14 @@ void fragment() {
 	float shallows = (1.0 - smoothstep(0.2, 2.6, thickness)) * smoothstep(0.0, 0.1, thickness);
 	float swirl = texture(noise_tex, uv * 0.6 + ripple.xy * 0.4 + TIME * 0.02).r;
 	float sparks = smoothstep(0.74, 0.8, texture(noise_tex, uv * 2.9 + TIME * vec2(0.03, -0.02)).r) * smoothstep(0.45, 0.6, swirl);
-	vec3 sea_light = vec3(0.08, 0.85, 1.0) * (foam * 2.2 + shallows * smoothstep(0.4, 0.7, swirl) * 0.5 + sparks * calm * 0.9 * (1.0 - smoothstep(40.0, 110.0, dist)));
+	vec3 sea_light = mix(vec3(0.08, 0.85, 1.0), vec3(1.0, 0.55, 0.12), fire) * (foam * 2.2 + shallows * smoothstep(0.4, 0.7, swirl) * 0.5 + sparks * calm * 0.9 * (1.0 - smoothstep(40.0, 110.0, dist)));
 	EMISSION += sea_light * glow_level(0.04);
+	// A sea of fire: molten in slow churning swirls, brightest where it
+	// is thin over rock, with a dark crust drifting on it.
+	float crust = smoothstep(0.5, 0.66, texture(noise_tex, uv * 0.09 + TIME * vec2(0.004, 0.003)).r + swirl * 0.2);
+	vec3 molten = mix(deep_color, shallow_color * 1.6, smoothstep(0.3, 0.8, swirl)) * (1.0 - crust * 0.85);
+	EMISSION = mix(EMISSION, molten * (1.4 + 0.6 * lap) + shallow_color * shallows * 2.0, fire);
+	ALBEDO = mix(ALBEDO, vec3(0.05, 0.03, 0.03) * crust, fire);
 	ROUGHNESS = mix(0.04, 0.5, foam);
 	SPECULAR = 0.5 * smoothstep(0.0, 0.05, thickness);
 }

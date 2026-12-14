@@ -37,6 +37,7 @@ Playable prototype, built with [Godot 4](https://godotengine.org/) (made on 4.7)
 - Animals of their own in each region: hares, shaggy humped bears, heavy-horned rams, elk, and snowcats marked with rosettes
 - Three creatures found nowhere else: mossbacks with gardens on their backs, lanternstags whose antlers glow, and scaled emberdrakes
 - Four great beasts, each at its own lair, that take more than one player to kill
+- Three moons beyond the island, each a world of its own with its own ground, sky, sea, animals and things to find, reached in a star skiff built from the island's best wood and metals and flown on starfuel
 - Taming: feed an animal until it is yours; it follows you, and tame boars and wolves fight wild ones
 - Sound: footsteps, tools, animal calls, fire, rain, wind, waves, birds, and crickets, all generated in code
 - Solo play and co-op multiplayer for up to 8 players
@@ -356,6 +357,39 @@ The island is about two and a half kilometres across, sixteen times the area it 
 - **Resources:** four in ten trees and rocks everywhere are ordinary. Most of the rest are the region's own tier, and a few are from the regions before it.
 - **Animals:** each region's animals have more health, bite harder, and are a little bigger than the last. An elder wolf has nearly four times the health of an ordinary one and bites three times as hard. They give more meat, hide, and Hunting and Skinning experience, and they come back in their own region.
 - **Cold:** in Ironmoor and Starfall Peaks you lose warmth all the time, on top of night, rain, and water. A roof halves it, hide armor halves it again, and a campfire still warms you.
+
+### The moons, and the star skiff
+
+![A star skiff built outside Southport](docs/skiff.png)
+
+Far out across the dark lie three moons, each a world of its own about 770 metres across. Nothing walks or sails there: the only way is a **star skiff**, a ship with a sail of light and a star caught at its stern, built from the menu (Tab, Build) like a campfire or a chest.
+
+| Moon | What it is like | Found there | Animals | Cold |
+| --- | --- | --- | --- | --- |
+| **The Ember Moon** | Black ash split by veins of fire, a great burnt cone with a crater, and a sea of fire that burns whoever wades into it. No rain ever falls there, and its nights are as warm as its days | **Emberglass** in its rocks, **Cinderbloom** among its bushes | Ashen emberdrakes, boars, wolves, rams (as tough as the Red Hills') | None |
+| **The Glimmer Moon** | Always in dusk under a violet sky: thick violet woods, still glowing pools, and rose-lit mushrooms everywhere | **Lumen crystal** in its rocks, **glowcaps** among its bushes (they can be eaten) | Glimmer lanternstags, mossbacks, shadowcats, deer, hares (as tough as Ironmoor's) | Barely |
+| **The Rime Moon** | Snow that never leaves, ridges of ice, and curtains of green light across the sky all night | **Aurorite** in its rocks, **rimeberries** among its bushes | Rime snowcats, elk, rams, bears, wolves (as tough as the Starfall Peaks') | Freezing day and night |
+
+Over half of each moon's bushes and plain rocks are its own kind, and its trees and ore are of the best tiers. Everything there glows in the moon's own colour: ember-red, rose-violet, and aurora green.
+
+- **Building a skiff:** 30 ironwood, 12 cobalt bars, 4 star bars, 6 leather and 20 fiber, with Building level 10. It goes anywhere a campfire could.
+- **Flying:** aim at it and press **E**. The list shows each world it can reach, what the trip burns, and what it still needs. **Fly** carries you, and anyone of your party within 9 metres of it, to the moon; the skiff sets down there with you, by the moon's waystone the first time and where it last stood after that. Fly it again to come home. Only whoever built it, or the people of their civilization, can fly it. Tamed animals stay behind.
+- **Starfuel:** a trip out burns 2 starfuel to the Ember Moon, 3 to the Glimmer Moon, and 4 to the Rime Moon. The way home to the island costs none. Starfuel is made at a furnace from 1 star ore and 2 coal (makes two), or, on the far side, from 1 emberglass and 2 cinderbloom (makes three).
+- **Fittings:** each lets a skiff fly one moon further, and is made of what is found on the moon before it. Fit them from the skiff's list.
+
+  | Fitting | Made of | Opens |
+  | --- | --- | --- |
+  | None | | The Ember Moon |
+  | Emberglass keel | 16 emberglass, 4 star bars | The Glimmer Moon |
+  | Lumen sails | 16 lumen crystal, 8 glowcaps, 4 star bars | The Rime Moon |
+
+- **Waystones:** each moon has one, a ring of standing stones round a pillar of light. Press **E** at the pillar to go home at once to your bed or your town, and your skiff comes home after you. If you die on a moon you wake in your bed or your town as always, and your skiff comes home after you too. So nobody is ever stranded.
+- **Aurorite sword:** 6 aurorite, 2 star bars and a leather at a workbench make a blade that hits for 124, harder than anything made on the island.
+- Building, chests, beds and civilizations work on the moons as they do at home. The map is of the island only.
+
+| The Ember Moon at night | The Glimmer Moon | The Rime Moon |
+| --- | --- | --- |
+| ![The Ember Moon](docs/ember-moon.png) | ![The Glimmer Moon](docs/glimmer-moon.png) | ![The Rime Moon](docs/rime-moon.png) |
 
 ### Found in one region only
 

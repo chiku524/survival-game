@@ -181,6 +181,7 @@ def main() -> int:
     def start_test(test: dict) -> Run:
         name = test["Name"]
         run = Run(test)
+        run.limit = int(test.get("Limit", run.limit))
         if test.get("Crowd"):
             run.helpers.append(start_game(f"{name}-host", ["--server", "--new-world", "--mute", "--stats", "--crowd-start", "--max-players=200", save(name)], True))
             time.sleep(6)

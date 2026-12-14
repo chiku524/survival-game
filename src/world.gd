@@ -44,6 +44,8 @@ const Settings := preload("res://src/settings.gd")
 const AmbienceScript := preload("res://src/ambience.gd")
 const MusicScript := preload("res://src/music.gd")
 const Sounds := preload("res://src/sounds.gd")
+const Realms := preload("res://src/realms.gd")
+const VoyageScript := preload("res://src/voyage.gd")
 
 ## Real seconds for one full in-game day.
 const DAY_LENGTH := Balance.DAY_LENGTH
@@ -210,6 +212,12 @@ var friend_sent := {}
 var social
 ## The exchange, bank boxes, chests, and trades, on the server (market.gd).
 var market
+## Star skiffs and the moons they fly to (voyage.gd).
+var voyage
+var clouds_node: MeshInstance3D
+## The Rime Moon's lights in the sky, which show by night.
+var aurora: Node3D
+var aurora_mat: StandardMaterial3D
 ## BOING wallets linked at the bank (boing.gd).
 var boing
 var time_timer := 0.0
@@ -457,6 +465,7 @@ func _ready() -> void:
 	var test_speed := false
 	var test_settings := false
 	var test_boing := false
+	var test_skiff := false
 	var boing_url: String = OS.get_environment("BOING_SIDECAR_URL")
 	var boing_token: String = OS.get_environment("BOING_SIDECAR_TOKEN")
 	var save_arg := ""
@@ -574,6 +583,8 @@ func _ready() -> void:
 			test_spend = true
 		elif arg == "--test-boing":
 			test_boing = true
+		elif arg == "--test-skiff":
+			test_skiff = true
 		elif arg.begins_with("--boing="):
 			boing_url = arg.trim_prefix("--boing=")
 		elif arg.begins_with("--boing-token="):
@@ -648,6 +659,9 @@ func _ready() -> void:
 	# Everything placed with `rng` must happen in the same order in every game.
 	_build_towns()
 	_build_places()
+	voyage = VoyageScript.new()
+	voyage.world = self
+	voyage.build_waystones()
 	civ = CivScript.new()
 	civ.world = self
 	social = SocialScript.new()
@@ -738,6 +752,7 @@ func _ready() -> void:
 			creature.global_position = home
 			creature.target_pos = creature.global_position
 			creatures.append(creature)
+	_moon_creatures()
 
 	hud = HudScript.new()
 	hud.player = player
@@ -752,7 +767,7 @@ func _ready() -> void:
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.peer_connected.connect(_on_peer_connected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_prices or test_party or test_works or test_siege or test_ranks or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings or test_boing
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_prices or test_party or test_works or test_siege or test_ranks or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings or test_boing or test_skiff
 	allow_tests = allow_tests or testing
 	# Music, for a player at the game; not for a server, nor while a test runs.
 	if not dedicated and not testing:
@@ -818,7 +833,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "spend": test_spend, "boing": test_boing, "ride": test_ride, "prices": test_prices, "party": test_party, "works": test_works, "siege": test_siege, "ranks": test_ranks, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "spend": test_spend, "boing": test_boing, "skiff": test_skiff, "ride": test_ride, "prices": test_prices, "party": test_party, "works": test_works, "siege": test_siege, "ranks": test_ranks, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -1103,7 +1118,21 @@ func snow_line() -> int:
 
 
 func snows_at(at: Vector3) -> bool:
-	return terrain.region_at(at.x, at.z) >= snow_line()
+	return snowy_region(terrain.region_at(at.x, at.z))
+
+
+## Whether snow lies in a region now: on the island by the season, and on
+## the moons as each always is.
+func snowy_region(region: int) -> bool:
+	if region >= Realms.FIRST_REGION:
+		return Realms.SNOWY[Realms.realm_of_region(region)]
+	return region >= snow_line()
+
+
+## Whether rain or snow falls where this game's player is: never on the
+## Ember Moon.
+func wet_here(at: Vector3) -> float:
+	return 1.0 if Realms.WET[terrain.realm_at(at.x, at.z)] else 0.0
 
 
 ## How far animals see, as a share of a clear day's.
@@ -1126,8 +1155,9 @@ func settle_weather() -> void:
 func _show_weather(delta: float) -> void:
 	snow_here = move_toward(snow_here, 1.0 if snows_at(player.global_position) else 0.0, delta / 4.0)
 	snow_shown = move_toward(snow_shown, float(snow_line()), delta * 0.4)
-	var falling_rain: float = rain_amount * (1.0 - snow_here)
-	var falling_snow: float = rain_amount * snow_here
+	var wet: float = wet_here(player.global_position)
+	var falling_rain: float = rain_amount * (1.0 - snow_here) * wet
+	var falling_snow: float = rain_amount * snow_here * wet
 	rain.emitting = falling_rain > 0.03
 	rain.amount_ratio = falling_rain
 	rain.global_position = player.global_position + Vector3(0.0, 11.0, 0.0)
@@ -1145,7 +1175,7 @@ func _show_weather(delta: float) -> void:
 		terrain.grass_mat.set_shader_parameter("frost", snow_here)
 	# Lightning, in a storm of rain.
 	flash = move_toward(flash, 0.0, delta * 3.5)
-	if storm_amount > 0.6 and snow_here < 0.5:
+	if storm_amount > 0.6 and snow_here < 0.5 and wet > 0.0:
 		thunder_timer -= delta
 		if thunder_timer <= 0.0:
 			thunder_timer = randf_range(6.0, 18.0)
@@ -1931,6 +1961,17 @@ func creature_point(kind: int, avoid_players: bool, region: int = 0) -> Vector3:
 	var r: RandomNumberGenerator = live_rng if avoid_players else rng
 	var point := Vector3.ZERO
 	var homes: Array = Balance.CREATURE_REGIONS[kind]
+	if region >= Realms.FIRST_REGION:
+		# An animal of a moon comes back on its own moon.
+		var there: Vector3 = Vector3.ZERO
+		for attempt in 30:
+			there = moon_point(Realms.realm_of_region(region), r)
+			if not avoid_players:
+				break
+			var near: Dictionary = nearest_player(there)
+			if near["id"] == 0 or near["pos"].distance_to(there) > 35.0:
+				break
+		return there
 	for attempt in 60:
 		match kind:
 			CreatureScript.Kind.DEER:
@@ -2629,6 +2670,8 @@ func _admit(id: int, clean: String, key: String) -> void:
 			cl_sign.rpc_id(id, node.id, node.text)
 		if not node.needs.is_empty():
 			cl_work.rpc_id(id, node.id, node.needs)
+		if node.kind == "skiff" and node.fitted > 0:
+			cl_skiff.rpc_id(id, node.id, node.fitted)
 		if node.kind in StructureScript.ENGINES:
 			cl_haul.rpc_id(id, node.id, hauled.get(node.id, 0), node.position, node.rotation.y, node.civ)
 		elif node.civ != 0 and (node.kind in StructureScript.WORKS or node.kind in StructureScript.SITES):
@@ -4529,15 +4572,23 @@ func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float) -> void:
 
 	var cold: float = 0.0
 	var region: int = terrain.region_at(pos.x, pos.z)
-	var snowy: bool = region >= snow_line()
-	if is_night():
+	var snowy: bool = snowy_region(region)
+	var realm: int = Realms.realm_of_region(region)
+	# The Ember Moon's nights are as warm as its days.
+	if is_night() and realm != 1:
 		cold += (Balance.COLD_NIGHT_SHELTERED if c["sheltered"] else Balance.COLD_NIGHT) * Balance.SEASON_NIGHT[season()]
-	if rain_amount > 0.3 and not c["sheltered"] and not Items.has(c["inventory"], "Ember Stone"):
+	if rain_amount > 0.3 and Realms.WET[realm] and not c["sheltered"] and not Items.has(c["inventory"], "Ember Stone"):
 		if weather == W_STORM:
 			cold += Balance.COLD_BLIZZARD if snowy else Balance.COLD_STORM
 		else:
 			cold += Balance.COLD_SNOW if snowy else Balance.COLD_RAIN
-	if terrain.water_level - pos.y > 0.5:
+	if terrain.water_level - pos.y > 0.5 and Realms.SEA_BURN[realm] > 0.0:
+		# The Ember Moon's sea is fire.
+		c["health"] -= Realms.SEA_BURN[realm] * delta
+		if c.get("burn_said", 0.0) < Time.get_ticks_msec() / 1000.0:
+			c["burn_said"] = Time.get_ticks_msec() / 1000.0 + 6.0
+			_notice(peer, "The sea here is fire: get out of it")
+	elif terrain.water_level - pos.y > 0.5:
 		cold += Balance.COLD_WATER
 	# The moor is chilly and the peaks are freezing, day and night, and so
 	# is any ground the season has put under snow.
@@ -4618,6 +4669,8 @@ func _kill(peer: int, reason: String) -> void:
 		else:
 			cl_fell.rpc_id(near, peer, fell_at, facing)
 	_send_home(peer, reason)
+	# A skiff left on another world comes home after its owner.
+	voyage.recall(peer, c)
 
 
 func _drop_bag(at: Vector3, items: Dictionary, label: String, seconds: float) -> void:
@@ -4771,6 +4824,44 @@ func _carter_do(peer: int, c: Dictionary, town, key: String) -> bool:
 @rpc("authority", "call_remote", "reliable")
 func cl_carried(at: Vector3, text: String) -> void:
 	player.carried(at, text)
+
+
+## A star skiff has had something fitted to it.
+@rpc("authority", "call_local", "reliable")
+func cl_skiff(id: int, fitted: int) -> void:
+	if structures.has(id):
+		structures[id].fitted = fitted
+		structures[id].show_fitted()
+
+
+## A star skiff rises from one world and sets down on another.
+@rpc("authority", "call_local", "reliable")
+func cl_skiff_flown(id: int, from: Vector3, to: Vector3) -> void:
+	if not structures.has(id):
+		return
+	structures[id].position = to
+	if dedicated:
+		return
+	Sounds.play_at(self, from + Vector3(0.0, 2.0, 0.0), "thunder", -6.0, 1.7, 90.0)
+	Sounds.play_at(self, to + Vector3(0.0, 2.0, 0.0), "thunder", -8.0, 1.9, 90.0)
+	# A pillar of light where it rose, and where it came down.
+	for at in [from, to]:
+		var beam := MeshInstance3D.new()
+		var shaft := CylinderMesh.new()
+		shaft.top_radius = 0.3
+		shaft.bottom_radius = 2.2
+		shaft.height = 60.0
+		beam.mesh = shaft
+		var glow: StandardMaterial3D = Mat.glowing(Color(0.85, 0.9, 1.0), 3.0).duplicate()
+		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glow.albedo_color = Color(0.85, 0.9, 1.0, 0.6)
+		beam.material_override = glow
+		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(beam)
+		beam.global_position = at + Vector3(0.0, 30.0, 0.0)
+		var fade: Tween = beam.create_tween()
+		fade.tween_property(glow, "albedo_color:a", 0.0, 2.5)
+		fade.tween_callback(beam.queue_free)
 
 
 ## Server: show a player a list of things with prices: see hud.show_board.
@@ -5166,6 +5257,20 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			if mender != null and typeof(arg) == TYPE_STRING:
 				_smith_do(peer, c, arg)
 				_show_smith(peer, c, mender)
+		"skiff_open":
+			var skiff = structures.get(arg) if typeof(arg) == TYPE_INT else null
+			if skiff != null and skiff.kind == "skiff" and skiff.position.distance_to(pos) <= Realms.ABOARD + 2.0:
+				var why: String = voyage.pilot_problem(peer, c, skiff)
+				if why != "":
+					_notice(peer, why)
+				else:
+					voyage.show(peer, c, skiff)
+		"skiff_do":
+			if typeof(arg) == TYPE_STRING:
+				voyage.act(peer, c, pos, arg)
+		"waystone":
+			if typeof(arg) == TYPE_INT and voyage.stones.has(arg) and voyage.stones[arg].position.distance_to(pos) < 8.0:
+				voyage.go_home(peer, c)
 		"carter_open":
 			var wagon = _town_with(pos, "carter")
 			if wagon != null:
@@ -6013,11 +6118,13 @@ func _build_sky() -> void:
 	moon.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	add_child(moon)
 	_build_motes()
+	_build_aurora()
 
 	cloud_mat = Mat.shader("res://shaders/clouds.gdshader")
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(6000.0, 6000.0)
 	var clouds := MeshInstance3D.new()
+	clouds_node = clouds
 	clouds.mesh = plane
 	clouds.material_override = cloud_mat
 	clouds.position.y = 280.0
@@ -6026,13 +6133,19 @@ func _build_sky() -> void:
 
 
 func _update_sky() -> void:
+	# On a moon the sky is the moon's own, and on the Ember Moon no rain falls.
+	var realm: int = terrain.realm_at(player.global_position.x, player.global_position.z) if player != null else 0
+	var rain_seen: float = rain_amount * (1.0 if Realms.WET[realm] else 0.0)
+	if clouds_node != null:
+		clouds_node.position.x = Realms.CENTER[realm].x
+		clouds_node.position.z = Realms.CENTER[realm].y
 	# 06:00 sunrise, 12:00 overhead, 18:00 sunset.
 	var elevation: float = sin((time_of_day - 6.0) / 24.0 * TAU)
 	var daylight: float = clampf(elevation * 2.0 + 0.4, 0.0, 1.0)
 	var warmth: float = 1.0 - clampf(elevation * 3.0, 0.0, 1.0)
 
 	sun.rotation_degrees = Vector3(-(time_of_day - 6.0) / 24.0 * 360.0, 35.0, 0.0)
-	sun.light_energy = daylight * 1.9 * (1.0 - 0.7 * rain_amount - 0.15 * storm_amount) * (1.0 - 0.5 * fog_amount)
+	sun.light_energy = daylight * 1.9 * (1.0 - 0.7 * rain_seen - 0.15 * storm_amount) * (1.0 - 0.5 * fog_amount)
 	sun.light_color = Color(1.0, 0.95, 0.86).lerp(Color(1.0, 0.55, 0.3), warmth)
 	sun.visible = daylight > 0.01
 	moon.light_energy = (1.0 - daylight) * 0.3
@@ -6054,6 +6167,19 @@ func _update_sky() -> void:
 	env.fog_light_color = sky_mat.sky_horizon_color
 	env.ambient_light_energy = lerpf(0.42, 1.15, daylight) + flash * 3.0
 	env.ambient_light_color = Color(0.3, 0.36, 0.6).lerp(Color(0.7, 0.76, 0.82), daylight)
+	if aurora != null:
+		aurora.visible = realm == 3 and dark > 0.2
+		aurora_mat.albedo_color = Color(1.0, 1.0, 1.0, clampf((dark - 0.2) * 1.6, 0.0, 1.0) * (1.0 - 0.8 * rain_seen))
+	if realm > 0:
+		var own: Array = Realms.SKY[realm]
+		sky_mat.sky_top_color = own[2].lerp(own[0], daylight)
+		sky_mat.sky_horizon_color = own[3].lerp(own[1], daylight).lerp(Color(1.0, 0.6, 0.4), warmth * daylight * 0.3)
+		sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
+		sky_mat.ground_bottom_color = sky_mat.sky_horizon_color.darkened(0.7)
+		env.fog_light_color = sky_mat.sky_horizon_color
+		sun.light_color = own[4].lerp(Color(1.0, 0.55, 0.3), warmth * 0.6)
+		sun.light_energy *= Realms.DIM[realm]
+		env.ambient_light_color = own[3].lightened(0.35).lerp(own[1], daylight)
 
 	var cloud: Color = Color(0.07, 0.08, 0.13).lerp(Color(1.0, 1.0, 1.0), daylight)
 	cloud = cloud.lerp(Color(1.0, 0.68, 0.5), warmth * daylight * 0.6)
@@ -6063,19 +6189,57 @@ func _update_sky() -> void:
 	# to lose a tree in; a storm of snow is nearly as thick.
 	var grey: Color = Color(0.03, 0.035, 0.045).lerp(Color(0.42, 0.45, 0.5), daylight).darkened(0.4 * storm_amount)
 	var pale: Color = Color(0.05, 0.055, 0.065).lerp(Color(0.74, 0.77, 0.8), daylight)
-	var veil: Color = grey.lerp(pale, fog_amount / maxf(fog_amount + rain_amount, 0.001))
-	var dull: float = maxf(rain_amount * 0.85, fog_amount * 0.95)
+	var veil: Color = grey.lerp(pale, fog_amount / maxf(fog_amount + rain_seen, 0.001))
+	var dull: float = maxf(rain_seen * 0.85, fog_amount * 0.95)
 	sky_mat.sky_top_color = sky_mat.sky_top_color.lerp(veil, dull).lerp(Color(0.85, 0.88, 1.0), flash * 0.6)
 	sky_mat.sky_horizon_color = sky_mat.sky_horizon_color.lerp(veil.lightened(0.15), dull)
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
 	env.fog_light_color = sky_mat.sky_horizon_color
 	var thick: float = maxf(fog_amount, storm_amount * snow_here * 0.7)
-	env.fog_density = lerpf(lerpf(HAZE, 0.006, rain_amount), 0.03, thick)
-	env.volumetric_fog_density = lerpf(lerpf(MIST, 0.02, rain_amount) * lerpf(1.0, 2.5, warmth * daylight), 0.045, thick)
-	sky_mat.sky_cover_modulate = Color(1.0, 1.0, 1.0, (1.0 - daylight) * (1.0 - maxf(rain_amount, fog_amount)))
-	cloud = cloud.lerp(grey.lightened(0.1), rain_amount * 0.8).lerp(pale, fog_amount * 0.7).lerp(Color(1.0, 1.0, 1.0), flash * 0.5)
+	env.fog_density = lerpf(lerpf(HAZE, 0.006, rain_seen), 0.03, thick)
+	env.volumetric_fog_density = lerpf(lerpf(MIST, 0.02, rain_seen) * lerpf(1.0, 2.5, warmth * daylight), 0.045, thick)
+	sky_mat.sky_cover_modulate = Color(1.0, 1.0, 1.0, (1.0 - daylight) * (1.0 - maxf(rain_seen, fog_amount)))
+	cloud = cloud.lerp(grey.lightened(0.1), rain_seen * 0.8).lerp(pale, fog_amount * 0.7).lerp(Color(1.0, 1.0, 1.0), flash * 0.5)
 	cloud_mat.set_shader_parameter("cloud_color", Vector3(cloud.r, cloud.g, cloud.b))
-	cloud_mat.set_shader_parameter("cover", maxf(rain_amount, fog_amount * 0.7))
+	cloud_mat.set_shader_parameter("cover", maxf(rain_seen, fog_amount * 0.7))
+
+
+## Curtains of green light hung high over the Rime Moon, rippling, bright
+## at their feet and fading upwards. They show only by night.
+func _build_aurora() -> void:
+	aurora_mat = StandardMaterial3D.new()
+	aurora_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	aurora_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	aurora_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	aurora_mat.vertex_color_use_as_albedo = true
+	aurora_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	aurora_mat.disable_fog = true
+	aurora = Node3D.new()
+	aurora.position = Realms.centre3(3) + Vector3(0.0, 150.0, -120.0)
+	add_child(aurora)
+	var waves := RandomNumberGenerator.new()
+	waves.seed = 8
+	for curtain in 4:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		var phase: float = waves.randf() * TAU
+		var shift := Vector3(waves.randf_range(-200.0, 200.0), waves.randf_range(-20.0, 30.0), curtain * 70.0 - 110.0)
+		var hue: Color = Color(0.3, 1.0, 0.55).lerp(Color(0.55, 0.4, 1.0), 0.25 * curtain / 3.0)
+		for n in 61:
+			var t: float = n / 60.0
+			var x: float = (t - 0.5) * 900.0
+			var z: float = sin(t * 7.0 + phase) * 45.0 + sin(t * 17.0 + phase * 2.0) * 12.0
+			var tall: float = 70.0 + 30.0 * sin(t * 5.0 + phase)
+			var fade: float = sin(t * PI)
+			st.set_color(Color(hue.r, hue.g, hue.b, 0.55 * fade))
+			st.add_vertex(shift + Vector3(x, 0.0, z))
+			st.set_color(Color(hue.r * 0.6, hue.g * 0.5, hue.b, 0.0))
+			st.add_vertex(shift + Vector3(x, tall, z + 10.0))
+		var sheet := MeshInstance3D.new()
+		sheet.mesh = st.commit()
+		sheet.material_override = aurora_mat
+		sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		aurora.add_child(sheet)
 
 
 ## A night sky: a few thousand stars of varying brightness.
@@ -6215,7 +6379,7 @@ func _show_motes(dark: float) -> void:
 	if motes == null or player == null:
 		return
 	motes.global_position = player.global_position + Vector3(0.0, 2.2, 0.0)
-	var hue: Color = Mat.REGION_GLOW[clampi(player.region, 1, 5)]
+	var hue: Color = Mat.REGION_GLOW[clampi(player.region, 1, Mat.REGION_GLOW.size() - 1)]
 	var bright: float = lerpf(0.3, 1.0, dark) * (1.0 - 0.8 * rain_amount)
 	mote_mat.albedo_color = Color(hue.r * 1.6, hue.g * 1.6, hue.b * 1.6, bright)
 	motes.amount_ratio = lerpf(0.25, 1.0, dark) * (1.0 - 0.7 * rain_amount)
@@ -6327,6 +6491,65 @@ func _spawn_for(id: int, town: int = 0) -> Vector3:
 	return Vector3(x, maxf(terrain.height_at(x, z), 0.0) + 0.5, z)
 
 
+## Somewhere on dry land on a moon, away from where skiffs set down.
+func moon_point(realm: int, r: RandomNumberGenerator) -> Vector3:
+	var middle: Vector2 = Realms.CENTER[realm]
+	var landing: Vector3 = voyage.waystone_point(realm)
+	for attempt in 200:
+		var a: float = r.randf() * TAU
+		var d: float = sqrt(r.randf()) * (Realms.RADIUS - 24.0)
+		var x: float = middle.x + cos(a) * d
+		var z: float = middle.y + sin(a) * d
+		var h: float = terrain.height_at(x, z)
+		if h < 1.2 or h > 16.0 or Vector2(x - landing.x, z - landing.z).length() < 45.0:
+			continue
+		return Vector3(x, h, z)
+	return landing
+
+
+## The animals of the moons. They are made after the island's, from their
+## own random numbers, so that nothing on the island has moved.
+func _moon_creatures() -> void:
+	var own := RandomNumberGenerator.new()
+	own.seed = 6144
+	for realm in range(1, Realms.COUNT + 1):
+		for entry in Realms.CREATURES[realm]:
+			var kind: int = entry[0]
+			var together: int = Balance.GROUP_SIZE[kind]
+			var first = null
+			for i in entry[1]:
+				var creature = CreatureScript.new()
+				creature.world = self
+				creature.terrain = terrain
+				creature.kind = kind
+				creature.realm = realm
+				creature.tier = Realms.TIER[realm]
+				creature.index = creatures.size()
+				creature.puppet = not multiplayer.is_server()
+				if together <= 1 or i % together == 0:
+					first = null
+				var home: Vector3 = moon_point(realm, own)
+				if first != null:
+					home = first.lair
+					for attempt in 6:
+						var beside := Vector3(first.lair.x + own.randf_range(-8.0, 8.0), 0.0, first.lair.z + own.randf_range(-8.0, 8.0))
+						beside.y = terrain.height_at(beside.x, beside.z)
+						if beside.y > 1.2:
+							home = beside
+							break
+				creature.lair = first.lair if first != null else home
+				creature.group = first.group if first != null else []
+				creature.group.append(creature)
+				if first == null and (kind == CreatureScript.Kind.WOLF or kind == CreatureScript.Kind.BEAR):
+					_build_den(home, kind)
+				add_child(creature)
+				creature.global_position = home
+				creature.target_pos = creature.global_position
+				creatures.append(creature)
+				if first == null and together > 1:
+					first = creature
+
+
 func _random_land_point(min_h: float, max_h: float, avoid_dist: float, r: RandomNumberGenerator = null) -> Vector3:
 	if r == null:
 		r = rng
@@ -6350,6 +6573,8 @@ func tier_at(p: Vector3, id: int, kind: int) -> int:
 	if kind == ResourceScript.Kind.BUSH:
 		return 1
 	var top: int = terrain.region_at(p.x, p.z)
+	if top >= Realms.FIRST_REGION:
+		top = Realms.TIER[Realms.realm_of_region(top)]
 	var roll: float = float((id * 2654435761) % 1000) / 1000.0
 	if roll < 0.4:
 		return 1
