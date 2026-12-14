@@ -1,8 +1,10 @@
 // The mini planets' mint page: reads the sale from the game's BOING sidecar,
 // has Boing Express send the price to the treasury, and waits for the planet.
 //
-// mint-config.json names the sidecar ({"sidecar": "https://..."}). With none,
-// the page says the sale opens soon. See tools/boing-sidecar/README.md.
+// mint-config.json names the sidecar ({"sidecar": "https://..."}), or "/" for
+// this site itself, which passes /mint/ and /sdk/ on to the sidecar (see
+// vercel.json). With none, the page says the sale opens soon. See
+// tools/boing-sidecar/README.md.
 
 const box = document.querySelector("[data-mint]");
 const buy = box.querySelector("[data-buy]");
@@ -30,7 +32,8 @@ async function getJson(url, init) {
 async function readSale() {
   try {
     const config = await (await fetch("mint-config.json", { cache: "no-store" })).json();
-    sidecar = String(config.sidecar || "").replace(/\/+$/, "");
+    sidecar = String(config.sidecar || "");
+    sidecar = sidecar === "/" ? location.origin : sidecar.replace(/\/+$/, "");
   } catch (e) {
     sidecar = "";
   }
