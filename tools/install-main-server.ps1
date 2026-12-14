@@ -79,6 +79,19 @@ if ($Separate) {
         New-LocalUser -Name $name -Password $secure -PasswordNeverExpires -UserMayNotChangePassword `
             -Description "Runs the Hollowmere main server only" | Out-Null
     }
+    # A task run by a password account needs the right to log on as a batch
+    # job, which Windows does not always give by itself.
+    $sid = (Get-LocalUser -Name $name).SID.Value
+    $tmp = Join-Path $env:TEMP "hollowmere-secpol"
+    New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+    secedit /export /cfg "$tmp\now.inf" /areas USER_RIGHTS /quiet | Out-Null
+    $line = (Get-Content "$tmp\now.inf" | Where-Object { $_ -like "SeBatchLogonRight*" }) -join ""
+    if ($line -notlike "*$sid*") {
+        $value = if ($line) { "$line,*$sid" } else { "SeBatchLogonRight = *$sid" }
+        @("[Unicode]", "Unicode=yes", "[Version]", 'signature="$CHICAGO$"', "Revision=1", "[Privilege Rights]", $value) | Set-Content -Encoding Unicode "$tmp\add.inf"
+        secedit /configure /db "$tmp\add.sdb" /cfg "$tmp\add.inf" /areas USER_RIGHTS /quiet | Out-Null
+    }
+    Remove-Item -Recurse -Force $tmp
     # Only the server's folder: the account and the system own it, and this
     # account keeps the right to look in and change settings.
     # Set on the folder alone, then everything in it inherits from it.
