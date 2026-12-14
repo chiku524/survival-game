@@ -842,7 +842,7 @@ More than one official world can share the game coin, the rare finds and the tre
 
 ## The list of worlds
 
-Worlds on the internet can be found from the start menu without knowing an address. The game asks the list kept beside the main world, at `http://hollowmere.duckdns.org:24567`; anyone can also keep a list of their own.
+Worlds on the internet can be found from the start menu without knowing an address. The game asks the list kept beside the main world, at `http://playhollowmere.duckdns.org:24567`; anyone can also keep a list of their own.
 
 - **Keeping a list:** `list.cmd` runs it, on port 24567 (TCP) of that PC. It has no window to type into; close it to end it. It holds nothing on disk: worlds tell it they are up about once a minute, and one not heard from for two and a half minutes is dropped.
 - **Putting a world on it:** start the server with `server.cmd --world-name="Some Name"` for the usual list, or add `--list=http://ADDRESS:24567` for another. A server started without either stays off every list. A game hosted from the menu is listed only if started with `--public` as well.
@@ -853,7 +853,7 @@ Worlds on the internet can be found from the start menu without knowing an addre
 
 ### The main world
 
-One world can be kept always running for everyone. Its address, `hollowmere.duckdns.org`, is `MAIN_ADDRESS` at the top of `src/main.gd` (`--main=ADDRESS` says otherwise), and every start menu shows it first, marked "Main server", with how many are playing once the list has heard from it, and "Always running" before.
+One world can be kept always running for everyone. Its address, `playhollowmere.duckdns.org`, is `MAIN_ADDRESS` at the top of `src/main.gd` (`--main=ADDRESS` says otherwise), and every start menu shows it first, marked "Main server", with how many are playing once the list has heard from it, and "Always running" before.
 
 `tools/main-server.ps1` keeps it running on a Windows PC, and `tools/install-main-server.ps1`, run once as administrator, makes it start with the PC whether or not anyone signs in. Together they:
 

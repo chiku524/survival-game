@@ -70,7 +70,7 @@ var close_guard: Thread
 
 ## Where the list of worlds is kept, like "http://203.0.113.7:24567", or ""
 ## for none. `--list=ADDRESS` says otherwise. It is kept beside the main world.
-const LIST_ADDRESS := "http://hollowmere.duckdns.org:24567"
+const LIST_ADDRESS := "http://playhollowmere.duckdns.org:24567"
 ## Games that cannot play together have different numbers here.
 const NET_VERSION := 37
 const TELL_SECONDS := 60.0
@@ -82,7 +82,7 @@ var list_chosen := false
 ## The world kept always running for everyone, as "HOST" or "HOST:PORT", or ""
 ## for none. It is shown first on the start menu. `--main=ADDRESS` says
 ## otherwise.
-const MAIN_ADDRESS := "hollowmere.duckdns.org"
+const MAIN_ADDRESS := "playhollowmere.duckdns.org"
 var main_address := MAIN_ADDRESS
 ## A server started with `--stop-file=PATH` saves and stops when that file
 ## appears, for a server with no window to type `stop` into.

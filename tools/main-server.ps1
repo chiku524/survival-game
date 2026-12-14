@@ -58,13 +58,13 @@ function Say([string]$words) {
 if (-not (Test-Path $settingsFile)) {
     @{
         WorldName = "Hollowmere"
-        MainAddress = "hollowmere.duckdns.org"
+        MainAddress = "playhollowmere.duckdns.org"
         MaxPlayers = 100
         TrustProxy = $false
         ExtraArgs = @()
         Environment = @{}
         BeforeStart = ""
-        DuckDnsDomain = "hollowmere"
+        DuckDnsDomain = "playhollowmere"
         DuckDnsToken = ""
         OpenPorts = $true
     } | ConvertTo-Json | Set-Content -Path $settingsFile
