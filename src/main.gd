@@ -440,6 +440,13 @@ func _ask_list(delta: float) -> void:
 
 ## `--test-worlds`: say what the menu lists, then try the list's manners.
 func _test_worlds() -> void:
+	# The server tells the list only once its world is made, which on a busy
+	# machine can be after this game's first ask: ask again, for a while.
+	for i in 30:
+		if not listed.is_empty():
+			break
+		ask_timer = 0.0
+		await get_tree().create_timer(1.0).timeout
 	var seen: Array = []
 	for w in listed:
 		seen.append("%s (%d of %d) at %s accounts=%s hours=%s" % [w.get("name"), w.get("players"), w.get("max"), w.get("address"), w.get("accounts"), w.get("hours")])

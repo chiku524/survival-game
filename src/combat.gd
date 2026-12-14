@@ -5,6 +5,7 @@ extends RefCounted
 const Balance := preload("res://src/balance.gd")
 const Items := preload("res://src/items.gd")
 const Skills := preload("res://src/skills.gd")
+const Wear := preload("res://src/wear.gd")
 
 const SWING_STAMINA := Balance.SWING_STAMINA
 const SWING_SECONDS := Balance.SWING_SECONDS
@@ -219,11 +220,17 @@ func throw(peer: int, dir: Vector3) -> void:
 	for i in Balance.THROW_WEAR:
 		world._wear(peer, item)
 	var whole: bool = Items.has(c["inventory"], item)
+	# The spear in use is the one thrown, and its wear goes with it, to
+	# whoever picks it up.
+	var worn := {}
 	if whole:
-		# What wear it has stays with the thrower, who most often takes it back.
+		var list: Array = Wear.worn(c["wear"], item)
+		if not list.is_empty():
+			Wear.set_worn(worn, item, [list[0]])
+			Wear.drop_in_use(c["wear"], item)
 		c["inventory"][item] -= 1
 	world._push_inventory(peer)
-	_loose(peer, c, dir, Balance.SPEAR_SPEED, Items.ITEMS[item]["damage"] * Balance.THROW_FACTOR, "%s's spear hits you" % c["name"], item if whole else "")
+	_loose(peer, c, dir, Balance.SPEAR_SPEED, Items.ITEMS[item]["damage"] * Balance.THROW_FACTOR, "%s's spear hits you" % c["name"], item if whole else "", worn)
 
 
 ## Which way to loose something from `from` so that it comes down on `to`,
@@ -242,11 +249,11 @@ static func aim(from: Vector3, to: Vector3, speed: float) -> Vector3:
 
 ## Something leaves a player's chest: an arrow, or a thrown spear (`item`).
 ## The server follows it through the air, a step at a time.
-func _loose(peer: int, c: Dictionary, dir: Vector3, speed: float, base: float, text: String, item: String) -> void:
+func _loose(peer: int, c: Dictionary, dir: Vector3, speed: float, base: float, text: String, item: String, worn: Dictionary = {}) -> void:
 	var from: Vector3 = world.player_position(peer) + Vector3(0.0, 1.55, 0.0)
 	var vel: Vector3 = dir.normalized() * speed
 	shots.append({
-		"id": next_shot, "peer": peer, "at": from, "vel": vel, "age": 0.0, "item": item, "text": text,
+		"id": next_shot, "peer": peer, "at": from, "vel": vel, "age": 0.0, "item": item, "wear": worn, "text": text,
 		"damage": base * (1.0 + Skills.level_of(c["skills"], "Combat") / 100.0),
 		"told": world.tell_shot(next_shot, from, vel, item != ""),
 	})
@@ -288,7 +295,7 @@ func _land(shot: Dictionary, at: Vector3, obj: Object) -> void:
 	world.tell_shot_end(shot["told"], shot["id"], at)
 	if shot["item"] != "":
 		# A spear lies where it fell, for whoever picks it up.
-		world._drop_bag(Vector3(at.x, world.terrain.height_at(at.x, at.z) + 0.3, at.z), {shot["item"]: 1}, "Thrown spear", world.BAG_SECONDS)
+		world._drop_bag(Vector3(at.x, world.terrain.height_at(at.x, at.z) + 0.3, at.z), {shot["item"]: 1}, "Thrown spear", world.BAG_SECONDS, shot["wear"])
 	var peer: int = shot["peer"]
 	var c = world._char(peer)
 	if obj == null or c == null:

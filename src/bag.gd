@@ -10,6 +10,9 @@ var id := -1
 var label := ""
 ## Server only.
 var items := {}
+## Server only: the wear of anything worn inside (see wear.gd), such as a
+## thrown spear's.
+var wear := {}
 var time_left := 0.0
 
 
