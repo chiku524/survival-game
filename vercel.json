@@ -3,6 +3,10 @@
   "framework": null,
   "outputDirectory": "site",
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- site vercel.json",
+  "rewrites": [
+    { "source": "/mint/:path*", "destination": "https://planets.boing.network/mint/:path*" },
+    { "source": "/sdk/:path*", "destination": "https://planets.boing.network/sdk/:path*" }
+  ],
   "headers": [
     {
       "source": "/img/(.*)",

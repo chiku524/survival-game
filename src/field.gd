@@ -62,7 +62,7 @@ func in_piece(piece: int) -> Array:
 			if world.place_at(pos, world.PlaceScript.BARE) != null:
 				continue
 			var tier: int = world.tier_at(pos, id, kind)
-			var record := {"id": id, "kind": kind, "tier": tier, "pos": pos, "special": ResourceScript.special_for(kind, tier, terrain.region_at(x, z), id)}
+			var record := {"id": id, "kind": kind, "tier": tier, "pos": pos, "special": _special(kind, tier, x, z, id)}
 			out.append(record)
 			by_id[id] = record
 	by_piece[piece] = out
@@ -84,7 +84,8 @@ func nearest(from: Vector3, kind: int, tier: int = 0) -> Dictionary:
 	var best := {}
 	var best_d: float = INF
 	# A moon is small: nothing on the island is looked for from one.
-	for ring in (terrain.PIECES if terrain.realm_at(from.x, from.z) == 0 else Realms.PIECES):
+	var realm: int = terrain.realm_at(from.x, from.z)
+	for ring in (terrain.PIECES if realm == 0 else Realms.pieces(realm)):
 		# Nothing in this ring or beyond can be nearer than what is in hand.
 		if best_d < (ring - 1) * terrain.PIECE:
 			break
@@ -108,6 +109,29 @@ func nearest(from: Vector3, kind: int, tier: int = 0) -> Dictionary:
 func everything() -> Array:
 	var out: Array = []
 	for piece in terrain.PIECES * terrain.PIECES:
+		out.append_array(in_piece(piece))
+	return out
+
+
+## What a bush or plain rock gives beyond the ordinary, if anything: on a
+## mini planet, as its rarity says (see realms.gd); elsewhere, as its
+## region's.
+func _special(kind: int, tier: int, x: float, z: float, id: int) -> String:
+	var planet: int = Realms.planet_at(x, z)
+	if planet > 0 and Realms.is_planet(terrain.realm_at(x, z)):
+		# Any rock there may be special, not only plain ones: a rare planet
+		# has few plain rocks.
+		if kind == ResourceScript.Kind.TREE:
+			return ""
+		return Realms.planet_special(planet, kind == ResourceScript.Kind.BUSH, id)
+	return ResourceScript.special_for(kind, tier, terrain.region_at(x, z), id)
+
+
+## Every record on one mini planet, by its number. For tests.
+func on_planet(n: int) -> Array:
+	var out: Array = []
+	var first: int = terrain.PLANET_FIRST_PIECE + (n - 1) * terrain.PIECES_ON_PLANET
+	for piece in range(first, first + terrain.PIECES_ON_PLANET):
 		out.append_array(in_piece(piece))
 	return out
 

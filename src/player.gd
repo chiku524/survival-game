@@ -13,6 +13,7 @@ const Settings := preload("res://src/settings.gd")
 const Held := preload("res://src/held.gd")
 const RaftScript := preload("res://src/raft.gd")
 const RemotePlayerScript := preload("res://src/remote_player.gd")
+const Realms := preload("res://src/realms.gd")
 
 const WALK_SPEED := Balance.PLAYER_WALK_SPEED
 const SPRINT_SPEED := Balance.PLAYER_SPRINT_SPEED
@@ -68,6 +69,8 @@ var xp_gain := 0
 var xp_time := 0.0
 ## The region last announced on screen.
 var region := 0
+## The realm the player is on (see realms.gd): the island, a moon, or a mini planet.
+var realm := 0
 var region_timer := 0.0
 ## The market town the player is standing in, or "".
 var town := ""
@@ -426,10 +429,15 @@ func _physics_process(delta: float) -> void:
 	if region_timer <= 0.0:
 		region_timer = 0.5
 		var now: int = terrain.region_at(global_position.x, global_position.z)
-		if now != region:
+		var realm_now: int = terrain.realm_at(global_position.x, global_position.z)
+		if now != region or realm_now != realm:
 			if region != 0:
-				show_message("You enter the %s" % terrain.REGION_NAME[now])
+				if Realms.is_planet(realm_now):
+					show_message("You are on %s" % Realms.planet_words(Realms.planet_of(realm_now)))
+				else:
+					show_message("You enter the %s" % terrain.REGION_NAME[now])
 			region = now
+			realm = realm_now
 		var here: String = world.town_at(global_position)
 		if here != town and here != "":
 			show_message("You enter %s. Nothing can hurt you here" % here)

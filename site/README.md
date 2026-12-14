@@ -39,7 +39,7 @@ for w in (1600, 800):
 " docs/house.png house
 ```
 
-The hero is `docs/multiplayer.png` with the HUD cropped off and the aiming cross painted out.
+The pictures are the self-tests' own (`tools\test.ps1 -Keep` leaves them in the temp folder) or taken with `--screenshot` plus `--look=KIND`, `--region=N` and `--time=HOUR`. The hero is `--region=3 --time=10` with the HUD cropped off and the aiming cross painted out, and `og.jpg` is the hero cut to 1200 by 628. The Esc menu was taken by `--test-settings` against a real testnet sidecar (`--boing=... --boing-token=...`), so it shows a real game wallet.
 
 ## Deploying
 

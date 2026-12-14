@@ -73,6 +73,8 @@ func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int,
 		_test_boing()
 	elif on["skiff"]:
 		_test_skiff(shot_path)
+	elif on["planets"]:
+		_test_planets(shot_path)
 	elif on["ride"]:
 		_test_ride()
 	elif on["prices"]:
@@ -790,6 +792,8 @@ var test_payments := {}
 ## NFTs for rare finds the stand-in says the game wallet holds: token -> item.
 var test_nfts := {}
 var test_chronicles: Array = []
+## The mini planets the stand-in says each address holds (--test-planets).
+var test_planet_nfts := {}
 
 
 func _test_sidecar(method: String, path: String, body, done: Callable) -> void:
@@ -809,7 +813,9 @@ func _test_sidecar(method: String, path: String, body, done: Callable) -> void:
 		if test_coins:
 			reply["coins"] = "40"
 	elif path.begins_with("/api/bank"):
-		reply = {"coins": test_coins, "items": test_coins, "titles": test_coins, "chronicles": test_coins, "names": test_coins, "left": test_left}
+		reply = {"coins": test_coins, "items": test_coins, "titles": test_coins, "chronicles": test_coins, "names": test_coins, "planets": test_planets_on, "left": test_left}
+	elif path.begins_with("/api/planets/"):
+		reply = {"planets": test_planet_nfts.get(path.trim_prefix("/api/planets/"), [])}
 	elif test_coins and method == "POST" and path == "/api/chronicle":
 		test_chronicles.append(body)
 		reply = {"id": body["id"], "state": "done", "uri": "boing://blob/0x" + "c4".repeat(32)}
@@ -1386,6 +1392,170 @@ func _test_skiff(shot_path: String) -> void:
 			entry = one
 	print("TEST saved: kind '%s' fitted %s docks on %s" % [entry[1] if not entry.is_empty() else "", entry[9][0] if not entry.is_empty() else "", (entry[9][1].keys() if not entry.is_empty() else [])])
 	get_tree().quit()
+
+
+## `--test-planets` looks over the mini planets (their rarities, names,
+## land, waystones and what grows on them), then, with a stand-in sidecar,
+## builds a star skiff and finds it cannot fly to a planet whose NFT it does
+## not hold; is given planet 7's NFT, flies there, mines it, builds on it,
+## and comes home by its waystone; and checks what was built there is saved.
+func _test_planets(shot_path: String) -> void:
+	await get_tree().create_timer(2.0).timeout
+	var wait := func(seconds: float) -> void:
+		await get_tree().create_timer(seconds).timeout
+	# Every planet, worked out from its number.
+	var rarities := [0, 0, 0, 0, 0]
+	var looks := [0, 0, 0, 0]
+	var names := {}
+	var regions := {}
+	var dry := 0
+	var own := 0
+	for n in range(1, Realms.PLANETS + 1):
+		var realm: int = Realms.realm_of_planet(n)
+		rarities[Realms.planet_rarity(n)] += 1
+		looks[Realms.planet_look(n)] += 1
+		names[Realms.planet_name(n)] = true
+		var middle: Vector2 = Realms.center(realm)
+		if terrain.realm_at(middle.x, middle.y) == realm and Realms.planet_at(middle.x, middle.y) == n:
+			own += 1
+		regions[terrain.region_at(middle.x, middle.y)] = true
+		if n % 16 == 7:
+			var stone: Vector3 = voyage.waystone_point(realm)
+			if stone.y > 1.5 and terrain.realm_at(stone.x, stone.z) == realm:
+				dry += 1
+	var keys: Array = regions.keys()
+	keys.sort()
+	print("TEST planet list: rarities %s; looks %s; names %d; own middles %d; regions %s; waystones on dry ground %d of 16; planet 7 is '%s'" % [rarities, looks.slice(1), names.size(), own, keys, dry, Realms.planet_words(7)])
+	# What grows on a Legendary planet, and on a Common one.
+	for n in [7, 1]:
+		var specials := {}
+		var tiers := [0, 0, 0, 0, 0, 0]
+		for record in field.on_planet(n):
+			if record["special"] != "":
+				specials[record["special"]] = true
+			tiers[record["tier"]] += 1
+		var found: Array = specials.keys()
+		found.sort()
+		print("TEST planet %d: %s; found %s; trees and rocks by tier %s" % [n, Realms.RARITY[Realms.planet_rarity(n)], found, tiers.slice(1)])
+
+	# A skiff, built just outside the first town.
+	var c: Dictionary = _char(1)
+	var wallet: String = "0x" + "cd".repeat(32)
+	c["wallet"] = wallet
+	var site: Vector3 = _test_site(towns[0].position, 40.0)
+	_test_go(site + Vector3(0.0, 0.0, 6.0))
+	await wait.call(0.6)
+	request("test_xp", {"Building": 2000})
+	request("test_xp", {"Mining": 99999})
+	request("test_set", {"Ironwood": 30, "Cobalt Bar": 12, "Star Bar": 4, "Leather": 6, "Fiber": 20, "Starfuel": 2, "Star Pickaxe": 1, "Wood": 10, "Stone": 6})
+	await wait.call(0.3)
+	request_place("skiff", site, 0.0)
+	await wait.call(0.6)
+	var skiff = null
+	for node in structures.values():
+		if node.kind == "skiff":
+			skiff = node
+	if skiff == null:
+		print("TEST planet none: no skiff; message '%s'" % player.message)
+		get_tree().quit()
+		return
+	var planet: int = 7
+	var realm: int = Realms.realm_of_planet(planet)
+	# Holding no planet, there is none in the list, and flying to one is refused.
+	request("skiff_open", skiff.id)
+	await wait.call(0.6)
+	var rows: Array = hud.board_state.get("rows", []).map(func(row): return "%s/%s/%s/%s" % [row[1], row[2], row[3], row[4]])
+	var hint: String = str(hud.board_state.get("hint", ""))
+	request("skiff_do", "%d:fly:%d" % [skiff.id, realm])
+	await wait.call(0.4)
+	print("TEST planet none: rows %s; hint tells of planets %s; flying there anyway: realm %d, '%s'" % [rows, hint.contains("Mini planets: whoever holds"), terrain.realm_at(player.global_position.x, player.global_position.z), player.message])
+
+	# Given the NFT, it shows once read again, and the skiff flies there.
+	test_planet_nfts[wallet] = [planet]
+	boing.held_planets.clear()
+	hud.close_menu()
+	request("skiff_open", skiff.id)
+	await wait.call(0.8)
+	rows = hud.board_state.get("rows", []).map(func(row): return "%s/%s/%s/%s" % [row[1], row[2], row[3], row[4]])
+	var reads: int = test_sidecar_calls.count("GET /api/planets/" + wallet)
+	request("skiff_do", "%d:fly:%d" % [skiff.id, realm])
+	await wait.call(2.5)
+	var at: Vector3 = player.global_position
+	print("TEST planet flew: rows %s; read %d time(s); realm %d '%s', skiff on realm %d, %d m from it; starfuel left %d; message '%s'" % [rows, reads, terrain.realm_at(at.x, at.z), terrain.place_name(at.x, at.z), terrain.realm_at(skiff.position.x, skiff.position.z), roundi(at.distance_to(skiff.position)), player.count("Starfuel"), player.message])
+	hud.close_menu()
+
+	# Starheart, from one of its rocks: a Legendary planet gives three times as much.
+	var rock: Dictionary = {}
+	for record in field.on_planet(planet):
+		if record["special"] == Realms.STARHEART and (rock.is_empty() or record["pos"].distance_to(at) < rock["pos"].distance_to(at)):
+			rock = record
+	var mined := 0
+	if not rock.is_empty():
+		_test_go(rock["pos"] + Vector3(1.6, 0.0, 0.0))
+		await wait.call(1.0)
+		request_harvest(rock["id"])
+		await wait.call(0.6)
+		mined = player.count(Realms.STARHEART)
+	# Something built there is kept with the planet.
+	var fire_at: Vector3 = skiff.position + Vector3(0.0, 0.0, 9.0)
+	fire_at.y = terrain.height_at(fire_at.x, fire_at.z)
+	_test_go(fire_at + Vector3(3.0, 0.0, 0.0))
+	await wait.call(0.6)
+	request_place("campfire", fire_at, 0.0)
+	await wait.call(0.6)
+	saving._begin_round()
+	var area: int = saving.area_of(fire_at.x, fire_at.z)
+	var part: Variant = saving._make("built-%02d" % area)
+	var kinds: Array = []
+	for one in part if part != null else []:
+		kinds.append(one[1])
+	kinds.sort()
+	print("TEST planet mined: starheart %d; built there %s in area %d, the planet's own %s; queued %s" % [mined, kinds, area, area == saving._island_areas() + Realms.COUNT + planet - 1, saving.queue.has("built-%02d" % area)])
+
+	if shot_path != "":
+		# Pictures for the README and the site, without the screen's panels.
+		hud.visible = false
+		var hand_scale: Vector3 = player.hand.scale
+		player.hand.scale = Vector3.ONE * 0.0001
+		var stone: Vector3 = voyage.waystone_point(realm)
+		await _test_view(_test_clear_view(stone, 15.0), stone + Vector3(0.0, 3.0, 0.0), 21.0, shot_path.replace(".png", "-planet-%d-night.png" % planet))
+		await _test_view(_test_clear_view(stone, 15.0), stone + Vector3(0.0, 3.0, 0.0), 10.0, shot_path.replace(".png", "-planet-%d-day.png" % planet))
+		# Two more, of other looks and rarities, seen from above their waystones.
+		for other in [8, 13]:
+			var there: Vector3 = voyage.waystone_point(Realms.realm_of_planet(other))
+			await _test_view(_test_high_view(there, 30.0), there + Vector3(0.0, 2.0, 0.0), 17.0, shot_path.replace(".png", "-planet-%d.png" % other))
+		hud.visible = true
+		player.hand.scale = hand_scale
+		_test_go(at)
+		request("test_time", 12.0)
+		await wait.call(0.5)
+
+	# Home by the planet's waystone, and the skiff after.
+	var home_stone: Vector3 = voyage.waystone_point(realm)
+	_test_go(home_stone + Vector3(0.0, 0.0, 2.6))
+	for n in 4:
+		player.look_at_point(home_stone + Vector3(0.0, 1.8, 0.0))
+		await wait.call(0.2)
+	var prompt: String = player.prompt
+	request("waystone", realm)
+	await wait.call(2.0)
+	print("TEST planet home: prompt '%s'; realm %d; skiff on realm %d" % [prompt.replace("\n", " / "), terrain.realm_at(player.global_position.x, player.global_position.z), terrain.realm_at(skiff.position.x, skiff.position.z)])
+	get_tree().quit()
+
+
+## The highest dry ground this far from a place, but not far above it, to
+## look down on it from.
+func _test_high_view(at: Vector3, far: float) -> Vector3:
+	var best: Vector3 = at + Vector3(far, 0.0, 0.0)
+	var best_h: float = -INF
+	for n in 24:
+		var a: float = n * TAU / 24.0
+		var from: Vector3 = at + Vector3(cos(a), 0.0, sin(a)) * far
+		var h: float = terrain.height_at(from.x, from.z)
+		if h > 1.5 and h < at.y + 9.0 and h > best_h:
+			best_h = h
+			best = from
+	return best
 
 
 ## Somewhere this far from a place, on dry ground, with no tree or rock

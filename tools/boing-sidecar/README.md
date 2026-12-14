@@ -41,6 +41,10 @@ BOING_SIDECAR_URL=http://127.0.0.1:8787 BOING_SIDECAR_TOKEN=a-long-random-secret
 | `BOING_DAILY_LIMIT` | `5000` | Most coins an account takes out in a day |
 | `BOING_ITEMS_NFT` | none | The rare finds' NFT collection, from `deploy-collections.mjs`. Without it finds stay in the game |
 | `BOING_TITLES` | none | The titles' soulbound items contract, from `deploy-collections.mjs`. Without it titles are not minted |
+| `BOING_PLANETS` | none | The mini planets' NFT collection, from `deploy-planets.mjs`. Without it there are no planets |
+| `BOING_PLANET_PRICE` | `25` | What a planet costs on the mint page, in BOING. The sale needs `BOING_PLANETS` and the treasury key |
+| `BOING_SALE_FILE` | `sales.json`, beside `server.mjs` | The record of every planet sold or given |
+| `BOING_MINT_ORIGIN` | `*` | The site the mint page is on (for example `https://survival-game-ten-kappa.vercel.app`), allowed to call `/mint/...` from a browser |
 | `BOING_WORLDS_FILE` | `worlds.json`, beside `server.mjs` | The other official worlds and their tokens (see "More worlds"). Without it, only the home world |
 
 Put it behind HTTPS for players (a reverse proxy, or a tunnel). The wallet runs on the player's own PC, so the link page must be reachable from there. Only `/link/...`, `/export/...` and `/sdk/...` need to be public. `/api/...` is for the game server and needs the token.
@@ -113,6 +117,22 @@ Payments, the same way as coins:
 - `POST /api/name {id, account, name, to}`: claims `name.boing` (normalized: a-z, 0-9 and hyphens, 3 to 32) for a year: a commit, a register once the commit is `commit_min_age` blocks old, and a transfer to `to`. Each step is kept as it is signed, so a restart carries on from the step it was at. Its `step` says where it is. 409 if this sidecar has claimed that name already; `failed` if the chain says it is taken. The rent (1 BOING a year for 6 letters or more, up to 10 for 3) is burned from the scribe. Names are testnet only for now.
 
 **The scribe.** Chronicles and names are not sends the payout queue makes, so they come from a second key, worked out from the treasury key (BLAKE3 of it and a fixed phrase): nothing more to keep safe. Its sends go one at a time. Before each, the treasury tops it up with enough BOING for the fee or the rent. Its address is printed when the sidecar starts.
+
+## Mini planets
+
+Each NFT of this collection is a mini planet in the game (see the game's README). Planet N is token N (a 32-byte word), from 1 to 256. Everything about a planet comes from its number alone: its name, its rarity (Common, Uncommon, Rare, Epic or Legendary) and which moon it looks like. `planets.mjs` works these out exactly as the game does, and `planets.test.mjs` checks that the two agree.
+
+```
+BOING_TREASURY_SECRET=0x... node deploy-planets.mjs      # once: prints BOING_PLANETS
+node mint-planets.mjs --list                             # every planet's name, rarity and look
+```
+
+Then start the sidecar with `BOING_PLANETS` set (and the treasury key, for the sale).
+
+- **The sale.** The site's mint page (`site/mint.html`; `site/mint-config.json` names the sidecar's public address, or `"/"` when `vercel.json` passes the site's own `/mint/` and `/sdk/` on to it, so buyers only ever see the game's site) reads `GET /mint/info` (price, treasury, planets left). The buyer's Boing Express sends the price to the treasury as a plain transfer. The page gives the transaction id to `POST /mint/claim {tx}` and asks `GET /mint/claim/TX` until it is `done`. The sidecar finds the send in its block and checks that it is a transfer of at least the price to the treasury. It then draws a planet nobody holds yet, at random, and mints it to the wallet that paid, with a metadata hash of the planet's game, number, name, rarity and look. A claim for the same transaction gives the same sale, never a second planet. If every planet is gone, the payment is sent back. A payment that never reaches the chain fails after ten minutes. Each sale is written to `BOING_SALE_FILE` before anything is signed, and the signed mint before it is sent, so a restart sees it through. `/mint/...` is public. Put it behind HTTPS with the rest and set `BOING_MINT_ORIGIN` to the site.
+- **Giving one away.** `POST /api/planet/gift {id, to, planet?}` (with the token) mints a free planet, or the one named if nobody holds it, to `to`, through the same queue. Use this while the sidecar runs. `mint-planets.mjs 0xWALLET [how many]` mints random free planets straight from the treasury, but only while no sidecar is signing with that key.
+- **Who holds which.** `GET /api/planets/ADDRESS` gives `{planets: [7, 42]}`. Every planet's owner is read from the chain at most once a minute, all at once, however many players ask. The read starts when the sidecar does and runs in the background after that, so nobody waits for it but the very first visitor after a start. `GET /api/bank` says `planets: true` when `BOING_PLANETS` is set.
+- **Rarity is public.** A planet's rarity is known from its number, which is why each one sold or given is drawn at random from those left.
 
 ## More worlds
 

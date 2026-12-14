@@ -36,7 +36,11 @@ import {
 	buildNameRegisterTransaction,
 	buildNameTransferTransaction,
 	boingNameRent,
+	rpcTransactionJsonToTransactionInput,
+	transactionIdFromUnsignedRpcTransaction,
+	accountIdToHex,
 } from '@boing-network/boing-sdk';
+import { planetToken } from './planets.mjs';
 import { blake3 } from '@noble/hashes/blake3.js';
 
 /** BOING base units in one BOING. */
@@ -52,12 +56,14 @@ export const RECEIPT_MS = 90 * 1000;
  *   token           the game coin's token address
  *   items           the rare finds' NFT collection (Reference NFT v4), or none
  *   titles          the titles' soulbound items contract, or none
+ *   planets         the mini planets' NFT collection (Reference NFT v4), or none
  */
 export async function createChain(options) {
 	const { client, token } = options;
 	const items = options.items ? options.items.toLowerCase() : null;
 	const titles = options.titles ? options.titles.toLowerCase() : null;
-	for (const [name, address] of [['BOING_ITEMS_NFT', items], ['BOING_TITLES', titles]]) {
+	const planets = options.planets ? options.planets.toLowerCase() : null;
+	for (const [name, address] of [['BOING_ITEMS_NFT', items], ['BOING_TITLES', titles], ['BOING_PLANETS', planets]]) {
 		if (address && !/^0x[0-9a-f]{64}$/.test(address)) {
 			throw new Error(`${name} must be 0x and 64 hex digits`);
 		}
@@ -262,6 +268,40 @@ export async function createChain(options) {
 		/** How many of title `titleId` an address holds. */
 		titleBalance(address, titleId) {
 			return fetchMultiTokenBalance(client, titles, address, titleId);
+		},
+
+		planets,
+
+		/** Treasury (the collection's admin) mints planet `n` to `to`, with a metadata hash. */
+		mintPlanet(to, n, metadataHash, opts = {}) {
+			return queued(() => queue.contractCall(planets, encodeReferenceMintBatchCalldata(to, [planetToken(n)], [metadataHash]), { id: opts.id }), opts);
+		},
+
+		/** Who holds planet `n` (the zero account if it was never minted). */
+		async planetOwner(n) {
+			return String((await fetchReferenceNftV4Token(client, planets, planetToken(n))).owner).toLowerCase();
+		},
+
+		/**
+		 * A plain BOING send that is in a block, as {from, to, amount} (amount in
+		 * base units, a bigint), or null if `txId` is no such send, is not in a
+		 * block yet, or failed.
+		 */
+		async paymentOf(txId) {
+			const r = await client.getTransactionReceipt(txId);
+			if (!r || !r.success) {
+				return null;
+			}
+			const block = await client.getBlockByHeight(Number(r.block_height));
+			const tx = block?.transactions?.[r.tx_index];
+			if (!tx || transactionIdFromUnsignedRpcTransaction(tx).toLowerCase() !== txId.toLowerCase()) {
+				return null;
+			}
+			const input = rpcTransactionJsonToTransactionInput(tx);
+			if (input.payload.kind !== 'transfer') {
+				return null;
+			}
+			return { from: accountIdToHex(input.sender).toLowerCase(), to: accountIdToHex(input.payload.to).toLowerCase(), amount: BigInt(input.payload.amount) };
 		},
 
 		isStaleNonce(err) {

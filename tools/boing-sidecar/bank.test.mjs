@@ -380,7 +380,7 @@ test('the sidecar serves the bank to the game server', async () => {
 		return { status: res.status, body: await res.json() };
 	};
 	try {
-		assert.deepEqual((await api('/api/bank?account=acct')).body, { coins: true, items: true, titles: true, chronicles: true, names: true, left: 1000, world: '' });
+		assert.deepEqual((await api('/api/bank?account=acct')).body, { coins: true, items: true, titles: true, chronicles: true, names: true, left: 1000, planets: false, world: '' });
 		const made = await api('/api/withdraw', { method: 'POST', body: JSON.stringify({ id: 'pay-00000001', account: 'acct', to: address, amount: 40 }) });
 		assert.equal(made.status, 200);
 		await s.bank.idle();
@@ -396,7 +396,7 @@ test('the sidecar serves the bank to the game server', async () => {
 	await new Promise((ok) => bare.listen(0, '127.0.0.1', ok));
 	try {
 		const res = await fetch(`http://127.0.0.1:${bare.address().port}/api/bank`, { headers: { authorization: `Bearer ${TOKEN}` } });
-		assert.deepEqual(await res.json(), { coins: false, items: false, titles: false, chronicles: false, names: false, world: '' });
+		assert.deepEqual(await res.json(), { coins: false, items: false, titles: false, chronicles: false, names: false, planets: false, world: '' });
 		const w = await fetch(`http://127.0.0.1:${bare.address().port}/api/withdraw`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}` }, body: '{}' });
 		assert.equal(w.status, 404);
 	} finally {

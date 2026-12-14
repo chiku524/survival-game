@@ -38,6 +38,7 @@ const SPECIAL_TINT := {
 	"Flint": Color(0.2, 0.2, 0.23), "Salt": Color(0.93, 0.86, 0.84), "Coal": Color(0.07, 0.07, 0.08),
 	"Cinderbloom": Color(1.0, 0.36, 0.08), "Glowcap": Color(0.9, 0.42, 1.0), "Rimeberry": Color(0.5, 0.88, 1.0),
 	"Emberglass": Color(0.5, 0.08, 0.04), "Lumen Crystal": Color(0.8, 0.6, 1.0), "Aurorite": Color(0.4, 0.95, 0.65),
+	"Starheart": Color(1.0, 0.85, 0.45),
 }
 ## The moons' own things that shine.
 const SHINING := ["Frostbloom", "Cinderbloom", "Glowcap", "Rimeberry"]
@@ -250,7 +251,7 @@ func _build_ore(stretch: Vector3) -> void:
 	if special != "":
 		# Lumps of the mineral itself: dull salt, glassy flint and coal.
 		ore = Mat.make(SPECIAL_TINT[special].lightened(0.12), 0.9 if special == "Salt" else 0.25)
-		if special in Realms.MINERAL:
+		if special in Realms.MINERAL or special == Realms.STARHEART:
 			# The moons' minerals are crystals that shine.
 			ore = Mat.glowing(SPECIAL_TINT[special].lightened(0.2), 1.4)
 	for n in 9:
