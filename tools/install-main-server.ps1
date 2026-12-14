@@ -41,9 +41,15 @@ if ($Remove) {
 }
 
 # A server already running is stopped first, so the new task can take its ports.
+# A folder whose permissions were left half-changed is first given back to
+# administrators, with the permissions it would inherit.
+if (Test-Path $Folder) {
+    takeown /F $Folder /R /A /D Y 2>&1 | Out-Null
+    icacls $Folder /reset /T /C /Q 2>&1 | Out-Null
+}
 if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) {
     Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
-    New-Item -ItemType File -Force -Path (Join-Path $Folder "stop") | Out-Null
+    New-Item -ItemType File -Force -Path (Join-Path $Folder "stop") -ErrorAction SilentlyContinue | Out-Null
     Start-Sleep -Seconds 20
     Get-Process -Name "SurvivalGame*" -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Folder\*" } | Stop-Process -Force
 }
