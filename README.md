@@ -864,7 +864,7 @@ One world can be kept always running for everyone. Its address, `playhollowmere.
 - keep a free [DuckDNS](https://www.duckdns.org/) name pointed at the PC's address every five minutes, when `DuckDnsDomain` and `DuckDnsToken` are set there, so the address in the game survives the internet provider changing it;
 - ask the router by UPnP to pass UDP 24565 and TCP 24567 to the PC, every half hour, unless `OpenPorts` is false. Where the router does not allow it, `main-server.log` says so and the ports are forwarded by hand.
 
-For players outside the PC's own network, the router must pass UDP 24565 to the PC (the game speaks UDP, which a Cloudflare tunnel does not carry), and the list's port, 24567, must be reachable over HTTP, directly or through a proxy. `install-main-server.ps1 -Remove` takes the task and the firewall rules away again and leaves the world.
+For players outside the PC's own network, the router must pass UDP 24565 to the PC (the game speaks UDP, which a Cloudflare tunnel does not carry), and the list's port, 24567, must be reachable over HTTP, directly or through a proxy. `install-main-server.ps1 -Separate` runs the server as its own Windows account, `hollowmere-server`, which has no admin rights and can reach only the server's folder. `install-main-server.ps1 -Remove` takes the task, the firewall rules and that account away again and leaves the world.
 
 What it does and does not guard against:
 

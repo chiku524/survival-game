@@ -9,11 +9,18 @@
 # depend on this checkout, opens UDP 24565 (the game) and TCP 24567 (the list)
 # in Windows Firewall, and registers a task named "Survival Game main server"
 # that runs as this account without storing its password. The router must
-# still pass UDP 24565 to this PC for players outside this network.
+# still pass UDP 24565 to this PC for players outside this network, or a
+# tunnel such as playit.gg must carry it.
+#
+# -Separate runs the server as its own Windows account, hollowmere-server,
+# with no admin rights and no access to anything but the server's folder, so
+# a fault in the server could reach nothing else on this PC. The account's
+# password is made up here, given only to the task, and never shown.
 
 param(
     [string]$Folder = "C:\SurvivalGameServer",
-    [switch]$Remove
+    [switch]$Remove,
+    [switch]$Separate
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,10 +35,18 @@ if ($Remove) {
         Unregister-ScheduledTask -TaskName $task -Confirm:$false
     }
     Get-NetFirewallRule -DisplayName "Survival Game main server*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    if (Get-LocalUser -Name "hollowmere-server" -ErrorAction SilentlyContinue) { Remove-LocalUser -Name "hollowmere-server" }
     Write-Host "Removed the task and the firewall rules. The world and the game are left in $Folder."
     exit 0
 }
 
+# A server already running is stopped first, so the new task can take its ports.
+if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) {
+    Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
+    New-Item -ItemType File -Force -Path (Join-Path $Folder "stop") | Out-Null
+    Start-Sleep -Seconds 20
+    Get-Process -Name "SurvivalGame*" -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Folder\*" } | Stop-Process -Force
+}
 New-Item -ItemType Directory -Force -Path $Folder | Out-Null
 Copy-Item -Force (Join-Path $PSScriptRoot "main-server.ps1") (Join-Path $Folder "main-server.ps1")
 
@@ -45,10 +60,34 @@ $action = New-ScheduledTaskAction -Execute "powershell.exe" `
 $trigger = New-ScheduledTaskTrigger -AtStartup
 # S4U runs the task as this account without a password being kept, signed in or not.
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType S4U -RunLevel Limited
+$account = $null
+if ($Separate) {
+    $name = "hollowmere-server"
+    $bytes = New-Object byte[] 24
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    $password = [Convert]::ToBase64String($bytes) + "a1!"
+    $secure = ConvertTo-SecureString $password -AsPlainText -Force
+    if (Get-LocalUser -Name $name -ErrorAction SilentlyContinue) {
+        Set-LocalUser -Name $name -Password $secure -PasswordNeverExpires $true
+    } else {
+        New-LocalUser -Name $name -Password $secure -PasswordNeverExpires -UserMayNotChangePassword `
+            -Description "Runs the Hollowmere main server, and nothing else" | Out-Null
+    }
+    # Only the server's folder: the account and the system own it, and this
+    # account keeps the right to look in and change settings.
+    icacls $Folder /T /C /Q /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "$($name):(OI)(CI)M" "$env:USERNAME:(OI)(CI)M" | Out-Null
+    $account = @{ User = "$env:COMPUTERNAME\$name"; Password = $password }
+}
 # No time limit, start again if it fails, and keep running on battery.
 $options = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
     -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew
-Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Principal $principal -Settings $options -Force | Out-Null
+if ($account) {
+    # A task run by a password account is registered with that password.
+    Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Settings $options -User $account.User -Password $account.Password -RunLevel Limited -Force | Out-Null
+    Write-Host "The server runs as $($account.User), which can reach only $Folder."
+} else {
+    Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Principal $principal -Settings $options -Force | Out-Null
+}
 Start-ScheduledTask -TaskName $task
 
 Write-Host "The main world starts with this PC from now on, and has been started."
