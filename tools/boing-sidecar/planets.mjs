@@ -106,19 +106,35 @@ export function createPlanets({ chain, now = Date.now }) {
 		at = now();
 	}
 
-	async function fresh() {
-		if (owners && now() - at < OWNERS_MS) {
-			return;
-		}
+	// Reads every owner again, at most one read at a time. A failed read keeps
+	// the last owners and is tried again on the next ask.
+	function refresh() {
 		if (!reading) {
 			reading = readAll().finally(() => {
 				reading = null;
 			});
+			reading.catch((e) => console.error(`planets: owners not read: ${e.message || e}`));
 		}
-		await reading;
+		return reading;
+	}
+
+	// Only the very first read is waited for. After that, a stale read is
+	// refreshed in the background and the last owners answer at once, so no
+	// buyer waits for 256 reads.
+	async function fresh() {
+		if (!owners) {
+			await refresh();
+		} else if (now() - at >= OWNERS_MS) {
+			refresh();
+		}
 	}
 
 	return {
+		/** Starts the first read, so the first visitor need not wait for it. */
+		warm() {
+			refresh();
+		},
+
 		/** The planets `address` holds, by number, lowest first. */
 		async of(address) {
 			await fresh();

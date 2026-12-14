@@ -63,14 +63,35 @@ test('who holds which planet is read from the chain, at most once a minute', asy
 	// Ben sells planet 2 to Ada; nothing changes until the minute is up.
 	chain.owners[1] = ADA;
 	assert.deepEqual(await planets.of(BEN), [2]);
+	// Once it is, the last owners answer at once while the chain is read again.
 	clock += OWNERS_MS;
+	assert.deepEqual(await planets.of(BEN), [2]);
+	await new Promise((ok) => setTimeout(ok, 20));
 	assert.deepEqual(await planets.of(BEN), []);
 	assert.deepEqual(await planets.of(ADA), [1, 2, 3]);
 	assert.equal(chain.reads, 2 * PLANETS);
 	// Asked at once by two, the chain is read once.
 	clock += OWNERS_MS;
 	await Promise.all([planets.of(ADA), planets.of(BEN)]);
+	await new Promise((ok) => setTimeout(ok, 20));
 	assert.equal(chain.reads, 3 * PLANETS);
+});
+
+test('a slow or failed read of the owners never holds up an answer', async () => {
+	let clock = 0;
+	const chain = fakeChain([ADA]);
+	const planets = createPlanets({ chain, now: () => clock });
+	planets.warm();
+	assert.deepEqual(await planets.of(ADA), [1]);
+	assert.equal(chain.reads, PLANETS);
+	// The node stops answering: the last owners still answer, straight away.
+	let release;
+	chain.planetOwner = () => new Promise((ok, no) => (release = no));
+	clock += OWNERS_MS;
+	assert.deepEqual(await planets.of(ADA), [1]);
+	release(new Error('node down'));
+	await new Promise((ok) => setTimeout(ok, 20));
+	assert.deepEqual(await planets.of(ADA), [1]);
 });
 
 async function start(planets) {

@@ -657,6 +657,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
 		setInterval(bank.settleAll, SETTLE_MS).unref();
 	}
 	const planets = process.env.BOING_PLANETS ? createPlanets({ chain: planetsOnChain(client, process.env.BOING_PLANETS) }) : null;
+	planets?.warm();
 	let sale = null;
 	if (planets && chain) {
 		sale = createSale({
