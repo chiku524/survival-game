@@ -71,7 +71,7 @@ if ($Separate) {
         Set-LocalUser -Name $name -Password $secure -PasswordNeverExpires $true
     } else {
         New-LocalUser -Name $name -Password $secure -PasswordNeverExpires -UserMayNotChangePassword `
-            -Description "Runs the Hollowmere main server, and nothing else" | Out-Null
+            -Description "Runs the Hollowmere main server only" | Out-Null
     }
     # Only the server's folder: the account and the system own it, and this
     # account keeps the right to look in and change settings.
