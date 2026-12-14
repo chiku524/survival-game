@@ -57,6 +57,10 @@ p { margin: 0 0 1em; }
 .nav-inner { display: flex; align-items: center; gap: 24px; height: 64px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-family: var(--display); font-weight: 600; font-size: 1.15rem; }
 .brand:hover { color: var(--text); }
+.brand small { font-family: var(--sans); font-weight: 500; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); margin-left: 6px; }
+@media (max-width: 520px) { .brand small { display: none; } }
+.wordmark { font-family: var(--display); font-weight: 800; font-size: clamp(1.5rem, 3vw, 2.1rem); letter-spacing: .02em; margin: 0 0 .35em; color: var(--text); }
+.wordmark span { display: block; font-weight: 600; font-size: .5em; letter-spacing: .22em; text-transform: uppercase; color: var(--gold); margin-top: .2em; }
 .nav nav { margin-left: auto; }
 .nav-links { display: flex; gap: 22px; list-style: none; margin: 0; padding: 0; }
 .nav-links a { color: var(--muted); text-decoration: none; font-size: .95rem; font-weight: 500; }

@@ -800,11 +800,17 @@ func _build_menu() -> void:
 	card.add_child(box)
 
 	var title := Label.new()
-	title.text = "Survival Game"
+	title.text = "Hollowmere"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 44)
 	title.add_theme_color_override("font_color", Color.WHITE)
 	box.add_child(title)
+	var subtitle := Label.new()
+	subtitle.text = "Embers & Moons"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size", 20)
+	subtitle.add_theme_color_override("font_color", Color(1.0, 0.78, 0.52))
+	box.add_child(subtitle)
 	var blurb := Ui.hint(box, "Gather, explore, and survive. Alone or with friends.")
 	blurb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	blurb.add_theme_font_size_override("font_size", 15)

@@ -147,7 +147,8 @@ func _linux(latest: String) -> bool:
 
 
 func _macos(latest: String) -> bool:
-	# The game is .../Survival Game.app/Contents/MacOS/Survival Game.
+	# The game is .../<name>.app/Contents/MacOS/<name>. An update keeps the
+	# bundle's folder name, so installs from before the rename stay put.
 	var app: String = OS.get_executable_path().get_base_dir().get_base_dir().get_base_dir()
 	if not app.ends_with(".app"):
 		return _failed("This game is not in an app bundle.")
@@ -322,7 +323,7 @@ func _show(text: String) -> void:
 		back.color = Color(0.05, 0.07, 0.07)
 		back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		layer.add_child(back)
-		window = Ui.window(layer, "Survival Game")
+		window = Ui.window(layer, "Hollowmere")
 		window.get_meta("root").visible = true
 		line = Ui.hint(window, "", 420.0)
 		Ui.hint(window, "Version %s" % current())
