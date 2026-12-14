@@ -81,7 +81,9 @@ if ($Separate) {
     }
     # Only the server's folder: the account and the system own it, and this
     # account keeps the right to look in and change settings.
-    icacls $Folder /T /C /Q /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "$($name):(OI)(CI)M" "$($env:USERNAME):(OI)(CI)M" | Out-Null
+    # Set on the folder alone, then everything in it inherits from it.
+    icacls $Folder /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "$($name):(OI)(CI)M" "$($env:USERNAME):(OI)(CI)M" | Out-Null
+    icacls "$Folder\*" /reset /T /C /Q 2>&1 | Out-Null
     $account = @{ User = "$env:COMPUTERNAME\$name"; Password = $password }
 }
 # No time limit, start again if it fails, and keep running on battery.
