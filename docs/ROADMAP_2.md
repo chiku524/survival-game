@@ -1100,8 +1100,7 @@ Still the largest gap, and still not something code can close.
    *Recommended:* keep the world in code through 2.2, and decide again before 2.3 adds many new animals. A crowd of players makes plain shapes more noticeable, not less.
 3. **How much the game explains.** Leave things to be found out, or guide the player?
    *Recommended:* guide the first hour (the guide exists; extend it as features land) and leave the rest to be found.
-4. **What it is called.** "Survival Game" is a placeholder, and the start menu shows it.
-   *Recommended:* pick a name before the list of worlds in 2.2 shows it to strangers.
+4. **What it is called.** *Decided:* **Hollowmere: Embers & Moons** ("Hollowmere" for short). Show the subtitle beside the name in prominent places, since a Steam RPG is called HOLLOW MIRE. A lava region to go with "Embers" is an idea for later.
 5. **Where worlds run.** A world that is always on needs a machine that is always on.
    *Recommended:* run the first shared world on a rented server once 2.2 passes its test, and keep hosting from a home PC for small groups.
 

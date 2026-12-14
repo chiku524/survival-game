@@ -1,6 +1,6 @@
-# Survival Game
+# Hollowmere: Embers & Moons
 
-A desktop open-world survival game with a mythical, glowing look: gather, craft, build a home, and stay alive among animals that hunt you. Players work together; the danger comes from the world.
+**Hollowmere** is a desktop open-world survival game with a mythical, glowing look: gather, craft, build a home, and stay alive among animals that hunt you. Players work together; the danger comes from the world.
 
 ![A player-built house with a campfire](docs/house.png)
 
@@ -617,14 +617,16 @@ On Windows the game draws with Direct3D 12. With Vulkan, on the PC it is made on
 
 ### The desktop app
 
-Players do not need Godot. `.github/workflows/release.yml` exports the game on GitHub and packs it four ways:
+Players do not need Godot.
+
+**About the name.** The game was called "Survival Game" until it was named Hollowmere: Embers & Moons. Players see the new name; a few things behind the scenes keep the old one on purpose, so that existing installs keep updating and keep their saves: the download file names (`SurvivalGame-...`, which the updater asks for), `SurvivalGame.exe`, the save folder (`Survival Game`, set by `config/custom_user_dir_name` in `project.godot`), the installer's registry keys, the macOS bundle id, the LAN and server-list tag `survival-game`, the repository, and the website's address. An installed copy from before the rename is updated in place and its Start and desktop shortcuts are swapped for ones named Hollowmere. The BOING sidecar still says "Survival Game" unless `BOING_GAME_NAME` is set (see `tools/boing-sidecar/README.md`), because collections already deployed and planets already minted carry that name. `.github/workflows/release.yml` exports the game on GitHub and packs it four ways:
 
 | File | For |
 |---|---|
 | `SurvivalGame-Windows-Setup.exe` | Windows: installs for this user (no administrator rights), adds the game to Start and, if chosen, the desktop, and can be removed from Settings, Apps |
 | `SurvivalGame-Windows.zip` | Windows without installing: unzip and run `SurvivalGame.exe` |
 | `SurvivalGame-Linux.tar.gz` | Linux (x86-64): unpack and run `SurvivalGame.x86_64` |
-| `SurvivalGame-macOS.zip` | macOS 11 or later, Intel and Apple Silicon: unzip and open `Survival Game.app` |
+| `SurvivalGame-macOS.zip` | macOS 11 or later, Intel and Apple Silicon: unzip and open `Hollowmere.app` |
 
 Every pull request and push to main builds them; they are under "Artifacts" on the run in the Actions tab. To make a release, push a tag (`git tag v0.2.0` then `git push origin v0.2.0`), or on GitHub open Releases, "Draft a new release", type a new tag such as `v0.2.0`, and publish it; the files are added to it a few minutes later. The release is named after the tag, which also sets the version the game and installer report. A tag with a dash, such as `v0.2.0-beta`, makes a pre-release.
 
