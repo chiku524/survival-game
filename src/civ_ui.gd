@@ -626,7 +626,7 @@ class MapView extends Control:
 		var me: Vector3 = ui.player.global_position
 		var realm: int = ui.player.terrain.realm_at(me.x, me.z)
 		if realm > 0:
-			_label(Vector2(16.0, 28.0), "You are on %s, far from the island. This map is of the island" % Realms.NAME[realm], Color.WHITE)
+			_label(Vector2(16.0, 28.0), "You are on %s, far from the island. This map is of the island" % Realms.name_of(realm), Color.WHITE)
 			return
 		var here: Vector2 = spot(me.x, me.z)
 		var yaw: float = ui.player.rotation.y

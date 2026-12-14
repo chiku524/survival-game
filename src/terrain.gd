@@ -42,6 +42,9 @@ const GRASS_DRY := [Color.WHITE, Color(0.55, 0.52, 0.3), Color(0.36, 0.38, 0.2),
 ## each, after the island's.
 const MOON_FIRST_PIECE := PIECES * PIECES
 const PIECES_ON_MOON := Realms.PIECES * Realms.PIECES
+## Then the mini planets', PIECES_ON_PLANET to each, after the moons'.
+const PLANET_FIRST_PIECE := MOON_FIRST_PIECE + Realms.COUNT * PIECES_ON_MOON
+const PIECES_ON_PLANET := Realms.PLANET_PIECES * Realms.PLANET_PIECES
 
 var water_level := 0.0
 var noise := FastNoiseLite.new()
@@ -63,6 +66,9 @@ var grass_mat: ShaderMaterial
 var tidy_timer := 0.0
 ## The north-west piece of each moon, by realm.
 var moon_corner: Array[Vector2i] = [Vector2i.ZERO]
+## Mini planets whose far sheet and sea have been made, by realm. Each is
+## made the first time this game's player is on it, not before.
+var planets_built := {}
 
 
 func _init() -> void:
@@ -94,7 +100,8 @@ func play_radius() -> float:
 	return SIZE * 0.5 - 6.0
 
 
-## Which realm a place is in: 0 for the island, 1 to 3 for a moon.
+## Which realm a place is in: 0 for the island, 1 to 3 for a moon, or a
+## mini planet's (see realms.gd).
 func realm_at(x: float, z: float) -> int:
 	return Realms.realm_at(x, z)
 
@@ -102,8 +109,8 @@ func realm_at(x: float, z: float) -> int:
 ## A place moved in, if need be, to within the land of the realm it is in.
 func keep_inside(at: Vector3) -> Vector3:
 	var r: int = realm_at(at.x, at.z)
-	var middle: Vector2 = Realms.CENTER[r]
-	var limit: float = play_radius() if r == 0 else Realms.RADIUS - 6.0
+	var middle: Vector2 = Realms.center(r)
+	var limit: float = play_radius() if r == 0 else Realms.radius(r) - 6.0
 	var flat: Vector2 = Vector2(at.x, at.z) - middle
 	if flat.length() <= limit:
 		return at
@@ -131,8 +138,19 @@ func region_at(x: float, z: float) -> int:
 	return int(region_value(x, z))
 
 
+## What a place is called: its region's name, or a mini planet's own.
+func place_name(x: float, z: float) -> String:
+	var r: int = realm_at(x, z)
+	if Realms.is_planet(r):
+		return Realms.name_of(r)
+	return REGION_NAME[maxi(region_at(x, z), 1)]
+
+
 func height_at(x: float, z: float) -> float:
 	var r: int = realm_at(x, z)
+	if Realms.is_planet(r):
+		var c: Vector2 = Realms.center(r)
+		return _moon_height(Realms.look(r), x - c.x, z - c.y, Realms.PLANET_RADIUS, Realms.planet_of(r))
 	if r > 0:
 		return _moon_height(r, x - Realms.CENTER[r].x, z - Realms.CENTER[r].y)
 	# The land gets hillier region by region.
@@ -145,12 +163,16 @@ func height_at(x: float, z: float) -> float:
 
 
 ## The lie of a moon's land, from its own middle. Each is drawn from the
-## same noise as the island, far from where the island draws it.
-func _moon_height(r: int, lx: float, lz: float) -> float:
-	var d: float = Vector2(lx, lz).length() / Realms.RADIUS
+## same noise as the island, far from where the island draws it. A mini
+## planet is shaped as the moon it looks like, smaller (`reach` across),
+## and drawn from a place in the noise of its own (`planet`, its number).
+func _moon_height(r: int, lx: float, lz: float, reach: float = Realms.RADIUS, planet: int = 0) -> float:
+	var d: float = Vector2(lx, lz).length() / reach
 	var edge: float = clampf((d - 0.72) / 0.28, 0.0, 1.0)
-	var sx: float = lx + r * 3001.0
-	var sz: float = lz - r * 1777.0
+	# Features sized for a moon are shrunk to fit a planet.
+	var small: float = reach / Realms.RADIUS
+	var sx: float = lx + r * 3001.0 + planet * 1543.0
+	var sz: float = lz - r * 1777.0 + planet * 911.0
 	var n: float = noise.get_noise_2d(sx, sz)
 	var fine: float = detail.get_noise_2d(sx, sz)
 	var h := 0.0
@@ -159,8 +181,8 @@ func _moon_height(r: int, lx: float, lz: float) -> float:
 			# Sharp ridges of ash, and a great burnt cone with a crater.
 			var ridge: float = 1.0 - absf(noise.get_noise_2d(sx * 1.7 + 50.0, sz * 1.7))
 			h = 2.4 + n * 5.0 + ridge * ridge * ridge * 9.0 + fine * 1.3
-			var cone: float = maxf(1.0 - Vector2(lx + 70.0, lz + 50.0).length() / 140.0, 0.0)
-			h += cone * cone * 30.0 - smoothstep(0.86, 1.0, cone) * 12.0
+			var cone: float = maxf(1.0 - Vector2(lx + 70.0 * small, lz + 50.0 * small).length() / (140.0 * small), 0.0)
+			h += cone * cone * 30.0 * sqrt(small) - smoothstep(0.86, 1.0, cone) * 12.0 * sqrt(small)
 		2:
 			# Low and soft, with still pools in the hollows.
 			h = 2.3 + n * 5.5 + fine * 0.7
@@ -221,21 +243,36 @@ func piece_number(cell: Vector2i) -> int:
 		var at: Vector2i = cell - moon_corner[r]
 		if at.x >= 0 and at.y >= 0 and at.x < Realms.PIECES and at.y < Realms.PIECES:
 			return MOON_FIRST_PIECE + (r - 1) * PIECES_ON_MOON + at.y * Realms.PIECES + at.x
+	var n: int = Realms.planet_at(cell.x * PIECE - SIZE * 0.5 + PIECE * 0.5, cell.y * PIECE - SIZE * 0.5 + PIECE * 0.5)
+	if n > 0:
+		var on: Vector2i = cell - planet_corner(n)
+		if on.x >= 0 and on.y >= 0 and on.x < Realms.PLANET_PIECES and on.y < Realms.PLANET_PIECES:
+			return PLANET_FIRST_PIECE + (n - 1) * PIECES_ON_PLANET + on.y * Realms.PLANET_PIECES + on.x
 	return -1
+
+
+## The north-west piece of mini planet `n`.
+func planet_corner(n: int) -> Vector2i:
+	var c: Vector2 = Realms.center(Realms.realm_of_planet(n))
+	return Vector2i(floori((c.x - Realms.PLANET_RADIUS + SIZE * 0.5) / PIECE), floori((c.y - Realms.PLANET_RADIUS + SIZE * 0.5) / PIECE))
 
 
 ## Where a piece is, from its number: the other way from piece_number.
 func piece_cell(piece: int) -> Vector2i:
 	if piece < MOON_FIRST_PIECE:
 		return Vector2i(piece % PIECES, piece / PIECES)
+	if piece >= PLANET_FIRST_PIECE:
+		var p: int = piece - PLANET_FIRST_PIECE
+		var on: int = p % PIECES_ON_PLANET
+		return planet_corner(p / PIECES_ON_PLANET + 1) + Vector2i(on % Realms.PLANET_PIECES, on / Realms.PLANET_PIECES)
 	var n: int = piece - MOON_FIRST_PIECE
 	var at: int = n % PIECES_ON_MOON
 	return moon_corner[n / PIECES_ON_MOON + 1] + Vector2i(at % Realms.PIECES, at / Realms.PIECES)
 
 
-## How many pieces there are in all, the moons' included.
+## How many pieces there are in all, the moons' and planets' included.
 func all_pieces() -> int:
-	return MOON_FIRST_PIECE + Realms.COUNT * PIECES_ON_MOON
+	return PLANET_FIRST_PIECE + Realms.PLANETS * PIECES_ON_PLANET
 
 
 ## The north-west corner of a piece.
@@ -382,20 +419,29 @@ func _build_water(r: int) -> void:
 		mat = mat.duplicate()
 	mat.set_shader_parameter("normal_a", Mat.normal_texture(1))
 	mat.set_shader_parameter("normal_b", Mat.normal_texture(2))
-	var shallow: Color = Realms.SEA_SHALLOW[r]
-	var deep: Color = Realms.SEA_DEEP[r]
+	var shallow: Color = Realms.SEA_SHALLOW[Realms.look(r)]
+	var deep: Color = Realms.SEA_DEEP[Realms.look(r)]
 	mat.set_shader_parameter("shallow_color", Vector3(shallow.r, shallow.g, shallow.b))
 	mat.set_shader_parameter("deep_color", Vector3(deep.r, deep.g, deep.b))
-	mat.set_shader_parameter("fire", Realms.SEA_FIRE[r])
+	mat.set_shader_parameter("fire", Realms.SEA_FIRE[Realms.look(r)])
 	var plane := PlaneMesh.new()
 	# The island's sea reaches out to where the moons' begin, and no further.
-	plane.size = Vector2(SIZE * 3.6, SIZE * 3.6) if r == 0 else Vector2(3000.0, 3000.0)
+	plane.size = Vector2(SIZE * 3.6, SIZE * 3.6) if r == 0 else (Vector2(Realms.PLANET_SPACING, Realms.PLANET_SPACING) if Realms.is_planet(r) else Vector2(3000.0, 3000.0))
 	var water := MeshInstance3D.new()
 	water.mesh = plane
 	water.material_override = mat
-	water.position = Vector3(Realms.CENTER[r].x, water_level, Realms.CENTER[r].y)
+	water.position = Vector3(Realms.center(r).x, water_level, Realms.center(r).y)
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
+
+
+## A mini planet's far sheet and sea, the first time they are wanted.
+func _build_planet(r: int) -> void:
+	if not Realms.is_planet(r) or planets_built.has(r) or soil == null:
+		return
+	planets_built[r] = true
+	_build_far(Realms.center(r), Realms.PLANET_RADIUS, FAR_STEP * 0.4)
+	_build_water(r)
 
 
 ## Ground and grass are made as the player comes near and dropped when they
@@ -404,6 +450,7 @@ func _process(delta: float) -> void:
 	if soil == null or follow == null:
 		return
 	var middle: Vector2i = piece_at(follow.global_position.x, follow.global_position.z)
+	_build_planet(realm_at(follow.global_position.x, follow.global_position.z))
 	var next := Vector2i.ZERO
 	var next_d: int = 1 << 30
 	for dz in range(-GROUND_REACH, GROUND_REACH + 1):
@@ -461,7 +508,7 @@ func _build_grass_cell(cell: Vector2i) -> MultiMeshInstance3D:
 	var realm: int = realm_at(origin.x, origin.z)
 	if realm == 0 and (absf(origin.x) > SIZE * 0.5 or absf(origin.z) > SIZE * 0.5):
 		return null
-	if realm > 0 and Vector2(origin.x, origin.z).distance_to(Realms.CENTER[realm]) > Realms.RADIUS + GRASS_CELL:
+	if realm > 0 and Vector2(origin.x, origin.z).distance_to(Realms.center(realm)) > Realms.radius(realm) + GRASS_CELL:
 		return null
 	var rng := RandomNumberGenerator.new()
 	rng.seed = (cell.x * 73856093) ^ (cell.y * 19349663) ^ 99
@@ -478,7 +525,7 @@ func _build_grass_cell(cell: Vector2i) -> MultiMeshInstance3D:
 		var density: float = smoothstep(1.2, 2.2, h) * (1.0 - smoothstep(8.5, 11.0, h))
 		if region == REGIONS:
 			density *= 0.35
-		density *= Realms.GRASS_SHARE[realm]
+		density *= Realms.GRASS_SHARE[Realms.look(realm)]
 		if rng.randf() > density:
 			continue
 		var s: float = rng.randf_range(0.7, 1.5)

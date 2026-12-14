@@ -27,6 +27,20 @@ Checks added and passing:
 
 ## Since the last pass
 
+- **Mini planets** (`src/realms.gd`, `src/voyage.gd`, `src/boing.gd`,
+  `src/terrain.gd`, `src/field.gd`, `src/saving.gd`, `src/world.gd`,
+  `tools/boing-sidecar/planets.mjs`, `deploy-planets.mjs`,
+  `mint-planets.mjs`). 256 planets in a grid far to the south, realms 4
+  to 259, each worked out from its number: rarity, look (one of the
+  moons'), name, land, tier, specials, yield and regrowth. Pieces and
+  saved areas run on past the moons' (`skiff` now counts 8432 pieces).
+  A planet's area is only queued for saving once something is in it. The
+  far sheet, sea and waystone of a planet are made the first time the
+  player is on it. A skiff flies to a planet only for whoever holds its
+  NFT, read through the sidecar's new `GET /api/planets/ADDRESS`. New
+  test: `planets`. Sidecar tests: `planets.test.mjs`. Not yet tried on
+  a real chain from the game.
+
 - **Three moons and the star skiff** (`src/realms.gd`, `src/voyage.gd`,
   `src/waystone.gd`, `src/terrain.gd`, `src/world.gd`, `src/structure.gd`,
   shaders). The Ember, Glimmer and Rime moons lie 6 km out from the

@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mint a mini planet: Survival Game</title>
+  <meta name="description" content="Own a mini planet in Survival Game: a world of your own to gather and craft on, reached by star skiff. 256 planets, five rarities, minted on BOING.">
+  <meta name="theme-color" content="#14170f">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Mint a mini planet: Survival Game">
+  <meta property="og:description" content="256 mini planets, five rarities. Own one and it's yours alone to fly to in game.">
+  <meta property="og:image" content="https://survival-game-ten-kappa.vercel.app/img/planet-rime-1600.webp">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav" id="top">
+    <div class="wrap nav-inner">
+      <a class="brand" href="index.html" aria-label="Survival Game home">
+        <img src="favicon.svg" alt="" width="28" height="28">
+        <span>Survival Game</span>
+      </a>
+      <nav aria-label="Sections">
+        <ul class="nav-links">
+          <li><a href="#how">How it works</a></li>
+          <li><a href="#rarities">Rarities</a></li>
+          <li><a href="#faq">FAQ</a></li>
+          <li><a href="index.html">The game</a></li>
+        </ul>
+      </nav>
+      <a class="btn btn-small" href="#mint">Mint</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero hero-mint">
+      <picture class="hero-bg">
+        <source media="(max-width: 800px)" srcset="img/planet-rime-800.webp">
+        <img src="img/planet-rime-1600.webp" alt="The waystone of Thalane, a Legendary rime planet, under curtains of green light" fetchpriority="high">
+      </picture>
+      <div class="wrap hero-content">
+        <p class="pill"><span class="dot" aria-hidden="true"></span> On the BOING testnet</p>
+        <h1>A world<br>of your <em>own.</em></h1>
+        <p class="lede">256 mini planets lie beyond the moons. Each belongs to whoever holds its NFT, and only they can fly there. It's a private place to gather, farm and craft, and the rarer the planet, the richer it is.</p>
+
+        <div class="mint-box" id="mint" data-mint>
+          <div class="mint-figures">
+            <div><span class="mint-label">Price</span><strong data-price>…</strong></div>
+            <div><span class="mint-label">Left</span><strong data-left>…</strong></div>
+          </div>
+          <button class="btn mint-btn" type="button" data-buy disabled>Connect Boing Express</button>
+          <p class="mint-said" data-said role="status" aria-live="polite">Reading the sale…</p>
+          <div class="mint-result" data-result hidden>
+            <p class="mint-label">You minted</p>
+            <h2 data-planet-name></h2>
+            <p class="mint-rarity" data-planet-rarity></p>
+            <p class="fine" data-planet-help></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="how">
+      <div class="wrap">
+        <p class="eyebrow">How it works</p>
+        <h2>Pay, reveal, fly</h2>
+        <ol class="steps">
+          <li>
+            <h3>Pay with Boing Express</h3>
+            <p>Connect the Boing Express extension, or the web wallet in a popup, and send the price to the game's treasury. One payment gets one planet.</p>
+          </li>
+          <li>
+            <h3>Your planet is revealed</h3>
+            <p>When the payment lands, a planet nobody holds yet is drawn at random and minted to the wallet that paid. You see its name, rarity and look here a few seconds later.</p>
+          </li>
+          <li>
+            <h3>Fly there in game</h3>
+            <p>Link that wallet at any town's bank in the game. Then <strong>Your planet</strong> shows up in your star skiff's list. The trip costs one starfuel, and your party can come with you.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="rarities">
+      <div class="wrap">
+        <p class="eyebrow">Five rarities</p>
+        <h2>The rarer the planet, the richer the ground</h2>
+        <p class="section-lede">Each planet looks like one of the three moons: ember, glimmer or rime. Its rarity, look and name come from its number, are recorded in its NFT's metadata, and can be checked on the chain.</p>
+        <div class="rarity-table" role="table" aria-label="Rarities">
+          <div class="rarity-row rarity-head" role="row"><span role="columnheader">Rarity</span><span role="columnheader">Planets</span><span role="columnheader">Best trees and ore</span><span role="columnheader">Yield</span><span role="columnheader">Grows back</span><span role="columnheader">Found there</span></div>
+          <div class="rarity-row" role="row" style="--r: #d1d6db"><span role="cell"><b>Common</b></span><span role="cell">111</span><span role="cell">Tier 3</span><span role="cell">×1</span><span role="cell">As on the island</span><span role="cell">Its moon's mineral now and then, flint, coal, salt</span></div>
+          <div class="rarity-row" role="row" style="--r: #73e673"><span role="cell"><b>Uncommon</b></span><span role="cell">79</span><span role="cell">Tier 4</span><span role="cell">×1.25</span><span role="cell">20% sooner</span><span role="cell">More of its moon's mineral</span></div>
+          <div class="rarity-row" role="row" style="--r: #66b3ff"><span role="cell"><b>Rare</b></span><span role="cell">41</span><span role="cell">Tier 5</span><span role="cell">×1.5</span><span role="cell">40% sooner</span><span role="cell">Mostly its moon's mineral, and Starheart</span></div>
+          <div class="rarity-row" role="row" style="--r: #cc80ff"><span role="cell"><b>Epic</b></span><span role="cell">19</span><span role="cell">Tier 5, mostly</span><span role="cell">×2</span><span role="cell">55% sooner</span><span role="cell">Every moon's minerals and plants, more Starheart</span></div>
+          <div class="rarity-row" role="row" style="--r: #ffbf40"><span role="cell"><b>Legendary</b></span><span role="cell">6</span><span role="cell">Tier 5, nearly all</span><span role="cell">×3</span><span role="cell">70% sooner</span><span role="cell">Every moon's minerals and plants, the most Starheart</span></div>
+        </div>
+        <p class="fine">Starheart is found only on Rare, Epic and Legendary planets. At a furnace, one Starheart and one coal make five starfuel.</p>
+        <div class="trio">
+          <figure><img src="img/planet-ember-800.webp" alt="An Epic ember planet: black ash split by veins of fire" loading="lazy" width="800" height="450"><figcaption>Luux, an Epic ember world</figcaption></figure>
+          <figure><img src="img/planet-glimmer-800.webp" alt="A Rare glimmer planet: violet woods, glowing mushrooms and still pools" loading="lazy" width="800" height="450"><figcaption>Ulvos, a Rare glimmer world</figcaption></figure>
+          <figure><img src="img/planet-day-800.webp" alt="A Legendary rime planet's waystone in the snow by day" loading="lazy" width="800" height="450"><figcaption>Thalane, a Legendary rime world</figcaption></figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="wrap narrow">
+        <p class="eyebrow">FAQ</p>
+        <h2>Questions</h2>
+        <details>
+          <summary>Is this real money?</summary>
+          <p>Not yet. The sale runs on the BOING testnet, where BOING has no real value. You can get testnet BOING from the faucet on boing.network.</p>
+        </details>
+        <details>
+          <summary>Can I choose which planet I get?</summary>
+          <p>No. Each mint draws a planet nobody holds yet, at random, so its rarity is a surprise. Every planet's rarity is fixed by its number and can't change after it's minted.</p>
+        </details>
+        <details>
+          <summary>What do I need to play on my planet?</summary>
+          <p>The game, a star skiff (built in game at Building level 10), and starfuel. Link the wallet that holds the planet at any bank in the game, or mint to your game wallet's address after importing its key into Boing Express.</p>
+        </details>
+        <details>
+          <summary>Can I sell or give my planet away?</summary>
+          <p>Yes. It's an NFT like any other on BOING. Whoever holds it can fly there, and the game sees the change within a minute. What you built there stays yours.</p>
+        </details>
+        <details>
+          <summary>Can other players visit?</summary>
+          <p>Only those in your party, when they're standing by your skiff as you take off. Nobody can reach a planet on their own.</p>
+        </details>
+        <details>
+          <summary>What if the planets sell out while I'm paying?</summary>
+          <p>If every planet is gone by the time your payment lands, the payment is sent back to the wallet it came from.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <div class="brand">
+        <img src="favicon.svg" alt="" width="24" height="24">
+        <span>Survival Game</span>
+      </div>
+      <p>Planets are NFTs on the <a href="https://boing.network/" rel="noopener">BOING network</a>.</p>
+      <p><a href="index.html">Back to the game</a></p>
+    </div>
+  </footer>
+
+  <script type="module" src="mint.js"></script>
+</body>
+</html>

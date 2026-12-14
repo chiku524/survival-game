@@ -73,7 +73,8 @@ func name_part(lower: String) -> String:
 	return "names-%03d" % (lower.hash() % NAME_PARTS)
 
 
-## Each moon is one area of its own, after the island's.
+## Each moon is one area of its own, after the island's, and so is each
+## mini planet, after the moons'.
 func area_of(x: float, z: float) -> int:
 	var realm: int = world.terrain.realm_at(x, z)
 	if realm > 0:
@@ -86,6 +87,8 @@ func area_of(x: float, z: float) -> int:
 func area_of_id(id: int) -> int:
 	var piece: int = id / world.field.SLOTS
 	var side: int = world.terrain.PIECES
+	if piece >= world.terrain.PLANET_FIRST_PIECE:
+		return _island_areas() + Realms.COUNT + (piece - world.terrain.PLANET_FIRST_PIECE) / world.terrain.PIECES_ON_PLANET
 	if piece >= world.terrain.MOON_FIRST_PIECE:
 		return _island_areas() + (piece - world.terrain.MOON_FIRST_PIECE) / world.terrain.PIECES_ON_MOON
 	return (piece % side) / AREA + (piece / side) / AREA * (side / AREA)
@@ -97,7 +100,7 @@ func _island_areas() -> int:
 
 
 func areas() -> int:
-	return _island_areas() + Realms.COUNT
+	return _island_areas() + Realms.COUNT + Realms.PLANETS
 
 
 ## A character the world has just made.
@@ -173,9 +176,13 @@ func _begin_round() -> void:
 	for lower in world.accounts.data:
 		names[name_part(lower)] = true
 	queue.append_array(names.keys())
+	# A mini planet's area is looked at only if something is there, or was
+	# when it was last written: most are never visited.
+	var first_planet: int = _island_areas() + Realms.COUNT
 	for area in areas():
-		queue.append("built-%02d" % area)
-		queue.append("grown-%02d" % area)
+		for part in ["built-%02d" % area, "grown-%02d" % area]:
+			if area < first_planet or built_now.has(area) or grown_now.has(area) or seen.has(part):
+				queue.append(part)
 
 
 func _grown(id: int) -> void:

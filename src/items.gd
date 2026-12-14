@@ -134,6 +134,8 @@ const ITEMS := {
 	"Rimeberry": {"tier": 5, "food": 10.0, "water": 18.0, "weight": 0.1, "value": 50},
 	"Starfuel": {"tier": 5, "weight": 0.5, "value": 60},
 	"Aurorite Sword": {"tier": 5, "tool": "sword", "damage": 124.0, "reach": 3.5},
+	# Found only on the rarest mini planets (see realms.gd).
+	"Starheart": {"tier": 5, "weight": 0.3, "value": 160},
 }
 ## Fighting with nothing in hand.
 const FISTS := Balance.FISTS
@@ -204,8 +206,9 @@ static func _recipes() -> Array:
 	list.append({"item": "Horn Shield", "cost": {"Great Horn": 1, "Ironwood": 6, "Leather": 3}, "once": true, "tier": 4, "station": "", "info": "A raised guard stops 91% of a blow. Made from the horn of Grey Horn"})
 	list.append({"item": "Fang Spear", "cost": {"Pale Fang": 1, "Elderwood": 3, "Star Bar": 1}, "once": true, "tier": 5, "station": "workbench", "info": "Hits for 110 at long reach; Q throws it. Made from the fang of the Pale Hunter"})
 	# For the star skiff, and from the moons it reaches.
-	list.append({"item": "Starfuel", "cost": {"Star Ore": 1, "Coal": 2}, "once": false, "makes": 2, "tier": 5, "station": "furnace", "info": "Makes two. A star skiff burns it to fly to the moons: 2 to the Ember Moon, 3 to the Glimmer Moon, 4 to the Rime Moon. The way home costs none"})
+	list.append({"item": "Starfuel", "cost": {"Star Ore": 1, "Coal": 2}, "once": false, "makes": 2, "tier": 5, "station": "furnace", "info": "Makes two. A star skiff burns it to fly to the moons: 2 to the Ember Moon, 3 to the Glimmer Moon, 4 to the Rime Moon, 1 to a mini planet of your own. The way home costs none"})
 	list.append({"item": "Starfuel", "cost": {"Emberglass": 1, "Cinderbloom": 2}, "once": false, "makes": 3, "tier": 4, "station": "furnace", "info": "Makes three, from what is found on the Ember Moon, so a skiff can be fuelled away from home"})
+	list.append({"item": "Starfuel", "cost": {"Starheart": 1, "Coal": 1}, "once": false, "makes": 5, "tier": 5, "station": "furnace", "info": "Makes five, from a heart of a fallen star. Starheart is found only on Rare, Epic and Legendary mini planets"})
 	list.append({"item": "Aurorite Sword", "cost": {"Aurorite": 6, "Star Bar": 2, "Leather": 1}, "once": true, "tier": 5, "station": "workbench", "info": "Hits for 124, harder than any blade of the island. Aurorite is found only on the Rime Moon"})
 	return list
 

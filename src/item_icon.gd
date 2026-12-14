@@ -96,6 +96,8 @@ static func look(item: String) -> Array:
 			return ["rock", Color(0.6, 0.42, 0.9), Color(1.0, 0.85, 1.0)]
 		"Aurorite":
 			return ["rock", Color(0.2, 0.62, 0.45), Color(0.6, 1.0, 0.8)]
+		"Starheart":
+			return ["rock", Color(0.95, 0.7, 0.3), Color(1.0, 0.96, 0.75)]
 		"Starfuel":
 			return ["jar", Color(1.0, 0.82, 0.4), Color(0.4, 0.42, 0.6)]
 		"Cinderbloom":

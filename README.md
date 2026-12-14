@@ -391,6 +391,31 @@ Over half of each moon's bushes and plain rocks are its own kind, and its trees 
 | --- | --- | --- |
 | ![The Ember Moon](docs/ember-moon.png) | ![The Glimmer Moon](docs/glimmer-moon.png) | ![The Rime Moon](docs/rime-moon.png) |
 
+### Mini planets
+
+![Thalane, a Legendary rime world, at night](docs/planet-night.png)
+
+Beyond the moons lie 256 mini planets, each about 320 metres across, and each belongs to whoever holds its NFT. The planets are this world's own collection on BOING (see "BOING wallets"). Planet No. 7 is the NFT whose token id is 7. Whoever holds it, in their game wallet or in a wallet they linked at the bank, can fly a star skiff there. Nobody else can.
+
+- **Getting there:** the skiff's list shows **Your planet** for each one you hold. A trip there burns 1 starfuel and needs no fitting. Your party comes with you as it does to a moon. The way home is free, and the planet's waystone takes you home as a moon's does. What you hold is read from BOING at most once a minute, so a planet bought or sold shows up in the skiff's list within a minute.
+- **Rarity:** each planet has a rarity, and a rarer planet is richer. Each planet also looks like one of the three moons (ember, glimmer or rime) and has a name of its own. All of this comes from the planet's number alone, so it is the same in every game and anyone can check it on the chain. `node mint-planets.mjs --list` in `tools/boing-sidecar` lists every planet.
+
+  | Rarity | Planets | Best trees and rocks | Yield per swing | Grows back | What its bushes and rocks give |
+  | --- | --- | --- | --- | --- | --- |
+  | Common | 111 | Tier 3 | ×1 | As on the island | Its moon's mineral and plant now and then, flint, coal, salt, mushrooms |
+  | Uncommon | 79 | Tier 4 | ×1.25 | 20% sooner | More of its moon's mineral |
+  | Rare | 41 | Tier 5 | ×1.5 | 40% sooner | Mostly its moon's mineral, and some **Starheart** |
+  | Epic | 19 | Tier 5, most of them | ×2 | 55% sooner | Every moon's minerals and plants, and more Starheart |
+  | Legendary | 6 | Tier 5, nearly all | ×3 | 70% sooner | Every moon's minerals and plants, and the most Starheart |
+
+- **Starheart** is found only on Rare, Epic and Legendary planets. At a furnace, 1 Starheart and 1 coal make 5 starfuel.
+- **Safe to farm:** no animals live on the planets. Building, chests, beds and campfires work there as they do on a moon, and what you build stays with the planet. If the NFT changes hands, the new holder can fly there, and anything you built there is still yours.
+- **Getting one:** planets are sold on the site's [mint page](site/mint.html). The buyer pays in BOING with Boing Express, and a planet nobody holds yet is drawn at random and minted to the wallet that paid, so its rarity is a surprise. Whoever runs the world can also give planets away. Nothing is sold in the game itself. See the sidecar's [README](tools/boing-sidecar/README.md#mini-planets).
+
+| Luux, an Epic ember world | Ulvos, a Rare glimmer world | Thalane by day |
+| --- | --- | --- |
+| ![Luux](docs/planet-ember.png) | ![Ulvos](docs/planet-glimmer.png) | ![Thalane by day](docs/planet-day.png) |
+
 ### Found in one region only
 
 ![Mushrooms in the Deepwood](docs/mushrooms.png)
@@ -805,6 +830,7 @@ The game coin can be a BOING token: a fixed supply, made once, all of it held by
 - **.boing names.** A civilization's leader can claim its name (small letters, digits and hyphens, from 3 to 32) as a .boing name at the bank for 300 coins. The world's scribe commits to it, registers it for a year once the commit is old enough (a minute or two), and hands it to the leader's own wallet or game wallet. The island's history says so. If it fails, the coins come back. Names are on the testnet only for now.
 - **Chronicles.** When a season ends, everything the island's history wrote down in it, with the civilizations as they stand, is published as a media blob kept on BOING for good, and the history says at which `boing://blob/...` address. A season in which nothing was written down has none. Media blobs are on the testnet only for now.
 - **Turning it on.** Charters and deeds need `BOING_ITEMS_NFT`; names and chronicles need only the treasury key, from which the sidecar works out its scribe and keeps it topped up with BOING.
+- **Mini planets.** `node deploy-planets.mjs` deploys the planets' collection and prints `BOING_PLANETS` for the sidecar. See "Mini planets" above.
 
 ### More worlds
 

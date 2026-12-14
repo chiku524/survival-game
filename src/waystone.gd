@@ -2,7 +2,8 @@ extends StaticBody3D
 ## The waystone of a moon: a ring of standing stones round a pillar with a
 ## crystal at its top, where star skiffs set down. Pressing E at the pillar
 ## carries a player home, to their bed or their town, and their skiff with
-## them, so that nobody is ever left on a moon with no way back.
+## them, so that nobody is ever left on a moon with no way back. Each mini
+## planet has one too, lit in the colour of the planet's rarity.
 
 const Mat := preload("res://src/materials.gd")
 const Realms := preload("res://src/realms.gd")
@@ -12,8 +13,8 @@ var realm := 1
 
 func setup(r: int) -> void:
 	realm = r
-	var glow: Color = Realms.GLOW[r]
-	var stone: Material = Mat.masonry(Color(0.36, 0.35, 0.37) if r != 3 else Color(0.62, 0.66, 0.7))
+	var glow: Color = Realms.RARITY_COLOR[Realms.planet_rarity(Realms.planet_of(r))] if Realms.is_planet(r) else Realms.GLOW[r]
+	var stone: Material = Mat.masonry(Color(0.36, 0.35, 0.37) if Realms.look(r) != 3 else Color(0.62, 0.66, 0.7))
 	# The round floor, with a ring of light set in it.
 	var dais := CylinderMesh.new()
 	dais.top_radius = 4.2
@@ -51,7 +52,7 @@ func setup(r: int) -> void:
 	lamp.omni_range = 16.0
 	add_child(lamp)
 	var label := Label3D.new()
-	label.text = "Waystone of %s" % Realms.NAME[r]
+	label.text = "Waystone of %s" % Realms.name_of(r)
 	label.position = Vector3(0.0, 5.0, 0.0)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.pixel_size = 0.006
@@ -67,4 +68,4 @@ func waystone_realm() -> int:
 
 
 func prompt_text() -> String:
-	return "Waystone of %s\n[E] Go home: to your bed, or your town, with your skiff" % Realms.NAME[realm]
+	return "Waystone of %s\n[E] Go home: to your bed, or your town, with your skiff" % Realms.name_of(realm)

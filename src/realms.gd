@@ -106,9 +106,9 @@ const FITTINGS := [
 const ABOARD := 9.0
 
 
-## Which realm a place is in: 0 for the island and the sea round it, or 1
-## to 3 for a moon. Everywhere out beyond the island's sea that is not a
-## moon counts as the island's.
+## Which realm a place is in: 0 for the island and the sea round it, 1 to
+## 3 for a moon, or a mini planet's (see "Mini planets" below). Everywhere
+## out beyond the island's sea that is neither counts as the island's.
 static func realm_at(x: float, z: float) -> int:
 	if absf(x) < 3000.0 and absf(z) < 3000.0:
 		return 0
@@ -116,12 +116,14 @@ static func realm_at(x: float, z: float) -> int:
 		var c: Vector2 = CENTER[r]
 		if absf(x - c.x) < 1200.0 and absf(z - c.y) < 1200.0:
 			return r
-	return 0
+	var n: int = planet_at(x, z)
+	return realm_of_planet(n) if n > 0 else 0
 
 
-## The region a realm's land is.
+## The region a realm's land is. A mini planet's is that of the moon it
+## looks like.
 static func region_of(realm: int) -> int:
-	return FIRST_REGION + realm - 1
+	return FIRST_REGION + look(realm) - 1
 
 
 ## The realm a region is in.
@@ -130,4 +132,186 @@ static func realm_of_region(region: int) -> int:
 
 
 static func centre3(realm: int) -> Vector3:
-	return Vector3(CENTER[realm].x, 0.0, CENTER[realm].y)
+	var c: Vector2 = center(realm)
+	return Vector3(c.x, 0.0, c.y)
+
+
+## The middle of a realm: the island's, a moon's, or a mini planet's.
+static func center(realm: int) -> Vector2:
+	if realm <= COUNT:
+		return CENTER[realm]
+	var n: int = planet_of(realm) - 1
+	return PLANET_ORIGIN + Vector2(n % PLANET_GRID, n / PLANET_GRID) * PLANET_SPACING
+
+
+## How far a moon's or a mini planet's land reaches from its middle.
+static func radius(realm: int) -> float:
+	return PLANET_RADIUS if is_planet(realm) else RADIUS
+
+
+## How many map pieces a moon or a mini planet is to a side.
+static func pieces(realm: int) -> int:
+	return PLANET_PIECES if is_planet(realm) else PIECES
+
+
+## Which moon a realm looks like (1 to 3): a moon is itself, and a mini
+## planet looks like one of the three (see planet_look). Everything that
+## goes by a moon's look (its sky, sea, grass, glow and cold) goes by this.
+static func look(realm: int) -> int:
+	return planet_look(planet_of(realm)) if is_planet(realm) else realm
+
+
+## What a realm is called, as "the Ember Moon" or "Velmere".
+static func name_of(realm: int) -> String:
+	return planet_name(planet_of(realm)) if is_planet(realm) else NAME[realm]
+
+
+static func title_of(realm: int) -> String:
+	return planet_name(planet_of(realm)) if is_planet(realm) else TITLE[realm]
+
+
+# --- Mini planets ---------------------------------------------------------------
+#
+# A mini planet belongs to whoever holds its NFT, one of the world's own
+# collection on BOING (see boing.gd and tools/boing-sidecar/planets.mjs).
+# Planet number N is the NFT whose token id is N, from 1 to PLANETS. Only
+# its holder can fly a star skiff there, with their party; nobody else can
+# reach it.
+#
+# Everything about a planet is worked out from its number alone, the same
+# here, in every game, and in the sidecar: its rarity, which moon it looks
+# like, its name, and the lie of its land. So nothing about a planet needs
+# to be sent or kept, and anyone can check on the chain what a planet is.
+#
+# Each lies in a grid of its own, far to the south of the island, in the
+# same space as the island and the moons, so that ground, trees, rocks,
+# building and saving all work there unchanged.
+
+## How many planets there are, and so how many NFTs the collection holds.
+const PLANETS := 256
+## The realm of planet 1; planet N is realm N + COUNT.
+const PLANET_FIRST := COUNT + 1
+const PLANET_RADIUS := 160.0
+const PLANET_PIECES := 5
+const PLANET_GRID := 16
+const PLANET_SPACING := 512.0
+## The middle of planet 1. Each middle is 160 m (two and a half pieces) in
+## from a corner of the map's pieces, so that each planet is whole pieces.
+const PLANET_ORIGIN := Vector2(-3808.0, 8032.0)
+
+## The rarities, from the most common to the rarest, and how many planets
+## of every thousand are of each.
+const RARITY := ["Common", "Uncommon", "Rare", "Epic", "Legendary"]
+const RARITY_ODDS := [400, 300, 180, 90, 30]
+## The colour each rarity is named in.
+const RARITY_COLOR := [Color(0.82, 0.84, 0.86), Color(0.45, 0.9, 0.45), Color(0.4, 0.7, 1.0), Color(0.8, 0.5, 1.0), Color(1.0, 0.75, 0.25)]
+## The best trees and rocks that grow on a planet of each rarity (tiers as
+## on the island), and how many in a hundred are the best.
+const PLANET_TIER := [3, 4, 5, 5, 5]
+const PLANET_BEST := [45, 50, 55, 70, 85]
+## How much more each swing yields there, and how much sooner what is cut
+## grows back.
+const PLANET_YIELD := [1.0, 1.25, 1.5, 2.0, 3.0]
+const PLANET_REGROW := [1.0, 0.8, 0.6, 0.45, 0.3]
+## How many of a planet's bushes and plain rocks are something special.
+const PLANET_SPECIAL := [0.35, 0.45, 0.55, 0.65, 0.75]
+## Planets that are this rare or rarer have every moon's minerals and
+## plants, not only the moon's they look like.
+const PLANET_ALL_MOONS := 3
+## Starheart, found only on planets this rare or rarer, and how many of
+## every hundred special rocks there are Starheart.
+const PLANET_STARHEART := 2
+const STARHEART_SHARE := [0, 0, 8, 14, 25]
+const STARHEART := "Starheart"
+## The island's minerals that every planet has some of.
+const PLANET_PLAIN_MINERALS := ["Flint", "Coal", "Salt"]
+## Starfuel burned to fly a skiff to a planet of one's own; it needs no
+## fitting.
+const PLANET_FUEL := 1
+## The parts of a planet's name.
+const NAME_START := ["Vel", "Or", "Sel", "Thal", "Ny", "Ar", "Ish", "Mor", "Zan", "Eo", "Lu", "Kae", "Ser", "Ul", "Tor", "Ves"]
+const NAME_END := ["mere", "dis", "vos", "ith", "ane", "ora", "yx", "ell", "una", "ost", "ari", "en", "oth", "ia", "ux", "ae"]
+
+
+static func is_planet(realm: int) -> bool:
+	return realm >= PLANET_FIRST and realm < PLANET_FIRST + PLANETS
+
+
+## A planet's number (1 to PLANETS) from its realm, or 0 if the realm is
+## no planet.
+static func planet_of(realm: int) -> int:
+	return realm - COUNT if is_planet(realm) else 0
+
+
+static func realm_of_planet(n: int) -> int:
+	return n + COUNT if n >= 1 and n <= PLANETS else 0
+
+
+## The planet whose waters a place is in, or 0.
+static func planet_at(x: float, z: float) -> int:
+	var col: int = floori((x - PLANET_ORIGIN.x) / PLANET_SPACING + 0.5)
+	var row: int = floori((z - PLANET_ORIGIN.y) / PLANET_SPACING + 0.5)
+	if col < 0 or row < 0 or col >= PLANET_GRID or row >= PLANET_GRID:
+		return 0
+	var n: int = row * PLANET_GRID + col + 1
+	return n if n <= PLANETS else 0
+
+
+## A number drawn from a planet's number and a salt, from 0 to 99999. The
+## sidecar (tools/boing-sidecar/planets.mjs) draws the same.
+static func planet_roll(n: int, salt: int) -> int:
+	var x: int = (n * 40503 + salt) & 0xFFFFFFFF
+	for i in 2:
+		x = (((x >> 16) ^ x) * 0x45D9F3B) & 0xFFFFFFFF
+	return ((x >> 16) ^ x) % 100000
+
+
+## A planet's rarity, 0 (Common) to 4 (Legendary).
+static func planet_rarity(n: int) -> int:
+	var roll: int = planet_roll(n, 104729) % 1000
+	for r in RARITY_ODDS.size():
+		roll -= RARITY_ODDS[r]
+		if roll < 0:
+			return r
+	return 0
+
+
+## Which moon a planet looks like: 1 (ember), 2 (glimmer) or 3 (rime).
+static func planet_look(n: int) -> int:
+	return 1 + (planet_roll(n, 52361) / 7) % 3
+
+
+## A planet's name, of two parts. Every planet's is its own: the parts are
+## dealt out so that no two numbers have the same pair.
+static func planet_name(n: int) -> String:
+	if n < 1 or n > PLANETS:
+		return ""
+	var deal: int = ((n - 1) * 167 + 89) % 256
+	return "%s%s" % [NAME_START[deal % 16], NAME_END[deal / 16]]
+
+
+## How a planet is described: "Velmere, a Rare ember world (No. 42)".
+static func planet_words(n: int) -> String:
+	return "%s, %s %s %s world (No. %d)" % [planet_name(n), "an" if planet_rarity(n) in [1, 3] else "a", RARITY[planet_rarity(n)], ["", "ember", "glimmer", "rime"][planet_look(n)], n]
+
+
+## What a bush or plain rock on a planet is, beyond the ordinary: worked out
+## from its id alone, as the moons' are. "" for an ordinary one.
+static func planet_special(n: int, kind_is_bush: bool, number: int) -> String:
+	var rarity: int = planet_rarity(n)
+	var roll: int = (number * 40503 + 977 + n * 131) % 1000
+	if roll >= int(PLANET_SPECIAL[rarity] * 1000.0):
+		return ""
+	var pick: int = (number * 2971 + n * 17) % 100
+	var own: int = planet_look(n)
+	if kind_is_bush:
+		if rarity >= PLANET_ALL_MOONS:
+			return PLANT[1 + pick % 3]
+		return PLANT[own] if pick < 70 else "Mushrooms"
+	if rarity >= PLANET_STARHEART and pick < STARHEART_SHARE[rarity]:
+		return STARHEART
+	if rarity >= PLANET_ALL_MOONS:
+		return MINERAL[1 + pick % 3]
+	if pick < 25 + rarity * 15:
+		return MINERAL[own]
+	return PLANET_PLAIN_MINERALS[pick % PLANET_PLAIN_MINERALS.size()]

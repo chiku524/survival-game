@@ -466,6 +466,7 @@ func _ready() -> void:
 	var test_settings := false
 	var test_boing := false
 	var test_skiff := false
+	var test_planets := false
 	var boing_url: String = OS.get_environment("BOING_SIDECAR_URL")
 	var boing_token: String = OS.get_environment("BOING_SIDECAR_TOKEN")
 	var save_arg := ""
@@ -585,6 +586,9 @@ func _ready() -> void:
 			test_boing = true
 		elif arg == "--test-skiff":
 			test_skiff = true
+		elif arg == "--test-planets":
+			test_planets = true
+			test_planets_on = true
 		elif arg.begins_with("--boing="):
 			boing_url = arg.trim_prefix("--boing=")
 		elif arg.begins_with("--boing-token="):
@@ -767,7 +771,7 @@ func _ready() -> void:
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.peer_connected.connect(_on_peer_connected)
-	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_prices or test_party or test_works or test_siege or test_ranks or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings or test_boing or test_skiff
+	testing = shot_path != "" or test_weapons or test_blows or test_torch or test_night or test_animals or test_beasts or test_hunt or test_warpets or test_windup or test_pack or test_farm or test_meals or test_wilds or test_gather or test_chart or test_raft or test_weather or test_kinds or test_finds or test_talk or test_town or test_jobs or test_spend or test_ride or test_prices or test_party or test_works or test_siege or test_ranks or test_places or test_house or test_harvest or test_survival or test_taming or test_fishing or test_cheat or test_skills or test_death or test_market or test_trade or test_civ or test_civs or test_war or test_realwar or test_bow or test_hold or test_skin or test_items or test_seen or test_far or test_pieces or test_moves or test_saving > 0 or test_settings or test_boing or test_skiff or test_planets
 	allow_tests = allow_tests or testing
 	# Music, for a player at the game; not for a server, nor while a test runs.
 	if not dedicated and not testing:
@@ -779,7 +783,7 @@ func _ready() -> void:
 	boing = BoingScript.new()
 	boing.world = self
 	if is_host:
-		if test_boing and boing_url == "":
+		if (test_boing or test_planets) and boing_url == "":
 			# A stand-in for the sidecar, so the test needs no network.
 			# Given --boing=, the test talks to a real one instead.
 			boing.call_sidecar = _test_sidecar
@@ -833,7 +837,7 @@ func _ready() -> void:
 	else:
 		srv_join.rpc_id(1, local_name, my_key)
 
-	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "spend": test_spend, "boing": test_boing, "skiff": test_skiff, "ride": test_ride, "prices": test_prices, "party": test_party, "works": test_works, "siege": test_siege, "ranks": test_ranks, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
+	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "spend": test_spend, "boing": test_boing, "skiff": test_skiff, "planets": test_planets, "ride": test_ride, "prices": test_prices, "party": test_party, "works": test_works, "siege": test_siege, "ranks": test_ranks, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
 
 ## Hours by this PC's clock, where it is.
@@ -880,8 +884,10 @@ func _process(delta: float) -> void:
 	if not dedicated:
 		_show_weather(delta)
 		_update_sky()
+		if player != null:
+			voyage.keep_stone(terrain.realm_at(player.global_position.x, player.global_position.z))
 		var land: Dictionary = claim_at(player.global_position)
-		var place: String = terrain.REGION_NAME[maxi(player.region, 1)]
+		var place: String = terrain.place_name(player.global_position.x, player.global_position.z)
 		_near_places(delta)
 		if player.town != "":
 			place = player.town + " (safe)"
@@ -1132,7 +1138,7 @@ func snowy_region(region: int) -> bool:
 ## Whether rain or snow falls where this game's player is: never on the
 ## Ember Moon.
 func wet_here(at: Vector3) -> float:
-	return 1.0 if Realms.WET[terrain.realm_at(at.x, at.z)] else 0.0
+	return 1.0 if Realms.WET[Realms.look(terrain.realm_at(at.x, at.z))] else 0.0
 
 
 ## How far animals see, as a share of a clear day's.
@@ -3456,14 +3462,20 @@ func _harvest(peer: int, id: int) -> void:
 		_notice(peer, "You need a %s %s or better" % [Skills.TIER_NAME[tier - 1], "axe" if tool_kind == "axe" else "pickaxe"])
 		return
 
+	# On a mini planet, the rarer the planet the more comes off each swing
+	# and the sooner it grows back.
+	var planet: int = Realms.planet_of(terrain.realm_at(node["pos"].x, node["pos"].z))
+	var rarity: int = Realms.planet_rarity(planet) if planet > 0 else -1
 	var left: int = stock_of(node) - 1
 	if left <= 0:
-		regrow[id] = age + ResourceScript.regrow_for(kind, tier)
+		regrow[id] = age + ResourceScript.regrow_for(kind, tier) * (Realms.PLANET_REGROW[rarity] if rarity >= 0 else 1.0)
 	_set_stock(id, left)
 	var amount: int = ResourceScript.AMOUNT[kind]
 	# A tool as good as the tree or rock doubles what comes off it.
 	if tool_kind != "" and tool_tier >= tier:
 		amount *= 2
+	if rarity > 0:
+		amount = int(ceilf(amount * Realms.PLANET_YIELD[rarity]))
 	_wear(peer, Items.best_tool(c["inventory"], tool_kind))
 	if kind == ResourceScript.Kind.ROCK and Items.has(c["inventory"], "Lodestone"):
 		amount += 1
@@ -5269,7 +5281,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			if typeof(arg) == TYPE_STRING:
 				voyage.act(peer, c, pos, arg)
 		"waystone":
-			if typeof(arg) == TYPE_INT and voyage.stones.has(arg) and voyage.stones[arg].position.distance_to(pos) < 8.0:
+			if typeof(arg) == TYPE_INT and arg > 0 and arg == terrain.realm_at(pos.x, pos.z) and voyage.waystone_point(arg).distance_to(pos) < 8.0:
 				voyage.go_home(peer, c)
 		"carter_open":
 			var wagon = _town_with(pos, "carter")
@@ -6135,10 +6147,11 @@ func _build_sky() -> void:
 func _update_sky() -> void:
 	# On a moon the sky is the moon's own, and on the Ember Moon no rain falls.
 	var realm: int = terrain.realm_at(player.global_position.x, player.global_position.z) if player != null else 0
-	var rain_seen: float = rain_amount * (1.0 if Realms.WET[realm] else 0.0)
+	var look: int = Realms.look(realm)
+	var rain_seen: float = rain_amount * (1.0 if Realms.WET[look] else 0.0)
 	if clouds_node != null:
-		clouds_node.position.x = Realms.CENTER[realm].x
-		clouds_node.position.z = Realms.CENTER[realm].y
+		clouds_node.position.x = Realms.center(realm).x
+		clouds_node.position.z = Realms.center(realm).y
 	# 06:00 sunrise, 12:00 overhead, 18:00 sunset.
 	var elevation: float = sin((time_of_day - 6.0) / 24.0 * TAU)
 	var daylight: float = clampf(elevation * 2.0 + 0.4, 0.0, 1.0)
@@ -6168,17 +6181,20 @@ func _update_sky() -> void:
 	env.ambient_light_energy = lerpf(0.42, 1.15, daylight) + flash * 3.0
 	env.ambient_light_color = Color(0.3, 0.36, 0.6).lerp(Color(0.7, 0.76, 0.82), daylight)
 	if aurora != null:
-		aurora.visible = realm == 3 and dark > 0.2
+		aurora.visible = look == 3 and dark > 0.2
+		if aurora.visible:
+			# Over whichever world with the Rime Moon's look this is.
+			aurora.position = Realms.centre3(realm) + Vector3(0.0, 150.0, -120.0 * Realms.radius(realm) / Realms.RADIUS)
 		aurora_mat.albedo_color = Color(1.0, 1.0, 1.0, clampf((dark - 0.2) * 1.6, 0.0, 1.0) * (1.0 - 0.8 * rain_seen))
 	if realm > 0:
-		var own: Array = Realms.SKY[realm]
+		var own: Array = Realms.SKY[look]
 		sky_mat.sky_top_color = own[2].lerp(own[0], daylight)
 		sky_mat.sky_horizon_color = own[3].lerp(own[1], daylight).lerp(Color(1.0, 0.6, 0.4), warmth * daylight * 0.3)
 		sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
 		sky_mat.ground_bottom_color = sky_mat.sky_horizon_color.darkened(0.7)
 		env.fog_light_color = sky_mat.sky_horizon_color
 		sun.light_color = own[4].lerp(Color(1.0, 0.55, 0.3), warmth * 0.6)
-		sun.light_energy *= Realms.DIM[realm]
+		sun.light_energy *= Realms.DIM[look]
 		env.ambient_light_color = own[3].lightened(0.35).lerp(own[1], daylight)
 
 	var cloud: Color = Color(0.07, 0.08, 0.13).lerp(Color(1.0, 1.0, 1.0), daylight)
@@ -6573,9 +6589,20 @@ func tier_at(p: Vector3, id: int, kind: int) -> int:
 	if kind == ResourceScript.Kind.BUSH:
 		return 1
 	var top: int = terrain.region_at(p.x, p.z)
+	var roll: float = float((id * 2654435761) % 1000) / 1000.0
+	var planet: int = Realms.planet_of(terrain.realm_at(p.x, p.z))
+	if planet > 0:
+		# A mini planet's rarity says how good its trees and rocks are.
+		var rarity: int = Realms.planet_rarity(planet)
+		top = Realms.PLANET_TIER[rarity]
+		var best: float = Realms.PLANET_BEST[rarity] / 100.0
+		if roll < 0.85 - best:
+			return 1
+		if roll < 0.85:
+			return top
+		return mini(1 + int((roll - 0.85) / 0.15 * top), top)
 	if top >= Realms.FIRST_REGION:
 		top = Realms.TIER[Realms.realm_of_region(top)]
-	var roll: float = float((id * 2654435761) % 1000) / 1000.0
 	if roll < 0.4:
 		return 1
 	if roll < 0.85:
@@ -6590,6 +6617,11 @@ func tier_at(p: Vector3, id: int, kind: int) -> int:
 ## it answers this; an ordinary game does nothing here.
 func _start_tests(_on: Dictionary, _shot_path: String, _delay: float, _look_at: int, _show_menu: bool) -> void:
 	pass
+
+
+## Whether the stand-in sidecar says this world has mini planets
+## (--test-planets).
+var test_planets_on := false
 
 
 ## The stand-in for the BOING sidecar that --test-boing uses (world_tests.gd).

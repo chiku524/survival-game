@@ -47,3 +47,10 @@ DerivedDataCache/
 
 # Python
 __pycache__/
+
+# The BOING sidecar's keys and records, kept beside it and never committed
+tools/boing-sidecar/wallets.json
+tools/boing-sidecar/payments.json
+tools/boing-sidecar/worlds.json
+tools/boing-sidecar/sales.json
+tools/boing-sidecar/*.new

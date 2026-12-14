@@ -9,6 +9,7 @@ extends RefCounted
 ## are not saved: they last until the server is stopped.
 
 const Balance := preload("res://src/balance.gd")
+const Realms := preload("res://src/realms.gd")
 
 var world
 ## Who has asked whom to be friends: the key asked, to the keys that asked.
@@ -291,7 +292,7 @@ func where(from, key: String) -> String:
 	if at == null:
 		return ""
 	var town: String = world.town_at(at)
-	var place: String = town if town != "" else "the %s" % world.terrain.REGION_NAME[world.terrain.region_at(at.x, at.z)]
+	var place: String = town if town != "" else ("%s" if Realms.is_planet(world.terrain.realm_at(at.x, at.z)) else "the %s") % world.terrain.place_name(at.x, at.z)
 	if from == null:
 		return "in %s" % place
 	var far: float = Vector2(at.x - from.x, at.z - from.z).length()

@@ -3,6 +3,7 @@ extends RefCounted
 const Items := preload("res://src/items.gd")
 const Balance := preload("res://src/balance.gd")
 const StructureScript := preload("res://src/structure.gd")
+const Realms := preload("res://src/realms.gd")
 ## BOING wallets, on the server. Two kinds, both shown at the bank with their
 ## BOING balance:
 ##
@@ -59,6 +60,12 @@ const StructureScript := preload("res://src/structure.gd")
 ## - Each season's history is published, when the season ends, as a chronicle
 ##   kept on BOING for good, and the island's history says where.
 ##
+## And mini planets, where the sidecar has the planets' collection: each NFT
+## of it is a small world of its own (see realms.gd), and whoever holds one,
+## in their game wallet or the wallet they linked, can fly a star skiff
+## there (voyage.gd). What each address holds is read from the chain at most
+## once a minute.
+##
 ## No key is ever held here.
 
 ## Seconds between asking the sidecar whether a link has been signed.
@@ -112,6 +119,9 @@ var items_on := false
 var titles_on := false
 var chronicles_on := false
 var names_on := false
+var planets_on := false
+## The mini planets each address holds, by address: {list, at, reading}.
+var held_planets := {}
 ## The season last seen, and chronicles on their way: id -> {title, text, at}.
 var season_seen := -1
 var chronicling := {}
@@ -183,7 +193,72 @@ func bank_words(key: String, c: Dictionary) -> Array:
 		var named: Dictionary = _name_line(c)
 		if not named.is_empty():
 			lines.append(named)
+	if planets_on:
+		for n in planets_of(c):
+			lines.append({"text": "Your mini planet: %s. Fly there in a star skiff, for %d starfuel." % [Realms.planet_words(n), Realms.PLANET_FUEL], "button": "", "action": "", "url": ""})
 	return lines
+
+
+# --- Mini planets ---------------------------------------------------------------
+
+## The mini planets a character holds, by number, lowest first: those in
+## their game wallet and in the wallet they linked, as last read.
+func planets_of(c: Dictionary) -> Array:
+	var out: Array = []
+	if not enabled() or not planets_on:
+		return out
+	for address in [c.get("wallet", ""), c.get("boing", "")]:
+		for n in held_planets.get(address, {}).get("list", []):
+			if not n in out:
+				out.append(n)
+	out.sort()
+	return out
+
+
+## Read again which planets a character's wallets hold, if what is known is
+## a minute old or more. `changed` is called if what they hold has changed.
+func read_planets(c: Dictionary, changed: Callable = Callable()) -> void:
+	if not enabled():
+		return
+	if not planets_on:
+		# Not known yet whether this world has planets: ask, then read.
+		_read_bank("")
+		return
+	for address in [c.get("wallet", ""), c.get("boing", "")]:
+		if address != "":
+			_read_planets(address, changed)
+
+
+func _read_planets(address: String, changed: Callable) -> void:
+	var read: Dictionary = held_planets.get(address, {})
+	if not read.is_empty() and (read.get("reading", false) or Time.get_ticks_msec() - int(read["at"]) < BALANCE_SECONDS * 1000.0):
+		return
+	held_planets[address] = {"list": read.get("list", []), "at": Time.get_ticks_msec(), "reading": true}
+	call_sidecar.call("GET", "/api/planets/" + address, null, func(code: int, reply) -> void:
+		var list: Array = held_planets.get(address, {}).get("list", [])
+		if code == 200 and typeof(reply) == TYPE_DICTIONARY and typeof(reply.get("planets")) == TYPE_ARRAY:
+			list = []
+			for n in reply["planets"]:
+				if typeof(n) in [TYPE_INT, TYPE_FLOAT] and Realms.is_planet(Realms.realm_of_planet(int(n))) and not int(n) in list:
+					list.append(int(n))
+			list.sort()
+		var was: Array = held_planets.get(address, {}).get("list", [])
+		held_planets[address] = {"list": list, "at": Time.get_ticks_msec(), "reading": false}
+		if list != was:
+			if changed.is_valid():
+				changed.call()
+			_show_if_open(address)
+	)
+
+
+## A line for the skiff's list about mini planets: what the pilot holds, or
+## how to come to hold one.
+func planets_hint(c: Dictionary) -> String:
+	if not enabled() or not planets_on:
+		return ""
+	if planets_of(c).is_empty():
+		return "Mini planets: whoever holds one of this world's planet NFTs on BOING, in their game wallet or a wallet linked at the bank, can fly here to it, a world of their own to gather on."
+	return "Your mini planets are yours alone to fly to, with your party; the rarer the planet, the richer it is."
 
 
 ## The bank's line about the leader's civilization's .boing name, or {}.
@@ -237,8 +312,7 @@ func _deed_lines(key: String, c: Dictionary) -> Array:
 ## Where a house is, in words.
 func _where_is(pieces: Array) -> String:
 	var at: Vector3 = world.structures[pieces[0]].position
-	var region: int = world.terrain.region_at(at.x, at.z)
-	return "in %s" % world.terrain.REGION_NAME[maxi(region, 1)]
+	return "on %s" % world.terrain.place_name(at.x, at.z) if Realms.is_planet(world.terrain.realm_at(at.x, at.z)) else "in %s" % world.terrain.place_name(at.x, at.z)
 
 
 ## Server: a character's houses that could have a deed: their own pieces
@@ -335,6 +409,8 @@ func menu_words(c: Dictionary) -> Array:
 	var own: String = c.get("boing", "")
 	if own != "":
 		lines.append("Your own wallet %s: %s" % [short(own), _worth(own)])
+	for n in planets_of(c):
+		lines.append("Mini planet: " + Realms.planet_words(n))
 	var titles: Dictionary = c.get("titles", {})
 	if not titles.is_empty():
 		var named := PackedStringArray()
@@ -431,6 +507,7 @@ func freshen(peer: int, c: Dictionary) -> void:
 			_read_balance(address)
 	if items_on and c.get("wallet", "") != "":
 		_read_items(c["wallet"])
+	read_planets(c)
 
 
 ## Which of this world's NFTs a game wallet holds, read at most once a minute.
@@ -487,6 +564,7 @@ func _read_bank(key: String) -> void:
 		titles_on = bool(reply.get("titles", false))
 		chronicles_on = bool(reply.get("chronicles", false))
 		names_on = bool(reply.get("names", false))
+		planets_on = bool(reply.get("planets", false))
 		if titles_on:
 			_send_titles(key)
 		if reply.get("left") != null:

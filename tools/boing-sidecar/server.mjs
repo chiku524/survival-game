@@ -62,6 +62,11 @@
 //   BOING_TITLES          the titles' soulbound items contract (none: titles stay in the game)
 //   BOING_WORLDS_FILE     the other official worlds and their tokens (worlds.json,
 //                         beside this; none there: only the home world)
+//   BOING_PLANETS         the mini planets' NFT collection (none: no planets)
+//   BOING_PLANET_PRICE    what a planet costs on the mint page, in BOING (25);
+//                         the sale needs BOING_PLANETS and the treasury
+//   BOING_SALE_FILE       where sales are kept (sales.json, beside this)
+//   BOING_MINT_ORIGIN     the site the mint page is on, let call /mint (*)
 
 import http from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -70,11 +75,13 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import * as ed from '@noble/ed25519';
 import { blake3 } from '@noble/hashes/blake3.js';
-import { createClient, formatBoing, hexToBytes } from '@boing-network/boing-sdk';
+import { createClient, formatBoing, parseBoing, hexToBytes } from '@boing-network/boing-sdk';
 import { createWalletStore } from './wallets.mjs';
 import { createBank, SETTLE_MS } from './bank.mjs';
 import { createChain } from './chain.mjs';
 import { createWorlds, readWorldsFile, scoped, HOME } from './worlds.mjs';
+import { createPlanets, planetsOnChain, PLANETS, RARITY } from './planets.mjs';
+import { createSale } from './sale.mjs';
 
 /** How long a player has to sign, from when the game asked. */
 export const CHALLENGE_MS = 10 * 60 * 1000;
@@ -141,6 +148,9 @@ function sameToken(given, token) {
  *   coinsOf    async (address) => coins (token units) held, as a bigint, or none
  *   worlds     the other official worlds (worlds.mjs), each with its own
  *              token; none: only the home world, whose token is `token`
+ *   planets    who holds which mini planet (planets.mjs), or none
+ *   sale       the mini planets' sale (sale.mjs), or none
+ *   mintOrigin the site the mint page is on, let call /mint from a browser (*)
  *   now        () => milliseconds, for tests
  */
 export function createSidecar(options) {
@@ -157,6 +167,9 @@ export function createSidecar(options) {
 	const wallets = options.wallets || null;
 	const bank = options.bank || null;
 	const coinsOf = options.coinsOf || null;
+	const planets = options.planets || null;
+	const sale = options.sale || null;
+	const mintOrigin = options.mintOrigin || '*';
 	// code -> {account, made}: export links not yet used.
 	const exports = new Map();
 
@@ -281,7 +294,7 @@ export function createSidecar(options) {
 		if (req.method === 'GET' && url.pathname === '/api/bank') {
 			const account = String(url.searchParams.get('account') || '');
 			const said = bank ? { ...bank.kinds(), left: account ? bank.leftToday(account, world) : null } : { coins: false, items: false, titles: false, chronicles: false, names: false };
-			return send(res, 200, { ...said, world: world === HOME ? '' : worlds.label(world) });
+			return send(res, 200, { ...said, planets: !!planets, world: world === HOME ? '' : worlds.label(world) });
 		}
 		if (req.method === 'GET' && url.pathname === '/api/worlds') {
 			// Only the home world's game server (whoever runs the treasury) sees every world.
@@ -314,6 +327,24 @@ export function createSidecar(options) {
 			}
 			try {
 				return send(res, 200, { items: await bank.itemsOf(m[1].toLowerCase(), world) });
+			} catch (err) {
+				return send(res, 502, { error: 'the BOING node did not answer', detail: String(err?.message ?? err).slice(0, 200) });
+			}
+		}
+		if (req.method === 'POST' && url.pathname === '/api/planet/gift') {
+			if (!sale) {
+				return send(res, 404, { error: 'planets are not sold or given here' });
+			}
+			const [status, said] = sale.gift(await readBody());
+			return send(res, status, said);
+		}
+		m = url.pathname.match(/^\/api\/planets\/(0x[0-9a-fA-F]{64})$/);
+		if (req.method === 'GET' && m) {
+			if (!planets) {
+				return send(res, 200, { planets: [] });
+			}
+			try {
+				return send(res, 200, { planets: await planets.of(m[1].toLowerCase()) });
 			} catch (err) {
 				return send(res, 502, { error: 'the BOING node did not answer', detail: String(err?.message ?? err).slice(0, 200) });
 			}
@@ -395,12 +426,44 @@ export function createSidecar(options) {
 		return send(res, 405, { error: 'not allowed' });
 	}
 
+	/** The mint page's calls, from the game's site: public, and let in from `mintOrigin`. */
+	async function mint(req, res, url) {
+		const cors = { 'access-control-allow-origin': mintOrigin, 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type', vary: 'origin' };
+		if (req.method === 'OPTIONS') {
+			res.writeHead(204, cors);
+			return res.end();
+		}
+		if (!sale) {
+			return send(res, 404, { error: 'planets are not on sale here' }, cors);
+		}
+		if (req.method === 'GET' && url.pathname === '/mint/info') {
+			try {
+				const info = await sale.info();
+				const odds = RARITY.map((rarity, r) => ({ rarity, of_1000: [400, 300, 180, 90, 30][r] }));
+				return send(res, 200, { ...info, price_boing: formatBoing(sale.price, { maxFractionDigits: 4 }), total: PLANETS, chain_id: CHAIN_ID, game, odds }, cors);
+			} catch (err) {
+				return send(res, 502, { error: 'the BOING node did not answer' }, cors);
+			}
+		}
+		if (req.method === 'POST' && url.pathname === '/mint/claim') {
+			const [status, said] = sale.claim(await readJson(req));
+			return send(res, status, said, cors);
+		}
+		const m = url.pathname.match(/^\/mint\/claim\/(0x[0-9a-fA-F]{64})$/);
+		if (req.method === 'GET' && m) {
+			const [status, said] = sale.status(m[1]);
+			return send(res, status, said, cors);
+		}
+		return send(res, 404, { error: 'not found' }, cors);
+	}
+
 	async function sdk(res, name) {
 		if (!SDK_FILES.has(name)) {
 			return send(res, 404, { error: 'not found' });
 		}
 		const file = path.join(HERE, 'node_modules', '@boing-network', 'boing-sdk', 'dist', name);
-		res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'max-age=3600' });
+		// The mint page, on the game's site, imports the web wallet from here too.
+		res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'max-age=3600', 'access-control-allow-origin': mintOrigin });
 		res.end(await readFile(file));
 	}
 
@@ -412,6 +475,9 @@ export function createSidecar(options) {
 			}
 			if (url.pathname.startsWith('/api/')) {
 				return await api(req, res, url);
+			}
+			if (url.pathname.startsWith('/mint/')) {
+				return await mint(req, res, url);
 			}
 			if (url.pathname.startsWith('/link/')) {
 				return await link(req, res, url);
@@ -433,8 +499,8 @@ export function createSidecar(options) {
 	};
 }
 
-function send(res, status, body) {
-	res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+function send(res, status, body, extra = {}) {
+	res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra });
 	res.end(JSON.stringify(body));
 }
 
@@ -577,7 +643,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
 	let bank = null;
 	let chain = null;
 	if (process.env.BOING_TREASURY_SECRET || process.env.BOING_TOKEN) {
-		chain = await createChain({ client, treasurySecret: process.env.BOING_TREASURY_SECRET, token: process.env.BOING_TOKEN, items: process.env.BOING_ITEMS_NFT, titles: process.env.BOING_TITLES });
+		chain = await createChain({ client, treasurySecret: process.env.BOING_TREASURY_SECRET, token: process.env.BOING_TOKEN, items: process.env.BOING_ITEMS_NFT, titles: process.env.BOING_TITLES, planets: process.env.BOING_PLANETS });
 		bank = createBank({
 			chain,
 			wallets,
@@ -590,6 +656,19 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
 		bank.settleAll();
 		setInterval(bank.settleAll, SETTLE_MS).unref();
 	}
+	const planets = process.env.BOING_PLANETS ? createPlanets({ chain: planetsOnChain(client, process.env.BOING_PLANETS) }) : null;
+	let sale = null;
+	if (planets && chain) {
+		sale = createSale({
+			chain,
+			planets,
+			price: parseBoing(process.env.BOING_PLANET_PRICE || '25'),
+			file: process.env.BOING_SALE_FILE || path.join(HERE, 'sales.json'),
+			game: process.env.BOING_GAME_NAME,
+		});
+		sale.settleAll();
+		setInterval(sale.settleAll, SETTLE_MS).unref();
+	}
 	const handle = createSidecar({
 		token: process.env.BOING_SIDECAR_TOKEN,
 		publicUrl: process.env.BOING_PUBLIC_URL || `http://localhost:${port}`,
@@ -599,6 +678,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
 		wallets,
 		bank,
 		worlds,
+		planets,
+		sale,
+		mintOrigin: process.env.BOING_MINT_ORIGIN,
 	});
 	http.createServer(handle).listen(port, host, () => {
 		console.log(`BOING sidecar listening on ${host}:${port}`);
@@ -610,5 +692,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
 			console.log(`Coins move at the bank: token ${chain.token}, treasury ${chain.treasury}`);
 			console.log(`Rare finds and charters: ${chain.items || 'not on BOING'}. Titles: ${chain.titles || 'not on BOING'}. Scribe (chronicles and names): ${chain.scribe}`);
 		}
+		console.log(`Mini planets: ${process.env.BOING_PLANETS ? process.env.BOING_PLANETS.toLowerCase() : 'none'}${sale ? `, on sale at ${process.env.BOING_PLANET_PRICE || '25'} BOING each` : ''}`);
 	});
 }
