@@ -4685,9 +4685,10 @@ func _kill(peer: int, reason: String) -> void:
 	voyage.recall(peer, c)
 
 
-func _drop_bag(at: Vector3, items: Dictionary, label: String, seconds: float) -> void:
+func _drop_bag(at: Vector3, items: Dictionary, label: String, seconds: float, wear: Dictionary = {}) -> void:
 	cl_bag_add.rpc(next_bag_id, at, label)
 	bags[next_bag_id].items = items
+	bags[next_bag_id].wear = wear
 	bags[next_bag_id].time_left = seconds
 	next_bag_id += 1
 
@@ -5170,6 +5171,10 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			if typeof(arg) != TYPE_INT or not bags.has(arg) or pos.distance_to(bags[arg].position) > 7.0:
 				return
 			var found: Dictionary = bags[arg].items
+			# Worn things inside keep their wear.
+			var marks: Dictionary = bags[arg].wear
+			for item in marks:
+				Wear.set_worn(c["wear"], item, Wear.worn(c["wear"], item) + Wear.worn(marks, item))
 			cl_bag_remove.rpc(arg)
 			_grant_all(peer, found)
 		"chest_open":
