@@ -842,10 +842,10 @@ More than one official world can share the game coin, the rare finds and the tre
 
 ## The list of worlds
 
-Worlds on the internet can be found from the start menu, without knowing an address, once somebody keeps a list. **Nobody keeps one for this game yet**, so until then the list is something you run yourself.
+Worlds on the internet can be found from the start menu without knowing an address. The game asks the list kept beside the main world, at `http://hollowmere.duckdns.org:24567`; anyone can also keep a list of their own.
 
 - **Keeping a list:** `list.cmd` runs it, on port 24567 (TCP) of that PC. It has no window to type into; close it to end it. It holds nothing on disk: worlds tell it they are up about once a minute, and one not heard from for two and a half minutes is dropped.
-- **Putting a world on it:** start the server with `server.cmd --list=http://ADDRESS:24567 --world-name="Some Name"`. A game hosted from the menu is listed only if started with `--public` as well.
+- **Putting a world on it:** start the server with `server.cmd --world-name="Some Name"` for the usual list, or add `--list=http://ADDRESS:24567` for another. A server started without either stays off every list. A game hosted from the menu is listed only if started with `--public` as well.
 - **Seeing it:** start the game with `play.cmd -- --list=http://ADDRESS:24567`. Listed worlds appear on the start menu marked "On the internet", with how many are playing, whether a password is needed, and the war hours. Click one to join.
 - **For everyone to see it without typing that,** the address goes in `LIST_ADDRESS` at the top of `src/main.gd`.
 - **Behind a proxy.** A list reached through Caddy or a Cloudflare tunnel would see every message as coming from the proxy. Start it with `--trust-proxy` and it takes the address from `CF-Connecting-IP`, or the last `X-Forwarded-For`, when the message came from this PC or the local network. Without the switch those headers are ignored.
@@ -853,7 +853,7 @@ Worlds on the internet can be found from the start menu, without knowing an addr
 
 ### The main world
 
-One world can be kept always running for everyone. Its address goes in `MAIN_ADDRESS` at the top of `src/main.gd` (or `--main=ADDRESS`), and every start menu shows it first, marked "Main server", with how many are playing once the list has heard from it, and "Always running" before.
+One world can be kept always running for everyone. Its address, `hollowmere.duckdns.org`, is `MAIN_ADDRESS` at the top of `src/main.gd` (`--main=ADDRESS` says otherwise), and every start menu shows it first, marked "Main server", with how many are playing once the list has heard from it, and "Always running" before.
 
 `tools/main-server.ps1` keeps it running on a Windows PC, and `tools/install-main-server.ps1`, run once as administrator, makes it start with the PC whether or not anyone signs in. Together they:
 

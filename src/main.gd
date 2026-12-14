@@ -69,18 +69,20 @@ var closing := false
 var close_guard: Thread
 
 ## Where the list of worlds is kept, like "http://203.0.113.7:24567", or ""
-## for none. `--list=ADDRESS` says otherwise. Nobody keeps one for this game
-## yet; when somebody does, its address goes here.
-const LIST_ADDRESS := ""
+## for none. `--list=ADDRESS` says otherwise. It is kept beside the main world.
+const LIST_ADDRESS := "http://hollowmere.duckdns.org:24567"
 ## Games that cannot play together have different numbers here.
 const NET_VERSION := 37
 const TELL_SECONDS := 60.0
 const ASK_SECONDS := 20.0
 var list_address := LIST_ADDRESS
+## A server tells the list only if asked to: with `--list`, `--world-name`,
+## or `--public`. Any other server, a test's above all, stays off it.
+var list_chosen := false
 ## The world kept always running for everyone, as "HOST" or "HOST:PORT", or ""
 ## for none. It is shown first on the start menu. `--main=ADDRESS` says
 ## otherwise.
-const MAIN_ADDRESS := ""
+const MAIN_ADDRESS := "hollowmere.duckdns.org"
 var main_address := MAIN_ADDRESS
 ## A server started with `--stop-file=PATH` saves and stops when that file
 ## appears, for a server with no window to type `stop` into.
@@ -187,14 +189,17 @@ func _ready() -> void:
 			mode = "--test-signin"
 		elif arg.begins_with("--list="):
 			list_address = arg.trim_prefix("--list=").strip_edges().trim_suffix("/")
+			list_chosen = true
 		elif arg.begins_with("--main="):
 			main_address = arg.trim_prefix("--main=").strip_edges()
 		elif arg.begins_with("--stop-file="):
 			stop_file = arg.trim_prefix("--stop-file=").strip_edges()
 		elif arg.begins_with("--world-name="):
 			world_name = arg.trim_prefix("--world-name=").strip_edges()
+			list_chosen = true
 		elif arg == "--public":
 			public_host = true
+			list_chosen = true
 		elif arg == "--test-worlds":
 			worlds_test = 9.0
 		elif arg == "--list-server" or arg.begins_with("--list-port="):
@@ -425,7 +430,7 @@ func _process(delta: float) -> void:
 
 ## A server tells the list of worlds that it is up, about once a minute.
 func _tell_list(delta: float) -> void:
-	if not hosting or world == null or list_address == "" or not (world.dedicated or public_host):
+	if not hosting or world == null or list_address == "" or not list_chosen or not (world.dedicated or public_host):
 		return
 	tell_timer -= delta
 	if tell_timer > 0.0:
