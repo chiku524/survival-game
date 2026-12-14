@@ -861,6 +861,8 @@ One world can be kept always running for everyone. Its address goes in `MAIN_ADD
 - run the list of worlds and the server side by side, and start either again if it ends, waiting longer each time one keeps failing at once;
 - keep the world in `C:\SurvivalGameServer\world.sav.d`, outside any folder OneDrive syncs, and write what they do to `main-server.log` there;
 - read the world's name, its public address, the number of players, and anything else for the server from `settings.json` in that folder.
+- keep a free [DuckDNS](https://www.duckdns.org/) name pointed at the PC's address every five minutes, when `DuckDnsDomain` and `DuckDnsToken` are set there, so the address in the game survives the internet provider changing it;
+- ask the router by UPnP to pass UDP 24565 and TCP 24567 to the PC, every half hour, unless `OpenPorts` is false. Where the router does not allow it, `main-server.log` says so and the ports are forwarded by hand.
 
 For players outside the PC's own network, the router must pass UDP 24565 to the PC (the game speaks UDP, which a Cloudflare tunnel does not carry), and the list's port, 24567, must be reachable over HTTP, directly or through a proxy. `install-main-server.ps1 -Remove` takes the task and the firewall rules away again and leaves the world.
 

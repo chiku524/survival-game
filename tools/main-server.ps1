@@ -23,6 +23,11 @@
 #                   BOING_SIDECAR_URL and BOING_SIDECAR_TOKEN
 #   BeforeStart     a command run once before the first start, such as one
 #                   that starts the BOING sidecar; "" for none
+#   DuckDnsDomain   a free name from duckdns.org, like "mygame" for
+#   DuckDnsToken    mygame.duckdns.org, and that account's token: the name is
+#                   kept pointed at this PC's address every five minutes
+#   OpenPorts       true to ask the router (by UPnP) to pass the game's and
+#                   the list's ports to this PC, every half hour
 #
 # To stop the server cleanly by hand, make a file named stop in the folder:
 #   New-Item C:\SurvivalGameServer\stop
@@ -59,6 +64,9 @@ if (-not (Test-Path $settingsFile)) {
         ExtraArgs = @()
         Environment = @{}
         BeforeStart = ""
+        DuckDnsDomain = ""
+        DuckDnsToken = ""
+        OpenPorts = $true
     } | ConvertTo-Json | Set-Content -Path $settingsFile
     Say "Made $settingsFile; fill in MainAddress there."
 }
@@ -139,7 +147,37 @@ function Stop-Server($p) {
     if (Test-Path $stopFile) { Remove-Item -Force $stopFile }
 }
 
+# Keeps the DuckDNS name pointed at this PC; DuckDNS works out the address.
+function Update-Name {
+    if (-not $settings.DuckDnsDomain -or -not $settings.DuckDnsToken) { return }
+    try {
+        $answer = Invoke-WebRequest -UseBasicParsing -TimeoutSec 20 `
+            "https://www.duckdns.org/update?domains=$($settings.DuckDnsDomain)&token=$($settings.DuckDnsToken)&ip="
+        $said = ([System.Text.Encoding]::UTF8.GetString($answer.Content)).Trim()
+        if ($said -ne "OK") { Say "DuckDNS did not take the update: $said" }
+    } catch { Say "Could not reach DuckDNS: $($_.Exception.Message)" }
+}
+
+# Asks the router to pass the game's and the list's ports to this PC. Many
+# routers allow it; where one does not, the ports are forwarded by hand.
+function Open-Ports {
+    if ($settings.OpenPorts -eq $false) { return }
+    try {
+        $mine = (Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -ne $null -and $_.NetAdapter.Status -eq "Up" } |
+            Select-Object -First 1).IPv4Address.IPAddress
+        $nat = New-Object -ComObject HNetCfg.NATUPnP
+        $maps = $nat.StaticPortMappingCollection
+        if ($null -eq $maps) { Say "The router does not take port requests (UPnP is off or missing); forward UDP 24565 and TCP 24567 by hand"; return }
+        foreach ($want in @(@(24565, "UDP"), @(24567, "TCP"))) {
+            try { $maps.Remove($want[0], $want[1]) } catch {}
+            $maps.Add($want[0], $want[1], $want[0], $mine, $true, "Survival Game main server") | Out-Null
+        }
+    } catch { Say "Could not ask the router for the ports: $($_.Exception.Message)" }
+}
+
 Say "Starting, in $Folder"
+Update-Name
+Open-Ports
 if ($settings.BeforeStart) {
     Say "Running: $($settings.BeforeStart)"
     try { Start-Process -FilePath "cmd.exe" -ArgumentList @("/c", $settings.BeforeStart) -WindowStyle Hidden }
@@ -160,6 +198,7 @@ $server = Start-Server
 $serverBegan = Get-Date
 $wait = 10
 $nextCheck = (Get-Date).AddMinutes(30)
+$nextName = (Get-Date).AddMinutes(5)
 
 while ($true) {
     Start-Sleep -Seconds 15
@@ -178,8 +217,13 @@ while ($true) {
         $server = Start-Server
         $serverBegan = Get-Date
     }
+    if ((Get-Date) -gt $nextName) {
+        $nextName = (Get-Date).AddMinutes(5)
+        Update-Name
+    }
     if ((Get-Date) -gt $nextCheck) {
         $nextCheck = (Get-Date).AddMinutes(30)
+        Open-Ports
         $latest = Get-Latest
         $installed = Get-Installed
         if ($latest -ne "" -and $latest -ne $installed) {
