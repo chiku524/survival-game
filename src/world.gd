@@ -2789,7 +2789,7 @@ func _fresh_move(pos: Vector3) -> Dictionary:
 ## every step against what a player can do and keeps its own word on where
 ## everyone is. A step is refused if it is
 ##   - further than their speed allows (slower when out of breath, wading,
-##     overloaded, or with a guard up),
+##     or with a guard up),
 ##   - higher than a jump could have taken them, or a climb no slope allows,
 ##   - under the ground, or
 ##   - through a wall, floor, or roof.
@@ -2814,13 +2814,12 @@ func _judge_move(id: int, pos: Vector3) -> bool:
 		m["spent"] = 0.0
 	var top: float = PlayerScript.SPRINT_SPEED if m["spent"] < 1.0 else WINDED_SPEED
 	var wading: bool = pos.y < terrain.water_level - 0.5
-	var heavy: bool = Items.weight(c["inventory"]) > Items.carry_limit(c["inventory"], c.get("meal", ""))
-	# On a raft the load does not matter, and the raft sets the pace.
+	# On a raft the raft sets the pace.
 	var rafting: bool = afloat(c, pos) and afloat(c, was)
 	if rafting:
 		top = Balance.RAFT_SPEED * (0.5 if c["blocking"] else 1.0)
-	elif wading or heavy or c["blocking"]:
-		top = PlayerScript.WALK_SPEED * (0.55 if wading else 1.0) * (0.45 if heavy else 1.0) * (0.5 if c["blocking"] else 1.0)
+	elif wading or c["blocking"]:
+		top = PlayerScript.WALK_SPEED * (0.55 if wading else 1.0) * (0.5 if c["blocking"] else 1.0)
 	# Whoever has the shafts of a siege engine goes at its pace.
 	if hauls.has(id):
 		top = minf(top, Balance.ENGINE_SPEED)
@@ -4542,11 +4541,11 @@ func _tick_characters(delta: float) -> void:
 		c["thirst"] = maxf(c["thirst"] - Balance.THIRST_PER_SECOND * effort * delta, 0.0)
 		_tick_warmth(peer, c, pos, delta)
 		# Sprinting spends stamina; a raised guard keeps it from coming back.
-		var legs: bool = c.get("meal", "") == "stamina"
+		var meal: String = c.get("meal", "")
 		if speed > 6.0:
-			c["stamina"] = maxf(c["stamina"] - Balance.SPRINT_STAMINA * (Balance.MEAL_SPRINT if legs else 1.0) * delta, 0.0)
+			c["stamina"] = maxf(c["stamina"] - Balance.SPRINT_STAMINA * Items.sprint_cost(c["inventory"], meal) * delta, 0.0)
 		elif not c["blocking"]:
-			c["stamina"] = minf(c["stamina"] + Balance.STAMINA_BACK * (Balance.MEAL_STAMINA_BACK if legs else 1.0) * delta, 100.0)
+			c["stamina"] = minf(c["stamina"] + Balance.STAMINA_BACK * Items.breath_back(c["inventory"], meal) * delta, 100.0)
 		# The good of a meal wears off.
 		if c.get("meal", "") != "":
 			c["meal_left"] = float(c.get("meal_left", 0.0)) - delta

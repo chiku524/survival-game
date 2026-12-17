@@ -22,7 +22,7 @@ const FISH := ["", "Raw Fish", "Raw Trout", "Raw Pike", "Raw Sturgeon", "Raw Dee
 ##   block          what a blow caught on a raised guard is multiplied by, again
 ##   skinning       hides more from every body skinned
 ##   weight         how heavy one is, where `weight_of` cannot work it out
-##   meal           a dish: how it helps for a while ("warm", "stamina", "carry")
+##   meal           a dish: how it helps for a while ("warm" or "stamina")
 ##   meal_seconds   and for how long
 const ITEMS := {
 	"Wood": {"tier": 1}, "Hardwood": {"tier": 2}, "Redwood": {"tier": 3}, "Ironwood": {"tier": 4}, "Elderwood": {"tier": 5},
@@ -76,7 +76,7 @@ const ITEMS := {
 	"Bandage": {"tier": 1, "heals": 35.0, "weight": 0.2},
 	"Leather": {"tier": 2, "weight": 0.5},
 	"Leather Armor": {"tier": 1, "armor": 0.55, "insulation": 0.5, "weight": 3.0},
-	"Leather Pack": {"tier": 1, "carry": 40.0, "weight": 1.0},
+	"Leather Pack": {"tier": 1, "weight": 1.0},
 	"Copper Sword": {"tier": 2, "tool": "sword", "damage": 52.0, "reach": 3.5},
 	"Iron Sword": {"tier": 3, "tool": "sword", "damage": 66.0, "reach": 3.5},
 	"Cobalt Sword": {"tier": 4, "tool": "sword", "damage": 82.0, "reach": 3.5},
@@ -90,7 +90,7 @@ const ITEMS := {
 	"Stew": {"tier": 1, "food": 70.0, "water": 20.0, "weight": 1.0, "meal": "warm", "meal_seconds": 300.0},
 	"Fish Broth": {"tier": 1, "food": 45.0, "water": 35.0, "weight": 1.0, "meal": "warm", "meal_seconds": 200.0},
 	"Baked Squash": {"tier": 1, "food": 50.0, "water": 10.0, "weight": 1.0, "meal": "stamina", "meal_seconds": 300.0},
-	"Hearty Roast": {"tier": 1, "food": 80.0, "weight": 1.5, "meal": "carry", "meal_seconds": 300.0},
+	"Hearty Roast": {"tier": 1, "food": 80.0, "weight": 1.5, "meal": "stamina", "meal_seconds": 300.0},
 	"Dried Meat": {"tier": 1, "food": 30.0, "weight": 0.2},
 	"Dried Fish": {"tier": 1, "food": 22.0, "weight": 0.2},
 	"Salve": {"tier": 1, "heals": 70.0, "weight": 0.3},
@@ -106,7 +106,7 @@ const ITEMS := {
 	"Coal": {"tier": 4, "weight": 1.0, "value": 20},
 	"Mushroom Soup": {"tier": 2, "food": 55.0, "water": 25.0, "weight": 1.0, "meal": "stamina", "meal_seconds": 480.0, "value": 20},
 	"Fireroot Stew": {"tier": 3, "food": 75.0, "water": 15.0, "weight": 1.0, "meal": "warm", "meal_seconds": 600.0, "value": 40},
-	"Bloom Tea": {"tier": 5, "food": 10.0, "water": 60.0, "weight": 0.5, "meal": "carry", "meal_seconds": 600.0, "value": 180},
+	"Bloom Tea": {"tier": 5, "food": 10.0, "water": 60.0, "weight": 0.5, "meal": "stamina", "meal_seconds": 600.0, "value": 180},
 	"Salted Meat": {"tier": 3, "food": 45.0, "weight": 0.2, "value": 8},
 	"Poultice": {"tier": 4, "heals": 100.0, "weight": 0.3, "value": 70},
 	# Rare finds: never made, only found. A relic helps for as long as it
@@ -115,7 +115,7 @@ const ITEMS := {
 	"Quiet Charm": {"tier": 2, "weight": 0.2, "value": 250, "relic": "Animals notice you from a third less far."},
 	"Ember Stone": {"tier": 3, "weight": 0.5, "value": 400, "relic": "Falling rain and snow do not chill you."},
 	"Lodestone": {"tier": 4, "weight": 1.0, "value": 600, "relic": "One more from every rock you mine."},
-	"Star Shard": {"tier": 5, "weight": 0.2, "value": 900, "relic": "You can carry 20 more."},
+	"Star Shard": {"tier": 5, "weight": 0.2, "value": 900, "relic": "Your breath lasts longer and comes back faster."},
 	"Pearl": {"tier": 2, "weight": 0.1, "value": 60}, "Uncut Gem": {"tier": 3, "weight": 0.2, "value": 140},
 	# What the great beasts leave, and what is made of it.
 	"Great Tusk": {"tier": 2, "weight": 3.0}, "Red Pelt": {"tier": 3, "weight": 4.0},
@@ -140,7 +140,6 @@ const ITEMS := {
 ## Fighting with nothing in hand.
 const FISTS := Balance.FISTS
 ## Carrying more than this, without a pack, slows you to a trudge.
-const CARRY_LIMIT := Balance.CARRY_LIMIT
 ## The relic found in each region's strongboxes, and everything only found.
 const RELIC := ["", "Old Compass", "Quiet Charm", "Ember Stone", "Lodestone", "Star Shard"]
 const FOUND_ONLY := ["Old Compass", "Quiet Charm", "Ember Stone", "Lodestone", "Star Shard", "Pearl", "Uncut Gem"]
@@ -182,7 +181,6 @@ static func _recipes() -> Array:
 	# Leather work: its experience goes to Skinning, not Crafting.
 	list.append({"item": "Leather", "cost": {"Hide": 2}, "once": false, "tier": 1, "station": "rack", "skill": "Skinning", "xp": 15.0, "info": "Tanned from hides at a tanning rack"})
 	list.append({"item": "Leather Armor", "cost": {"Leather": 5, "Fiber": 4}, "once": true, "tier": 1, "station": "", "skill": "Skinning", "info": "Bites hurt 45% less; as warm as hide, and lighter"})
-	list.append({"item": "Leather Pack", "cost": {"Leather": 4, "Fiber": 6}, "once": true, "tier": 1, "station": "", "skill": "Skinning", "info": "Carry 40 more before you are slowed"})
 	list.append({"item": "Fur Coat", "cost": {"Hide": 6, "Leather": 2, "Fiber": 4}, "once": true, "tier": 1, "station": "", "skill": "Skinning", "info": "You lose warmth 70% slower. Worn over any armor"})
 	list.append({"item": "Waterskin", "cost": {"Leather": 2, "Fiber": 2}, "once": false, "tier": 1, "station": "", "skill": "Skinning", "info": "Fills when you drink at water. Press E to drink from it anywhere"})
 	list.append({"item": "Wooden Shield", "cost": {"Wood": 8, "Leather": 2, "Fiber": 4}, "once": true, "tier": 1, "station": "", "info": "A raised guard stops 85% of a blow instead of 70%"})
@@ -323,15 +321,13 @@ static func best_food(inventory: Dictionary) -> String:
 	return best
 
 
-## What a dish does, in a few words: "warm", "stamina", or "carry".
+## What a dish does, in a few words: "warm" or "stamina".
 static func meal_words(kind: String) -> String:
 	match kind:
 		"warm":
 			return "the cold bites half as hard"
 		"stamina":
 			return "your breath comes back faster"
-		"carry":
-			return "you can carry %d more" % Balance.MEAL_CARRY
 	return ""
 
 
@@ -449,19 +445,20 @@ static func best_armor(inventory: Dictionary) -> String:
 	return best
 
 
-## How much can be carried before the load slows a player: more with a
-## pack, and more after the right meal.
-static func carry_limit(inventory: Dictionary, meal: String = "") -> float:
-	var extra: float = Balance.MEAL_CARRY if meal == "carry" else 0.0
-	return extra + _carry_limit(inventory)
+## True when breath lasts longer and comes back faster: after a dish for the
+## legs, or while carrying a star shard.
+static func strong_legs(inventory: Dictionary, meal: String = "") -> bool:
+	return meal == "stamina" or has(inventory, "Star Shard")
 
 
-static func _carry_limit(inventory: Dictionary) -> float:
-	var extra := 0.0
-	for item in inventory:
-		if has(inventory, item):
-			extra = maxf(extra, ITEMS.get(item, {}).get("carry", 0.0))
-	return CARRY_LIMIT + extra + (Balance.SHARD_CARRY if has(inventory, "Star Shard") else 0.0)
+## How much faster than plain breath comes back.
+static func breath_back(inventory: Dictionary, meal: String = "") -> float:
+	return Balance.MEAL_STAMINA_BACK if strong_legs(inventory, meal) else 1.0
+
+
+## What a sprint's cost is multiplied by.
+static func sprint_cost(inventory: Dictionary, meal: String = "") -> float:
+	return Balance.MEAL_SPRINT if strong_legs(inventory, meal) else 1.0
 
 
 ## How heavy one of an item is.

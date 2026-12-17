@@ -200,7 +200,7 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 		for node in structures.values():
 			if node.kind == "chest":
 				stored = node.items
-		print("TEST storage: bags=%d chest=%s weight=%.0f/%d overloaded=%s wear=%s" % [bags.size(), stored, player.carried_weight, int(Items.carry_limit(player.inventory)), player.overloaded(), player.wear])
+		print("TEST storage: bags=%d chest=%s weight=%.0f wear=%s" % [bags.size(), stored, player.carried_weight, player.wear])
 		print("TEST character: day=%d health=%.0f hunger=%.0f inventory=%s at=%s" % [day, player.health, player.hunger, player.inventory, player.global_position.round()])
 		var levels := PackedStringArray()
 		for skill in Skills.NAMES:
@@ -4055,10 +4055,9 @@ func _test_skin(shot_path: String) -> void:
 	for i in 4:
 		request("craft", leather)
 	await get_tree().create_timer(0.4).timeout
-	print("TEST tanned: structures=%d leather=%d hides=%d skinning_xp=%s limit=%.0f" % [structures.size(), player.count("Leather"), player.count("Hide"), player.skills.get("Skinning", 0), Items.carry_limit(player.inventory)])
-	request("craft", pack)
-	await get_tree().create_timer(0.4).timeout
-	print("TEST pack: owned=%d limit=%.0f crafting_xp=%s skinning_xp=%s" % [player.count("Leather Pack"), Items.carry_limit(player.inventory), player.skills.get("Crafting", 0), player.skills.get("Skinning", 0)])
+	print("TEST tanned: structures=%d leather=%d hides=%d skinning_xp=%s" % [structures.size(), player.count("Leather"), player.count("Hide"), player.skills.get("Skinning", 0)])
+	# With no limit on what is carried, a pack is no longer made.
+	print("TEST pack: can be made=%s" % (pack >= 0))
 	if shot_path != "":
 		player.global_position = Vector3(here.x + 2.6, terrain.height_at(here.x + 2.6, here.z + 3.0) + 0.3, here.z + 3.0)
 		player.look_at_point(Vector3(here.x + 2.0, terrain.height_at(here.x + 2.0, here.z) + 1.0, here.z))
@@ -4437,9 +4436,24 @@ func _test_death(shot_path: String = "") -> void:
 	print("TEST looted: inventory=%s bags=%d" % [player.inventory, bags.size()])
 	request("test_die")
 	await get_tree().create_timer(0.6).timeout
-	request("test_set", {"Stone": 80})
+	# A heavy load slows nobody: a sprint with 200 stone goes at a sprint's
+	# pace, and the server's check of each step lets it.
+	request("test_set", {"Stone": 200})
 	await get_tree().create_timer(0.4).timeout
-	print("TEST heavy: weight=%.0f overloaded=%s" % [player.carried_weight, player.overloaded()])
+	var heavy_from: Vector3 = player.global_position
+	var was_strict: bool = strict_moves
+	strict_moves = true
+	moves.erase(1)
+	var heavy_refused := 0
+	player.driven = {"move": Vector2(0.0, -1.0), "sprint": true}
+	for tick in 15:
+		await get_tree().create_timer(0.1).timeout
+		if not _judge_move(1, player.global_position):
+			heavy_refused += 1
+	player.driven = {}
+	strict_moves = was_strict
+	var heavy_went: float = Vector2(player.global_position.x - heavy_from.x, player.global_position.z - heavy_from.z).length()
+	print("TEST heavy: weight=%.0f went %.1f m in 1.5 s, faster than a walk=%s, steps refused %d" % [player.carried_weight, heavy_went, heavy_went > PlayerScript.WALK_SPEED * 1.5, heavy_refused])
 	request("test_set", {"Wood": 4})
 	player.global_position = here + Vector3(-2.0, 1.0, -3.0)
 	player.look_at_point(Vector3(here.x + 1.5, here.y + 0.3, here.z))
@@ -4886,7 +4900,7 @@ func _test_raft(shot_path: String) -> void:
 			if not _judge_move(1, player.global_position):
 				put_back += 1
 		var went: float = Vector2(player.global_position.x - start.x, player.global_position.z - start.z).length()
-		results.append("%s: aboard=%s on the server=%s feet %.1f m above the water, %.1f m in 4 s, overloaded=%s, warmth lost=%s" % ["with a raft and 80 stone" if carried else "swimming", player.aboard, afloat(_char(1), player.global_position), player.global_position.y - terrain.water_level, went, player.overloaded(), _char(1)["warmth"] < 99.5])
+		results.append("%s: aboard=%s on the server=%s feet %.1f m above the water, %.1f m in 4 s, warmth lost=%s" % ["with a raft and 80 stone" if carried else "swimming", player.aboard, afloat(_char(1), player.global_position), player.global_position.y - terrain.water_level, went, _char(1)["warmth"] < 99.5])
 		if carried and shot_path != "":
 			player.third = true
 			await get_tree().create_timer(0.8).timeout
@@ -4897,7 +4911,7 @@ func _test_raft(shot_path: String) -> void:
 	# Ashore again it is only a load.
 	player.global_position = camp + Vector3(0.0, 0.6, 3.0)
 	await get_tree().create_timer(0.8).timeout
-	print("TEST ashore: aboard=%s raft shown=%s overloaded=%s; a bite from a raft comes in %d%% of the time" % [player.aboard, player.raft != null and player.raft.visible, player.overloaded(), roundi(Balance.RAFT_BITE * 100.0)])
+	print("TEST ashore: aboard=%s raft shown=%s; a bite from a raft comes in %d%% of the time" % [player.aboard, player.raft != null and player.raft.visible, roundi(Balance.RAFT_BITE * 100.0)])
 	get_tree().quit()
 
 
@@ -4958,7 +4972,7 @@ func _test_finds(shot_path: String) -> void:
 	# What each relic does.
 	request("test_set", {})
 	await get_tree().create_timer(0.2).timeout
-	var carry_without: float = Items.carry_limit(c["inventory"])
+	var breath_without: float = Items.breath_back(c["inventory"])
 	var far: Vector3 = player.global_position
 	var seen: Array = []
 	var cold: Array = []
@@ -4977,11 +4991,11 @@ func _test_finds(shot_path: String) -> void:
 		seen.append(Chart.count(c["chart"]))
 		cold.append("%.2f" % (80.0 - c["warmth"]))
 	var hears: float = notice_scale(1)
-	var carry_with: float = Items.carry_limit(c["inventory"])
+	var breath_with: float = Items.breath_back(c["inventory"])
 	weather = W_CLEAR
 	settle_weather()
 	c["warmth"] = 100.0
-	print("TEST relics at work: squares of the map uncovered at a stand %d without a compass and %d with; rain costs %s a second without an ember stone and %s with; carrying %d and %d with a star shard; animals notice from %d%% as far with a charm, %d%% for nobody" % [seen[0], seen[1], cold[0], cold[1], roundi(carry_without), roundi(carry_with), roundi(hears * 100.0), roundi(notice_scale(0) * 100.0)])
+	print("TEST relics at work: squares of the map uncovered at a stand %d without a compass and %d with; rain costs %s a second without an ember stone and %s with; breath back times %.1f and %.1f with a star shard; animals notice from %d%% as far with a charm, %d%% for nobody" % [seen[0], seen[1], cold[0], cold[1], breath_without, breath_with, roundi(hears * 100.0), roundi(notice_scale(0) * 100.0)])
 
 	# A lodestone, and luck: a gem from a rock and a pearl from a fish.
 	var rock := {}
@@ -5597,15 +5611,14 @@ func _test_meals(shot_path: String) -> void:
 	c["stamina"] = 0.0
 	await get_tree().create_timer(2.0).timeout
 	print("TEST baked squash: meal='%s' breath back in two seconds %.0f, before it %.0f, times %.2f" % [player.meal, c["stamina"], back_plain, c["stamina"] / maxf(back_plain, 0.1)])
-	# Carrying.
-	var limit_before: float = player.carry_limit()
+	# A hearty roast is a dish for the legs too.
 	player.use_item("Hearty Roast")
 	await get_tree().create_timer(0.4).timeout
-	print("TEST hearty roast: meal='%s' carry %d, before it %d; the server agrees=%s" % [player.meal, int(player.carry_limit()), int(limit_before), Items.carry_limit(c["inventory"], c["meal"]) == player.carry_limit()])
+	print("TEST hearty roast: meal='%s' breath back times %.2f; the server agrees=%s" % [player.meal, Items.breath_back(player.inventory, player.meal), c["meal"] == player.meal])
 	# It wears off.
 	c["meal_left"] = 0.5
 	await get_tree().create_timer(1.2).timeout
-	print("TEST worn off: meal='%s' carry %d message='%s'" % [player.meal, int(player.carry_limit()), player.message])
+	print("TEST worn off: meal='%s' breath back times %.2f message='%s'" % [player.meal, Items.breath_back({}, player.meal), player.message])
 	# A table: plain food fills a quarter more beside it, and a dish helps
 	# a quarter longer.
 	request("test_set", {"Wood": 8, "Cooked Meat": 2, "Stew": 1, "Fish Broth": 1})

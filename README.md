@@ -54,12 +54,12 @@ Press **Tab** for the craft and build menu.
 
 ![Craft and build menu](docs/crafting.png)
 
-- **What you carry:** press **I** for a screen of everything you carry, each thing a small picture with how many there are and how worn it is. On its left are six squares for what is in use: the thing in your hand, your armor, what keeps you warm, your shield, your pack, and your knife. Nothing is put on or taken off: of each kind, the best you carry is the one in use, as before. Click a thing to read what it does; right-click it to hold, eat, or use it.
+- **What you carry:** press **I** for a screen of everything you carry, each thing a small picture with how many there are and how worn it is. On its left are five squares for what is in use: the thing in your hand, your armor, what keeps you warm, your shield, and your knife. Nothing is put on or taken off: of each kind, the best you carry is the one in use, as before. Click a thing to read what it does; right-click it to hold, eat, or use it.
 
   ![Everything carried, what is in use, and the number keys](docs/inventory.png)
 
 - **Number keys:** keys 1 to 8 are shown along the foot of the screen. A tool or weapon you make or pick up goes on the first free key by itself. Pressing its key holds it, and pressing again hands the choice back to the game. Food and dressings can go on keys too: choose one on the screen and press the key, or click the key's square. That key then eats or uses that very thing, where F and H pick for you. Right-click a key's square to clear it. Something that has run out stays on its key, faded, until something new needs the room. The keys are remembered on this PC.
-- **Materials:** trees give wood, rocks give stone, and bushes give berries and fiber. Animals give raw meat when they fall, and the body lies where it fell for a while: aim at it and press E to skin it for its hide. Two hides tan into one leather at a tanning rack (Tab, Build), and leather makes leather armor and a pack that lets you carry 40 more. A knife (1 wood, 2 stone, 1 fiber) gets one more hide from every body.
+- **Materials:** trees give wood, rocks give stone, and bushes give berries and fiber. Animals give raw meat when they fall, and the body lies where it fell for a while: aim at it and press E to skin it for its hide. Two hides tan into one leather at a tanning rack (Tab, Build), and leather makes leather armor. A knife (1 wood, 2 stone, 1 fiber) gets one more hide from every body.
 - **Tools:** the axe and pickaxe double what you gather. Each weapon has its own job in a fight (see the next point); without one you fight with your fists. The game shows and uses whatever suits the job unless you turn the mouse wheel, which goes round everything you can hold: swords, spears, axes, pickaxes, the bow, and the torch. A blow is then struck with what you hold (a pickaxe, bow or torch is worth no more than fists), a click with the bow in hand looses an arrow, and trees and rocks are still worked with the right tool whatever you hold. One stop on the wheel hands the choice back to the game.
 - **Animals:** deer run away. Boars charge when you get close and can be outrun. Wolves are faster than you can walk, so fight, sprint, or get to a fire. Killed animals return elsewhere after a few minutes.
 - **Food:** cook raw meat and fish at a campfire (E), then eat with F. Cooked meat fills the most, then cooked fish, then berries. Stew (1 cooked meat and 3 berries, made in the menu beside a campfire) fills more than anything and quenches thirst too. Raw meat dries on a tanning rack into dried meat, which weighs next to nothing.
@@ -74,7 +74,7 @@ Press **Tab** for the craft and build menu.
   | Stew | 1 cooked meat, 3 berries | 70, and 20 thirst | 5 minutes: the cold bites half as hard |
   | Fish broth | 1 cooked fish, 2 berries | 45, and 35 thirst | 3 minutes 20: the cold bites half as hard |
   | Baked squash | 1 squash, 2 berries | 50, and 10 thirst | 5 minutes: breath comes back half as fast again, and a sprint costs 30% less |
-  | Hearty roast | 2 cooked meat, 1 squash | 80 | 5 minutes: carry 25 more |
+  | Hearty roast | 2 cooked meat, 1 squash | 80 | 5 minutes: breath comes back half as fast again, and sprinting costs 30% less |
 
   F eats plain food and leaves the dishes alone while there is any plain food left. Eat a dish when you want it from a number key, or by right-clicking it on the screen of what you carry.
 - **Water:** drink at any water's edge with E. With a waterskin (2 leather, 2 fiber) the same drink fills it, and pressing E away from water, aimed at nothing, drinks from it.
@@ -287,7 +287,7 @@ War between civilizations:
 - **Chests:** build a chest and press **E** on it to move things in and out. What is in a chest stays there when you die. A chest holds 300 weight and cannot be taken apart until it is empty.
 - **Whose chest:** a chest outside claimed land opens only for whoever built it and for the others of their civilization. Nobody else can open it or take it apart. On a civilization's land a chest is for its members.
 - **Building in the wilds:** one player can have 60 pieces standing outside claimed land, and 2 more for each Building level after the first. Taking a piece apart makes room for another, and a message counts down the last few. There is no limit on a civilization's own land.
-- **Weight:** everything has a weight, shown under your inventory. Carry more than 80 and you slow to a trudge and cannot sprint.
+- **Weight:** everything has a weight, shown under your inventory. There is no limit on what you carry: a full pack never slows you. Weight still matters for what fits in a chest or the bank.
 - **Wear:** tools, the fishing rod, and armor wear out with use and then break. A stone tool lasts 120 swings and a star one 700; the inventory shows what is left once something is worn. Open the menu to repair anything worn for half its materials, at a workbench for metal tools.
 - **Night:** it is dark from about seven in the evening to five in the morning, dark enough that away from a fire, a town's lanterns, or a torch you see little but shapes.
 - **Shadowcats:** a big black cat that is out only at night. It sees you from 24 m, further than a wolf, and runs faster than you can sprint, so it cannot be outrun; it bites for 20, against a wolf's 13. Its pale green eyes glow, and are seen before the rest of it. Like a wolf it will not come at a campfire or a lit torch unless you have hurt it. It hunts alone, makes no sound until it charges, cannot be tamed, and at first light is gone until the next night. It is found away from where new players begin, like wolves, and gives 2 meat and 3 hides.
@@ -427,7 +427,7 @@ Four regions each have a plant of their own, and three a mineral. About four in 
 | Deepwood | Mushrooms | Eaten as they are; **Mushroom Soup** (3 and a berry, at a campfire): breath comes back faster for eight minutes | Flint | Carried when making arrows, one is used up and ten arrows come out, not five |
 | Red Hills | Fireroot | **Fireroot Stew** (2 and a cooked meat, at a campfire): the cold bites half as hard for ten minutes, twice as long as stew | Salt | **Salted Meat** (1 and a raw meat, anywhere): makes two, light, and more filling than cooked meat |
 | Ironmoor | Moorflax | **Poultice** (2 and 2 berries): mends 100, more than a salve | Coal | Carried when smelting, one lump is burned and two bars come out, not one |
-| Starfall Peaks | Frostbloom | **Bloom Tea** (2 and 2 berries, at a campfire): carry 25 more for ten minutes, twice as long as a roast | None | |
+| Starfall Peaks | Frostbloom | **Bloom Tea** (2 and 2 berries, at a campfire): breath comes back faster and sprinting costs less for ten minutes, twice as long as a roast | None | |
 
 The town pays more for them than for berries or stone: 5 for mushrooms, up to 80 for frostbloom. Since nobody can gather all of them near home, they are things to carry between regions and to offer at the exchange.
 
@@ -501,7 +501,7 @@ Seven things cannot be made by anybody. They are only found.
 | Quiet Charm | Strongboxes in the Deepwood | Animals notice you from a third less far | 250 |
 | Ember Stone | Strongboxes in the Red Hills | Falling rain and snow do not chill you | 400 |
 | Lodestone | Strongboxes on the Ironmoor | One more from every rock you mine | 600 |
-| Star Shard | Strongboxes in the Starfall Peaks | You can carry 20 more | 900 |
+| Star Shard | Strongboxes in the Starfall Peaks | Your breath lasts longer and comes back faster, as after a dish for the legs | 900 |
 | Pearl | About one catch in thirty, fishing anywhere | Nothing: it is worth money | 60 |
 | Uncut Gem | About one rock in eighty, mined with a pickaxe | Nothing: it is worth money | 140 |
 
@@ -789,7 +789,7 @@ The server holds every character: what they carry, their health, hunger, thirst 
 
 Each game moves its own player, so that walking answers the keys at once, but the server checks every step it is told of and keeps its own word on where everyone is. It refuses a step that is:
 
-- further than the player's speed allows. Sprinting stops when the server's count of their stamina runs out, and wading, an overloaded pack, and a raised guard slow them as they should;
+- further than the player's speed allows. Sprinting stops when the server's count of their stamina runs out, and wading and a raised guard slow them as they should;
 - higher than a jump could have carried them, or a climb faster than any slope can be walked. Hanging in the air ends after the length of a jump;
 - under the ground;
 - through a wall, floor, roof, town hall, outpost, rampart, or shut gate.
@@ -1020,7 +1020,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
 | `--test-weapons` | Self-test with two players: a sword swings faster than an axe, an axe is harder on a guard, a spear reaches further and can be thrown and taken back, a raised guard is seen, and clean blows stagger |
 | `--test-house` | Self-test: a stone wall, a window, and a stone doorway go on a floor; a door fits only in a doorway and only one to a doorway; a floor is laid above the room, but not with nothing under it and not over the stairs; a wall and roof go up there; the player walks up the stairs; the door opens, shuts, and locks, and stays shut to anyone else; the doorway cannot be taken out from round its door; a new builder is refused stone until Building 8; a practised one gets three of a wall's four wood back; a sign takes 24 letters from its builder and nothing from a stranger; and a wall weathers over ten days, is mended for 1 wood, and a door forty days old is mended and then rebuilt in iron still locked |
-| `--test-meals` | Self-test: cooked meat fills 40 and at a table 50, and a stew eaten there lasts 375 seconds; the four dishes are cooked only at a fire, the eat key leaves them alone, stew halves the cold, baked squash brings breath back faster, a hearty roast lets you carry more, and the help wears off and ends on dying |
+| `--test-meals` | Self-test: cooked meat fills 40 and at a table 50, and a stew eaten there lasts 375 seconds; the four dishes are cooked only at a fire, the eat key leaves them alone, stew halves the cold, baked squash brings breath back faster, a hearty roast helps your breath too, and the help wears off and ends on dying |
 | `--test-farm` | Self-test: a bush gives a seed at the third picking, and a plot is planted, grows slowly dry and faster watered or rained on, and is harvested |
 | `--test-pack` | Self-test: tools go on the number keys by themselves, a key holds and puts away, a key eats or uses the very thing on it, and the screen of what is carried shows every thing and what is in use |
 | `--test-windup` | Self-test for two games: an axe blow is seen drawn back before it lands, stepping away in that time avoids it, and a sword landing first stops it |
@@ -1037,7 +1037,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--crowd-start` | With `--server`: let a new character begin wherever its game says. For trying a crowd, whose stand-ins start spread out; `crowd.cmd` uses it |
 | `--test-items` | Self-test: the knife, waterskin, salve, stew, dried meat, fur coat, shield, sword, torch, and the third-person view |
 | `--third` | Start in third person |
-| `--test-skin` | Self-test: killing a deer, skinning the body, tanning, making a pack, and the wheel in the open menu |
+| `--test-skin` | Self-test: killing a deer, skinning the body, tanning, that a pack is no longer made, and the wheel in the open menu |
 | `--test-hold` | Self-test: turning the mouse wheel through what is carried, and striking with what is held |
 | `--test-bow` | Self-test: making arrows and shooting a deer |
 | `--test-seen` | Self-test for a host and a client together: each sees what the other holds, their swings, and their torch's light |

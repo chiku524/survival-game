@@ -40,7 +40,7 @@ static func look(item: String) -> Array:
 		return ["shield", BONE.darkened(0.15), METAL[3]] if item == "Horn Shield" else ["shield", WOODS[1], METAL[3]]
 	if info.has("insulation"):
 		return ["coat", Color(0.72, 0.2, 0.16), Color(0.9, 0.84, 0.74)] if item == "Red Mantle" else ["coat", Color(0.5, 0.42, 0.34), Color(0.84, 0.8, 0.72)]
-	if info.has("carry"):
+	if item == "Leather Pack":
 		return ["pack", LEATHER, LEATHER.darkened(0.3)]
 	if info.has("skinning"):
 		return ["knife", BONE if item == "Tusk Knife" else METAL[1], HANDLE]
