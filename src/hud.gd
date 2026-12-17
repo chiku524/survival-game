@@ -873,7 +873,7 @@ func _build_menu() -> void:
 # --- What you carry ---------------------------------------------------------
 
 ## The squares for what is in use, by the field of an item that puts it there.
-const WORN := [["Hand", "hand"], ["Armor", "armor"], ["Warmth", "insulation"], ["Shield", "block"], ["Pack", "carry"], ["Knife", "skinning"]]
+const WORN := [["Hand", "hand"], ["Armor", "armor"], ["Warmth", "insulation"], ["Shield", "block"], ["Knife", "skinning"]]
 
 var quick_row: HBoxContainer
 var quick_slots: Array = []
@@ -1343,7 +1343,7 @@ func in_use() -> Dictionary:
 	var inv: Dictionary = player.inventory
 	return {
 		"hand": player.hand_item, "armor": Items.best_armor(inv), "insulation": Items.best_with(inv, "insulation"),
-		"block": Items.best_with(inv, "block"), "carry": Items.best_with(inv, "carry", false), "skinning": Items.best_with(inv, "skinning", false),
+		"block": Items.best_with(inv, "block"), "skinning": Items.best_with(inv, "skinning", false),
 	}
 
 
@@ -1408,8 +1408,6 @@ func describe(item: String) -> String:
 		lines.append("Wearing it, the cold bites %d%% as hard." % roundi(info["insulation"] * 100.0))
 	if info.has("block"):
 		lines.append("Raised, a blow it catches does %d%% of what a bare guard lets through." % roundi(info["block"] * 100.0))
-	if info.has("carry"):
-		lines.append("Lets you carry %d more." % info["carry"])
 	if info.has("skinning"):
 		lines.append("+%d hides from each body skinned." % info["skinning"])
 	for recipe in Items.RECIPES:

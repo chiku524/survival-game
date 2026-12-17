@@ -23,11 +23,11 @@ const CREATURE_COUNTS := [260, 180, 180, 90, 120, 50, 70, 60, 30, 1, 1, 1, 1, 45
 const RELIC_ONE_IN := 4
 const PEARL_ONE_IN := 30
 const GEM_ONE_IN := 80
-## What the relics do: how much further the map uncovers, how much less far
-## animals notice, and how much more can be carried.
+## What the relics do: how much further the map uncovers, and how much less
+## far animals notice. A star shard is as good for breath as a dish for the
+## legs (MEAL_STAMINA_BACK and MEAL_SPRINT).
 const COMPASS_REACH := 2.0
 const CHARM_SIGHT := 0.67
-const SHARD_CARRY := 20.0
 ## How many of each keep together: deer, rams, elk, mossbacks, and
 ## lanternstags in herds, wolves in packs. The rest live alone.
 const GROUP_SIZE := [5, 1, 3, 1, 1, 1, 4, 4, 1, 1, 1, 1, 1, 3, 3, 1]
@@ -108,15 +108,11 @@ const MEAL_WARM := 0.5
 ## sprint's cost is multiplied by.
 const MEAL_STAMINA_BACK := 1.5
 const MEAL_SPRINT := 0.7
-## A dish for the back: how much more can be carried.
-const MEAL_CARRY := 25.0
 
 # --- Carrying, tools, and prices ---------------------------------------------
 
 ## Fighting with nothing in hand.
 const FISTS := {"damage": 10.0, "reach": 3.5}
-## Carrying more than this, without a pack, slows you to a trudge.
-const CARRY_LIMIT := 80.0
 ## What the town pays for one piece of wood, stone, or ore of each tier.
 const TIER_VALUE := [0, 1, 4, 12, 35, 100]
 ## How many swings, by tier, before a tool breaks.

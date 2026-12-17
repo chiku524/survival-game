@@ -4541,11 +4541,11 @@ func _tick_characters(delta: float) -> void:
 		c["thirst"] = maxf(c["thirst"] - Balance.THIRST_PER_SECOND * effort * delta, 0.0)
 		_tick_warmth(peer, c, pos, delta)
 		# Sprinting spends stamina; a raised guard keeps it from coming back.
-		var legs: bool = c.get("meal", "") == "stamina"
+		var meal: String = c.get("meal", "")
 		if speed > 6.0:
-			c["stamina"] = maxf(c["stamina"] - Balance.SPRINT_STAMINA * (Balance.MEAL_SPRINT if legs else 1.0) * delta, 0.0)
+			c["stamina"] = maxf(c["stamina"] - Balance.SPRINT_STAMINA * Items.sprint_cost(c["inventory"], meal) * delta, 0.0)
 		elif not c["blocking"]:
-			c["stamina"] = minf(c["stamina"] + Balance.STAMINA_BACK * (Balance.MEAL_STAMINA_BACK if legs else 1.0) * delta, 100.0)
+			c["stamina"] = minf(c["stamina"] + Balance.STAMINA_BACK * Items.breath_back(c["inventory"], meal) * delta, 100.0)
 		# The good of a meal wears off.
 		if c.get("meal", "") != "":
 			c["meal_left"] = float(c.get("meal_left", 0.0)) - delta
