@@ -200,7 +200,7 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 		for node in structures.values():
 			if node.kind == "chest":
 				stored = node.items
-		print("TEST storage: bags=%d chest=%s weight=%.0f/%d overloaded=%s wear=%s" % [bags.size(), stored, player.carried_weight, int(Items.carry_limit(player.inventory)), player.overloaded(), player.wear])
+		print("TEST storage: bags=%d chest=%s weight=%.0f wear=%s" % [bags.size(), stored, player.carried_weight, player.wear])
 		print("TEST character: day=%d health=%.0f hunger=%.0f inventory=%s at=%s" % [day, player.health, player.hunger, player.inventory, player.global_position.round()])
 		var levels := PackedStringArray()
 		for skill in Skills.NAMES:
@@ -4437,9 +4437,24 @@ func _test_death(shot_path: String = "") -> void:
 	print("TEST looted: inventory=%s bags=%d" % [player.inventory, bags.size()])
 	request("test_die")
 	await get_tree().create_timer(0.6).timeout
-	request("test_set", {"Stone": 80})
+	# A heavy load slows nobody: a sprint with 200 stone goes at a sprint's
+	# pace, and the server's check of each step lets it.
+	request("test_set", {"Stone": 200})
 	await get_tree().create_timer(0.4).timeout
-	print("TEST heavy: weight=%.0f overloaded=%s" % [player.carried_weight, player.overloaded()])
+	var heavy_from: Vector3 = player.global_position
+	var was_strict: bool = strict_moves
+	strict_moves = true
+	moves.erase(1)
+	var heavy_refused := 0
+	player.driven = {"move": Vector2(0.0, -1.0), "sprint": true}
+	for tick in 15:
+		await get_tree().create_timer(0.1).timeout
+		if not _judge_move(1, player.global_position):
+			heavy_refused += 1
+	player.driven = {}
+	strict_moves = was_strict
+	var heavy_went: float = Vector2(player.global_position.x - heavy_from.x, player.global_position.z - heavy_from.z).length()
+	print("TEST heavy: weight=%.0f went %.1f m in 1.5 s, faster than a walk=%s, steps refused %d" % [player.carried_weight, heavy_went, heavy_went > PlayerScript.WALK_SPEED * 1.5, heavy_refused])
 	request("test_set", {"Wood": 4})
 	player.global_position = here + Vector3(-2.0, 1.0, -3.0)
 	player.look_at_point(Vector3(here.x + 1.5, here.y + 0.3, here.z))
@@ -4886,7 +4901,7 @@ func _test_raft(shot_path: String) -> void:
 			if not _judge_move(1, player.global_position):
 				put_back += 1
 		var went: float = Vector2(player.global_position.x - start.x, player.global_position.z - start.z).length()
-		results.append("%s: aboard=%s on the server=%s feet %.1f m above the water, %.1f m in 4 s, overloaded=%s, warmth lost=%s" % ["with a raft and 80 stone" if carried else "swimming", player.aboard, afloat(_char(1), player.global_position), player.global_position.y - terrain.water_level, went, player.overloaded(), _char(1)["warmth"] < 99.5])
+		results.append("%s: aboard=%s on the server=%s feet %.1f m above the water, %.1f m in 4 s, warmth lost=%s" % ["with a raft and 80 stone" if carried else "swimming", player.aboard, afloat(_char(1), player.global_position), player.global_position.y - terrain.water_level, went, _char(1)["warmth"] < 99.5])
 		if carried and shot_path != "":
 			player.third = true
 			await get_tree().create_timer(0.8).timeout
@@ -4897,7 +4912,7 @@ func _test_raft(shot_path: String) -> void:
 	# Ashore again it is only a load.
 	player.global_position = camp + Vector3(0.0, 0.6, 3.0)
 	await get_tree().create_timer(0.8).timeout
-	print("TEST ashore: aboard=%s raft shown=%s overloaded=%s; a bite from a raft comes in %d%% of the time" % [player.aboard, player.raft != null and player.raft.visible, player.overloaded(), roundi(Balance.RAFT_BITE * 100.0)])
+	print("TEST ashore: aboard=%s raft shown=%s; a bite from a raft comes in %d%% of the time" % [player.aboard, player.raft != null and player.raft.visible, roundi(Balance.RAFT_BITE * 100.0)])
 	get_tree().quit()
 
 

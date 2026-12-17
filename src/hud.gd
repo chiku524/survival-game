@@ -32,8 +32,6 @@ var party_next := 0.0
 var hunt_label: Label
 var weight_label: Label
 var meal_label: Label
-var weight_bar: ProgressBar
-var weight_fill: Array[StyleBoxFlat] = []
 var prompt_label: Label
 var message_label: Label
 var tip: Label
@@ -154,12 +152,6 @@ func _ready() -> void:
 	var pack := _card(root, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_BEGIN)
 	pack.custom_minimum_size = Vector2(200.0, 0.0)
 	Ui.heading(pack, "Carrying")
-	weight_bar = ProgressBar.new()
-	weight_bar.custom_minimum_size = Vector2(200.0, 5.0)
-	weight_bar.show_percentage = false
-	weight_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pack.add_child(weight_bar)
-	weight_fill = [Ui.box(Ui.ACCENT, 3, 0.0, 0.0), Ui.box(Ui.BAD, 3, 0.0, 0.0)]
 	weight_label = Ui.hint(pack, "")
 
 	var crosshair := _label(root, Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_CENTER, 22)
@@ -269,18 +261,12 @@ func _process(_delta: float) -> void:
 		var item: String = Settings.quick[i]
 		quick_slots[i].put(item, player.count(item), player.condition(item), item != "" and item == player.hand_item)
 	quick_row.visible = not menu_open
-	var limit: float = player.carry_limit()
 	meal_label.visible = player.meal != ""
 	if meal_label.visible:
 		meal_label.text = "Meal: %s  %d:%02d" % [Items.meal_words(player.meal), int(player.meal_left) / 60, int(player.meal_left) % 60]
-	var heavy: bool = player.overloaded()
-	weight_bar.value = clampf(player.carried_weight / limit, 0.0, 1.0) * 100.0
-	weight_bar.add_theme_stylebox_override("fill", weight_fill[1 if heavy else 0])
-	weight_label.text = "Weight  %d / %d%s" % [roundi(player.carried_weight), int(limit), "   too heavy" if heavy else ""]
-	weight_label.add_theme_color_override("font_color", Ui.BAD if heavy else Ui.DIM)
+	weight_label.text = "Weight  %d" % roundi(player.carried_weight)
 	if pack_panel.visible:
 		pack_weight.text = weight_label.text
-		pack_weight.add_theme_color_override("font_color", Ui.BAD if heavy else Ui.DIM)
 
 
 ## The party, a line each, from what the map is told of where they are.

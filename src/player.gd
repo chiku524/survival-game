@@ -356,7 +356,7 @@ func _physics_process(delta: float) -> void:
 		show_message("You push off on your raft" if aboard else "You haul your raft ashore")
 
 	sneaking = Settings.down("sneak") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	var sprinting: bool = (Settings.down("sprint") or driven.get("sprint", false)) and stamina > 0.0 and input != Vector2.ZERO and not wading and not aboard and not sneaking and not overloaded() and not blocking and hauling < 0
+	var sprinting: bool = (Settings.down("sprint") or driven.get("sprint", false)) and stamina > 0.0 and input != Vector2.ZERO and not wading and not aboard and not sneaking and not blocking and hauling < 0
 	var speed: float = SPRINT_SPEED if sprinting else WALK_SPEED
 	if blocking:
 		speed *= 0.5
@@ -364,8 +364,6 @@ func _physics_process(delta: float) -> void:
 	if stagger_timer > 0.0:
 		speed *= Balance.STAGGER_SLOW
 	hand.rotation.z = lerp_angle(hand.rotation.z, 1.0 if blocking else 0.0, 14.0 * delta)
-	if overloaded():
-		speed *= 0.45
 	if sneaking:
 		speed = SNEAK_SPEED
 	if wading:
@@ -458,11 +456,6 @@ func _physics_process(delta: float) -> void:
 
 func count(item: String) -> int:
 	return int(inventory.get(item, 0))
-
-
-## True when carrying too much to do more than trudge.
-func overloaded() -> bool:
-	return carried_weight > carry_limit()
 
 
 ## How much can be carried before the load slows this player.

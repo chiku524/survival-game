@@ -287,7 +287,7 @@ War between civilizations:
 - **Chests:** build a chest and press **E** on it to move things in and out. What is in a chest stays there when you die. A chest holds 300 weight and cannot be taken apart until it is empty.
 - **Whose chest:** a chest outside claimed land opens only for whoever built it and for the others of their civilization. Nobody else can open it or take it apart. On a civilization's land a chest is for its members.
 - **Building in the wilds:** one player can have 60 pieces standing outside claimed land, and 2 more for each Building level after the first. Taking a piece apart makes room for another, and a message counts down the last few. There is no limit on a civilization's own land.
-- **Weight:** everything has a weight, shown under your inventory. Carry more than 80 and you slow to a trudge and cannot sprint.
+- **Weight:** everything has a weight, shown under your inventory. There is no limit on what you carry: a full pack never slows you. Weight still matters for what fits in a chest or the bank.
 - **Wear:** tools, the fishing rod, and armor wear out with use and then break. A stone tool lasts 120 swings and a star one 700; the inventory shows what is left once something is worn. Open the menu to repair anything worn for half its materials, at a workbench for metal tools.
 - **Night:** it is dark from about seven in the evening to five in the morning, dark enough that away from a fire, a town's lanterns, or a torch you see little but shapes.
 - **Shadowcats:** a big black cat that is out only at night. It sees you from 24 m, further than a wolf, and runs faster than you can sprint, so it cannot be outrun; it bites for 20, against a wolf's 13. Its pale green eyes glow, and are seen before the rest of it. Like a wolf it will not come at a campfire or a lit torch unless you have hurt it. It hunts alone, makes no sound until it charges, cannot be tamed, and at first light is gone until the next night. It is found away from where new players begin, like wolves, and gives 2 meat and 3 hides.
@@ -789,7 +789,7 @@ The server holds every character: what they carry, their health, hunger, thirst 
 
 Each game moves its own player, so that walking answers the keys at once, but the server checks every step it is told of and keeps its own word on where everyone is. It refuses a step that is:
 
-- further than the player's speed allows. Sprinting stops when the server's count of their stamina runs out, and wading, an overloaded pack, and a raised guard slow them as they should;
+- further than the player's speed allows. Sprinting stops when the server's count of their stamina runs out, and wading and a raised guard slow them as they should;
 - higher than a jump could have carried them, or a climb faster than any slope can be walked. Hanging in the air ends after the length of a jump;
 - under the ground;
 - through a wall, floor, roof, town hall, outpost, rampart, or shut gate.
