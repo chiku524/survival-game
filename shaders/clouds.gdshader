@@ -20,10 +20,19 @@ void vertex() {
 void fragment() {
 	vec2 uv = wpos.xz * 0.00035 + TIME * 0.0015;
 	float n = texture(noise_tex, uv).r * 0.65 + texture(noise_tex, uv * 2.7 + 0.3).r * 0.35;
-	float a = smoothstep(0.5 - cover * 0.38, 0.72 - cover * 0.34, n);
+	// Clear, crisp edges, as clouds are painted in an anime sky; overcast
+	// softens them.
+	float a = smoothstep(0.54 - cover * 0.42, mix(0.575, 0.72, cover) - cover * 0.34, n);
 	float dist = length(wpos.xz - CAMERA_POSITION_WORLD.xz);
 	a *= 1.0 - smoothstep(1200.0, 2600.0, dist);
-	vec3 cloud = cloud_color * mix(0.82, 1.0, smoothstep(0.5, 0.9, n));
+	// Two tones: bright where the cloud swells towards the light, and a
+	// cool lavender shade in its folds and underneath.
+	vec2 toward = uv + vec2(0.012, 0.008);
+	float n_toward = texture(noise_tex, toward).r * 0.65 + texture(noise_tex, toward * 2.7 + 0.3).r * 0.35;
+	float lit = smoothstep(-0.015, 0.015, n - n_toward + 0.01);
+	lit = max(lit, 1.0 - smoothstep(0.58, 0.64, n));
+	vec3 shade = cloud_color * vec3(0.72, 0.76, 0.93);
+	vec3 cloud = mix(shade, cloud_color * 1.04, mix(lit, 0.6, cover));
 	// The sky-lights: long folded ribbons that drift and waver, green
 	// running to violet, fading under cloud and in bad weather.
 	vec2 auv = wpos.xz * 0.0003;

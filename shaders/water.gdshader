@@ -59,12 +59,13 @@ void fragment() {
 	// Foam lies in a thin broken line where the water meets the shore,
 	// laced rather than solid.
 	float lace = texture(noise_tex, uv * 1.7 - TIME * 0.05).r;
-	float foam = (1.0 - smoothstep(0.0, 0.16 + lap * 0.16, thickness)) * smoothstep(0.38, 0.62, churn + lap * 0.25) * smoothstep(0.3, 0.6, lace) * 0.65;
+	// Drawn as clean white bands, as foam is painted in an anime.
+	float foam = (1.0 - smoothstep(0.14 + lap * 0.16, 0.18 + lap * 0.16, thickness)) * smoothstep(0.42, 0.48, churn + lap * 0.25) * smoothstep(0.38, 0.44, lace) * 0.9;
 
 	// The water's own colour is lit like anything else; the bed seen through
 	// it was lit already, so it is passed on as it is.
 	float cover = clamp(t + foam, 0.0, 1.0) * smoothstep(0.0, 0.05, thickness);
-	ALBEDO = mix(body, vec3(0.82, 0.84, 0.82), foam) * cover;
+	ALBEDO = mix(body, vec3(0.95, 0.97, 1.0), foam) * cover;
 	// Seen through even a little water, the bed is dimmed and turned green-grey.
 	EMISSION = bed * mix(vec3(1.0), vec3(0.5, 0.66, 0.62), clamp(bent_thickness * 1.4, 0.0, 1.0) * smoothstep(0.0, 0.05, thickness)) * (1.0 - cover);
 	// Sea-light: the foam glows where it breaks, a band of light follows

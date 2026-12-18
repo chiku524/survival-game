@@ -163,6 +163,7 @@ func _ready() -> void:
 	camera.far = 4000.0
 	add_child(camera)
 	camera.current = true
+	Mat.ink_lines(camera)
 
 	hand = Node3D.new()
 	hand.position = HAND_REST

@@ -6088,13 +6088,18 @@ func _build_sky() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	# Part of the fill light is steady, so dusk and night stay readable.
 	env.ambient_light_sky_contribution = 0.65
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	# Bright, clean colour, as in a 3D anime: a gentle tone curve that keeps
+	# hues pure, a lift in saturation, and only light contact shadows.
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white = 6.0
-	env.tonemap_exposure = 1.15
+	env.tonemap_exposure = 1.1
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.15
+	env.adjustment_contrast = 1.04
 	env.ssao_enabled = true
-	env.ssao_radius = 1.6
-	env.ssao_intensity = 1.8
-	env.ssao_power = 1.6
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 1.0
+	env.ssao_power = 1.2
 	env.ssil_enabled = true
 	env.glow_enabled = true
 	env.glow_intensity = 0.35
@@ -6176,8 +6181,10 @@ func _update_sky() -> void:
 	_show_motes(dark)
 
 	# The night sky is deep violet overhead, with sea-green low down.
-	sky_mat.sky_top_color = Color(0.03, 0.015, 0.075).lerp(Color(0.2, 0.4, 0.78), daylight)
-	var horizon: Color = Color(0.68, 0.79, 0.9).lerp(Color(0.98, 0.66, 0.45), warmth * 0.75)
+	# By day, a deep clear blue overhead paling to near white at the
+	# horizon; at dusk, peach and rose low down.
+	sky_mat.sky_top_color = Color(0.03, 0.015, 0.075).lerp(Color(0.1, 0.36, 0.9), daylight)
+	var horizon: Color = Color(0.72, 0.87, 0.98).lerp(Color(1.0, 0.62, 0.52), warmth * 0.75)
 	sky_mat.sky_horizon_color = Color(0.03, 0.075, 0.11).lerp(horizon, daylight)
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
 	sky_mat.ground_bottom_color = Color(0.02, 0.03, 0.05).lerp(Color(0.2, 0.3, 0.36), daylight)

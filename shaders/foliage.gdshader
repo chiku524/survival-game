@@ -17,6 +17,12 @@ instance uniform vec3 tint : source_color = vec3(0.2, 0.5, 0.2);
 instance uniform vec3 glow : source_color = vec3(0.2, 1.0, 0.8);
 instance uniform float glow_power = 1.0;
 
+
+#define TOON_RIM 0.25
+#define TOON_SPEC 0.0
+#define TOON_STEP -0.1
+#include "res://shaders/toon.gdshaderinc"
+
 varying vec3 lpos;
 varying vec3 round_normal;
 varying float seed;
