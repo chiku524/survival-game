@@ -73,8 +73,8 @@ const SNOWY := [false, false, false, true]
 const WET := [true, false, true, true]
 ## The sea: its colour in the shallows and the deep, and how brightly it
 ## burns (the Ember Moon's is fire).
-const SEA_SHALLOW := [Color(0.13, 0.42, 0.42), Color(1.0, 0.42, 0.06), Color(0.12, 0.2, 0.42), Color(0.36, 0.55, 0.62)]
-const SEA_DEEP := [Color(0.025, 0.1, 0.14), Color(0.55, 0.08, 0.02), Color(0.04, 0.02, 0.14), Color(0.07, 0.14, 0.22)]
+const SEA_SHALLOW := [Color(0.08, 0.6, 0.6), Color(1.0, 0.42, 0.06), Color(0.12, 0.2, 0.42), Color(0.36, 0.55, 0.62)]
+const SEA_DEEP := [Color(0.02, 0.15, 0.3), Color(0.55, 0.08, 0.02), Color(0.04, 0.02, 0.14), Color(0.07, 0.14, 0.22)]
 const SEA_FIRE := [0.0, 1.0, 0.0, 0.0]
 ## Health lost each second in the Ember Moon's burning sea.
 const SEA_BURN := [0.0, 9.0, 0.0, 0.0]

@@ -9,6 +9,10 @@ uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap;
 instance uniform vec3 glow : source_color = vec3(0.2, 1.0, 0.8);
 instance uniform float glow_power = 1.0;
 
+
+#define TOON_RIM 0.25
+#include "res://shaders/toon.gdshaderinc"
+
 varying vec3 lpos;
 varying vec3 lnormal;
 
@@ -24,11 +28,11 @@ void fragment() {
 	vec2 uv = vec2(around * 2.0, lpos.y * 0.3);
 	float furrow = texture(noise_tex, vec2(around * 16.0, lpos.y * 0.36)).r;
 	float mottle = texture(noise_tex, vec2(around * 3.0, lpos.y * 0.4 + 0.4)).r;
-	vec3 col = vec3(0.5, 0.39, 0.3) * mix(0.45, 1.1, furrow) * mix(0.8, 1.1, mottle);
+	vec3 col = vec3(0.54, 0.4, 0.29) * mix(0.68, 1.05, smoothstep(0.3, 0.7, furrow)) * mix(0.92, 1.05, mottle);
 	ALBEDO = pow(col, vec3(2.2));
 	ROUGHNESS = 1.0;
 	NORMAL_MAP = texture(normal_tex, uv * vec2(4.0, 0.6)).rgb;
-	NORMAL_MAP_DEPTH = 1.6;
+	NORMAL_MAP_DEPTH = 0.5;
 	// Veins: thin wandering lines that climb the trunk, strongest at the
 	// roots and thinning out into the boughs.
 	float wander = texture(noise_tex, vec2(around * 2.0 + lpos.y * 0.05, lpos.y * 0.11)).r;

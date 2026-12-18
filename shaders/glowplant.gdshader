@@ -12,6 +12,10 @@ uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 // 1 for crystal, which is hard and glassy; 0 for anything that grows.
 uniform float glassy = 0.0;
 
+
+#define TOON_RIM 0.3
+#include "res://shaders/toon.gdshaderinc"
+
 varying vec3 lpos;
 varying float beat;
 

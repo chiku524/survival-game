@@ -47,8 +47,40 @@ static func make(color: Color, roughness: float = 0.85) -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = color
 		m.roughness = roughness
+		toon(m)
 		_cache[key] = m
 	return _cache[key]
+
+
+## Lights a plain material in the game's anime manner (see toon.gdshaderinc):
+## light and shade in two clean tones, and a crisp highlight.
+static func toon(m: BaseMaterial3D) -> BaseMaterial3D:
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	m.specular_mode = BaseMaterial3D.SPECULAR_TOON
+	m.rim_enabled = true
+	m.rim = 0.3
+	m.rim_tint = 0.5
+	return m
+
+
+## Ink lines round everything this camera sees (see outline.gdshader).
+static func ink_lines(camera: Camera3D) -> MeshInstance3D:
+	if not _cache.has("ink"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/outline.gdshader")
+		# Drawn before water, smoke and other see-through things, so they
+		# lie over the lines rather than under them.
+		m.render_priority = -100
+		_cache["ink"] = m
+	var quad := MeshInstance3D.new()
+	quad.mesh = QuadMesh.new()
+	quad.material_override = _cache["ink"]
+	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	quad.extra_cull_margin = 16384.0
+	quad.position = Vector3(0.0, 0.0, -1.0)
+	quad.name = "InkLines"
+	camera.add_child(quad)
+	return quad
 
 
 static func bark() -> StandardMaterial3D:
@@ -62,7 +94,8 @@ static func bark() -> StandardMaterial3D:
 		# Furrows running up the trunk.
 		m.normal_enabled = true
 		m.normal_texture = normal_texture(3)
-		m.normal_scale = 1.6
+		m.normal_scale = 0.6
+		toon(m)
 		_cache["bark"] = m
 	return _cache["bark"]
 
@@ -132,6 +165,7 @@ static func painted() -> StandardMaterial3D:
 		m.vertex_color_use_as_albedo = true
 		m.vertex_color_is_srgb = true
 		m.roughness = 0.8
+		toon(m)
 		_cache["painted"] = m
 	return _cache["painted"]
 

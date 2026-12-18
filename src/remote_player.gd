@@ -238,12 +238,16 @@ func _dress(id: int) -> void:
 		[Vector3(0.0, 1.662, lips), 0.006, 0.006, lip],
 		[Vector3(0.021, 1.664, lips + 0.007), 0.004, 0.004, lip],
 	], 6), look, Vector3.ZERO)
-	var white: StandardMaterial3D = Mat.make(Color(0.7, 0.66, 0.6), 0.3)
-	var iris: StandardMaterial3D = Mat.make([Color(0.2, 0.13, 0.07), Color(0.25, 0.33, 0.4), Color(0.28, 0.3, 0.18)][id % 3], 0.15)
+	# Eyes drawn large and bright, as in an anime: a tall iris in a clear
+	# colour, and a spark of light in each.
+	var white: StandardMaterial3D = Mat.make(Color(0.86, 0.84, 0.8), 0.3)
+	var iris: StandardMaterial3D = Mat.make([Color(0.42, 0.22, 0.08), Color(0.18, 0.42, 0.78), Color(0.2, 0.52, 0.26)][id % 3], 0.15)
+	var spark: StandardMaterial3D = Mat.glowing(Color(1.0, 1.0, 1.0), 0.6)
 	for side in [-1.0, 1.0]:
 		Mat.add_mesh(self, _ear(key, skin), look, Vector3(0.077 * side, 1.727, 0.012), Vector3(side, 1.0, 1.0))
-		Mat.add_mesh(self, Mat.sphere(), white, Vector3(0.03 * side, 1.733, -0.094), Vector3(0.017, 0.01, 0.012))
-		Mat.add_mesh(self, Mat.sphere(), iris, Vector3(0.03 * side, 1.733, -0.1), Vector3(0.008, 0.009, 0.008))
+		Mat.add_mesh(self, Mat.sphere(), white, Vector3(0.031 * side, 1.734, -0.094), Vector3(0.021, 0.017, 0.012))
+		Mat.add_mesh(self, Mat.sphere(), iris, Vector3(0.031 * side, 1.733, -0.1), Vector3(0.012, 0.016, 0.008))
+		Mat.add_mesh(self, Mat.sphere(), spark, Vector3(0.031 * side + 0.004, 1.738, -0.104), Vector3(0.0045, 0.0045, 0.003))
 		Mat.add_mesh(self, Mat.loft(key + "_brow", [
 			[Vector3(0.01, 1.757, -0.1), 0.006, 0.005, hair],
 			[Vector3(0.032, 1.761, -0.099), 0.007, 0.006, hair],

@@ -10,6 +10,14 @@ shader_type spatial;
 
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 
+
+#define TOON_RIM 0.45
+// Skin and cloth go warm in the shade, not cold.
+#define TOON_SHADE vec3(0.3, 0.2, 0.28)
+// Faces are mostly in the light, as an anime draws them.
+#define TOON_STEP -0.3
+#include "res://shaders/toon.gdshaderinc"
+
 varying vec3 lpos;
 
 void vertex() {
@@ -48,14 +56,17 @@ void fragment() {
 	float blotch = wrap(lpos, 5.0);
 
 	vec3 shade = vec3(1.0);
-	shade = mix(shade, vec3(mix(0.86, 1.08, mottle) * mix(0.84, 1.1, weave)), cloth);
-	shade = mix(shade, vec3(mix(0.84, 1.08, mottle) * mix(1.0, 0.92, crease)), leather);
+	shade = mix(shade, vec3(mix(0.95, 1.03, mottle) * mix(0.95, 1.03, weave)), cloth);
+	shade = mix(shade, vec3(mix(0.94, 1.04, mottle) * mix(1.0, 0.96, crease)), leather);
 	shade = mix(shade, vec3(mix(0.82, 1.14, strand) * mix(0.93, 1.06, fine_strand)), hair);
 	shade = mix(shade, mix(vec3(0.97), vec3(1.04, 0.98, 0.96), blotch), skin);
 	col *= shade;
+	// The bright ring of sheen that lies round a head of hair in an anime.
+	float ring = smoothstep(0.012, 0.004, abs(lpos.y - 1.838 + (strand - 0.5) * 0.008)) * step(1.76, lpos.y);
+	col = mix(col, col * 1.9 + vec3(0.03), ring * hair * 0.75);
 	ALBEDO = col;
 
-	ROUGHNESS = cloth * 0.95 + leather * mix(0.55, 0.8, crease) + hair * 0.7 + skin * 0.58;
+	ROUGHNESS = cloth * 0.95 + leather * mix(0.55, 0.8, crease) + hair * 0.9 + skin * 0.58;
 	SPECULAR = cloth * 0.2 + leather * 0.4 + hair * 0.25 + skin * 0.35;
 	// Light passes into skin and comes out redder; thin edges glow.
 	SSS_STRENGTH = skin * 0.35;
@@ -65,7 +76,7 @@ void fragment() {
 	ALBEDO += col * edge * (cloth * 0.35 + hair * 0.2);
 
 	// Relief: weave and creases on clothes, strands in hair.
-	float height = cloth * (weave * 0.0012 + mottle * 0.002) + leather * (mottle * 0.003 - crease * 0.0015) + hair * (strand * 0.004 + fine_strand * 0.0015) + skin * blotch * 0.0004;
+	float height = 0.3 * (cloth * (weave * 0.0012 + mottle * 0.002) + leather * (mottle * 0.003 - crease * 0.0015) + hair * (strand * 0.004 + fine_strand * 0.0015) + skin * blotch * 0.0004);
 	vec3 px = dFdx(VERTEX);
 	vec3 py = dFdy(VERTEX);
 	vec3 r1 = cross(py, NORMAL);
