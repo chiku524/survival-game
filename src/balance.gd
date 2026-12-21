@@ -67,6 +67,9 @@ const REGION_COLD := [0.0, 0.0, 0.0, 0.0, 0.15, 0.4, 0.0, 0.05, 0.45]
 
 const DODGE_COST := 24.0
 const DODGE_MS := 450
+const PERFECT_MS := 180
+const COUNTER_MS := 1800
+const COUNTER_BONUS := 0.5
 const DODGE_RECOVERY_MS := 2400
 const CHAIN_MS := 1500
 const FINISHER := 1.35

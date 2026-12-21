@@ -3709,6 +3709,7 @@ func _test_beasts() -> void:
 	damage_player(1, 10.0, "Wolf", foe.global_position)
 	var expired: bool = hunter["health"] < 100.0
 	request("test_set", {"Copper Sword": 1})
+	var initial_xp: int = hunter["skills"].get("Combat", 0)
 	var hits := []
 	for i in 3:
 		hunter["next_swing"] = 0
@@ -3716,11 +3717,53 @@ func _test_beasts() -> void:
 		request_attack(foe.index)
 		request_attack(foe.index) # Inside the cooldown, this must not count.
 		hits.append(hp - foe.health)
+	# Exercise both edges of the opening without relying on rendering speed.
+	combat.dodges[1] = Time.get_ticks_msec() - Balance.PERFECT_MS - 1
+	damage_player(1, 10.0, "Bear", foe.global_position, foe.index)
+	var ordinary: bool = not combat.counters.has(1)
+	combat.dodges[1] = Time.get_ticks_msec()
+	damage_player(1, 10.0, "Bear", foe.global_position, foe.index)
+	var specific: bool = combat.counters.has(1) and not combat.take_counter(1, tusk.index)
+	if combat.counters.has(1):
+		combat.counters[1]["until"] = -1
+	var elapsed: bool = not combat.take_counter(1, foe.index)
 	var combo: bool = hits[0] > 0 and hits[1] == hits[0] and is_equal_approx(float(hits[2]), hits[0] * Balance.FINISHER) and hud.hit_count == 3 and not combat.chains.has(1)
+	combat.dodges[1] = Time.get_ticks_msec()
+	damage_player(1, 10.0, "Bear", foe.global_position, foe.index)
+	hunter["next_swing"] = 0
+	hunter["stamina"] = 100.0
+	# A combo can level Combat. Compare both blows at the same skill level.
+	print("TEST counter levels: %d -> %d" % [Skills.level(initial_xp), Skills.level_of(hunter["skills"], "Combat")])
+	hunter["skills"]["Combat"] = initial_xp
+	var before_counter: float = foe.health
+	request_attack(foe.index)
+	print("TEST counter damage: base=%.3f counter=%.3f" % [hits[0], before_counter - foe.health])
+	var boosted: bool = is_equal_approx(before_counter - foe.health, hits[0] * (1.0 + Balance.COUNTER_BONUS))
+	print("TEST counter: ordinary=%s specific=%s expired=%s boosted=%s spent=%s" % [ordinary, specific, elapsed, boosted, not combat.take_counter(1, foe.index)])
 	combat.chain_hit(1, 1, "Copper Sword")
 	var changed: bool = combat.chain_hit(1, 2, "Copper Sword") == 1
 	combat.chains[1]["until"] = -1
 	var timeout: bool = combat.chain_hit(1, 2, "Copper Sword") == 1
+	var trail_found := false
+	for track in tracks:
+		if track.get("emberhide", false):
+			var prints := _draw_tracks(track)
+			trail_found = track_text(track).begins_with("Emberhide bear") and prints.get_child(0).texture_emission != null
+			prints.queue_free()
+			break
+	var prize := false
+	var stronger := false
+	for animal in creatures:
+		if animal.emberhide:
+			var bite_power: float = animal.bite()
+			animal.owner_id = 1
+			stronger = animal.tier >= 2 and is_equal_approx(bite_power, animal.bite() * 1.25)
+			animal.owner_id = 0
+			var purse: int = player.count("Coins")
+			_hit_creature(1, hunter, animal, animal.health + 1.0)
+			prize = player.count("Coins") == purse + 5 * animal.tier
+			break
+	print("TEST Emberhide: trail=%s wild=%s prize=%s" % [trail_found, stronger, prize])
 	print("TEST evasion: tired=%s dodged=%s expired=%s combo=%s reset=%s" % [tired, evaded, expired, combo, changed and timeout])
 	get_tree().quit()
 

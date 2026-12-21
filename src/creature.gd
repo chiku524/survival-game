@@ -71,6 +71,7 @@ var terrain
 var kind: int = Kind.DEER
 ## The region this animal belongs to, 1 to 5. Set before it enters the world.
 var tier := 1
+var emberhide := false
 ## The moon it lives on (see realms.gd), or 0 for the island.
 var realm := 0
 ## Position in the world's creature list; identical on every connected game.
@@ -246,7 +247,10 @@ func _build_kind() -> void:
 		Kind.HARE:
 			_build_hare()
 		Kind.BEAR:
-			_build_bear()
+			if emberhide:
+				_build_bear("emberhide", Color(2.2, 0.78, 0.48))
+			else:
+				_build_bear()
 		Kind.RAM:
 			_build_ram()
 		Kind.ELK:
@@ -270,6 +274,8 @@ func _build_kind() -> void:
 
 
 func creature_name() -> String:
+	if emberhide:
+		return "Emberhide bear"
 	if realm > 0 and not kind in GREAT:
 		return "%s %s" % [Realms.PREFIX[realm], NAME[kind].to_lower()]
 	return NAME[kind] if tier == 1 or kind in GREAT else "%s %s" % [TIER_PREFIX[tier], NAME[kind].to_lower()]
@@ -280,7 +286,8 @@ func max_health() -> float:
 
 
 func bite() -> float:
-	return BITE[kind] * (1.0 if kind in GREAT else 1.0 + 0.5 * (tier - 1))
+	var base: float = BITE[kind] * (1.0 if kind in GREAT else 1.0 + 0.5 * (tier - 1))
+	return base * 1.25 if emberhide and not is_tame() else base
 
 
 ## What a kill yields: more from the bigger animals.
@@ -671,7 +678,7 @@ func _think(delta: float) -> void:
 				gait = Gait.IDLE
 				_lunge()
 				if dist < reach() + Balance.CREATURE_STRIKE_SLACK:
-					world.damage_player(near["id"], bite(), creature_name(), global_position)
+					world.damage_player(near["id"], bite(), creature_name(), global_position, index)
 		elif dist < reach():
 			gait = Gait.IDLE
 			rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 10.0 * delta)
@@ -776,7 +783,7 @@ func _great_think(delta: float) -> void:
 				gait = Gait.IDLE
 				_lunge()
 				for id in world._peers_near(global_position, reach() + Balance.GREAT_SWEEP):
-					world.combat.wild_hit(id, bite(), "%s strikes you" % creature_name(), global_position)
+					world.combat.wild_hit(id, bite(), "%s strikes you" % creature_name(), global_position, index)
 		elif dist < reach():
 			gait = Gait.IDLE
 			rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 10.0 * delta)
@@ -1611,7 +1618,7 @@ func _build_bear(key: String = "bear", shade: Color = Color.WHITE) -> void:
 	var back := Color(0.17, 0.11, 0.07) * shade
 	var under := Color(0.2, 0.13, 0.08) * shade
 	# The hump and shoulders are grizzled: long guard hairs with pale tips.
-	var grizzle := Color(0.3, 0.205, 0.125) * shade
+	var grizzle := Color(0.95, 0.42, 0.08) if emberhide else Color(0.3, 0.205, 0.125) * shade
 	var leg := Color(0.13, 0.085, 0.055) * shade
 	var muzzle := Color(0.5, 0.38, 0.25) * shade.lerp(Color.WHITE, 0.6)
 	var dark := Color(0.05, 0.04, 0.035)

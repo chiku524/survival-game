@@ -36,10 +36,12 @@ var blows: Array = []
 # Server-only, per connection. No wall-clock timestamps in saved characters.
 var dodges := {}
 var chains := {}
+var counters := {}
 
 
 func clear_actions(peer: int) -> void:
 	dodges.erase(peer)
+	counters.erase(peer)
 	chains.erase(peer)
 
 
@@ -52,18 +54,40 @@ func dodge(peer: int, c: Dictionary, pos: Vector3) -> void:
 	if not ready(peer, c, Balance.DODGE_COST, Balance.DODGE_MS / 1000.0):
 		return
 	dodges[peer] = now
+	counters.erase(peer)
 	world.field_event(peer, "dodge", peer)
 	for id in world._peers_near(pos, world.EVENT_VIEW):
 		if id != peer:
 			world.field_event(id, "dodge", peer)
 
 
-func wild_hit(peer: int, damage: float, text: String, from: Variant) -> void:
-	if Time.get_ticks_msec() - int(dodges.get(peer, -Balance.DODGE_MS)) < Balance.DODGE_MS:
-		world._notice(peer, "Dodged!")
+func wild_hit(peer: int, damage: float, text: String, from: Variant, attacker: int = -1) -> void:
+	var now := Time.get_ticks_msec()
+	var elapsed := now - int(dodges.get(peer, -Balance.DODGE_MS))
+	if elapsed < Balance.DODGE_MS:
+		if attacker >= 0 and elapsed < Balance.PERFECT_MS and not counters.has(peer):
+			counters[peer] = {"target": attacker, "until": now + Balance.COUNTER_MS}
+			world._notice(peer, "Perfect dodge! Counter the %s" % world.creatures[attacker].creature_name().to_lower())
+		elif not counters.has(peer):
+			world._notice(peer, "Dodged!")
 		return
+	counters.erase(peer)
 	chains.erase(peer)
 	hurt(peer, damage, text, from)
+
+
+# Consume only after the server accepts a melee strike on the original attacker.
+func take_counter(peer: int, target: int) -> bool:
+	if not counters.has(peer):
+		return false
+	var opening: Dictionary = counters[peer]
+	if Time.get_ticks_msec() >= opening["until"]:
+		counters.erase(peer)
+		return false
+	if opening["target"] != target:
+		return false
+	counters.erase(peer)
+	return true
 
 
 # Only called for a validated melee hit. Changing target or weapon starts over.

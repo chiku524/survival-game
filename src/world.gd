@@ -746,6 +746,8 @@ func _ready() -> void:
 						home = beside
 						break
 			creature.tier = terrain.region_at(home.x, home.z)
+			# Stable per spawn, without drawing from the world generator.
+			creature.emberhide = kind == CreatureScript.Kind.BEAR and creature.tier >= 2 and i % 4 == 2
 			creature.lair = first.lair if first != null else home
 			creature.group = first.group if first != null else []
 			creature.group.append(creature)
@@ -754,7 +756,7 @@ func _ready() -> void:
 			elif first == null and (kind == CreatureScript.Kind.WOLF or kind == CreatureScript.Kind.BEAR):
 				_build_den(home, kind)
 			if first == null and (together > 1 or kind == CreatureScript.Kind.BEAR):
-				_lay_tracks(kind, home, creatures.size())
+				_lay_tracks(kind, home, creatures.size(), creature.emberhide)
 			add_child(creature)
 			creature.global_position = home
 			creature.target_pos = creature.global_position
@@ -1842,8 +1844,8 @@ func request_remove(id: int) -> void:
 
 
 ## Server: an animal at `from` has bitten someone.
-func damage_player(id: int, amount: float, source: String, from: Variant = null) -> void:
-	combat.wild_hit(id, amount, "A %s attacks you" % source.to_lower(), from)
+func damage_player(id: int, amount: float, source: String, from: Variant = null, attacker: int = -1) -> void:
+	combat.wild_hit(id, amount, "A %s attacks you" % source.to_lower(), from, attacker)
 
 
 ## A ring of tall stones round the place a great beast keeps to, so that it
@@ -1910,7 +1912,7 @@ func _build_den(at: Vector3, kind: int) -> void:
 
 ## Tracks out from a herd's ground or a den: each lot points to the one
 ## nearer in, and the nearest points home.
-func _lay_tracks(kind: int, home: Vector3, number: int) -> void:
+func _lay_tracks(kind: int, home: Vector3, number: int, emberhide: bool = false) -> void:
 	var own := RandomNumberGenerator.new()
 	own.seed = 9100 + number
 	var a: float = own.randf() * TAU
@@ -1924,12 +1926,13 @@ func _lay_tracks(kind: int, home: Vector3, number: int) -> void:
 		# None are left in a market town.
 		if town_at(at, 4.0) != "":
 			continue
-		tracks.append({"at": at, "to": to, "home": home, "kind": kind, "node": null, "told": -100000})
+		tracks.append({"emberhide": emberhide, "at": at, "to": to, "home": home, "kind": kind, "node": null, "told": -100000})
 		to = at
 
 
 func track_text(track: Dictionary) -> String:
-	return "%s tracks. They lead %s" % [CreatureScript.NAME[track["kind"]], compass(track["at"], track["to"])]
+	var animal: String = "Emberhide bear" if track.get("emberhide", false) else CreatureScript.NAME[track["kind"]]
+	return "%s tracks. They lead %s" % [animal, compass(track["at"], track["to"])]
 
 
 ## This game: draw the tracks near the player, and say what they are when
@@ -1964,6 +1967,10 @@ func _draw_tracks(track: Dictionary) -> Node3D:
 		var at: Vector3 = way * (n * big * 2.6 - big * 10.0) + side * big * (0.55 if n % 2 == 0 else -0.55)
 		var print_ := Decal.new()
 		print_.texture_albedo = _print_texture(track["kind"])
+		if track.get("emberhide", false):
+			print_.texture_emission = print_.texture_albedo
+			print_.modulate = Color(1.0, 0.32, 0.08)
+			print_.emission_energy = 12.0
 		print_.size = Vector3(big, 1.6, big)
 		at.y = terrain.height_at(track["at"].x + at.x, track["at"].z + at.z) - track["at"].y
 		print_.position = at
@@ -3579,8 +3586,11 @@ func _attack(peer: int, index: int) -> void:
 		combat.chains.erase(peer)
 	else:
 		var hits: int = combat.chain_hit(peer, index, weapon)
-		if hits == 3:
-			damage *= Balance.FINISHER
+		var multiplier := Balance.FINISHER if hits == 3 else 1.0
+		if combat.take_counter(peer, index):
+			multiplier += Balance.COUNTER_BONUS
+			_notice(peer, "Counterstrike!")
+		damage *= multiplier
 		field_event(peer, "hit", hits)
 	_hit_creature(peer, c, creature, damage)
 	if not creature.is_alive():
@@ -3610,6 +3620,8 @@ func _hit_creature(peer: int, c: Dictionary, creature, damage: float) -> void:
 		drops.erase("Hide")
 		for item in drops:
 			drops[item] += bonus
+		if creature.emberhide and master == 0:
+			drops["Coins"] = 5 * creature.tier
 		_grant_all(peer, drops)
 		_xp(peer, "Hunting", Balance.HUNT_XP[creature.kind] * (1.0 + 1.5 * (creature.tier - 1)))
 		_kill_counts(peer, creature.kind)
