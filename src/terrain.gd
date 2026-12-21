@@ -759,10 +759,14 @@ func _tuft_mesh(distant: bool = false) -> ArrayMesh:
 		# Bent over further near the tip than at the root.
 		var mid: Vector3 = base + lean * 0.25 + Vector3.UP * height * 0.62
 		var top: Vector3 = base + lean + Vector3.UP * height * (1.0 - lean.length() * 0.5)
-		var p0: Vector3 = base - side
-		var p1: Vector3 = base + side
-		var p2: Vector3 = mid - side * 0.75
-		var p3: Vector3 = mid + side * 0.75
+		# Sink the cut edge slightly and narrow the foot of the broad leaves.
+		var foot := base + Vector3.DOWN * 0.025
+		var root_width := 0.32 if broad else 0.88
+		var p0: Vector3 = foot - side * root_width
+		var p1: Vector3 = foot + side * root_width
+		var crown := side * (0.92 if broad else 0.65)
+		var p2: Vector3 = mid - crown
+		var p3: Vector3 = mid + crown
 		# Which shade this blade is: most are green, some dry, a few dead.
 		var shade: float = rng.randf()
 		if distant:

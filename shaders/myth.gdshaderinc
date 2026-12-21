@@ -3,6 +3,7 @@
 
 // 0 by day, 1 in the dead of night. The world sets it from the clock.
 global uniform float night;
+global uniform float surface_rain;
 
 // The glow of each region: gold in the Meadowlands, sea-green in the
 // Deepwood, ember in the Red Hills, violet on the Ironmoor, and ice-blue

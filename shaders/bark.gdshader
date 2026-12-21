@@ -29,8 +29,15 @@ void fragment() {
 	float furrow = texture(noise_tex, vec2(around * 16.0, lpos.y * 0.36)).r;
 	float mottle = texture(noise_tex, vec2(around * 3.0, lpos.y * 0.4 + 0.4)).r;
 	vec3 col = vec3(0.54, 0.4, 0.29) * mix(0.68, 1.05, smoothstep(0.3, 0.7, furrow)) * mix(0.92, 1.05, mottle);
-	ALBEDO = pow(col, vec3(2.2));
-	ROUGHNESS = 1.0;
+	// Soft moss pockets climb furrows at the foot of each tree.
+	float base = 1.0 - smoothstep(0.03, 0.78, lpos.y);
+	float moss = base * smoothstep(0.39, 0.64, mottle + (furrow - 0.5) * 0.28);
+	col = mix(col, vec3(0.28, 0.39, 0.18) * (0.68 + 0.6 * furrow), moss);
+	float seep = surface_rain * (0.36 + 0.64 * furrow);
+	ALBEDO = pow(col, vec3(2.2)) * (1.0 - 0.32 * base - 0.25 * seep);
+	AO = 1.0 - 0.45 * base;
+	AO_LIGHT_AFFECT = 0.33;
+	ROUGHNESS = 1.0 - 0.42 * seep;
 	NORMAL_MAP = texture(normal_tex, uv * vec2(4.0, 0.6)).rgb;
 	NORMAL_MAP_DEPTH = 0.5;
 	// Veins: thin wandering lines that climb the trunk, strongest at the

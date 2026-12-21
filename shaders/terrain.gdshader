@@ -99,7 +99,20 @@ void fragment() {
 	col = mix(col, moon_col, moon);
 
 	// Wet sand at the waterline, darker seabed below it.
-	float wet = 1.0 - smoothstep(-0.05, 0.3, wpos.y);
+	// Scalloped swash line and fine sand ripples left by receding water.
+	float coast = (1.0 - moon) * (1.0 - rocky) * (1.0 - snowy);
+	float tide = wpos.y + coast * (0.17 * (n4 - 0.5) + 0.045 * (n3 - 0.5));
+	float wet = 1.0 - smoothstep(-0.05, 0.3, tide);
+	float swash = 1.0 - smoothstep(0.008, 0.054, abs(tide - 0.26));
+	float sandbar = smoothstep(-0.35, 0.02, tide) * (1.0 - smoothstep(0.4, 0.94, tide));
+	float close_sand = 1.0 - smoothstep(10.0, 38.0, length(VERTEX));
+	float ridges = sin(27.0 * tide + n2 * 6.0 + wpos.x * 1.8 + wpos.z * 1.4);
+	col *= 1.0 + coast * (ridges * 0.045 * close_sand * sandbar - swash * 0.12);
+	// Broken patches of reflected sky gather on level, exposed soil.
+	float damp = surface_rain * (1.0 - snowy) * smoothstep(-0.04, 0.23, tide);
+	float pool = damp * (1.0 - smoothstep(0.012, 0.09, slope))
+		* smoothstep(0.54, 0.61, n2 * 0.66 + n4 * 0.34) * (0.37 + bare);
+	col *= 1.0 - damp * 0.095 - pool * 0.14;
 	col *= mix(1.0, 0.6, wet);
 	// Broad pigment changes on grassland, cool pockets in the low ground.
 	float meadow = (1.0 - moon) * (1.0 - snowy) * (1.0 - rocky) * smoothstep(0.6, 2.4, h);
@@ -109,13 +122,14 @@ void fragment() {
 	col += vec3(0.054, 0.04, 0.022) * fleck * (1.0 - snowy);
 
 	ALBEDO = pow(max(col, vec3(0.0)), vec3(2.2)) * passing_shade(noise_tex, wpos.xz, TIME);
-	ROUGHNESS = mix(0.93, 0.39, wet);
+	ROUGHNESS = mix(0.93 - damp * 0.14, 0.31, max(wet, pool));
 	SPECULAR = 0.3;
 
 	// Small bumps: coarse on rock and earth, fine on sand, soft under snow.
 	vec2 bump = (texture(normal_a, wpos.xz * 0.19).rg - 0.5) * 2.0 + (texture(normal_b, wpos.xz * 0.83).rg - 0.5) * 1.4;
 	float rough = mix(mix(0.35, 0.55, bare), 1.1, rocky) * mix(1.0, 0.35, snowy);
-	vec3 n = normalize(wnormal + vec3(bump.x, 0.0, bump.y) * rough * 0.16);
+	vec3 n = normalize(wnormal + vec3(bump.x, 0.0, bump.y) * rough * 0.16 * (1.0 - pool));
+	n = normalize(mix(n, vec3(0.0, 1.0, 0.0), pool * 0.85));
 
 	// Veins of light run through the ground like roots, in each region's
 	// colour: broad wandering ones, a finer web between them, and specks

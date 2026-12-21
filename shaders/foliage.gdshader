@@ -72,7 +72,9 @@ void fragment() {
 		// Let a small part of the leaf tilt break up the rounded crown.
 		vec3 blade_normal = FRONT_FACING ? NORMAL : -NORMAL;
 		NORMAL = normalize(mix(round_normal, blade_normal, 0.13 * outer));
-		ROUGHNESS = 0.65;
+		float dew = surface_rain * outer * smoothstep(0.28, 0.83, leaf.r);
+		ALBEDO *= 1.0 - 0.14 * dew;
+		ROUGHNESS = 0.65 - 0.28 * dew;
 		SPECULAR = 0.3;
 		BACKLIGHT = col * vec3(0.94, 0.82, 0.47) * (0.48 + 0.52 * outer);
 		AO = mix(0.54, 1.0, COLOR.r);

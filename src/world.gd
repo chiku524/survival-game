@@ -6407,6 +6407,10 @@ func _update_sky() -> void:
 	cloud_mat.set_shader_parameter("cover", maxf(rain_seen, fog_amount * 0.7))
 	# Keep the local lamps and the guardian's warning readable through storms.
 	var chamber = vault_at(player.global_position) if player != null else null
+	# Materials follow the same blended weather as the particle curtains.
+	var wetness := rain_seen * (1.0 - snow_here) if chamber == null else 0.0
+	RenderingServer.global_shader_parameter_set("surface_rain", wetness)
+	RenderingServer.global_shader_parameter_set("sky_key", sun.global_basis.z)
 	env.ambient_light_sky_contribution = 0.65 if chamber == null else 0.12
 	if chamber != null:
 		sun.light_energy = 0.0
@@ -6626,12 +6630,33 @@ func _show_motes(dark: float) -> void:
 	motes.amount_ratio = lerpf(0.25, 1.0, dark) * (1.0 - 0.7 * rain_amount)
 
 
+## Round flakes and taper rain by stretching the same soft-edged profile.
+## Fade the closest particles before a streak can fill the camera.
+func _precipitation_material(tint: Color) -> StandardMaterial3D:
+	var profile := GradientTexture2D.new()
+	profile.width = 32
+	profile.height = 32
+	profile.fill = GradientTexture2D.FILL_RADIAL
+	profile.fill_from = Vector2(0.5, 0.5)
+	profile.fill_to = Vector2(0.5, 0.0)
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.48, 1.0])
+	fade.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.84), Color(1, 1, 1, 0)])
+	profile.gradient = fade
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = tint
+	mat.albedo_texture = profile
+	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	mat.distance_fade_min_distance = 0.75
+	mat.distance_fade_max_distance = 2.4
+	return mat
+
+
 ## Streaks of rain that fall around the player and stop at roofs.
 func _build_rain() -> void:
-	var streak := StandardMaterial3D.new()
-	streak.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	streak.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	streak.albedo_color = Color(0.8, 0.86, 0.95, 0.2)
+	var streak := _precipitation_material(Color(0.8, 0.86, 0.95, 0.32))
 	streak.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.012, 0.6)
@@ -6661,10 +6686,7 @@ func _build_rain() -> void:
 
 ## Flakes of snow that drift down around the player and stop at roofs.
 func _build_snow() -> void:
-	var flake := StandardMaterial3D.new()
-	flake.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	flake.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	flake.albedo_color = Color(0.96, 0.97, 1.0, 0.85)
+	var flake := _precipitation_material(Color(0.96, 0.97, 1.0, 0.92))
 	flake.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.05, 0.05)

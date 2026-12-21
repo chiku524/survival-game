@@ -42,7 +42,10 @@ void fragment() {
 	vec3 strata = mix(vec3(0.72, 0.79, 0.99), vec3(1.14, 1.06, 0.91), smoothstep(-0.3, 0.86, wnormal.y));
 	ALBEDO = col * mix(strata, vec3(1.0), moss);
 	AO = mix(0.78, 1.0, smoothstep(-0.4, 0.42, wnormal.y));
-	ROUGHNESS = mix(0.82, 1.0, moss);
+	float damp = surface_rain * smoothstep(-0.22, 0.69, wnormal.y) * (1.0 - 0.72 * moss);
+	ALBEDO *= mix(vec3(1.0), vec3(0.66, 0.72, 0.81), damp);
+	ROUGHNESS = mix(mix(0.82, 1.0, moss), 0.34, damp);
+	AO_LIGHT_AFFECT = 0.36;
 	// The veins hold a thread of light, and the lichen glows after dark.
 	float thread = 1.0 - smoothstep(0.0, 0.012, abs(mid - 0.5));
 	EMISSION = glow * (thread * 1.8 + lichen * mix(0.3, 1.0, fine) * 0.7) * glow_level(0.2) * (0.8 + 0.2 * sin(TIME * 1.1 + big * 20.0));

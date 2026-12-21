@@ -10,6 +10,7 @@ uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 cloud_color = vec3(1.0);
 // 0 = scattered fair-weather cloud, 1 = overcast.
 uniform float cover = 0.0;
+global uniform vec3 sky_key;
 
 varying vec3 wpos;
 
@@ -31,7 +32,8 @@ void fragment() {
 	a *= 1.0 - smoothstep(1200.0, 2600.0, dist);
 	// Two tones: bright where the cloud swells towards the light, and a
 	// cool lavender shade in its folds and underneath.
-	vec2 toward = uv + vec2(0.012, 0.008);
+	// The lit edge crosses the bank as the sun travels across the island.
+	vec2 toward = uv + sky_key.xz * 0.016 + vec2(0.003, 0.002);
 	float n_toward = texture(noise_tex, toward).r * 0.65 + texture(noise_tex, toward * 2.7 + 0.3).r * 0.35;
 	float loft = n - n_toward;
 	float lit = mix(smoothstep(-0.023, 0.023, loft + 0.01), smoothstep(-0.12, 0.14, loft), 0.42);
@@ -50,7 +52,10 @@ void fragment() {
 	float lights = ribbon * rays * gaps * night * (1.0 - cover) * (1.0 - smoothstep(900.0, 2400.0, dist));
 	vec3 hue = mix(vec3(0.1, 1.0, 0.55), vec3(0.6, 0.25, 1.0), smoothstep(0.4, 0.65, fold));
 	float silver = smoothstep(0.022, 0.09, loft) * (1.0 - smoothstep(0.57, 0.64, n));
-	cloud += cloud_color * silver * vec3(0.61, 0.52, 0.39) * (1.0 - cover);
+	float sunset = (1.0 - smoothstep(0.04, 0.46, sky_key.y)) * (1.0 - night);
+	vec3 rim = mix(vec3(0.61, 0.52, 0.39), vec3(1.0, 0.39, 0.16), sunset);
+	cloud += cloud_color * silver * rim * (1.0 - cover);
+	cloud *= mix(vec3(1.0), vec3(0.79, 0.85, 1.0), (1.0 - lit) * (1.0 - cover));
 	float cirrus = smoothstep(0.56, 0.86, wisp) * (1.0 - night) * (1.0 - cover);
 	float veil = max(a * 0.96, cirrus * 0.32 * (1.0 - smoothstep(900.0, 2300.0, dist)));
 	float shine = lights * 0.5 * (1.0 - veil * 0.85);
