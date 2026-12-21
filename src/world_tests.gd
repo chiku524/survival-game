@@ -136,6 +136,15 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 		print("TEST cheat: inventory=%s structures=%d" % [player.inventory, structures.size()])
 	if test_death:
 		await _test_death(shot_path)
+	elif shot_path != "" and "--view-gate" in OS.get_cmdline_user_args() and not towns.is_empty():
+		# Review the third-person outfit, grass and town skyline together.
+		var centre: Vector3 = towns[0].position
+		var view := centre + Vector3(2.8, 0.0, -30.0)
+		view.y = terrain.ground_at(view.x, view.z) + 0.3
+		player.global_position = view
+		player.third = true
+		player.look_at_point(centre + Vector3(0, 3.0, -19.5))
+		await get_tree().create_timer(2.0).timeout
 	elif look_region > 0:
 		# `--region=N` stands at the nearest tree of that region's own tier.
 		var tree: Dictionary = _nearest_resource(ResourceScript.Kind.TREE, look_region)
@@ -4249,6 +4258,16 @@ func _test_hold(shot_path: String) -> void:
 	for frame in 60:
 		figure.walk(0.0, 1.0 / 60.0)
 	var settled: bool = absf(figure.legs[0].rotation.x) < 0.001 and absf(figure.arms[1].rotation.x - figure.carry) < 0.001
+	figure.blink_in = 0.125
+	figure.walk(0.0, 0.01)
+	var shut: bool = not figure.eyes[0].visible and not figure.eyes[1].visible
+	figure.walk(0.0, 0.14)
+	var opened: bool = figure.eyes[0].visible and figure.eyes[1].visible
+	var rest: float = figure.cloak.rotation.x
+	figure.walk(6.0, 0.15)
+	var lifted: bool = figure.cloak.rotation.x < rest - 0.1
+	var flowers: ArrayMesh = terrain._blossom_mesh()
+	print("TEST traveller: blink=%s cloak=%s petals=%s" % [shut and opened, lifted, flowers.surface_get_array_index_len(0) == 57])
 	figure.free()
 	var grass: ArrayMesh = terrain._tuft_mesh()
 	print("TEST walking: bounded=%s attached=%s settled=%s tuft=%d/%d" % [bounded, attached, settled, grass.surface_get_array_len(0), grass.surface_get_array_index_len(0)])

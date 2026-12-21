@@ -225,6 +225,7 @@ func _build_wall() -> void:
 	tip.height = 0.45
 	tip.radial_segments = 9
 	tip.rings = 1
+	var roofs := []
 	var logs: Array = []
 	var tips: Array = []
 	var gap: float = GATE / RADIUS
@@ -261,6 +262,10 @@ func _build_wall() -> void:
 			_lantern(hang, lamp)
 		var over: Vector3 = Vector3(cos(gate), 0.0, sin(gate)) * RADIUS * cos(gap)
 		Mat.add_mesh(self, Mat.box(Vector3(GATE * 2.0 + 0.9, 0.35, 0.35)), wood, Vector3(over.x, high + 4.3, over.z), Vector3.ONE, Vector3(0.0, PI * 0.5 - gate, 0.0))
+		var gateway := Transform3D(Basis(Vector3.UP, PI * 0.5 - gate), Vector3(over.x, high + 4.47, over.z))
+		roofs.append(gateway)
+	var gallery := _gate_roof()
+	_many(gallery, Mat._cache["gate_finish"], roofs)
 	# Each log leans a hair from upright and is a little thicker or thinner,
 	# from a generator of its own so the rest of the town is laid out as before.
 	var lean_rng := RandomNumberGenerator.new()
@@ -275,6 +280,85 @@ func _build_wall() -> void:
 		tips[i] = Transform3D(tilt.scaled(Vector3(girth, 1.0, girth)), log_xf.origin + tilt * (tip_xf.origin - log_xf.origin))
 	_many(stake, Mat.bark(), logs)
 	_many(tip, Mat.timber(Color(0.58, 0.48, 0.36)), tips)
+
+
+# A tiled gallery and two copper-tipped lantern towers. Each course is
+# a ring in the same mesh, instanced across all four gates. The bottom
+# of the gallery rests on the old beam and leaves the passage clear.
+static func _gate_roof() -> ArrayMesh:
+	if Mat._cache.has("gate_gallery"):
+		return Mat._cache["gate_gallery"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var gold := Color("efaf55")
+	var blue := Color("254668")
+	var tile := Color("228195")
+	var cream := Color("ffdf9b")
+	var build := func(x: float, sides: int, layers: Array) -> void:
+		for j in range(1, layers.size()):
+			var lo: Array = layers[j - 1]
+			var hi: Array = layers[j]
+			for i in sides:
+				var a := TAU * (i + 0.5) / sides
+				var b := a + TAU / sides
+				var left := Vector3(cos(a), 0, sin(a))
+				var right := Vector3(cos(b), 0, sin(b))
+				var bottom := Vector3(x, lo[0], 0)
+				var top := Vector3(x, hi[0], 0)
+				var scale_lo := Vector3(lo[1], 0, lo[2])
+				var scale_hi := Vector3(hi[1], 0, hi[2])
+				var p := bottom + scale_lo * left
+				var q := bottom + scale_lo * right
+				var r := top + scale_hi * left
+				var s := top + scale_hi * right
+				# The UV marks only the glass, so the lanterns glow after dusk.
+				var glass: bool = hi[3] == cream
+				st.set_color(hi[3])
+				st.set_uv(Vector2(1 if glass else 0, 0))
+				for vertex in [p, q, r, q, s, r]:
+					st.add_vertex(vertex)
+				if glass:
+					st.set_color(blue)
+					st.set_uv(Vector2.ZERO)
+					var jamb := p + left * 0.018
+					var crown := r + left * 0.018
+					var width := Vector3(-left.z, 0, left.x) * 0.04
+					for vertex in [jamb - width, jamb + width, crown - width, jamb + width, crown + width, crown - width]:
+						st.add_vertex(vertex)
+	build.call(0.0, 4, [
+		[0, 5.72, 1.43], [0.09, 5.72, 1.43, gold], [0.18, 5.67, 1.38, blue],
+		[0.48, 5.25, 0.73, tile], [0.83, 5.12, 0.16, blue], [0.9, 5.12, 0.14, gold],
+		[0.91, 5.12, 0.005, gold]
+	])
+	for side in [-1, 1]:
+		build.call(side * 3.47, 8, [
+			[-0.22, 0.51, 0.51], [0.17, 0.68, 0.68, blue], [0.25, 0.71, 0.71, gold],
+			[0.78, 0.58, 0.58, blue], [0.94, 0.64, 0.64, gold],
+			[1.52, 0.56, 0.56, cream], [1.61, 0.59, 0.59, blue],
+			[1.68, 0.93, 0.93, gold], [1.78, 0.95, 0.95, blue],
+			[2.15, 0.52, 0.52, tile], [2.6, 0.26, 0.26, blue],
+			[2.66, 0.24, 0.24, gold], [3.1, 0.08, 0.08, tile],
+			[3.26, 0.13, 0.13, gold], [3.58, 0.008, 0.008, gold]
+		])
+	st.generate_normals()
+	st.index()
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode cull_disabled;
+#include "res://shaders/myth.gdshaderinc"
+#include "res://shaders/toon.gdshaderinc"
+void fragment() {
+	ALBEDO = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
+	ROUGHNESS = 0.76;
+	EMISSION = vec3(1.0, 0.49, 0.115) * night * UV.x * 2.1;
+}
+"""
+	var finish := ShaderMaterial.new()
+	finish.shader = shader
+	Mat._cache["gate_finish"] = finish
+	Mat._cache["gate_gallery"] = st.commit()
+	return Mat._cache["gate_gallery"]
 
 
 ## Flagstones over the square and along the four roads. They are drawn as

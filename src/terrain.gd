@@ -62,6 +62,7 @@ var grass_cells := {}
 ## Asked of each blade: true where no grass is to grow, as in a town.
 var bare := Callable()
 var tuft: ArrayMesh
+var blossom: ArrayMesh
 var grass_mat: ShaderMaterial
 var tidy_timer := 0.0
 ## The north-west piece of each moon, by realm.
@@ -308,6 +309,7 @@ func build() -> void:
 		_build_far(Realms.CENTER[r], Realms.RADIUS, FAR_STEP * 0.6)
 		_build_water(r)
 	tuft = _tuft_mesh()
+	blossom = _blossom_mesh()
 	grass_mat = Mat.shader("res://shaders/grass.gdshader")
 
 
@@ -557,7 +559,63 @@ func _build_grass_cell(cell: Vector2i) -> MultiMeshInstance3D:
 	chunk.visibility_range_end_margin = 8.0
 	add_child(chunk)
 	_build_glow_plants(cell, origin, chunk)
+	if realm == 0:
+		_bloom(chunk, xforms, colors)
 	return chunk
+
+
+# Reuse accepted grass positions so petals stay off roads and beaches.
+# Sampling the existing list never advances the world's random sequence.
+func _bloom(chunk: Node3D, positions: Array[Transform3D], colors: PackedColorArray) -> void:
+	var dyes := [Color("fff4ce"), Color("ffa55b"), Color("a5a1ff"), Color("ff80a1")]
+	var stems := MultiMesh.new()
+	stems.transform_format = MultiMesh.TRANSFORM_3D
+	stems.use_colors = true
+	stems.mesh = blossom
+	stems.instance_count = ceili(positions.size() / 5.0)
+	var count := 0
+	for i in range(0, positions.size(), 5):
+		var p: Vector3 = chunk.position + positions[i].origin
+		var drift: float = detail.get_noise_2d(p.x * 0.36, p.z * 0.36)
+		if drift < -0.06 or colors[i].a > 0.45:
+			continue
+		var tint: Color = dyes[posmod(floori(drift * 5.0 + colors[i].a * 10.0), dyes.size())]
+		tint.a = colors[i].a
+		stems.set_instance_transform(count, positions[i])
+		stems.set_instance_color(count, tint)
+		count += 1
+	if count == 0:
+		return
+	stems.visible_instance_count = count
+	var patch := MultiMeshInstance3D.new()
+	patch.multimesh = stems
+	patch.material_override = grass_mat
+	patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	patch.visibility_range_end = 62.0
+	chunk.add_child(patch)
+
+
+# Negative blade indices distinguish the stem, petal and pollen in the
+# grass shader. All three use its wind field and winter snow coverage.
+func _blossom_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var centre := Vector3(0, 0.51, 0)
+	for i in 5:
+		var ray := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 5.0)
+		var across := ray.cross(Vector3.UP) * 0.034
+		var tip := centre + ray * 0.069 + Vector3.UP * 0.024
+		var mid := centre + ray * 0.036 + Vector3.UP * 0.009
+		for point in [centre, mid - across, tip, centre, tip, mid + across]:
+			_blade_vertex(st, point, 0.0, -2.0)
+		for point in [centre + Vector3.UP * 0.02, centre + ray * 0.024, centre + ray.rotated(Vector3.UP, TAU / 5.0) * 0.024]:
+			_blade_vertex(st, point, 0.0, -3.0)
+	for dir in [Vector3.RIGHT, Vector3.FORWARD]:
+		var edge: Vector3 = dir * 0.006
+		for point in [-edge, edge, centre - edge, edge, centre + edge, centre - edge]:
+			_blade_vertex(st, point, 1.0 - point.y / 0.51, -1.0)
+	st.index()
+	return st.commit()
 
 
 ## The glowing plants of one chunk of grass: each region's own kind, in

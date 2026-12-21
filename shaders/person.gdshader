@@ -61,6 +61,10 @@ void fragment() {
 	shade = mix(shade, vec3(mix(0.82, 1.14, strand) * mix(0.93, 1.06, fine_strand)), hair);
 	shade = mix(shade, mix(vec3(0.97), vec3(1.04, 0.98, 0.96), blotch), skin);
 	col *= shade;
+	// Soft pigment under the eyes in head space.
+	vec2 cheek = (vec2(abs(lpos.x), lpos.y) - vec2(0.049, 1.717)) / vec2(0.033, 0.017);
+	float blush = (1.0 - smoothstep(0.0, 1.0, dot(cheek, cheek))) * skin * step(lpos.z, -0.054);
+	col = mix(col, col * vec3(1.18, 0.62, 0.68), blush * 0.62);
 	// The bright ring of sheen that lies round a head of hair in an anime.
 	float height_on_lock = lpos.y - 1.838 + (strand - 0.5) * 0.021 + lpos.x * lpos.x * 1.4;
 	float ring = (1.0 - smoothstep(0.004, 0.015, abs(height_on_lock))) * smoothstep(0.26, 0.57, fine_strand);

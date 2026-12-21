@@ -2,7 +2,7 @@ extends SceneTree
 ## Draws people side by side on one picture, for comparing how they look
 ## before and after a change to their bodies or clothes.
 ##
-##     godot --path . -s tools/people_sheet.gd -- out.png [walk] [close] [ids=1,2,3]
+##     godot --path . -s tools/people_sheet.gd -- out.png [walk] [close] [rear] [bench] [ids=1,2,3]
 ##
 ## Each person stands in the same light on plain grass, seen from the front
 ## quarter. With "walk" they are caught mid-stride; with "close", only the
@@ -18,6 +18,8 @@ var out_path := "people.png"
 var walking := false
 var close := false
 var holding := false
+var rear := false
+var bench := false
 
 
 func _initialize() -> void:
@@ -27,6 +29,8 @@ func _initialize() -> void:
 	walking = "walk" in args
 	close = "close" in args
 	holding = "hold" in args
+	rear = "rear" in args
+	bench = "bench" in args
 	for arg in args:
 		if arg.begins_with("ids="):
 			ids.clear()
@@ -75,6 +79,32 @@ func _run() -> void:
 	camera.make_current()
 	Mat.ink_lines(camera)
 
+	# Compare the same eight figures with shadows and ink on. Measure
+	# submissions after warmup, independently of world streaming or AI.
+	if bench:
+		root.size = Vector2i(1280, 720)
+		camera.position = Vector3(0, 1.35, -6.6)
+		camera.look_at(Vector3(0, 1, 0))
+		var actors := []
+		for i in 8:
+			var actor := FigureScript.new()
+			root3d.add_child(actor)
+			actor.setup(ids[i % ids.size()], "", true)
+			actor.position.x = (i - 3.5) * 0.87
+			actors.append(actor)
+		var counts: Array[int] = []
+		for frame in 90:
+			for actor in actors:
+				actor.walk(3.0, 1.0 / 60.0)
+			await RenderingServer.frame_post_draw
+			if frame >= 30:
+				counts.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+		counts.sort()
+		print("Eight figures, median draw calls over 60 frames: ", counts[30])
+		root.get_texture().get_image().save_png(out_path)
+		quit()
+		return
+
 	var columns: int = mini(COLUMNS, ids.size())
 	var sheet := Image.create(tile.x * columns, tile.y * ceili(ids.size() / float(columns)), false, Image.FORMAT_RGB8)
 	for at in ids.size():
@@ -92,7 +122,7 @@ func _run() -> void:
 			else:
 				person.walk(0.0, 1.0 / 60.0)
 		var look_at := Vector3(0.0, 1.68, 0.0) if close else Vector3(0.0, 0.95, 0.0)
-		camera.position = look_at + Vector3(-0.55, 0.12, -1.0).normalized() * (0.75 if close else 3.3)
+		camera.position = look_at + Vector3(-0.55, 0.12, 1.0 if rear else -1.0).normalized() * (0.75 if close else 3.3)
 		camera.look_at(look_at, Vector3.UP)
 		for i in 4:
 			await process_frame

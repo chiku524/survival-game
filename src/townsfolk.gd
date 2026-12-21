@@ -65,4 +65,7 @@ func _process(delta: float) -> void:
 		var to: Vector3 = camera.global_position - global_position
 		if Vector2(to.x, to.z).length() < NOTICE:
 			want = atan2(-to.x, -to.z)
+		# Let a blink finish if the visitor steps out of range.
+		if to.length_squared() < NOTICE * NOTICE or figure.blink_in < 0.21:
+			figure.walk(0.0, delta)
 	rotation.y = lerp_angle(rotation.y, want, minf(4.0 * delta, 1.0))

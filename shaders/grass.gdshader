@@ -26,9 +26,16 @@ void vertex() {
 	tip = 1.0 - UV.y;
 	blade = UV.x;
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// Each flower bends as one, keeping its petals attached.
+	if (blade < 0.0) {
+		w = MODEL_MATRIX[3].xyz;
+	}
 	// Taller and shorter in drifts, as real grass grows.
 	patch = textureLod(noise_tex, w.xz * 0.045, 0.0).r;
 	float far = length(w - CAMERA_POSITION_WORLD);
+	if (blade < 0.0) {
+		VERTEX *= 1.0 - smoothstep(30.0, 46.0, far);
+	}
 	VERTEX.y *= mix(0.55, 1.35, patch) * (1.0 - smoothstep(60.0, 92.0, far));
 	float gust = textureLod(noise_tex, w.xz * 0.02 + TIME * 0.04, 0.0).r - 0.5;
 	float flutter = sin(TIME * 2.3 + w.x * 1.7 + w.z * 1.3) * 0.03;
@@ -56,6 +63,9 @@ void fragment() {
 	// Blue-green roots give way to sunlit tips in drifting ribbons.
 	col *= mix(vec3(0.72, 1.04, 1.52), vec3(1.18, 1.09, 0.96), smoothstep(0.35, 0.78, up + lit * 0.24));
 	col = mix(col, col * vec3(1.25, 1.12, 0.72), smoothstep(0.75, 1.0, up) * 0.45);
+	if (blade < 0.0) {
+		col = blade < -2.5 ? vec3(1.0, 0.69, 0.16) : (blade < -1.5 ? base : vec3(0.21, 0.46, 0.23));
+	}
 	col = mix(col, vec3(0.88, 0.9, 0.93), frost * mix(0.55, 0.9, up));
 	ALBEDO = pow(col, vec3(2.2));
 	ROUGHNESS = 0.7;
