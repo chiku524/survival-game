@@ -2871,7 +2871,7 @@ func _fresh_move(pos: Vector3) -> Dictionary:
 ## server also works out how far they fell, and what it cost them.
 func _judge_move(id: int, pos: Vector3) -> bool:
 	var below = vault_at(pos)
-	if below != null and not below.trials.has(id):
+	if below != null and not below.admits(id, pos):
 		return false
 	if not strict_moves or not moves.has(id):
 		moves[id] = _fresh_move(pos)

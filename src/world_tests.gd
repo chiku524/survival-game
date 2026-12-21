@@ -3485,6 +3485,13 @@ func _test_windup() -> void:
 		await _wait_until(func(): return room.trials.has(other), 15.0)
 		var arrived: bool = room.trials.has(other)
 		print("TEST vault travel host: ", player_position(other), " baseline ", moves[other]["pos"])
+		# Exercise the same field events as a remote puzzle completion, without
+		# teleporting the visitor past any gates or changing the host's room.
+		if arrived:
+			for rune in room.ORDER[0]:
+				var key := str(rune)
+				room.use(other, _char(other), room.nodes[key].global_position, key)
+			print("TEST private gate: remote=%s host=%s" % [room.trials[other]["step"] == 3, room.opened])
 		await _wait_until(func(): return not room.trials.has(other), 20.0)
 		print("TEST vault departure: ", player_position(other), " corrections ", refused)
 		print("TEST remote vault: entered=%s left=%s" % [arrived, not room.trials.has(other)])
@@ -3495,6 +3502,8 @@ func _test_windup() -> void:
 		await _wait_until(func(): return room.contains(player.global_position), 12.0)
 		var arrived: bool = room.contains(player.global_position)
 		print("TEST vault travel client: ", player.global_position, " ", player.message)
+		await _wait_until(func(): return room.opened == 1, 5.0)
+		print("TEST remote gate: opened=%s" % room.opened)
 		await get_tree().create_timer(0.6).timeout
 		request("vault", [0, "leave"])
 		await _wait_until(func(): return player.global_position.distance_to(room.outside) < 2, 12.0)
@@ -5676,7 +5685,52 @@ func _test_vaults(shot_path: String) -> void:
 			player.global_position = mark + Vector3(0, -0.9, 1.4)
 			player.look_at_point(mark)
 			player._interact()
-		var solved: bool = safe and t["step"] == 3 and t["hp"] == vault.HEALTH[i]
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var solved: bool = safe and t["step"] == 3 and t["hp"] == 0 and vault.opened == 1
+		var crossing := func(z: float) -> bool:
+			var from := Transform3D(Basis.IDENTITY, vault.position + Vector3(0, 0.15, z + 1.6))
+			return not player.test_move(from, Vector3(0, 0, -3.2))
+		var first: bool = crossing.call(24) and not crossing.call(11) and not _judge_move(1, vault.position)
+		vault.trials[-99] = {"step": 0}
+		var separate: bool = not vault.admits(-99, vault.position + Vector3(0, 0, 17))
+		vault.trials.erase(-99)
+		player.global_position = vault.position + Vector3(0, 0.1, 23.5)
+		player.look_at_point(vault.position + Vector3(0, 0.55, 14))
+		await get_tree().create_timer(0.35).timeout
+		if shot_path != "":
+			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-gallery%d.png" % i))
+		var touch := func(n: int) -> void:
+			var point: Vector3 = vault.nodes["trial" + str(n)].global_position
+			player.global_position = point + Vector3(0, -1.0, 1.65)
+			player.look_at_point(point)
+			player._interact()
+		var retry := false
+		if i == 0:
+			touch.call(0)
+			touch.call(0)
+			retry = t["mask"] == 1
+			vault.tick(7.5)
+			retry = retry and t["mask"] == 0 and vault.opened == 1
+			for n in [0, 1, 2]:
+				touch.call(n)
+		else:
+			touch.call(1)
+			retry = t["mask"] == 5 and vault.opened == 1
+			touch.call(1)
+			touch.call(0)
+			touch.call(2)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var second: bool = crossing.call(11) and t["step"] == 4 and t["hp"] == 0 and vault.opened == 2
+		player.global_position = vault.position + Vector3(0, 0.1, 7)
+		player.look_at_point(vault.position + Vector3(0, 1.6, -5))
+		vault.tick(0.01)
+		solved = solved and t["step"] == 5 and t["hp"] == vault.HEALTH[i]
+		print("TEST gates %d: first=%s private=%s retry=%s second=%s" % [i, first, separate, retry, second])
+		if shot_path != "":
+			await get_tree().create_timer(0.25).timeout
+			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-guardian%d.png" % i))
 		var centre: Vector3 = vault.position + vault.BOSS
 		player.global_position = centre + Vector3(0, 0.1, 6)
 		request("vault", [i, "strike"])
@@ -5725,7 +5779,7 @@ func _test_vaults(shot_path: String) -> void:
 		won = won and player.count(item) == 1 and player.count("Glowcap") == caps + i + 1 and Items.mend_price(item, 1) > 0
 		request("hold", item)
 		await get_tree().process_frame
-		player.global_position = vault.position + Vector3(0, 0.1, 8)
+		player.global_position = vault.position + Vector3(0, 0.1, 31)
 		player.look_at_point(vault.nodes["leave"].global_position)
 		player._interact()
 		var left: bool = player.global_position.is_equal_approx(vault.outside) and not vault.trials.has(1)

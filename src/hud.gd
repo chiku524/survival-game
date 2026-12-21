@@ -339,7 +339,7 @@ func _update_guide() -> void:
 	needle.visible = chamber == null
 	if chamber != null:
 		guide.show()
-		guide_name.text = chamber.title
+		guide_name.text = chamber.room_name()
 		guide_range.text = chamber.objective()
 		return
 	var here := Vector2(at.x, at.z)

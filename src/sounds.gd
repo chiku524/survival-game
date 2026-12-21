@@ -248,6 +248,10 @@ static func build() -> void:
 	_tone(b, 0.36, 0.5, 1047.0, 1047.0, 0.7, 0.02, 2.0)
 	_tone(b, 0.36, 0.5, 2094.0, 2094.0, 0.2, 0.02, 3.0)
 	_keep("level_up", b)
+	b = _buf(2.3)
+	for partial in [1.0, 2.01, 2.72, 4.1]:
+		_tone(b, 0, 2.25, 392.0 * partial, 392.0 * partial, 0.45 / partial, 0.005, 2.4)
+	_keep("vault_bell", b)
 
 	# Birds.
 	b = _buf(0.6)
