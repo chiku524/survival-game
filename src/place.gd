@@ -126,8 +126,8 @@ func set_moonfall(active: bool) -> void:
 	gem.top_radius = 0.0
 	gem.bottom_radius = 0.18
 	gem.height = 1.0
-	var mint := Mat.glowing(Color("42e6ce"), 0.86)
-	var blue := Mat.glowing(Color("547adf"), 0.52)
+	var mint := Mat.built(7, Color("42e6ce"))
+	var blue := Mat.built(7, Color("547adf"))
 	for side in [-1, 1]:
 		for i in 5:
 			var x: float = side * (1.67 + i * 0.24)

@@ -5085,8 +5085,15 @@ func _test_raft(shot_path: String) -> void:
 		# The server's check of every step, as it would be for somebody
 		# who had joined, made on this player's own steps.
 		moves.erase(1)
+		# Forty render timers accumulate frame overshoot on a busy GPU.
+		# Sample the same forty positions over exactly four physics seconds.
+		var duration := 4 * Engine.physics_ticks_per_second
+		var elapsed := 0
 		for tick in 40:
-			await get_tree().create_timer(0.1).timeout
+			var target := roundi((tick + 1) * duration / 40.0)
+			while elapsed < target:
+				await get_tree().physics_frame
+				elapsed += 1
 			if not _judge_move(1, player.global_position):
 				put_back += 1
 		var went: float = Vector2(player.global_position.x - start.x, player.global_position.z - start.z).length()

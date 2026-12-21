@@ -43,7 +43,9 @@ var inner := false
 var shown_hp := 0
 var gems := []
 var tint: Material
+var crystal: Material
 var stone: Material
+var masonry: Material
 var trim: Material
 
 class Focus extends StaticBody3D:
@@ -85,8 +87,10 @@ func setup(game, site, index: int) -> void:
 	event = "vault" + str(number)
 	position = ORIGINS[number]
 	stone = Mat.make(Color("30334c") if number == 0 else Color("49333d"))
-	trim = Mat.make(Color("bb8951"), 0.4)
+	masonry = Mat.built(5, Color("485779") if number == 0 else Color("71464b"))
+	trim = Mat.built(6, Color("e4a95c"))
 	tint = Mat.glowing(COLOR[number], 2.0)
+	crystal = Mat.built(7, COLOR[number])
 	var door: Vector3 = site.to_global(Vector3(-1.12, 0, 0.45))
 	door.y = world.terrain.height_at(door.x, door.z)
 	outside = site.to_global(Vector3(0, 0, 3.5))
@@ -123,7 +127,7 @@ func _pillar(action: String, foot: Vector3, hint: String, count: int) -> void:
 	Mat.add_mesh(post, Mat.box(Vector3(0.8, 1.8, 0.8)), stone, Vector3.ZERO)
 	for y in [-0.86, 0.86]:
 		Mat.add_mesh(post, Mat.box(Vector3(0.94, 0.14, 0.94)), trim, Vector3.UP * y)
-	var crown := Mat.add_mesh(post, Mat.box(Vector3.ONE * 0.43), tint, Vector3.UP * 1.15, Vector3.ONE, Vector3(0.78, 0, 0.78))
+	var crown := Mat.add_mesh(post, Mat.box(Vector3.ONE * 0.43), crystal, Vector3.UP * 1.15, Vector3.ONE, Vector3(0.78, 0, 0.78))
 	if count > 0:
 		gems.append(crown)
 		crown.material_override = trim
@@ -138,7 +142,7 @@ func _lamp(at: Vector3, color: Color, power: float) -> OmniLight3D:
 	var lamp := OmniLight3D.new()
 	add_child(lamp)
 	lamp.position = at
-	lamp.light_color = color
+	lamp.light_color = color.lerp(Color.WHITE, 0.24)
 	lamp.light_energy = power
 	lamp.omni_range = 10
 	return lamp
@@ -157,7 +161,7 @@ func _ring(radius: float, at: Vector3, material: Material) -> MeshInstance3D:
 # has permanent jambs and a local grille. The host checks passage separately.
 func _block(at: Vector3, size: Vector3) -> void:
 	var block := _solid(at, size)
-	Mat.add_mesh(block, Mat.box(size), stone, Vector3.ZERO)
+	Mat.add_mesh(block, Mat.box(size), masonry, Vector3.ZERO)
 
 
 func _gate(z: float) -> void:
@@ -193,7 +197,7 @@ func _galleries() -> void:
 		for z in range(13, 34, 4):
 			var at := Vector3(side * 8.82, 2, z)
 			Mat.add_mesh(self, Mat.rock(z % 3), stone, at, Vector3(1.85, 5.2, 5.2))
-			Mat.add_mesh(self, Mat.box(Vector3(0.33, 2.4, 0.33)), tint, at + Vector3(-side * 1.0, 0, 0), Vector3.ONE, Vector3(0, 0, side * 0.28))
+			Mat.add_mesh(self, Mat.box(Vector3(0.33, 2.4, 0.33)), crystal, at + Vector3(-side * 1.0, 0, 0), Vector3.ONE, Vector3(0, 0, side * 0.28))
 		for z in [14, 21, 27, 32]:
 			Mat.add_mesh(self, Mat.box(Vector3(8.8, 0.25, 0.28)), trim, Vector3(side * 4.4, 3.92, z))
 		Mat.add_mesh(self, Mat.box(Vector3(0.08, 0.025, 23)), trim, Vector3(side * 1.42, 0.01, 22.5))
@@ -235,7 +239,7 @@ func _galleries() -> void:
 func _room() -> void:
 	for y in [-0.5, 6.5]:
 		var slab := _solid(Vector3.UP * y, Vector3(20, 1, 24))
-		Mat.add_mesh(slab, Mat.box(Vector3(20, 1, 24)), stone, Vector3.ZERO)
+		Mat.add_mesh(slab, Mat.box(Vector3(20, 1, 24)), masonry, Vector3.ZERO)
 	for side in [-1, 1]:
 		_block(Vector3(side * 9.5, 3, 0), Vector3(1, 6, 22))
 		if side == -1:
@@ -245,10 +249,10 @@ func _room() -> void:
 			var p := Vector3(8.7 * side, 3, z)
 			Mat.add_mesh(self, Mat.rock(absi(z) % 3), stone, p, Vector3(2.1, 7.6, 3.7), Vector3(0, z, 0.13 * side))
 			if z % 2 == 0:
-				Mat.add_mesh(self, Mat.box(Vector3(0.35, 3, 0.35)), tint, p * Vector3(0.83, 1, 1), Vector3.ONE, Vector3(0.2, 0, -0.19 * side))
+				Mat.add_mesh(self, Mat.box(Vector3(0.35, 3, 0.35)), crystal, p * Vector3(0.83, 1, 1), Vector3.ONE, Vector3(0.2, 0, -0.19 * side))
 		for z in [-8, -1, 7]:
 			var p := Vector3(6.7 * side, 3, z)
-			Mat.add_mesh(self, Mat.box(Vector3(1, 6, 1)), stone, p, Vector3.ONE, Vector3(0, PI / 4, 0))
+			Mat.add_mesh(self, Mat.box(Vector3(1, 6, 1)), masonry, p, Vector3.ONE, Vector3(0, PI / 4, 0))
 			for y in [-2.7, 1.8, 2.7]:
 				Mat.add_mesh(self, Mat.box(Vector3(1.35, 0.23, 1.35)), trim, p + Vector3.UP * y)
 		_lamp(Vector3(side * 4, 3.6, 4), COLOR[number], 1.4)
@@ -284,17 +288,64 @@ func _guardian() -> void:
 	var core := _solid(BOSS + Vector3.UP * 1.9, Vector3(2, 3.8, 1.6), "strike")
 	guardian = Node3D.new()
 	core.add_child(guardian)
-	Mat.add_mesh(guardian, Mat.sphere(), stone, Vector3.ZERO, Vector3(2.1, 2.35, 1.55))
-	Mat.add_mesh(guardian, Mat.box(Vector3.ONE * 0.58), tint, Vector3(0, 0.15, 0.76), Vector3.ONE, Vector3(0.3, 0, PI / 4))
-	Mat.add_mesh(guardian, Mat.box(Vector3(1.15, 0.88, 1.05)), stone, Vector3(0, 1.4, 0))
-	Mat.add_mesh(guardian, Mat.box(Vector3(1.05, 0.12, 0.12)), tint, Vector3(0, 1.46, 0.56))
+	# Overlapping shell plates, flared pauldrons and a recessed faceplate.
+	var white := Color.WHITE
+	var shell := Mat.loft("guardian_cuirass", [
+		[Vector3(0, -1.0, 0), 0.53, 0.45, white],
+		[Vector3(0, -0.75, 0), 0.74, 0.53, white],
+		[Vector3(0, -0.24, 0.02), 0.84, 0.62, white],
+		[Vector3(0, 0.39, 0.03), 1.08, 0.75, white],
+		[Vector3(0, 0.76, 0), 0.94, 0.65, white],
+		[Vector3(0, 1.04, 0), 0.48, 0.43, white]], 12)
+	Mat.add_mesh(guardian, shell, stone, Vector3.ZERO)
+	var helm := Mat.loft("guardian_helm", [
+		[Vector3(0, 0.93, 0.08), 0.21, 0.32, white],
+		[Vector3(0, 1.19, 0.06), 0.48, 0.49, white],
+		[Vector3(0, 1.56, 0), 0.59, 0.56, white],
+		[Vector3(0, 1.81, -0.03), 0.45, 0.44, white],
+		[Vector3(0, 1.99, -0.05), 0.09, 0.11, white]], 10)
+	Mat.add_mesh(guardian, helm, stone, Vector3.ZERO)
+	var plate := Mat.loft("guardian_pauldron", [
+		[Vector3(0, -0.36, 0), 0.68, 0.66, white],
+		[Vector3(0, -0.22, 0), 0.65, 0.62, white],
+		[Vector3(0, 0.19, 0), 0.51, 0.54, white],
+		[Vector3(0, 0.36, 0), 0.26, 0.31, white]], 10)
+	var crest := Mat.box(Vector3.ONE)
+	var jewel := Vector3(0, 0.24, 0.81)
+	Mat.add_mesh(guardian, crest, trim, jewel, Vector3(0.72, 0.72, 0.13), Vector3(0, 0, PI / 4))
+	Mat.add_mesh(guardian, crest, crystal, jewel + Vector3.BACK * 0.09, Vector3(0.48, 0.48, 0.27), Vector3(0.28, 0, PI / 4))
+	if number == 0:
+		# The Keeper's suspended bell and its resonating halo.
+		var halo := TorusMesh.new()
+		halo.inner_radius = 0.88
+		halo.outer_radius = 0.97
+		halo.rings = 40
+		halo.ring_segments = 6
+		Mat.add_mesh(guardian, halo, trim, Vector3(0, 1.54, -0.49), Vector3.ONE, Vector3(PI / 2, 0, 0))
+		Mat.add_mesh(guardian, Mat.sphere(), tint, Vector3(0, 2.48, -0.49), Vector3.ONE * 0.22)
 	for side in [-1, 1]:
-		Mat.add_mesh(guardian, Mat.box(Vector3(1.08, 0.85, 1.25)), trim, Vector3(side * 1.16, 0.67, 0), Vector3.ONE, Vector3(0, 0, -side * 0.3))
-		Mat.add_mesh(guardian, Mat.rock(1), stone, Vector3(1.54 * side, -0.26, 0.38), Vector3(1.2, 1.45, 1.2))
-		Mat.add_mesh(guardian, Mat.box(Vector3(0.75, 0.21, 0.95)), trim, Vector3(side * 0.49, -1.05, 0))
-		Mat.add_mesh(guardian, Mat.box(Vector3(0.63, 1.15, 0.8)), stone, Vector3(side * 0.49, -1.22, 0))
-		for n in 3:
-			Mat.add_mesh(guardian, Mat.cone(), trim if n != 1 else tint, Vector3(side * (0.16 + n * 0.23), 1.98, 0), Vector3(0.28, 0.44 + n * 0.19, 0.28), Vector3(0, 0, -side * 0.18 * n))
+		var s := float(side)
+		var slope := Vector3(0, 0, 0.24 * s)
+		Mat.add_mesh(guardian, crest, tint, Vector3(0.225 * s, 1.43, 0.55), Vector3(0.41, 0.085, 0.1), slope)
+		Mat.add_mesh(guardian, crest, trim, Vector3(0.264 * s, 1.57, 0.53), Vector3(0.59, 0.12, 0.15), slope)
+		Mat.add_mesh(guardian, crest, trim, Vector3(0.46 * s, 1.28, 0.34), Vector3(0.16, 0.6, 0.19), -slope)
+		Mat.add_mesh(guardian, crest, trim, Vector3(0.58 * s, 0.38, 0.66), Vector3(0.82, 0.13, 0.11), slope * 2.1)
+		var shoulder := Vector3(1.17 * s, 0.79, 0.06)
+		Mat.add_mesh(guardian, plate, trim, shoulder, Vector3.ONE, -slope)
+		Mat.add_mesh(guardian, plate, stone, shoulder + Vector3.UP * 0.15, Vector3(0.95, 1, 0.96), -slope)
+		Mat.add_mesh(guardian, Mat.rock(1), stone, Vector3(1.54 * s, -0.26, 0.38), Vector3(1.15, 1.45, 1.18))
+		Mat.add_mesh(guardian, crest, tint, Vector3(1.54 * s, -0.26, 0.96), Vector3(0.26, 0.26, 0.13), Vector3(0, 0, PI / 4))
+		Mat.add_mesh(guardian, plate, trim, Vector3(1.5 * s, -0.03, 0.37), Vector3(0.95, 0.34, 1.0), -slope)
+		Mat.add_mesh(guardian, crest, trim, Vector3(s * 0.49, -1.05, 0), Vector3(0.75, 0.21, 0.95))
+		Mat.add_mesh(guardian, crest, stone, Vector3(s * 0.49, -1.22, 0), Vector3(0.63, 1.15, 0.8))
+		Mat.add_mesh(guardian, plate, stone, Vector3(0.49 * s, -1.58, 0.16), Vector3(0.79, 0.9, 1.07))
+		if number == 1:
+			# Swept, ember-tipped horns and jagged shoulder spurs.
+			Mat.add_mesh(guardian, Mat.cone(), trim, Vector3(0.69 * s, 1.94, 0), Vector3(0.25, 0.96, 0.24), Vector3(0, 0, -s * 0.58))
+			for n in 2:
+				Mat.add_mesh(guardian, Mat.cone(), tint if n == 0 else trim, Vector3((1.35 + 0.27 * n) * s, 1.21, 0), Vector3(0.14, 0.49, 0.14), Vector3(0, 0, -s * 0.55))
+		else:
+			Mat.add_mesh(guardian, Mat.cone(), trim, Vector3(0.38 * s, 1.9, 0.2), Vector3(0.135, 0.48, 0.12), Vector3(0, 0, -s * 0.18))
 	guardian.rotation.x = 0.24
 
 # Every seal and hit is checked against the player's position on the host.
@@ -526,7 +577,7 @@ func show_state(value: int) -> void:
 	if value <= 0:
 		remaining = 0
 		pulse.hide()
-		flare.light_color = COLOR[number]
+		flare.light_color = COLOR[number].lerp(Color.WHITE, 0.24)
 		set_process(false)
 	guardian.rotation.x = 0.24 if value == 0 else 0.0
 	guardian.position.y = -1.25 if value == -1 else 0.0
@@ -573,5 +624,5 @@ func _process(delta: float) -> void:
 	guardian.position.y = sin(fraction * PI) * 0.55
 	if remaining == 0:
 		pulse.hide()
-		flare.light_color = COLOR[number]
+		flare.light_color = COLOR[number].lerp(Color.WHITE, 0.24)
 		set_process(false)

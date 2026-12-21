@@ -75,6 +75,12 @@ void fragment() {
 	float sparks = smoothstep(0.74, 0.8, texture(noise_tex, uv * 2.9 + TIME * vec2(0.03, -0.02)).r) * smoothstep(0.45, 0.6, swirl);
 	vec3 sea_light = mix(vec3(0.08, 0.85, 1.0), vec3(1.0, 0.55, 0.12), fire) * (foam * 2.2 + shallows * smoothstep(0.4, 0.7, swirl) * 0.5 + sparks * calm * 0.9 * (1.0 - smoothstep(40.0, 110.0, dist)));
 	EMISSION += sea_light * glow_level(0.04);
+	// Reuse the moving foam fields for refracted ribbons on the shallow bed.
+	float caustic = 1.0 - smoothstep(0.012, 0.07, abs(swirl - lace + ripple.x * 0.24));
+	float clear_water = (1.0 - fire) * (1.0 - night) * (1.0 - foam) * calm;
+	EMISSION += vec3(0.13, 0.27, 0.22) * caustic * caustic * clear_water * shallows;
+	float grazing = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	ALBEDO += vec3(0.12, 0.18, 0.27) * grazing * grazing * cover * clear_water;
 	// A second broken breaker follows the shore. Crossed ripples catch
 	// small flecks of daylight on the crests, fading before they alias.
 	float crest = abs(thickness - 0.48 - lap * 0.23 - churn * 0.18);

@@ -101,9 +101,15 @@ void fragment() {
 	// Wet sand at the waterline, darker seabed below it.
 	float wet = 1.0 - smoothstep(-0.05, 0.3, wpos.y);
 	col *= mix(1.0, 0.6, wet);
+	// Broad pigment changes on grassland, cool pockets in the low ground.
+	float meadow = (1.0 - moon) * (1.0 - snowy) * (1.0 - rocky) * smoothstep(0.6, 2.4, h);
+	vec3 wash = mix(vec3(0.80, 0.93, 1.14), vec3(1.07, 1.04, 0.87), smoothstep(0.28, 0.75, n2));
+	col *= mix(vec3(1.0), wash, meadow * 0.8);
+	float fleck = smoothstep(0.64, 0.76, n5) * smoothstep(0.3, 0.75, n3);
+	col += vec3(0.054, 0.04, 0.022) * fleck * (1.0 - snowy);
 
 	ALBEDO = pow(max(col, vec3(0.0)), vec3(2.2)) * passing_shade(noise_tex, wpos.xz, TIME);
-	ROUGHNESS = mix(0.95, 0.5, wet);
+	ROUGHNESS = mix(0.93, 0.39, wet);
 	SPECULAR = 0.3;
 
 	// Small bumps: coarse on rock and earth, fine on sand, soft under snow.

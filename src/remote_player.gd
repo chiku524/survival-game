@@ -144,12 +144,20 @@ void fragment() {
 	float pupil = 1.0 - smoothstep(0.37 - aa, 0.37 + aa, r);
 	vec3 iris = dye * mix(1.6, 0.24, smoothstep(-0.64, 0.42, p.y));
 	iris += (0.14 + dye) * (1.0 - smoothstep(0.07, 0.19, abs(r - 0.68))) * smoothstep(0.0, 0.52, -p.y);
+	// Illuminate the lower iris and fade the radial fibres at distance.
+	float angle = atan(p.y, p.x + 0.00001);
+	float fibres = sin(angle * 21.0 + r * 4.0) * sin(angle * 9.0 - r * 2.0);
+	iris *= 1.0 + 0.18 * fibres * (1.0 - smoothstep(0.05, 0.16, aa));
+	iris += dye * 0.51 * (1.0 - smoothstep(0.0, 0.095, abs(r - 0.48))) * smoothstep(0.0, 0.5, -p.y);
 	vec3 ink = vec3(0.014, 0.008, 0.041);
 	iris = mix(iris, ink, max(pupil, smoothstep(0.77 - aa, 0.87 + aa, r)));
 	vec3 white = mix(vec3(0.99, 0.95, 0.91), vec3(0.51, 0.5, 0.71), smoothstep(0.1, 0.6, p.y));
 	vec3 col = mix(iris, white, smoothstep(0.94 - aa, 0.94 + aa, r));
 	float gleam = 1.0 - smoothstep(0.13, 0.16 + aa, length(p - vec2(-0.19, 0.34)));
 	gleam += 1.0 - smoothstep(0.05, 0.08 + aa, length(p - vec2(0.28, -0.38)));
+	float recess = smoothstep(0.42, 1.0, length(eye_uv));
+	col *= mix(vec3(1.0), vec3(0.78, 0.65, 0.71), recess * 0.72);
+	col *= 1.0 - smoothstep(0.22, 0.82, eye_uv.y) * 0.35;
 	ALBEDO = col * 0.7;
 	EMISSION = col * 0.26 + vec3(gleam * 1.35);
 	SPECULAR = 0.0;
@@ -271,8 +279,18 @@ func _dress(id: int) -> void:
 		[Vector3(0, 1.389, 0), 0.206, 0.134, mantle],
 		[Vector3(0, 1.43, 0), 0.208, 0.128, mantle],
 		[Vector3(0, 1.49, 0), 0.155, 0.106, shirt],
-		[Vector3(0, 1.51, 0), 0.115, 0.098, lining],
-		[Vector3(0, 1.53, 0), 0.122, 0.10, lining],
+		[Vector3(0, 1.504, 0), 0.126, 0.103, mantle],
+		[Vector3(0, 1.508, 0), 0.117, 0.097, mantle],
+		[Vector3(0, 1.51, 0), 0.115, 0.098, braid],
+		[Vector3(0, 1.514, 0), 0.119, 0.101, braid],
+		[Vector3(0, 1.516, 0), 0.119, 0.101, lining],
+		[Vector3(0, 1.524, 0), 0.122, 0.104, lining],
+		[Vector3(0, 1.527, 0), 0.12, 0.10, mantle],
+		[Vector3(0, 1.538, 0), 0.116, 0.099, mantle],
+		[Vector3(0, 1.542, 0), 0.113, 0.094, braid],
+		[Vector3(0, 1.545, 0), 0.112, 0.094, braid],
+		[Vector3(0, 1.548, 0), 0.107, 0.091, shirt],
+		[Vector3(0, 1.558, 0), 0.101, 0.088, shirt],
 		[Vector3(0, 1.57, 0), 0.092, 0.084, mantle],
 		[Vector3(0, 1.58, 0), 0.065, 0.064, braid],
 	]), look, Vector3.ZERO)
@@ -338,8 +356,8 @@ func _dress(id: int) -> void:
 	# A small nose and mouth, low on the face.
 	Mat.add_mesh(head, Mat.loft(key + "_nose", [
 		[Vector3(0.0, 1.722, -0.103), 0.003, 0.003, skin],
-		[Vector3(0.0, 1.706, -0.11), 0.005, 0.004, skin],
-		[Vector3(0.0, 1.7, -0.108), 0.005, 0.003, skin],
+		[Vector3(0.0, 1.706, -0.111), 0.006, 0.005, skin],
+		[Vector3(0.0, 1.7, -0.106), 0.006, 0.003, skin],
 	], 8), look, at)
 	var lips: float = -0.109 if beard else -0.101
 	var face := SurfaceTool.new()
@@ -364,7 +382,8 @@ func _dress(id: int) -> void:
 			[Vector3(0.012 * side, 1.756, -0.104), 0.003, 0.003, lash],
 			[Vector3(0.034 * side, 1.762, -0.103), 0.0045, 0.004, lash],
 			[Vector3(0.054 * side, 1.757, -0.094), 0.004, 0.0035, lash],
-			[Vector3(0.066 * side, 1.75, -0.082), 0.002, 0.002, lash],
+			[Vector3(0.061 * side, 1.753, -0.088), 0.0027, 0.0021, lash],
+			[Vector3(0.067 * side, 1.755, -0.081), 0.0006, 0.0007, lash],
 		], 6), 0, Transform3D.IDENTITY)
 		face.append_from(Mat.loft(key + "_brow_%d" % side, [
 			[Vector3(0.016 * side, 1.781, -0.106), 0.0035, 0.003, hair],

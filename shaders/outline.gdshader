@@ -12,7 +12,7 @@ uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform sampler2D normal_tex : hint_normal_roughness_texture, filter_nearest;
 // The colour multiplied into the picture on a full-strength line.
 uniform vec3 ink : source_color = vec3(0.37, 0.27, 0.50);
-uniform float strength = 0.74;
+uniform float strength = 0.65;
 // Lines thin out and are gone by this far away, where the haze takes over.
 uniform float reach = 85.0;
 
@@ -45,13 +45,13 @@ void fragment() {
 		float thin_x = step(far_l, d0 * 0.97) * step(far_r, d0 * 0.97);
 		float thin_y = step(far_u, d0 * 0.97) * step(far_d, d0 * 0.97);
 		float bend = bend_x * (1.0 - thin_x) + bend_y * (1.0 - thin_y);
-		float outline = smoothstep(0.05, 0.14, bend);
+		float outline = smoothstep(0.055, 0.18, bend);
 
 		vec3 n0 = texture(normal_tex, uv).xyz * 2.0 - 1.0;
 		vec3 nr = texture(normal_tex, uv + vec2(px.x, 0.0)).xyz * 2.0 - 1.0;
 		vec3 nd = texture(normal_tex, uv + vec2(0.0, px.y)).xyz * 2.0 - 1.0;
 		float turn = 1.0 - min(dot(n0, nr), dot(n0, nd));
-		float crease = smoothstep(0.55, 0.95, turn) * 0.38 * (1.0 - max(thin_x, thin_y));
+		float crease = smoothstep(0.48, 0.95, turn) * 0.32 * (1.0 - max(thin_x, thin_y));
 
 		vec4 view = INV_PROJECTION_MATRIX * vec4(uv * 2.0 - 1.0, d0, 1.0);
 		float dist = -view.z / view.w;

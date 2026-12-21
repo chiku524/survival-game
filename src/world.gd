@@ -6239,12 +6239,12 @@ func _build_sky() -> void:
 	env.tonemap_white = 6.0
 	env.tonemap_exposure = 1.03
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.08
-	env.adjustment_contrast = 1.07
+	env.adjustment_saturation = 1.045
+	env.adjustment_contrast = 1.04
 	env.ssao_enabled = true
-	env.ssao_radius = 1.2
-	env.ssao_intensity = 1.0
-	env.ssao_power = 1.2
+	env.ssao_radius = 0.74
+	env.ssao_intensity = 1.45
+	env.ssao_power = 1.3
 	env.ssil_enabled = true
 	env.glow_enabled = true
 	env.glow_intensity = 0.35
@@ -6270,9 +6270,9 @@ func _build_sky() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_blend_splits = true
 	sun.directional_shadow_max_distance = 150.0
-	sun.shadow_blur = 1.2
+	sun.shadow_blur = 1.48
 	# The sun is a disc, not a point: shadows soften with distance.
-	sun.light_angular_distance = 0.4
+	sun.light_angular_distance = 0.62
 	sun.light_volumetric_fog_energy = 1.0
 	add_child(sun)
 
@@ -6312,7 +6312,7 @@ func _update_sky() -> void:
 	var warmth: float = 1.0 - clampf(elevation * 3.0, 0.0, 1.0)
 
 	sun.rotation_degrees = Vector3(-(time_of_day - 6.0) / 24.0 * 360.0, 35.0, 0.0)
-	sun.light_energy = daylight * 2.16 * (1.0 - 0.7 * rain_seen - 0.15 * storm_amount) * (1.0 - 0.5 * fog_amount)
+	sun.light_energy = daylight * 2.24 * (1.0 - 0.7 * rain_seen - 0.15 * storm_amount) * (1.0 - 0.5 * fog_amount)
 	sun.light_color = Color(1.0, 0.95, 0.86).lerp(Color(1.0, 0.55, 0.3), warmth)
 	sun.visible = daylight > 0.01
 	moon.light_energy = (1.0 - daylight) * 0.43
@@ -6335,7 +6335,7 @@ func _update_sky() -> void:
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
 	sky_mat.ground_bottom_color = Color(0.02, 0.03, 0.05).lerp(Color(0.2, 0.3, 0.36), daylight)
 	env.fog_light_color = sky_mat.sky_horizon_color
-	env.ambient_light_energy = lerpf(0.56, 1.22, daylight) + flash * 3.0
+	env.ambient_light_energy = lerpf(0.56, 1.10, daylight) + flash * 3.0
 	env.ambient_light_color = Color(0.39, 0.46, 0.73).lerp(Color(0.76, 0.83, 0.98), daylight)
 	if aurora != null:
 		aurora.visible = look == 3 and dark > 0.2
@@ -6375,6 +6375,20 @@ func _update_sky() -> void:
 	cloud = cloud.lerp(grey.lightened(0.1), rain_seen * 0.8).lerp(pale, fog_amount * 0.7).lerp(Color(1.0, 1.0, 1.0), flash * 0.5)
 	cloud_mat.set_shader_parameter("cloud_color", Vector3(cloud.r, cloud.g, cloud.b))
 	cloud_mat.set_shader_parameter("cover", maxf(rain_seen, fog_amount * 0.7))
+	# Keep the local lamps and the guardian's warning readable through storms.
+	var chamber = vault_at(player.global_position) if player != null else null
+	env.ambient_light_sky_contribution = 0.65 if chamber == null else 0.12
+	if chamber != null:
+		sun.light_energy = 0.0
+		moon.light_energy = 0.0
+		env.ambient_light_color = Color("96b0df") if chamber.number == 0 else Color("e0b4ae")
+		env.ambient_light_energy = 0.94
+		env.fog_density = 0.002
+		env.fog_light_color = env.ambient_light_color.darkened(0.45)
+		env.volumetric_fog_density = 0.004
+		env.glow_intensity = 0.62
+		env.glow_bloom = 0.04
+		env.glow_hdr_threshold = 0.96
 
 
 ## Curtains of green light hung high over the Rime Moon, rippling, bright
