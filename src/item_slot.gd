@@ -55,8 +55,13 @@ func _gui_input(event: InputEvent) -> void:
 
 func _draw() -> void:
 	var box := Rect2(Vector2.ZERO, size)
-	var edge: Color = Ui.ACCENT if marked else (Ui.EDGE if over else Color(Ui.LINE, 0.9))
-	draw_style_box(Ui.box(Ui.RAISED_HOVER if over and item != "" else Color(Ui.INK, 0.72), 8, 0.0, 0.0, edge, 2 if marked else 1), box)
+	var edge: Color = Ui.ACCENT if marked else (Ui.EDGE if over else Color(Ui.EDGE, 0.86))
+	draw_style_box(Ui.box(Ui.RAISED_HOVER if over and item != "" else Color(Ui.INK, 0.82), 6, 0.0, 0.0, edge, 2 if marked else 1), box)
+	if marked:
+		draw_line(Vector2(9, size.y - 3), Vector2(size.x - 9, size.y - 3), Ui.ACCENT, 2.0)
+	elif item == "" and caption == "" and key != "":
+		var c := size * 0.5
+		draw_polyline(PackedVector2Array([c + Vector2.UP*6,c + Vector2.RIGHT*4,c + Vector2.DOWN*6,c + Vector2.LEFT*4,c + Vector2.UP*6]), Color(Ui.EDGE,0.56),1.3,true)
 	var font: Font = get_theme_default_font()
 	var small: int = maxi(int(size.x * 0.2), 11)
 	if item == "":

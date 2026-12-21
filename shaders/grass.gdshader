@@ -67,7 +67,7 @@ void fragment() {
 		col = blade < -2.5 ? vec3(1.0, 0.69, 0.16) : (blade < -1.5 ? base : vec3(0.21, 0.46, 0.23));
 	}
 	col = mix(col, vec3(0.88, 0.9, 0.93), frost * mix(0.55, 0.9, up));
-	ALBEDO = pow(col, vec3(2.2));
+	ALBEDO = pow(col, vec3(2.2)) * passing_shade(noise_tex, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz, TIME);
 	ROUGHNESS = 0.7;
 	SPECULAR = 0.2;
 	BACKLIGHT = ALBEDO * 0.3;

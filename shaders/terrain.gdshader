@@ -39,9 +39,9 @@ void fragment() {
 	// Sand: drifts of paler and darker grains, with shell grit and pebbles.
 	vec3 sand = mix(vec3(0.94, 0.84, 0.66), vec3(0.72, 0.62, 0.44), n4) * mix(0.95, 1.03, n3) * mix(0.97, 1.02, n5);
 	sand = mix(sand, vec3(0.42, 0.39, 0.34), smoothstep(0.66, 0.74, n5) * 0.45);
-	vec3 grass = mix(vec3(0.45, 0.66, 0.29), vec3(0.19, 0.53, 0.36), n2);
+	vec3 grass = mix(vec3(0.44, 0.61, 0.29), vec3(0.18, 0.45, 0.34), n2);
 	// Drier, yellower turf in broad drifts, and clover-dark patches.
-	grass = mix(grass, vec3(0.75, 0.78, 0.31), smoothstep(0.5, 0.75, n1) * 0.6);
+	grass = mix(grass, vec3(0.71, 0.72, 0.36), smoothstep(0.5, 0.75, n1) * 0.6);
 	grass = mix(grass, vec3(0.16, 0.24, 0.11), smoothstep(0.6, 0.72, n4) * 0.35);
 	grass *= mix(0.97, 1.02, n5);
 	// Region borders fall on whole numbers; blend a little either side.
@@ -102,7 +102,7 @@ void fragment() {
 	float wet = 1.0 - smoothstep(-0.05, 0.3, wpos.y);
 	col *= mix(1.0, 0.6, wet);
 
-	ALBEDO = pow(max(col, vec3(0.0)), vec3(2.2));
+	ALBEDO = pow(max(col, vec3(0.0)), vec3(2.2)) * passing_shade(noise_tex, wpos.xz, TIME);
 	ROUGHNESS = mix(0.95, 0.5, wet);
 	SPECULAR = 0.3;
 

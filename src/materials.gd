@@ -641,8 +641,8 @@ static func tree(variant: int) -> Array:
 		return _cache[key]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 100 + variant % 4
-	var height: float = rng.randf_range(3.5, 4.3)
-	var bend := Vector3(rng.randf_range(-0.3, 0.3), 0.0, rng.randf_range(-0.3, 0.3))
+	var height: float = rng.randf_range(3.7, 4.75)
+	var bend := Vector3(rng.randf_range(-0.57, 0.57), 0.0, rng.randf_range(-0.57, 0.57))
 	var white := Color.WHITE
 	var wood := SurfaceTool.new()
 	wood.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -658,7 +658,7 @@ static func tree(variant: int) -> Array:
 	var leaves := SurfaceTool.new()
 	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var round: Vector3 = Vector3(0.0, height - 0.6, 0.0) + bend * 0.8
-	_leaf_mass(leaves, rng, Vector3(0.0, height, 0.0) + bend * 0.8, Vector3(1.55, 1.2, 1.55), 175, 0.43, round)
+	_leaf_mass(leaves, rng, Vector3(0.0, height, 0.0) + bend * 0.8, Vector3(1.68, 1.24, 1.68), 152, 0.52, round)
 	var boughs: int = rng.randi_range(4, 5)
 	for i in boughs:
 		var a: float = TAU * i / boughs + rng.randf_range(-0.4, 0.4)
@@ -670,7 +670,7 @@ static func tree(variant: int) -> Array:
 			[fork.lerp(at, 0.5) + Vector3(0.0, 0.12, 0.0), 0.07, 0.07, white],
 			[at, 0.03, 0.03, white],
 		], 7), 0, Transform3D.IDENTITY)
-		_leaf_mass(leaves, rng, at, Vector3(size, size * 0.8, size), int(82.0 * size * size), 0.38, round)
+		_leaf_mass(leaves, rng, at, Vector3(size * 1.16, size * 0.84, size * 1.16), int(72.0 * size * size), 0.49, round)
 	var lamp_rng := RandomNumberGenerator.new()
 	lamp_rng.seed = 150 + variant % 4
 	_lamps(leaves, lamp_rng, Vector3(0.0, height - 0.2, 0.0) + bend * 0.8, Vector3(2.2, 1.5, 2.2), 26, 0.055)

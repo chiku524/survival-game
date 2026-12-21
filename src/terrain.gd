@@ -65,6 +65,7 @@ var tuft: ArrayMesh
 var blossom: ArrayMesh
 var grass_mat: ShaderMaterial
 var tidy_timer := 0.0
+var grass_lod_timer := 0.0
 ## The north-west piece of each moon, by realm.
 var moon_corner: Array[Vector2i] = [Vector2i.ZERO]
 ## Mini planets whose far sheet and sea have been made, by realm. Each is
@@ -495,12 +496,27 @@ func _process(delta: float) -> void:
 			break
 		grass_cells[best] = _build_grass_cell(best)
 
+	# Instances are distributed randomly within a cell. Draw a shorter
+	# prefix in the distance, keeping the same seed as we approach.
+	grass_lod_timer -= delta
+	if grass_lod_timer <= 0.0:
+		grass_lod_timer = 0.12
+		for chunk in grass_cells.values():
+			if chunk == null:
+				continue
+			var offset: Vector3 = chunk.position - camera.global_position
+			var mm: MultiMesh = chunk.multimesh
+			mm.visible_instance_count = _grass_count(mm.instance_count, Vector2(offset.x, offset.z).length())
 	if tidy:
 		for cell in grass_cells.keys():
 			if absi(cell.x - here.x) > reach + 2 or absi(cell.y - here.y) > reach + 2:
 				if grass_cells[cell] != null:
 					grass_cells[cell].queue_free()
 				grass_cells.erase(cell)
+
+
+static func _grass_count(total: int, distance: float) -> int:
+	return ceili(total * lerpf(1.0, 0.22, smoothstep(43.0, 88.0, distance)))
 
 
 ## One chunk of grass, or null if nothing grows there. Each chunk has its own

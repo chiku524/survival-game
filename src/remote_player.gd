@@ -187,7 +187,9 @@ func _dress(id: int) -> void:
 		style = 3
 	if style != 3 and posmod(id, 5) == 1:
 		style = 4
-	var beard: bool = pick.randf() < 0.2
+	if style != 3 and posmod(id, 7) == 2:
+		style = 5
+	var beard: bool = pick.randf() < 0.2 and style != 5
 	var lip: Color = skin.lerp(Color(0.31, 0.08, 0.13), 0.68)
 
 	shirt = _stuff(shirt, Mat.PERSON_CLOTH)
@@ -238,6 +240,17 @@ func _dress(id: int) -> void:
 	var braid := _stuff(Color("ffcb71"), Mat.PERSON_CLOTH)
 	var lining := _stuff(Color("fff1cb"), Mat.PERSON_CLOTH)
 	var mantle := _stuff(shirt.darkened(0.36), Mat.PERSON_CLOTH)
+	# Two flared coat panels leave a gap for a full stride. The raised
+	# seam, the lining and the hip pouch join the torso in one draw.
+	Mat.add_mesh(self, _coat_panels(shirt, mantle, braid, id), look, Vector3.ZERO)
+	Mat.add_mesh(self, Mat.loft(key + "_pouch", [
+		[Vector3(-0.129, 0.791, -0.094), 0.047, 0.029, boot],
+		[Vector3(-0.13, 0.806, -0.095), 0.06, 0.036, leather],
+		[Vector3(-0.13, 0.871, -0.095), 0.058, 0.034, leather],
+		[Vector3(-0.13, 0.878, -0.095), 0.06, 0.041, braid],
+		[Vector3(-0.13, 0.89, -0.095), 0.061, 0.041, boot],
+		[Vector3(-0.13, 0.933, -0.095), 0.054, 0.032, leather],
+	], 10), look, Vector3.ZERO)
 	Mat.add_mesh(self, Mat.loft(key + "_mantle", [
 		[Vector3(0, 1.354, 0), 0.196, 0.132, mantle],
 		[Vector3(0, 1.365, 0), 0.201, 0.135, braid],
@@ -270,7 +283,7 @@ func _dress(id: int) -> void:
 		[Vector3(0.0, 0.95, 0.0), 0.1548, 0.116, leather],
 		[Vector3(0.0, 0.975, 0.0), 0.1521, 0.113, leather],
 	]), look, Vector3.ZERO)
-	Mat.add_mesh(self, Mat.box(Vector3(0.05, 0.04, 0.012)), Mat.make(Color(0.55, 0.5, 0.4), 0.35), Vector3(0.0, 0.95, -0.117))
+	Mat.add_mesh(self, Mat.box(Vector3(0.05, 0.04, 0.012)), Mat.make(Color(0.96, 0.68, 0.29), 0.35), Vector3(0.0, 0.95, -0.117))
 	# The neck, and the head, drawn as in a 3D anime: a slim neck, and a
 	# large round head with a small pointed chin, so the face is mostly
 	# eyes. Drawn at life size it runs from the chin at 1.62 m to the crown
@@ -349,8 +362,11 @@ func _dress(id: int) -> void:
 		shoulder.rotation.z = 0.07 * side
 		add_child(shoulder)
 		Mat.add_mesh(shoulder, Mat.loft(key + "_upper_arm", [
-			[Vector3(0.0, 0.0, 0.0), 0.044, 0.051, shirt],
-			[Vector3(0.0, -0.07, 0.0), 0.0475, 0.051, shirt],
+			[Vector3(0.0, 0.0, 0.0), 0.048, 0.055, mantle],
+			[Vector3(0, -0.047, 0), 0.062, 0.065, mantle],
+			[Vector3(0, -0.076, 0), 0.064, 0.068, braid],
+			[Vector3(0, -0.087, 0), 0.063, 0.065, braid],
+			[Vector3(0, -0.10, 0), 0.047, 0.053, shirt],
 			[Vector3(0.0, -0.2, 0.0), 0.0414, 0.044, shirt],
 			[Vector3(0.0, -0.3, 0.0), 0.037, 0.0396, shirt],
 		], 10), look, Vector3.ZERO)
@@ -438,6 +454,35 @@ func _dress(id: int) -> void:
 		_join_rigid(limb, Vector3.ZERO)
 
 
+# The split follows the front of the thighs. Give the outer folds
+# alternate depths so that the cel lighting picks out the pleats.
+static func _coat_panels(dye: Color, shade: Color, trim: Color, id: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rows := [0.0, 0.16, 0.77, 0.86, 0.9, 0.94, 1.0]
+	var colors := [shade, dye, dye, shade, trim, trim, shade]
+	for side in [-1, 1]:
+		var points := PackedVector3Array()
+		for t in rows:
+			for i in 13:
+				var a := lerpf(0.32 + t * 0.26, PI - 0.01, i / 12.0)
+				var fold: float = sin(a * 12.0) * t * 0.009
+				var drop: float = 0.22 + 0.055 * posmod(id,3) - 0.071 * cos(a)
+				var x: float = side * sin(a) * (0.153 + t * 0.064 + fold)
+				var z: float = -cos(a) * (0.12 + t * 0.069 + fold)
+				points.append(Vector3(x, 0.941 - drop * t, z))
+		for j in rows.size() - 1:
+			for i in 12:
+				var k := 13 * j + i
+				# The split lining is visible from both sides.
+				for n in [0,1,13,1,14,13,0,13,1,1,13,14]:
+					st.set_color(colors[j + (1 if n >= 13 else 0)])
+					st.add_vertex(points[k + n])
+	st.generate_normals()
+	st.index()
+	return st.commit()
+
+
 # Combine only pieces with the same joint, material and local coordinates.
 func _join_rigid(joint: Node3D, offset: Vector3) -> void:
 	var parts: Array[MeshInstance3D] = []
@@ -496,7 +541,14 @@ void fragment() {
 	float moon = (1.0 - smoothstep(0.107, 0.113, length(p))) * smoothstep(0.086, 0.092, length(p - vec2(0.04, -0.026)));
 	vec2 gem = abs(p - vec2(0.05, -0.018));
 	float ember = 1.0 - smoothstep(0.021, 0.026, gem.x + gem.y * 0.58);
-	vec3 dye = cloth_dye.rgb * mix(0.44, 1.18, UV.y);
+	// Fine chevrons and a three-star constellation below the crest.
+	float span = abs(UV.x - 0.5);
+	float chevron = abs(UV.y - 0.81 + span * 0.27);
+	trim = max(trim, (1.0 - smoothstep(0.003, 0.004 + aa, chevron)) * step(0.027,rim));
+	vec2 star = vec2(abs(span - 0.19), abs(UV.y - 0.647));
+	ember = max(ember, 1.0 - smoothstep(0.018,0.023,star.x + star.y * 0.85));
+	ember = max(ember, 1.0 - smoothstep(0.038,0.044,span + abs(UV.y - 0.696)));
+	vec3 dye = mix(cloth_dye.rgb, vec3(0.026,0.043,0.14), smoothstep(0.36,0.93,UV.y)*0.78);
 	ALBEDO = mix(dye, vec3(1.0, 0.59, 0.14), max(trim, moon));
 	EMISSION = vec3(0.08, 0.88, 0.73) * ember;
 	ROUGHNESS = 0.92;
@@ -535,7 +587,7 @@ static func _stuff(color: Color, stuff: float) -> Color:
 ## from it in tapering ribbons, each bent a little outward. A fringe hangs
 ## over the brow to just above the eyes, locks fall in front of the ears,
 ## and more fall behind. `style` 0 is short and spiked at the crown, 1 has
-## a long sweeping fringe, 2 falls past the shoulders, and 4 is tied high. All of it is one
+## a long sweeping fringe, 2 falls past the shoulders, 4 is tied high and 5 has two coiled knots. All of it is one
 ## mesh, so a head of hair costs one draw.
 static func _hair(key: String, style: int, color: Color, pick: RandomNumberGenerator) -> ArrayMesh:
 	var st := SurfaceTool.new()
@@ -565,13 +617,34 @@ static func _hair(key: String, style: int, color: Color, pick: RandomNumberGener
 		locks.append([Vector3(0.088 * side, 1.86, -0.03), Vector3(0.103 * side, low, -0.052), Vector3(side, 0.0, -0.3), 0.024, 0.008, true])
 		locks.append([Vector3(0.095 * side, 1.86, 0.02), Vector3(0.11 * side, low + 0.04, 0.012), Vector3(side, 0.0, 0.2), 0.03, 0.009, true])
 	# Behind, down the back of the head.
-	var end: float = 1.73 if style == 4 else [1.7, 1.67, 1.42][style]
+	var end: float = 1.73 if style >= 4 else [1.7, 1.67, 1.42][style]
 	for i in 7:
 		var a: float = lerpf(1.75, 4.53, i / 6.0)
 		var out := Vector3(sin(a), 0.0, -cos(a))
 		var root := Vector3(sin(a) * 0.08, 1.88, 0.026 - cos(a) * 0.09)
 		var tip := Vector3(sin(a) * 0.1, end + pick.randf_range(-0.02, 0.02), 0.03 - cos(a) * (0.13 if style == 2 else 0.12))
 		locks.append([root, tip, out, 0.034 if style == 2 else 0.03, 0.01, false])
+	# Twin knots, bound with narrow bands and long ribbon tails.
+	if style == 5:
+		var ribbon := _stuff(Color("bb425f"), Mat.PERSON_CLOTH)
+		var gilt := _stuff(Color("ffcc78"), Mat.PERSON_CLOTH)
+		for side in [-1, 1]:
+			var x: float = side * 0.095
+			parts.append(Mat.loft(key + "_knot%d" % side, [
+				[Vector3(x,1.84,0.035),0.029,0.028,ribbon],
+				[Vector3(x,1.854,0.035),0.048,0.048,gilt],
+				[Vector3(x,1.866,0.035),0.049,0.049,ribbon],
+				[Vector3(x,1.888,0.035),0.055,0.054,color],
+				[Vector3(x,1.922,0.035),0.047,0.044,color],
+				[Vector3(x,1.941,0.035),0.019,0.018,color],
+			], 12))
+			parts.append(Mat.loft(key + "_ribbon%d" % side, [
+				[Vector3(x,1.858,0.058),0.012,0.007,gilt],
+				[Vector3(x*1.39,1.81,0.087),0.017,0.006,ribbon],
+				[Vector3(x*1.32,1.70,0.087),0.013,0.005,ribbon],
+				[Vector3(x*1.54,1.648,0.108),0.015,0.005,gilt],
+				[Vector3(x*1.55,1.63,0.112),0.004,0.003,ribbon],
+			], 6))
 	# The high tail fans out from a brass clasp and curls back in at the tips.
 	if style == 4:
 		var band := _stuff(Color("eeb44c"), Mat.PERSON_CLOTH)

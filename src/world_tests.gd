@@ -4269,6 +4269,10 @@ func _test_hold(shot_path: String) -> void:
 	var flowers: ArrayMesh = terrain._blossom_mesh()
 	print("TEST traveller: blink=%s cloak=%s petals=%s" % [shut and opened, lifted, flowers.surface_get_array_index_len(0) == 57])
 	figure.free()
+	var near_count := TerrainScript._grass_count(1000, 20.0)
+	var mid_count := TerrainScript._grass_count(1000, 65.0)
+	var far_count := TerrainScript._grass_count(1000, 90.0)
+	print("TEST grass detail: full=%s graded=%s distant=%s" % [near_count == 1000, near_count > mid_count and mid_count > far_count, far_count in [220, 221]])
 	var grass: ArrayMesh = terrain._tuft_mesh()
 	print("TEST walking: bounded=%s attached=%s settled=%s tuft=%d/%d" % [bounded, attached, settled, grass.surface_get_array_len(0), grass.surface_get_array_index_len(0)])
 	await get_tree().create_timer(2.0).timeout

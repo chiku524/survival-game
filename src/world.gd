@@ -6092,10 +6092,10 @@ func _build_sky() -> void:
 	# hues pure, a lift in saturation, and only light contact shadows.
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white = 6.0
-	env.tonemap_exposure = 1.1
+	env.tonemap_exposure = 1.03
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.08
-	env.adjustment_contrast = 1.04
+	env.adjustment_contrast = 1.07
 	env.ssao_enabled = true
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 1.0
@@ -6183,8 +6183,9 @@ func _update_sky() -> void:
 	# The night sky is deep violet overhead, with sea-green low down.
 	# By day, a deep clear blue overhead paling to near white at the
 	# horizon; at dusk, peach and rose low down.
-	sky_mat.sky_top_color = Color(0.062, 0.04, 0.16).lerp(Color(0.10, 0.43, 0.94), daylight)
-	var horizon: Color = Color(0.63, 0.89, 1.0).lerp(Color(1.0, 0.62, 0.52), warmth * 0.75)
+	sky_mat.sky_top_color = Color(0.055, 0.048, 0.16).lerp(Color(0.055, 0.29, 0.81), daylight)
+	var horizon: Color = Color(0.68, 0.87, 0.99).lerp(Color(1.0, 0.58, 0.45), warmth * 0.9)
+	sky_mat.sky_top_color = sky_mat.sky_top_color.lerp(Color(0.22, 0.12, 0.49), warmth * daylight * 0.88)
 	sky_mat.sky_horizon_color = Color(0.105, 0.16, 0.32).lerp(horizon, daylight)
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
 	sky_mat.ground_bottom_color = Color(0.02, 0.03, 0.05).lerp(Color(0.2, 0.3, 0.36), daylight)
@@ -6269,7 +6270,27 @@ func _build_aurora() -> void:
 		aurora.add_child(sheet)
 
 
-## A night sky: a few thousand stars of varying brightness.
+## A crescent projected onto the sky panorama at its own latitude.
+static func _companion(sky: Image, stars: Image, centre: Vector2i, radius: int, tint: Color) -> void:
+	var stretch := sin(PI * centre.y / sky.get_height())
+	for y in range(-radius * 3, radius * 3):
+		for x in range(-radius * 3, radius * 3):
+			var p := Vector2(x * stretch, y) / radius
+			var r := p.length()
+			var at := centre + Vector2i(x,y)
+			var disc := 1.0 - smoothstep(0.95, 1.05, r)
+			var sunlit := smoothstep(0.83, 0.93, (p - Vector2(0.32, -0.32)).length())
+			var halo := 0.24 * pow(maxf(0.0, 1.0 - r / 2.5), 2.0)
+			var sky_color := sky.get_pixelv(at)
+			var face := Color("373459").lerp(tint, sunlit)
+			var color := sky_color.lerp(tint, halo / maxf(sky_color.a + halo, 0.001)).lerp(face, disc)
+			color.a = lerpf(maxf(sky_color.a, halo), 0.98, disc)
+			sky.set_pixelv(at, color)
+			if disc > 0.5:
+				stars.set_pixelv(at, Color.TRANSPARENT)
+
+
+## A night sky with three moons and a river of stars.
 func _star_texture() -> ImageTexture:
 	var image := Image.create(2048, 1024, false, Image.FORMAT_RGBA8)
 	image.fill(Color(0.0, 0.0, 0.0, 0.0))
@@ -6336,6 +6357,10 @@ func _star_texture() -> ImageTexture:
 			if disc > 0.0:
 				var star: Color = image.get_pixel(x, y)
 				image.set_pixel(x, y, Color(star.r, star.g, star.b, star.a * (1.0 - disc)))
+	# The two companions from the title screen. Paint only their small
+	# patches of the sky texture, once at setup, behind weather and cloud.
+	_companion(sky_image, image, Vector2i(890, 358), 21, Color("ffc68b"))
+	_companion(sky_image, image, Vector2i(1184, 400), 14, Color("9df6ff"))
 	sky_image.blend_rect(image, Rect2i(0, 0, 2048, 1024), Vector2i.ZERO)
 	return ImageTexture.create_from_image(sky_image)
 

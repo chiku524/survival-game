@@ -99,12 +99,12 @@ void fragment() {
 
 	// The coat is shadowed underneath and in the folds between body and leg.
 	float below = smoothstep(-0.85, 0.35, wnormal.y);
-	col *= mix(0.72, 1.0, below);
+	col *= mix(vec3(0.62, 0.65, 0.85), vec3(1.13, 1.05, 0.94), below);
 
 	// Tips paler than roots, seen most where the coat is seen edge-on.
 	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float tips = pow(edge, 2.2);
-	col = mix(col, col * 1.4 + vec3(0.012), tips * 0.32);
+	col = mix(col, col * 1.4 + vec3(0.024), tips * 0.42);
 
 	// Each streak of hair bends the light a little its own way.
 	float step_size = 0.012;
@@ -112,7 +112,7 @@ void fragment() {
 	float hz = hair_at(lpos + vec3(0.0, 0.0, step_size)) - hair;
 	float fx = fine_at(lpos + vec3(step_size * 0.4, 0.0, 0.0)) - fine;
 	NORMAL_MAP = vec3(0.5 + hx * 0.6 + fx * 0.3, 0.5 + hz * 0.6, 1.0);
-	NORMAL_MAP_DEPTH = 0.12 + 0.2 * shag;
+	NORMAL_MAP_DEPTH = 0.08 + 0.14 * shag;
 
 	if (glow > 0.0 && spots <= 0.0) {
 		float upper = smoothstep(-0.45, 0.3, wnormal.y);
@@ -124,7 +124,7 @@ void fragment() {
 			float s = sin((lpos.z + lpos.y * 0.35 + wob * 0.2) * glow_bands);
 			float broken = smoothstep(0.32, 0.5, texture(noise_tex, lpos.zy * 1.7 + lpos.x + 0.3).r);
 			float width = 0.11 * upper * broken;
-			marks = smoothstep(1.0 - width, 1.0 - width * 0.35, s);
+			marks = smoothstep(1.0 - max(width, 0.001), 1.0 - width * 0.35, s) * step(0.001, width);
 		} else {
 			float dapple = texture(noise_tex, (lpos.zy * 0.9 + lpos.x * 0.6) * -glow_bands).r;
 			marks = smoothstep(0.7, 0.75, dapple) * smoothstep(0.0, 0.5, wnormal.y);
@@ -133,7 +133,7 @@ void fragment() {
 	// The hair over a marking is bleached pale by it.
 	col = mix(col, col * 0.5 + glow_color * 0.2, marks * min(glow, 1.0) * 0.8);
 
-	ALBEDO = col;
+	ALBEDO = col * passing_shade(noise_tex, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz, TIME);
 	float pulse = 0.78 + 0.22 * sin(TIME * 1.7 + lpos.z * 2.5);
 	EMISSION = glow_color * marks * glow * pulse * mix(0.7, 1.15, hair) * glow_level(0.55) * 2.2;
 	ROUGHNESS = mix(0.72, 0.95, fine);

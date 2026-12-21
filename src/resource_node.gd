@@ -276,8 +276,11 @@ func light_power() -> float:
 
 
 func _leaves(mesh: Mesh, tint: Color, parent: Node3D, needles: bool = false) -> void:
-	# Real leaves are duller than paint.
-	tint = Color(tint.r * 0.8, tint.g * 0.74, tint.b * 0.72)
+	# Sea-green shade under the crowns. A few lowland trees bloom in
+	# coral and pearl, chosen by resource ID without changing world seeds.
+	tint = Color(tint.r * 0.88, tint.g * 0.94, tint.b * 1.25)
+	if kind == Kind.TREE and not needles and tier == 1 and region == 1 and posmod(id, 5) == 1:
+		tint = Color("e57592").lerp(Color("ffd6bb"),posmod(id, 13) / 16.0)
 	if kind == Kind.TREE and tier > 1 and region < Realms.FIRST_REGION:
 		tint = tint.lerp(LEAF_TINT[tier], 0.75)
 	else:
