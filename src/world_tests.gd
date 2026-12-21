@@ -5440,6 +5440,19 @@ func _test_chart(shot_path: String) -> void:
 	var same: bool = view.part_at(point).distance_to(under) < 0.001 and view.spot(player.global_position.x, player.global_position.z).distance_to(point) < 1.0
 	var corner: Vector2 = view.part_at(Vector2.ZERO)
 	var near: float = view.zoom
+	# Navigate to the dropped bag after zooming. No saved mark is created.
+	var original_marks := marks.duplicate(true)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.shift_pressed = true
+	click.position = view.spot(own[0].position.x, own[0].position.z)
+	click.pressed = true
+	view._gui_input(click)
+	click.pressed = false
+	view._gui_input(click)
+	var bag_target: bool = view.destination_name == "Your bag" and view.destination.distance_to(Vector2(own[0].position.x, own[0].position.z)) < 0.1
+	var east: Vector2 = view.destination - Vector2.RIGHT * 20.0
+	var turning: bool = view.bearing(east, 0.0).is_equal_approx(Vector2.RIGHT) and view.bearing(east, -PI / 2.0).is_equal_approx(Vector2.UP)
 	await get_tree().create_timer(0.4).timeout
 	if shot_path != "":
 		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-near.png"))
@@ -5451,6 +5464,22 @@ func _test_chart(shot_path: String) -> void:
 	for i in 3:
 		view.zoom_at(point, false)
 	print("TEST map near: drawn %.0f times; the place under the pointer stayed=%s; the corner is inside=%s; slid %.0f of 40; at the edge the middle is %.3f, %.3f; back out %.0f times at %.2f, %.2f" % [near, same, corner.x >= 0.0 and corner.y >= 0.0 and corner.x <= 1.0, slid, edge.x, edge.y, view.zoom, view.centre.x, view.centre.y])
+	click.button_index = MOUSE_BUTTON_RIGHT
+	click.pressed = true
+	click.position = view.spot(marks[0][1], marks[0][2])
+	view._gui_input(click)
+	var cleared: bool = view.destination_name.is_empty() and marks == original_marks
+	view.guide_to(view.spot(towns[0].position.x, towns[0].position.z))
+	var selected: bool = view.destination_name == towns[0].town_name
+	hud.civ.toggle_map()
+	await get_tree().create_timer(0.4).timeout
+	var shown: bool = hud.guide.visible and hud.guide_name.text == towns[0].town_name
+	if shot_path != "":
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-guide.png"))
+	view.destination = Vector2(player.global_position.x, player.global_position.z)
+	hud._update_guide()
+	var arrived: bool = view.destination_name.is_empty() and not hud.guide.visible
+	print("TEST navigation: bag=%s turning=%s cleared=%s town=%s hud=%s arrived=%s" % [bag_target, turning, cleared, selected, shown, arrived])
 	get_tree().quit()
 
 

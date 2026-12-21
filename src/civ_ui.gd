@@ -184,7 +184,7 @@ func build() -> void:
 	Ui.small(marking, "Mark where I stand", func():
 		var at: Vector3 = player.global_position
 		_mark(at.x, at.z)).custom_minimum_size = Vector2(170.0, 36.0)
-	Ui.hint(marking, "Or click the map. Right-click a marker to take it off.")
+	Ui.hint(marking, "Click to mark  ·  Right-click to remove\nShift-click to navigate  ·  Shift-right-click to clear")
 
 
 ## Ask for a marker of your own at a spot, named from the box.
@@ -440,6 +440,40 @@ class MapView extends Control:
 	## How far the pointer has gone with the button held: past a few pixels
 	## it is a drag and not a click.
 	var dragged := 0.0
+	var guiding := false
+	# A destination is only a local point, independent of saved markers.
+	var destination := Vector2.ZERO
+	var destination_name := ""
+
+	func guide_to(point: Vector2) -> void:
+		var world = ui.player.world
+		destination = (part_at(point) - Vector2(0.5, 0.5)) * ui.player.terrain.SIZE
+		destination_name = "Waypoint"
+		# Only snap to things already shown on the map, even under fog.
+		var candidates: Array = world.marks.duplicate()
+		if world.wake_bed:
+			candidates.append(["Your bed", world.wake.x, world.wake.z])
+		var own_bag: String = "%s's bag" % world.player_names.get(ui.player.multiplayer.get_unique_id(), "")
+		for bag in world.bags.values():
+			if bag.label == own_bag:
+				candidates.append(["Your bag", bag.position.x, bag.position.z])
+		for town in world.towns:
+			candidates.append([town.town_name, town.position.x, town.position.z])
+		for place in world.places:
+			if place.known or place.searched:
+				candidates.append([place.title, place.position.x, place.position.z])
+		var best := 10.0
+		for entry in candidates:
+			var distance := spot(entry[1], entry[2]).distance_to(point)
+			if distance < best:
+				best = distance
+				destination = Vector2(entry[1], entry[2])
+				destination_name = entry[0]
+		ui.mark_box.release_focus()
+
+	func bearing(from: Vector2, yaw: float) -> Vector2:
+		return (destination - from).normalized().rotated(yaw)
+
 
 	## The part of the map, each way from 0 to 1, under a point of the view.
 	func part_at(point: Vector2) -> Vector2:
@@ -473,7 +507,11 @@ class MapView extends Control:
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				dragged = 0.0
+				guiding = event.shift_pressed
 			elif dragged <= DRAG_FROM:
+				if guiding:
+					guide_to(event.position)
+					return
 				var at: Vector2 = (part_at(event.position) - Vector2(0.5, 0.5)) * ui.player.terrain.SIZE
 				ui._mark(at.x, at.y)
 			return
@@ -484,6 +522,9 @@ class MapView extends Control:
 			zoom_at(event.position, event.button_index == MOUSE_BUTTON_WHEEL_UP)
 			accept_event()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			if event.shift_pressed:
+				destination_name = ""
+				return
 			for i in world.marks.size():
 				if spot(world.marks[i][1], world.marks[i][2]).distance_to(event.position) < 12.0:
 					world.request("unmark", i)
@@ -564,6 +605,19 @@ class MapView extends Control:
 		if fog == null or fog_of != world.chart_version:
 			_paint_fog()
 		draw_texture_rect(fog, whole, false)
+
+		if destination_name != "":
+			var target := spot(destination.x, destination.y)
+			var origin: Vector3 = ui.player.global_position
+			if ui.player.terrain.realm_at(origin.x, origin.z) == 0:
+				var start := spot(origin.x, origin.z)
+				var metres := Vector2(origin.x, origin.z).distance_to(destination)
+				if start.distance_to(target) > 12.0:
+					draw_dashed_line(start, target, Color("071627"), 4.0, 7.0)
+					draw_dashed_line(start, target, Ui.GOOD, 2.0, 7.0)
+				_label(Vector2(12, 23), "%s   %d m" % [destination_name, roundi(metres)], Ui.GOOD, 16)
+			draw_arc(target, 12.0, 0, TAU, 40, Color.BLACK, 5.0, true)
+			draw_arc(target, 12.0, 0, TAU, 40, Ui.GOOD, 2.5, true)
 
 		for town in world.towns:
 			var at: Vector2 = spot(town.position.x, town.position.z)
