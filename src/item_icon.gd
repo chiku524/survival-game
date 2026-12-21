@@ -15,6 +15,16 @@ const LEATHER := Color(0.72, 0.53, 0.33)
 const DARK := Color(0.1, 0.11, 0.11)
 
 
+const SIGNATURE := {
+	"Flintwake Sword": [Color("586079"), Color("ff994d")],
+	"Tidecall Spear": [Color("46bbc1"), Color("d3fff5")],
+	"Choir Sword": [Color("70bbdd"), Color("76efff")],
+	"Cinder Spear": [Color("dc6537"), Color("ffbe52")],
+	"Fang Spear": [Color("f9e4bf"), Color("70dafa")],
+	"Aurorite Sword": [Color("41bf94"), Color("b8ffdf")],
+}
+
+
 ## Which picture a thing gets, and its two colours.
 static func look(item: String) -> Array:
 	var info: Dictionary = Items.ITEMS.get(item, {})
@@ -28,8 +38,9 @@ static func look(item: String) -> Array:
 	if item in Items.BAR:
 		return ["bar", METAL[tier], METAL[tier]]
 	if info.has("tool"):
-		var head: Color = BONE if item == "Fang Spear" else METAL[tier]
-		return [info["tool"], head, HANDLE]
+		if item in SIGNATURE:
+			return [info["tool"], SIGNATURE[item][0], SIGNATURE[item][1]]
+		return [info["tool"], METAL[tier], HANDLE]
 	if info.has("armor"):
 		if item == "Hide Armor":
 			return ["armor", HIDE, HIDE.darkened(0.3)]
@@ -67,43 +78,43 @@ static func look(item: String) -> Array:
 		"Lodestone":
 			return ["rock", Color(0.16, 0.17, 0.24), Color(0.5, 0.55, 0.75)]
 		"Star Shard":
-			return ["rock", Color(0.55, 0.8, 1.0), Color(1.0, 1.0, 1.0)]
+			return ["crystal", Color(0.55, 0.8, 1.0), Color(1.0, 1.0, 1.0)]
 		"Pearl":
 			return ["seeds", Color(0.95, 0.93, 0.9), Color(1.0, 1.0, 1.0)]
 		"Uncut Gem":
-			return ["rock", Color(0.2, 0.6, 0.35), Color(0.6, 0.95, 0.7)]
+			return ["crystal", Color(0.2, 0.6, 0.35), Color(0.6, 0.95, 0.7)]
 		"Battering Ram":
 			return ["ram", WOODS[2], METAL[2]]
 		"Berries":
 			return ["berries", Color(0.8, 0.16, 0.3), Color(0.35, 0.62, 0.3)]
 		"Mushrooms":
-			return ["berries", Color(0.78, 0.6, 0.42), Color(0.9, 0.87, 0.8)]
+			return ["cap", Color(0.78, 0.6, 0.42), Color(0.9, 0.87, 0.8)]
 		"Fireroot":
-			return ["berries", Color(0.95, 0.42, 0.08), Color(0.35, 0.5, 0.25)]
+			return ["root", Color(0.95, 0.42, 0.08), Color(0.35, 0.5, 0.25)]
 		"Moorflax":
-			return ["berries", Color(0.5, 0.62, 0.95), Color(0.45, 0.6, 0.4)]
+			return ["flower", Color(0.5, 0.62, 0.95), Color(0.45, 0.6, 0.4)]
 		"Frostbloom":
-			return ["berries", Color(0.35, 0.75, 1.0), Color(0.55, 0.7, 0.75)]
+			return ["flower", Color(0.35, 0.75, 1.0), Color(0.55, 0.7, 0.75)]
 		"Flint":
 			return ["rock", Color(0.2, 0.2, 0.23), Color(0.4, 0.4, 0.45)]
 		"Salt":
-			return ["rock", Color(0.93, 0.86, 0.84), Color(1.0, 0.97, 0.95)]
+			return ["crystal", Color(0.93, 0.86, 0.84), Color(1.0, 0.97, 0.95)]
 		"Coal":
 			return ["rock", Color(0.09, 0.09, 0.1), Color(0.25, 0.25, 0.28)]
 		"Emberglass":
-			return ["rock", Color(0.45, 0.07, 0.04), Color(1.0, 0.42, 0.12)]
+			return ["crystal", Color(0.45, 0.07, 0.04), Color(1.0, 0.42, 0.12)]
 		"Lumen Crystal":
-			return ["rock", Color(0.6, 0.42, 0.9), Color(1.0, 0.85, 1.0)]
+			return ["crystal", Color(0.6, 0.42, 0.9), Color(1.0, 0.85, 1.0)]
 		"Aurorite":
-			return ["rock", Color(0.2, 0.62, 0.45), Color(0.6, 1.0, 0.8)]
+			return ["crystal", Color(0.2, 0.62, 0.45), Color(0.6, 1.0, 0.8)]
 		"Starheart":
-			return ["rock", Color(0.95, 0.7, 0.3), Color(1.0, 0.96, 0.75)]
+			return ["crystal", Color(0.95, 0.7, 0.3), Color(1.0, 0.96, 0.75)]
 		"Starfuel":
 			return ["jar", Color(1.0, 0.82, 0.4), Color(0.4, 0.42, 0.6)]
 		"Cinderbloom":
-			return ["berries", Color(1.0, 0.36, 0.08), Color(0.25, 0.12, 0.1)]
+			return ["flower", Color(1.0, 0.36, 0.08), Color(0.25, 0.12, 0.1)]
 		"Glowcap":
-			return ["berries", Color(0.9, 0.42, 1.0), Color(0.85, 0.82, 0.9)]
+			return ["cap", Color(0.9, 0.42, 1.0), Color(0.85, 0.82, 0.9)]
 		"Rimeberry":
 			return ["berries", Color(0.5, 0.88, 1.0), Color(0.6, 0.75, 0.78)]
 		"Mushroom Soup":
@@ -124,6 +135,12 @@ static func look(item: String) -> Array:
 			return ["fish", Color(0.5, 0.42, 0.34), BONE]
 		"Dried Meat":
 			return ["meat", Color(0.42, 0.22, 0.16), BONE]
+		"Bramble Jam":
+			return ["jar", Color("ef5287"), Color("ad7e50")]
+		"Delver Chowder":
+			return ["bowl", Color("507388"), Color("ffcf75")]
+		"Moonlace Tea":
+			return ["cup", Color("8068da"), Color("86f5ff")]
 		"Stew":
 			return ["bowl", WOODS[1], Color(0.84, 0.5, 0.22)]
 		"Fish Broth":
@@ -169,6 +186,45 @@ static func draw(c: CanvasItem, item: String, r: Rect2) -> void:
 	var a: Color = l[1]
 	var b: Color = l[2]
 	match l[0]:
+		"crystal":
+			for side in [-1, 1, 0]:
+				var x := 0.5 + 0.29 * float(side)
+				var y := 0.085 if side == 0 else 0.34
+				_poly(c, r, [0.42,0.86, x-0.14,y+0.17, x,y, x+0.14,y+0.17, 0.58,0.86], a)
+				_poly(c, r, [0.52,0.8, x,y+0.22, x+0.14,y+0.17], a.darkened(0.38))
+				_poly(c, r, [x-0.14,y+0.17, x,y, x+0.14,y+0.17, x,y+0.22], b)
+				_line(c, r, x-0.12,y+0.18, 0.43,0.78, 0.032,b)
+		"cap":
+			for i in 2:
+				var x := 0.37 + i * 0.31
+				var y := 0.37 + i * 0.2
+				_line(c,r,x,y,x-0.055,0.79,0.14,b)
+				_dot(c,r,x,y,0.26-i*0.065,a)
+				_line(c,r,x-0.2+i*0.05,y+0.12,x+0.2-i*0.05,y+0.12,0.08,a.darkened(0.45))
+				_dot(c,r,x-0.07,y-0.085,0.055,b)
+				_dot(c,r,x+0.08,y,0.033,b)
+		"flower":
+			_line(c,r,0.3,0.88,0.56,0.35,0.06,b)
+			_poly(c,r,[0.36,0.78,0.57,0.56,0.86,0.54,0.63,0.73],b)
+			for i in 6:
+				var d := Vector2.from_angle(i * TAU / 6.0)
+				var tip := Vector2(0.52,0.36) + d * 0.32
+				var mid := tip - d * 0.16
+				var edge := d.orthogonal() * 0.09
+				_poly(c,r,[0.52,0.36,mid.x+edge.x,mid.y+edge.y,tip.x,tip.y,mid.x-edge.x,mid.y-edge.y],a.lightened(0.12 * (i%2)))
+			_dot(c,r,0.52,0.36,0.085,Color("ffe799"))
+		"root":
+			_poly(c,r,[0.12,0.89,0.34,0.49,0.37,0.29,0.67,0.35,0.7,0.56],a)
+			_poly(c,r,[0.44,0.46,0.42,0.1,0.55,0.16,0.57,0.32,0.81,0.12,0.84,0.29,0.63,0.46],b)
+			_line(c,r,0.32,0.59,0.46,0.65,0.045,a.lightened(0.5))
+		"cup":
+			_dot(c,r,0.78,0.53,0.15,b)
+			_dot(c,r,0.78,0.53,0.09,DARK)
+			_poly(c,r,[0.13,0.36,0.77,0.36,0.65,0.82,0.27,0.82],a)
+			_line(c,r,0.16,0.36,0.75,0.36,0.08,b)
+			_dot(c,r,0.45,0.59,0.12,b)
+			_dot(c,r,0.5,0.54,0.095,a)
+			_line(c,r,0.38,0.22,0.44,0.1,0.04,b)
 		"log":
 			_poly(c, r, [0.12, 0.62, 0.7, 0.28, 0.86, 0.5, 0.28, 0.84], a)
 			_poly(c, r, [0.12, 0.62, 0.7, 0.28, 0.74, 0.34, 0.16, 0.68], a.lightened(0.18))
@@ -300,6 +356,26 @@ static func draw(c: CanvasItem, item: String, r: Rect2) -> void:
 			_poly(c, r, [0.18, 0.8, 0.36, 0.88, 0.42, 0.74, 0.3, 0.68], a.darkened(0.25))
 		_:
 			_dot(c, r, 0.5, 0.5, 0.2, a)
+	if item == "Bramble Jam":
+		_poly(c,r,[0.2,0.29,0.38,0.17,0.64,0.17,0.81,0.29,0.67,0.37,0.51,0.3,0.31,0.39],Color("ffdf9d"))
+		_dot(c,r,0.5,0.61,0.15,Color("fff1c5"))
+		_dot(c,r,0.5,0.63,0.085,Color("a52e52"))
+		_line(c,r,0.5,0.56,0.58,0.51,0.04,Color("47836a"))
+	elif item == "Delver Chowder":
+		for x in [0.32,0.54,0.68]:
+			_dot(c,r,x,0.41,0.055,Color("efa166"))
+			_line(c,r,x,0.28,x+0.045,0.18,0.03,Color("b8def0"))
+		_line(c,r,0.26,0.65,0.74,0.65,0.04,b)
+	if item in SIGNATURE:
+		if l[0] == "sword":
+			_line(c,r,0.4,0.6,0.81,0.19,0.032,b)
+			_poly(c,r,[0.21,0.55,0.22,0.39,0.4,0.6,0.61,0.78,0.45,0.79],a)
+			_dot(c,r,0.39,0.61,0.064,b)
+			_dot(c,r,0.19,0.83,0.057,a)
+		else:
+			_poly(c,r,[0.6,0.37,0.54,0.17,0.48,0.44,0.83,0.52,0.66,0.4],a)
+			_line(c,r,0.6,0.39,0.84,0.15,0.037,b)
+			_line(c,r,0.42,0.49,0.51,0.58,0.05,b)
 
 
 static func _at(r: Rect2, x: float, y: float) -> Vector2:

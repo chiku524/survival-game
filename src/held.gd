@@ -37,7 +37,42 @@ static func make(want: String) -> Node3D:
 	var wood: Material = Mat.timber()
 	var tier: int = Items.ITEMS[want]["tier"]
 	var head_mat: Material = _head(tier)
-	if want == "Choir Sword":
+	if want == "Flintwake Sword":
+		head_mat = Mat.make(Color("465068"), 0.34)
+		var spark := Mat.glowing(Color("ff934a"), 1.2)
+		for i in 4:
+			var y := 0.25 + i * 0.115
+			Mat.add_mesh(tool, Mat.loft("flint_tooth_%d" % i, [
+				[Vector3(0, y, -0.021), 0.011, 0.013, Color.WHITE],
+				[Vector3(0, y + 0.055, -0.039), 0.007, 0.022, Color.WHITE],
+				[Vector3(0, y + 0.12, -0.064), 0.001, 0.001, Color.WHITE],
+			], 5), head_mat, Vector3.ZERO)
+			Mat.add_mesh(tool, Mat.box(Vector3(0.032,0.011,0.059)), spark, Vector3(0,y + 0.036,0), Vector3(0.48,0,0))
+	elif want == "Aurorite Sword":
+		head_mat = Mat.make(Color("39af95"), 0.18)
+		var aurora := Mat.glowing(Color("96ffdf"), 1.5)
+		for side in [-1, 1]:
+			Mat.add_mesh(tool, Mat.loft("aurora_fin_%d" % side, [
+				[Vector3(0,0.14,0.06 * side),0.012,0.018,Color.WHITE],
+				[Vector3(0,0.215,0.085 * side),0.008,0.029,Color.WHITE],
+				[Vector3(0,0.37,0.109 * side),0.001,0.002,Color.WHITE],
+			], 5), head_mat, Vector3.ZERO)
+		Mat.add_mesh(tool, Mat.box(Vector3(0.02,0.56,0.009)), aurora, Vector3(0,0.45,0))
+		Mat.add_mesh(tool, Mat.box(Vector3(0.044,0.051,0.051)), aurora, Vector3(0,0.16,0), Vector3(PI/4,0,0))
+	elif want in ["Tidecall Spear", "Fang Spear"]:
+		var tide := want == "Tidecall Spear"
+		head_mat = Mat.make(Color("37acb2") if tide else Color("f8dfbb"), 0.3)
+		var foam := Mat.glowing(Color("a5faff") if tide else Color("6bcaff"), 1.35)
+		for side in [-1, 1]:
+			Mat.add_mesh(tool, Mat.loft("barb_%s_%d" % [want, side], [
+				[Vector3(0,0.97,0),0.017,0.02,Color.WHITE],
+				[Vector3(0,1.00 if tide else 0.94,0.059 * side),0.012,0.018,Color.WHITE],
+				[Vector3(0,1.07 if tide else 0.88,0.072 * side),0.009,0.012,Color.WHITE],
+				[Vector3(0,1.17 if tide else 0.8,0.052 * side),0.001,0.002,Color.WHITE],
+			], 7), head_mat, Vector3.ZERO)
+		Mat.add_mesh(tool, Mat.sphere(), foam, Vector3(0,0.98,0), Vector3(0.053,0.091,0.053))
+		_wrap(tool, 0.79, 0.91, 0.023)
+	elif want == "Choir Sword":
 		head_mat = Mat.make(Color("70bbdd"), 0.2)
 		var song := Mat.glowing(Color("76efff"), 1.7)
 		for side in [-1, 1]:
@@ -128,6 +163,16 @@ static func make(want: String) -> Node3D:
 			[Vector3(0.0, 1.13, 0.0), 0.005, 0.022, white],
 			[Vector3(0.0, 1.21, 0.0), 0.001, 0.003, white],
 		], 8), head_mat, Vector3.ZERO)
+		if want in ["Tidecall Spear", "Cinder Spear", "Fang Spear"]:
+			var band := Mat.make(Color("eab765"), 0.28)
+			_wrap(tool, -0.18, 0.17, 0.022)
+			for end in [-0.19, 0.18, 0.73]:
+				Mat.add_mesh(tool, Mat.limb(), band, Vector3(0, end, 0), Vector3(0.056, 0.034, 0.056))
+			Mat.add_mesh(tool, Mat.loft("spear_heel", [
+				[Vector3.DOWN * 0.62, 0.001, 0.001, white],
+				[Vector3.DOWN * 0.53, 0.034, 0.034, white],
+				[Vector3.DOWN * 0.47, 0.018, 0.018, white],
+			], 6, false), head_mat, Vector3.ZERO)
 		if tier == 1:
 			_wrap(tool, 0.9, 0.98, 0.022)
 	elif want.ends_with("Sword"):

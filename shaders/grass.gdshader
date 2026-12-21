@@ -12,7 +12,7 @@ uniform float frost = 0.0;
 
 
 #define TOON_RIM 0.0
-#define TOON_SPEC 0.0
+#define TOON_SPEC 0.23
 #include "res://shaders/toon.gdshaderinc"
 
 varying float tip;
@@ -59,7 +59,7 @@ void fragment() {
 	vec3 col = base * mix(0.82, 1.08, fract(blade * 7.31));
 	col = mix(col, col * vec3(1.12, 1.05, 0.72), smoothstep(0.55, 0.85, blade) * 0.6);
 	col = mix(col, vec3(0.56, 0.5, 0.34) * mix(0.8, 1.05, patch), step(0.875, blade) * 0.85);
-	col *= mix(0.67, 1.16, up) * mix(0.94, 1.12, patch);
+	col *= mix(0.79, 1.13, up) * mix(0.94, 1.12, patch);
 	// Keep the colour of whole clumps distinct from blade-to-blade detail.
 	float drift = smoothstep(0.29, 0.73, patch);
 	col *= mix(vec3(0.80, 0.95, 1.12), vec3(1.08, 1.04, 0.87), drift);
@@ -73,10 +73,12 @@ void fragment() {
 	}
 	col = mix(col, vec3(0.88, 0.9, 0.93), frost * mix(0.55, 0.9, up));
 	ALBEDO = pow(col, vec3(2.2)) * passing_shade(noise_tex, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz, TIME);
-	ROUGHNESS = 0.7;
+	float droplets = surface_rain * (1.0 - frost) * smoothstep(0.64, 1.0, up);
+	ALBEDO *= 1.0 - 0.18 * surface_rain * (1.0 - frost);
+	ROUGHNESS = 0.7 - 0.31 * droplets;
 	SPECULAR = 0.2;
 	BACKLIGHT = ALBEDO * 0.3;
-	AO = mix(0.35, 1.0, up);
+	AO = mix(0.54, 1.0, up);
 	AO_LIGHT_AFFECT = 0.46;
 	// One blade in three carries light in its tip, in its region's colour
 	// (painted into the alpha of each tuft).

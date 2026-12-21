@@ -133,6 +133,8 @@ var feeds := 0
 var chew_timer := 0.0
 var label: Label3D
 var collapse: Tween
+const BeastArt := preload("res://src/beast_art.gd")
+var sails: Array[MeshInstance3D] = []
 var model: Node3D
 ## How far a bear has lain down to sleep, from 0 (standing) to 1.
 var down := 0.0
@@ -232,6 +234,13 @@ func _dress() -> void:
 	glow_bands = MYTH_BANDS[kind]
 	_build_kind()
 	_mythic()
+	BeastArt.new("head_%d" % kind).crown(self)
+	if kind == Kind.DRAKE:
+		for side in [-1.0, 1.0]:
+			var wing := BeastArt.new("drake_wing").drake_wing(model)
+			wing.position = Vector3(side * 0.13, 0.62, -0.38)
+			wing.scale.x = side
+			sails.append(wing)
 
 
 func _build_kind() -> void:
@@ -264,7 +273,7 @@ func _build_kind() -> void:
 		Kind.HORN:
 			_build_ram("horn", Color(0.5, 0.53, 0.63))
 		Kind.PALE:
-			_build_cat("pale", Color(0.78, 0.8, 0.9), Color(0.55, 0.58, 0.72), Color(0.92, 0.93, 0.98), Color(0.18, 0.18, 0.25), Color(0.8, 0.93, 1.0), 2.2)
+			_build_cat("pale", Color(0.78, 0.8, 0.9), Color(0.55, 0.58, 0.72), Color(0.92, 0.93, 0.98), Color(0.18, 0.18, 0.25), Color(0.21, 0.58, 0.87), 0.86)
 		Kind.MOSSBACK:
 			_build_mossback()
 		Kind.LANTERN:
@@ -966,6 +975,9 @@ func _animate(delta: float) -> void:
 		# No gallop: the body swings from side to side with each pair of legs.
 		model.position.y = absf(sin(phase)) * 0.015 * moving - down * 0.5 * model.scale.y
 		model.rotation.y = sin(phase) * 0.14 * moving
+		# Folded sails flex with the shoulder and fan on a run.
+		for i in sails.size():
+			sails[i].rotation.z = (-1.0 if i == 0 else 1.0) * (0.12 + 0.06 * sin(breath) - running * (0.44 + 0.13 * sin(phase)))
 	else:
 		model.rotation.x = lerp_angle(model.rotation.x, sin(phase + 1.2) * 0.07 * running, 10.0 * delta)
 	# It breathes: slowly standing, quickly after running.
@@ -1294,17 +1306,30 @@ func _ear(key: String, coat: Color, inner: Color, pos: Vector3, rot: Vector3, le
 
 ## A pair of eyes set into the head, each wet and glossy so it catches a
 ## point of light, in a dark rim of lid.
-func _eyes(material: Material, x: float, y: float, z: float, size: float, lids: bool = true) -> void:
+func _eyes(dye: Color, x: float, y: float, z: float, size: float, glow := 0.0) -> void:
 	var lid := Mat.make(Color(0.05, 0.04, 0.035), 0.6)
-	if lids and MYTH_EYES[kind]:
-		material = _burning(glow_color, 2.4)
+	if MYTH_EYES[kind]:
+		dye = glow_color
+		glow = 1.85
+	if not Mat._cache.has("beast_eye"):
+		var lens := ShaderMaterial.new()
+		lens.shader = preload("res://shaders/beast_eye.gdshader")
+		Mat._cache["beast_eye"] = lens
+	var hunter := kind in [Kind.CAT, Kind.SNOWCAT, Kind.PALE, Kind.DRAKE]
+	var pupil := Vector2(4.5, 1.55) if hunter else Vector2(2.15, 2.15)
+	if kind in [Kind.RAM, Kind.HORN]:
+		pupil = Vector2(1.48, 4.8)
+	var forward := 0.75 if hunter or kind == Kind.WOLF else 0.46
 	for side in [-1.0, 1.0]:
-		if lids:
-			Mat.add_mesh(head, Mat.sphere(), lid, Vector3(x * side * 0.97, y, z + size * 0.05), Vector3(size * 1.05, size * 1.18, size * 1.32))
-		Mat.add_mesh(head, Mat.sphere(), material, Vector3(x * side, y, z), Vector3.ONE * size)
+		var at := Vector3(x * side, y, z)
+		var width := size * 1.19
+		Mat.add_mesh(head, Mat.sphere(), lid, at + Vector3(-side * 0.13, 0, 0.07) * width, Vector3(1.09, 1.1, 1.23) * width)
+		var eye := Mat.add_mesh(head, Mat.sphere(), Mat._cache["beast_eye"], at, Vector3.ONE * width)
+		eye.set_instance_shader_parameter("iris", Vector4(dye.r, dye.g, dye.b, glow))
+		eye.set_instance_shader_parameter("gaze", Vector4(forward, side * sqrt(1.0 - forward * forward), pupil.x, pupil.y))
+		eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## A plain dark eye with a wet shine.
 func _wet(color: Color, roughness: float = 0.12) -> StandardMaterial3D:
 	var key := "wet_%s_%.2f" % [color.to_html(), roughness]
 	if not Mat._cache.has(key):
@@ -1355,7 +1380,7 @@ func _build_deer(key: String = "deer", coat: Color = Color(0.5, 0.33, 0.2), back
 		_ring(0.23, -0.44, 0.05, 0.055, pale, pale),
 		_ring(0.225, -0.475, 0.038, 0.04, dark, dark),
 	], head)
-	_eyes(_wet(dark), 0.092, 0.31, -0.25, 0.05)
+	_eyes(Color("905631"), 0.092, 0.31, -0.25, 0.05)
 	_nose(Vector3(0.0, 0.232, -0.472), Vector3(0.075, 0.052, 0.04))
 	_ear(key + "_ear", coat, pale, Vector3(0.09, 0.36, -0.13), Vector3(-0.25, 0.0, -0.75), 0.21, 0.06)
 	_ear(key + "_ear", coat, pale, Vector3(-0.09, 0.36, -0.13), Vector3(-0.25, 0.0, 0.75), 0.21, 0.06)
@@ -1462,7 +1487,7 @@ func _build_boar(key: String = "boar", shade: Color = Color.WHITE) -> void:
 		_ring(-0.17, -0.54, 0.085, 0.085, snout, snout),
 		_ring(-0.17, -0.56, 0.07, 0.07, dark, dark),
 	], head)
-	_eyes(_wet(dark), 0.165, 0.03, -0.26, 0.04)
+	_eyes(Color("905631"), 0.165, 0.03, -0.26, 0.04)
 	_nose(Vector3(0.0, -0.17, -0.562), Vector3(0.16, 0.135, 0.03), Color(0.3, 0.22, 0.21))
 	_ear(key + "_ear", coat, back, Vector3(0.15, 0.2, -0.1), Vector3(-0.3, 0.0, -0.7), 0.15, 0.065)
 	_ear(key + "_ear", coat, back, Vector3(-0.15, 0.2, -0.1), Vector3(-0.3, 0.0, 0.7), 0.15, 0.065)
@@ -1527,18 +1552,7 @@ func _build_cat(key: String = "cat", coat: Color = Color(0.07, 0.07, 0.09), back
 		[Vector3(0.0, 0.0, -0.045), 0.025, 0.02, pale],
 	], head, Vector3(0.0, -0.055, -0.27), Vector3.ZERO, 8)
 	# Pale green eyes that glow: at night they are seen before the cat is.
-	var eye := StandardMaterial3D.new()
-	eye.albedo_color = eye_color
-	eye.roughness = 0.08
-	eye.clearcoat_enabled = true
-	eye.clearcoat_roughness = 0.05
-	eye.emission_enabled = true
-	eye.emission = eye_color
-	eye.emission_energy_multiplier = glow
-	_eyes(eye, 0.08, 0.115, -0.245, 0.042)
-	# The pupil: a dark slit down the eye.
-	for side in [-1.0, 1.0]:
-		Mat.add_mesh(head, Mat.sphere(), Mat.make(Color(0.01, 0.01, 0.01), 0.2), Vector3(0.086 * side, 0.115, -0.262), Vector3(0.012, 0.034, 0.014))
+	_eyes(eye_color, 0.086, 0.115, -0.251, 0.047, glow)
 	_nose(Vector3(0.0, 0.03, -0.345), Vector3(0.05, 0.036, 0.03), dark if key == "cat" else Color(0.42, 0.27, 0.26))
 	_ear(key + "_ear", coat, pale, Vector3(0.11, 0.2, -0.08), Vector3(-0.1, 0.4, -0.35), 0.09, 0.055)
 	_ear(key + "_ear", coat, pale, Vector3(-0.11, 0.2, -0.08), Vector3(-0.1, -0.4, 0.35), 0.09, 0.055)
@@ -1590,7 +1604,7 @@ func _build_hare() -> void:
 	# Big eyes set on the sides of the head, each in a pale ring.
 	for side in [-1.0, 1.0]:
 		Mat.add_mesh(head, Mat.sphere(), Mat.make(Color(0.62, 0.53, 0.4), 0.9), Vector3(0.049 * side, 0.04, -0.068), Vector3(0.03, 0.04, 0.045))
-	_eyes(_wet(Color(0.16, 0.08, 0.03)), 0.056, 0.04, -0.07, 0.031, false)
+	_eyes(Color("975134"), 0.056, 0.04, -0.07, 0.031)
 	_nose(Vector3(0.0, 0.0, -0.176), Vector3(0.028, 0.02, 0.018), Color(0.4, 0.26, 0.24))
 	_ear("hare_ear", coat, Color(0.74, 0.58, 0.5), Vector3(0.028, 0.09, 0.0), Vector3(-0.3, 0.0, -0.16), 0.2, 0.034)
 	_ear("hare_ear", coat, Color(0.74, 0.58, 0.5), Vector3(-0.028, 0.09, 0.0), Vector3(-0.3, 0.0, 0.16), 0.2, 0.034)
@@ -1659,7 +1673,7 @@ func _build_bear(key: String = "bear", shade: Color = Color.WHITE) -> void:
 		_ring(-0.135, -0.54, 0.07, 0.035, muzzle.darkened(0.25), muzzle.darkened(0.35)),
 	], head, Vector3.ZERO, Vector3.ZERO, 10)
 	Mat.add_mesh(head, Mat.sphere(), Mat.make(Color(0.03, 0.02, 0.02), 0.8), Vector3(0.0, -0.112, -0.43), Vector3(0.17, 0.02, 0.3))
-	_eyes(_wet(Color(0.09, 0.055, 0.03)), 0.118, 0.1, -0.265, 0.036)
+	_eyes(Color("a86631"), 0.154, 0.1, -0.278, 0.047)
 	_nose(Vector3(0.0, -0.035, -0.615), Vector3(0.12, 0.085, 0.07))
 	_ear(key + "_ear", coat, back, Vector3(0.2, 0.2, 0.0), Vector3(-0.1, 0.0, -0.55), 0.1, 0.075, true)
 	_ear(key + "_ear", coat, back, Vector3(-0.2, 0.2, 0.0), Vector3(-0.1, 0.0, 0.55), 0.1, 0.075, true)
@@ -1721,9 +1735,7 @@ func _build_ram(key: String = "ram", shade: Color = Color.WHITE) -> void:
 		_ring(-0.14, -0.345, 0.04, 0.036, muzzle, muzzle),
 	], head, Vector3.ZERO, Vector3.ZERO, 16)
 	# Amber eyes, set wide, with a dark bar of a pupil lying level.
-	_eyes(_wet(Color(0.55, 0.38, 0.12)), 0.118, 0.045, -0.13, 0.04)
-	for side in [-1.0, 1.0]:
-		Mat.add_mesh(head, Mat.sphere(), Mat.make(Color(0.02, 0.015, 0.01), 0.2), Vector3(0.132 * side, 0.045, -0.134), Vector3(0.014, 0.012, 0.03))
+	_eyes(Color("c17a2f"), 0.118, 0.045, -0.13, 0.04)
 	_nose(Vector3(0.0, -0.135, -0.35), Vector3(0.06, 0.04, 0.03), Color(0.12, 0.1, 0.09))
 	_ear(key + "_ear", coat, face, Vector3(0.14, 0.0, 0.03), Vector3(-0.2, 0.0, -1.35), 0.1, 0.042)
 	_ear(key + "_ear", coat, face, Vector3(-0.14, 0.0, 0.03), Vector3(-0.2, 0.0, 1.35), 0.1, 0.042)
@@ -1803,16 +1815,7 @@ func _build_wolf() -> void:
 		_ring(0.05, -0.545, 0.04, 0.036, dark, dark),
 	], head)
 	# Amber eyes that catch a little light at night.
-	var eye := StandardMaterial3D.new()
-	eye.albedo_color = Color(0.85, 0.6, 0.15)
-	eye.roughness = 0.08
-	eye.clearcoat_enabled = true
-	eye.clearcoat_roughness = 0.05
-	eye.emission_enabled = true
-	eye.emission = Color(0.9, 0.6, 0.15)
-	eye.emission_energy_multiplier = 0.35
-	_eyes(eye, 0.088, 0.15, -0.31, 0.04)
-	_eyes(_wet(dark), 0.096, 0.15, -0.322, 0.022, false)
+	_eyes(Color("ffb348"), 0.088, 0.15, -0.31, 0.04)
 	_nose(Vector3(0.0, 0.058, -0.542), Vector3(0.078, 0.056, 0.05))
 	# A thick ruff of fur round the neck and throat.
 	_skin("wolf_ruff", [
@@ -1876,7 +1879,7 @@ func _build_mossback() -> void:
 		_ring(-0.42, -0.52, 0.15, 0.15, face, face),
 		_ring(-0.48, -0.56, 0.12, 0.11, face, face),
 	], head)
-	_eyes(_wet(dark), 0.2, -0.04, -0.24, 0.045)
+	_eyes(Color("905631"), 0.2, -0.04, -0.24, 0.045)
 	_nose(Vector3(0.0, -0.5, -0.6), Vector3(0.18, 0.1, 0.07), Color(0.1, 0.08, 0.07))
 	# A beard of long dark hair under the chin.
 	_skin("mossback_beard", [
@@ -1937,7 +1940,7 @@ func _build_mossback() -> void:
 	_add_legs("mossback", coat, face, dark, 0.85, 0.4, 0.42, 0.16, 0.3, -0.6, 0.65, 1.6, 0.0, back.lerp(under, 0.3))
 
 
-## An emberdrake: a wingless drake of the Red Hills, long and low like a
+## An emberdrake: a ground drake of the Red Hills, long and low like a
 ## great lizard, in a hide of dark scales whose seams glow faintly along the
 ## belly. A crest of spines runs from its neck to the tip of its whip of a
 ## tail, two horns sweep back from its brow, and it walks with its legs
@@ -1974,17 +1977,8 @@ func _build_drake() -> void:
 	for side in [-1.0, 1.0]:
 		for t in 5:
 			Mat.add_mesh(head, Mat.sphere(), tooth, Vector3(side * (0.062 - t * 0.006), -0.04, -0.16 - t * 0.055), Vector3(0.012, 0.035, 0.012))
-	var eye := StandardMaterial3D.new()
-	eye.albedo_color = Color(0.95, 0.55, 0.1)
-	eye.roughness = 0.08
-	eye.clearcoat_enabled = true
-	eye.emission_enabled = true
-	eye.emission = Color(1.0, 0.45, 0.05)
-	eye.emission_energy_multiplier = 0.8
-	_eyes(eye, 0.088, 0.065, -0.13, 0.034)
-	var slit := Mat.make(Color(0.02, 0.01, 0.01), 0.2)
+	_eyes(Color("ff8f21"), 0.088, 0.065, -0.13, 0.034, 1.1)
 	for side in [-1.0, 1.0]:
-		Mat.add_mesh(head, Mat.sphere(), slit, Vector3(side * 0.104, 0.065, -0.135), Vector3(0.006, 0.03, 0.012))
 		# A heavy brow over each eye.
 		_skin("drake_brow", [
 			[Vector3(0.0, 0.0, 0.04), 0.03, 0.02, back],

@@ -333,16 +333,18 @@ func _dress(id: int) -> void:
 	add_child(head)
 	var at := Vector3(0.0, -HEAD_PIVOT, 0.0)
 	Mat.add_mesh(head, Mat.loft(key + "_head", [
-		[Vector3(0.0, 1.615, -0.062), 0.02, 0.016, skin],
-		[Vector3(0.0, 1.635, -0.05), 0.052, 0.049, skin],
-		[Vector3(0.0, 1.672, -0.026), 0.077, 0.08, skin],
-		[Vector3(0.0, 1.715, -0.01), 0.09, 0.098, skin],
+		[Vector3(0.0, 1.616, -0.063), 0.014, 0.014, skin],
+		[Vector3(0.0, 1.626, -0.058), 0.034, 0.034, skin],
+		[Vector3(0.0, 1.644, -0.044), 0.055, 0.055, skin],
+		[Vector3(0.0, 1.669, -0.029), 0.073, 0.077, skin],
+		[Vector3(0.0, 1.693, -0.018), 0.084, 0.089, skin],
+		[Vector3(0.0, 1.716, -0.01), 0.092, 0.098, skin],
 		[Vector3(0.0, 1.76, 0.0), 0.094, 0.106, skin],
 		[Vector3(0.0, 1.81, 0.006), 0.089, 0.105, skin],
 		[Vector3(0.0, 1.86, 0.008), 0.074, 0.09, skin],
 		[Vector3(0.0, 1.9, 0.008), 0.044, 0.054, skin],
 		[Vector3(0.0, 1.918, 0.008), 0.012, 0.016, skin],
-	], 16), look, at)
+	], 24), look, at)
 	# Hair in locks, as an anime draws it; a shaved head has none.
 	if style != 3:
 		Mat.add_mesh(head, _hair(key, style, hair, pick), look, at)
@@ -355,19 +357,21 @@ func _dress(id: int) -> void:
 		], 16), look, at)
 	# A small nose and mouth, low on the face.
 	Mat.add_mesh(head, Mat.loft(key + "_nose", [
-		[Vector3(0.0, 1.722, -0.103), 0.003, 0.003, skin],
-		[Vector3(0.0, 1.706, -0.111), 0.006, 0.005, skin],
-		[Vector3(0.0, 1.7, -0.106), 0.006, 0.003, skin],
-	], 8), look, at)
+		[Vector3(0.0, 1.733, -0.103), 0.004, 0.003, skin],
+		[Vector3(0.0, 1.714, -0.106), 0.005, 0.005, skin],
+		[Vector3(0.0, 1.706, -0.109), 0.006, 0.006, skin],
+		[Vector3(0.0, 1.701, -0.106), 0.007, 0.004, skin],
+		[Vector3(0.0, 1.699, -0.104), 0.003, 0.002, skin],
+	], 12), look, at)
 	var lips: float = -0.109 if beard else -0.101
 	var face := SurfaceTool.new()
 	face.begin(Mesh.PRIMITIVE_TRIANGLES)
 	face.append_from(Mat.loft(key + "_mouth", [
-		[Vector3(-0.014, 1.672, lips + 0.003), 0.0015, 0.002, lip],
+		[Vector3(-0.014, 1.672, lips + 0.003), 0.0007, 0.001, lip],
 		[Vector3(-0.007, 1.669, lips + 0.001), 0.002, 0.003, lip],
 		[Vector3(0.0, 1.668, lips), 0.002, 0.003, lip],
 		[Vector3(0.007, 1.669, lips + 0.001), 0.002, 0.003, lip],
-		[Vector3(0.014, 1.672, lips + 0.003), 0.0015, 0.002, lip],
+		[Vector3(0.014, 1.672, lips + 0.003), 0.0007, 0.001, lip],
 	], 6), 0, Transform3D.IDENTITY)
 	# Big eyes: a tall iris in a clear colour with a dark pupil, a heavy
 	# line of lashes over it that flicks out at the corner, and sparks of
@@ -385,10 +389,24 @@ func _dress(id: int) -> void:
 			[Vector3(0.061 * side, 1.753, -0.088), 0.0027, 0.0021, lash],
 			[Vector3(0.067 * side, 1.755, -0.081), 0.0006, 0.0007, lash],
 		], 6), 0, Transform3D.IDENTITY)
+		# Tapered outer lid and lashes stay in the existing animated surface.
+		var rim := lip.lerp(lash, 0.32)
+		face.append_from(Mat.loft(key + "_lower_%d" % side, [
+			[Vector3(0.031 * side, 1.727, -0.102), 0.0003, 0.0004, rim],
+			[Vector3(0.046 * side, 1.729, -0.096), 0.0009, 0.001, rim],
+			[Vector3(0.055 * side, 1.736, -0.091), 0.001, 0.001, rim],
+			[Vector3(0.058 * side, 1.743, -0.088), 0.0003, 0.0003, rim],
+		], 5), 0, Transform3D.IDENTITY)
+		face.append_from(Mat.loft(key + "_wing_%d" % side, [
+			[Vector3(0.052 * side, 1.757, -0.095), 0.0015, 0.0015, lash],
+			[Vector3(0.059 * side, 1.758, -0.091), 0.001, 0.001, lash],
+			[Vector3(0.063 * side, 1.762, -0.087), 0.0002, 0.0002, lash],
+		], 5), 0, Transform3D.IDENTITY)
 		face.append_from(Mat.loft(key + "_brow_%d" % side, [
-			[Vector3(0.016 * side, 1.781, -0.106), 0.0035, 0.003, hair],
+			[Vector3(0.016 * side, 1.781, -0.106), 0.0025, 0.0025, hair],
 			[Vector3(0.036 * side, 1.787, -0.103), 0.004, 0.0035, hair],
-			[Vector3(0.056 * side, 1.783, -0.093), 0.003, 0.0025, hair],
+			[Vector3(0.056 * side, 1.783, -0.093), 0.002, 0.0017, hair],
+			[Vector3(0.062 * side, 1.779, -0.087), 0.0004, 0.0006, hair],
 		], 6), 0, Transform3D.IDENTITY)
 
 		# Arms: an upper arm from the shoulder, and a forearm and hand that
@@ -581,17 +599,27 @@ const EXPRESSION_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 instance uniform vec4 expression = vec4(0.0);
+varying float mouth_height;
 void vertex() {
 	float jaw = expression.x;
 	float focus = expression.y;
 	float lift = expression.z;
-	if (VERTEX.y < 1.74) {
+	mouth_height = -1.0;
+	float lid_arc = clamp(abs(abs(VERTEX.x) - 0.036) / 0.026, 0.0, 1.0);
+	float shut = 1.737 + 0.005 * lid_arc * lid_arc;
+	if (VERTEX.y < 1.70) {
 		float corner = smoothstep(0.0, 0.014, abs(VERTEX.x));
-		VERTEX.y += (VERTEX.y - 1.669) * 2.6 * jaw * (1.0 - 0.66 * corner);
+		float lip_axis = 1.668 + 0.004 * corner * corner;
+		mouth_height = clamp(0.5 + (VERTEX.y - lip_axis) / 0.004, 0.0, 1.0);
+		VERTEX.y += (VERTEX.y - lip_axis) * 2.6 * jaw * (1.0 - 0.66 * corner);
 		VERTEX.y -= 0.004 * jaw + 0.006 * focus * corner;
 		VERTEX.x *= 1.13 - jaw * 0.27;
+	} else if (VERTEX.y < 1.748) {
+		float lower = mix(VERTEX.y, 1.744, focus * 0.24);
+		VERTEX.y = mix(lower, shut, expression.w);
 	} else if (VERTEX.y < 1.77) {
-		VERTEX.y -= expression.w * 0.02 + focus * 0.004;
+		float upper = VERTEX.y - focus * 0.004;
+		VERTEX.y = mix(upper, shut + (VERTEX.y - 1.759) * 0.53, expression.w);
 	} else {
 		float inner = 1.0 - smoothstep(0.016, 0.055, abs(VERTEX.x));
 		VERTEX.y += lift * (0.005 + 0.003 * inner) + focus * (0.004 - 0.016 * inner);
@@ -599,6 +627,11 @@ void vertex() {
 }
 void fragment() {
 	ALBEDO = pow(COLOR.rgb, vec3(2.2)) * 0.44;
+	if (mouth_height >= 0.0) {
+		vec3 inside = mix(vec3(0.32, 0.064, 0.071), vec3(0.052, 0.008, 0.018), smoothstep(0.11, 0.45, mouth_height));
+		inside = mix(inside, vec3(0.73, 0.57, 0.47), smoothstep(0.72, 0.95, mouth_height));
+		ALBEDO = mix(ALBEDO, inside, smoothstep(0.18, 0.83, expression.x));
+	}
 }
 """
 
@@ -732,10 +765,21 @@ static func _hair(key: String, style: int, color: Color, pick: RandomNumberGener
 	for i in 9:
 		var a: float = lerpf(-1.0, 1.0, i / 8.0) + pick.randf_range(-0.05, 0.05)
 		var drop: float = (0.06 if long_fringe else 0.0) * (1.0 - absf(a)) + pick.randf_range(0.0, 0.012)
-		var sweep: float = 0.03 if long_fringe else 0.0
+		# A parted fringe leaves room for the animated eyes. Tuck the
+		# longer central strand against the nose instead of across an iris.
+		var sweep := (0.016 if long_fringe else 0.005) * (1.0 - absf(a))
+		drop += 0.006 * sin(2.7 * i + style)
 		var root := Vector3(sin(a) * 0.07, 1.885, 0.02 - cos(a) * 0.085)
 		var tip := Vector3(sin(a) * 0.1 + sweep, 1.79 - drop, -cos(a) * 0.118 + 0.006)
-		locks.append([root, tip, Vector3(sin(a), 0.0, -cos(a)), 0.027, 0.007, false])
+		tip.y = maxf(tip.y, 1.751)
+		if absf(tip.x) > 0.015:
+			tip.y = maxf(tip.y, 1.769 + 0.004 * cos(i * 2.3))
+		var direction := Vector3(sin(a), 0.0, -cos(a))
+		locks.append([root, tip, direction, 0.024 + 0.003 * cos(i * 1.7), 0.007, false])
+		if i in [1, 4, 7]:
+			var flick := tip + Vector3(0.009, 0.012 if long_fringe else -0.009, -0.003)
+			flick.y = maxf(flick.y, 1.771)
+			locks.append([root + direction * 0.004, flick, direction, 0.009, 0.004, false])
 	# In front of the ears, framing the face.
 	for side in [-1.0, 1.0]:
 		var low: float = 1.6 if style == 2 else 1.66
@@ -792,6 +836,8 @@ static func _hair(key: String, style: int, color: Color, pick: RandomNumberGener
 		var root: Vector3 = l[0]
 		var tip: Vector3 = l[1]
 		var bend: Vector3 = (root + tip) * 0.5 + (l[2] as Vector3).normalized() * 0.018
+		if n < 12:
+			bend.x -= 0.012 * sin(0.48 * n + 0.75)
 		if style == 4 and n >= locks.size() - 7:
 			bend += Vector3(0, 0.27, 0.13)
 		var rings: Array = []

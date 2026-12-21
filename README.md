@@ -7,6 +7,7 @@
 ## Vision
 
 - **Platform:** desktop (Windows first).
+- **Weather and materials** — Rain beads on leaves and grass, darkens mossy trunks and stone, and gathers on level patches of soil. Drop rings spread on the water beneath moving sun glints. The tide line on sand follows the shoreline. Snow and indoor vaults keep their own lighting. Tree roots share the trunk mesh, and the gold diamond stitch on travelling collars fades at a distance.
 - **Art style:** a 3D anime look over a mythical world. The opening panorama looks across moving water at a port under three moons. The navy and gold menus carry through to the corner displays, which pair each need with a distinct symbol. Soft gradients within the bands of cel shading round faces and fabric. Cool shadows, warm highlights and fine ink lines keep silhouettes clear against the landscape. The clouds have lavender undersides. The shallows catch ripples of light. Faces have layered irises, soft shadows under the fringe and streaks of light in the hair. Towns have braced walls, inset windows and stone roads. In the vaults, brass and fitted stone reflect the chamber lamps. The Bell Keeper wears a halo and the Ash Regent has swept horns. Travellers wear gold-edged mantles, leather bracers and cuffed boots. Their cloaks carry the town flag's crescent and lift as they run. People glance around, blink and narrow their eyes in combat. Townsfolk turn to watch visitors. When they speak, they nod and gesture. Chat and dialogue animate the mouth for a duration based on the text length. Some tie their hair high with a brass clasp, others wear ribbon-bound knots. Split travelling coats, hip pouches and embroidered capes follow the colours of each outfit. Swords have crescent guards and brass pommels. Striped canvas curves over the market stalls. Gold-edged arches and twin spires mark the town gates. Repeated timber and lantern fittings are drawn in groups. Bows have a wrapped grip framed by brass collars. Cloud shadows pass over the coral-blossom trees and grass. Distant grass thins out and uses simpler blades to reduce rendering work. Five-petalled wildflowers with folded petals and paired leaves bend with the island grass. They are decorative and cannot be picked. In market towns, strings of pennants hang from a crescent flag above pale paving and blue slate roofs. Two lines of foam mark the shallows, with flecks of sunlight by day and glowing surf at night. The world itself is mythical. The shapes are natural (leafy trees, weathered rock, animals with one-piece furred bodies, boarded and thatched buildings), but the island is alive with light: trees with glowing leaves, lamps in their crowns and veins of light in their bark, grass whose tips glow in drifts, veins of light in the ground, glowing mushrooms, flowers and crystals, sea-light in the surf, motes on the air, and sky-lights and a great moon at night. Each region glows its own colour: gold, sea-green, ember, violet, and ice-blue. Animals are marked with glowing stripes and dapples, and the hunters carry crests of crystal, long fangs, and burning eyes. Everything is still made in code, so shapes are simple close up.
 - **Feel:** survival first, with permanent skills to level, safe market towns to trade in, and player-run civilizations that can go to war. Today's game is the co-op survival core; players cannot yet hurt each other.
 - **Creatures:** wildlife is central. Some animals are prey, some hunt you, and any of them can be tamed.
@@ -249,6 +250,27 @@ Every blow is decided by the server, which knows where everyone is, what they ca
   | Axe | 0.7 s | 14 | 3.5 m | Wears down a raised guard, and breaks buildings in a war |
   | Fists | 0.45 s | 10 | 3.5 m | |
 
+  **Hunting arts** apply to melee hits against wild creatures, including great beasts. Select a weapon on the wheel to use its technique even when carrying a stronger weapon. A successful technique displays its name. Percentages add to the usual chain and counter bonuses as a share of the base blow. Thrown weapons, players, pets and vault guardians use their usual rules.
+
+  | Weapon | Technique | When it works | Extra damage |
+  |---|---|---|---|
+  | Flintwake Sword | First Spark | The creature has full health | 45% |
+  | Tidecall Spear | High Tide | The creature is winding up an attack | 55% |
+  | Choir Sword | Third Bell | Third consecutive hit | 60% |
+  | Cinder Spear | Afterburn | Second consecutive hit | 35% |
+  | Fang Spear | Winter Hunger | The creature has less than 25% health left | 40% |
+  | Aurorite Sword | Northern Lights | Counter after a perfect dodge | 55% |
+
+  Make the **Flintwake Sword** (48 damage) at a workbench with Crafting 5, 3 Flint, 2 Copper Bars and 1 Hardwood. The **Tidecall Spear** (53 damage) needs Crafting 12, 3 Salt, 2 Iron Bars and 2 Redwood. Both use the normal wear and repair rules. Select an ingredient in the pack to see what it helps make.
+
+  **Campfire provisions** share the usual single meal effect. Eating another dish replaces it. Sitting at a table extends its duration.
+
+  | Dish | Ingredients | Benefit |
+  |---|---|---|
+  | Bramble Jam | 4 Berries and 1 Squash | For 4 minutes each depleted bush gives one extra seed, even on a normal seed drop |
+  | Delver Chowder | 1 Cooked Trout, 2 Mushrooms and 1 Salt | For 6 minutes the final swing on a tree or rock gives two extra pieces |
+  | Moonlace Tea | 1 Glowcap and 2 Rimeberries | For 8 minutes each third consecutive weapon strike against wildlife restores 10 stamina |
+
   **Throwing a spear:** Q throws the spear in your hand. It is much slower than an arrow and drops a metre in the first 10 m, so it is for close marks unless you throw high. It lands a quarter harder than a thrust, takes three uses out of the spear, and then lies where it fell for five minutes; walk to it and press E to take it back. Anyone else can take it too. If you also carry a bow and arrows, Q looses an arrow unless you chose the spear with the mouse wheel.
 
   **An axe against a guard:** a blocked axe blow lets twice as much through as any other, costs the one blocking three times the breath, and wears their shield three times as fast.
@@ -312,11 +334,14 @@ War between civilizations:
   | Snowcat | Starfall Peaks | A white cat that hunts by day as well as night. Sees you from 18 m, runs faster than you sprint, bites for 18. A fire or a lit torch keeps it off. 2 meat, 3 hides. Cannot be tamed |
   | Mossback | Meadowlands, Deepwood | A great, slow, shaggy grazer in herds of three, with a beard, a boss of curled horn, and moss, ferns, and mushrooms growing on its back. Harmless, and slow to take alarm; it takes some killing. 6 meat, 3 hides. Eats berries; tame after 5 |
   | Lanternstag | Ironmoor, Starfall Peaks | A pale stag in herds of three, with tall antlers whose every point ends in a bead of cold light, so a herd is seen at night as a drift of small lamps. Harmless and quick to bolt. 3 meat, 2 hides. Eats berries; tame after 5 |
-  | Emberdrake | Red Hills | A wingless drake, long and low, in dark scales that glow like embers along the belly, with a crest of spines and swept-back horns. Lives alone, sees you from 13 m, bites for 17. A fire keeps it off. 3 meat, 2 hides. Eats meat or fish; tame after 7 |
+  | Emberdrake | Red Hills | A ground drake with ember-red wing sails that flex as it runs, long and low, in dark scales that glow like embers along the belly, with a crest of spines and swept-back horns. Lives alone, sees you from 13 m, bites for 17. A fire keeps it off. 3 meat, 2 hides. Eats meat or fish; tame after 7 |
 
   Like the others, each is tougher the further out its region is, so these figures are the least each can be.
 
   ![A ram](docs/ram.png)
+
+- **Sky visitors** — Look up at the shipwrecks to see pairs of Sunfins, orange rays with glowing tails. Four turquoise Veilwings circle each ruin and hollow. Try The Heron, Oldwall and Fox Hollow in the Meadowlands. These ambient creatures have no collision, combat or loot. Each flock shares a mesh and follows a local flight path without adding network or save records.
+- **Identifying the guardians** — Old Tusk has tall hooked tusks, the Red Mother has a fiery mane, Grey Horn has a second pair of horns and the Pale Hunter has a fan of icy cheek blades. In the vaults, brass chimes flank the Bell Keeper and volcanic spires rise behind the Ash Regent.
 
 - **The great beasts:** there are four, one each in the Deepwood, the Red Hills, Ironmoor, and the Starfall Peaks. Each keeps to a lair marked by a ring of seven tall stones, well away from any town, and follows nobody more than 40 m from it.
 
@@ -978,6 +1003,12 @@ src/       game scripts
 The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Items and recipes are in `src/items.gd`, skills and the level curve in `src/skills.gd`, building pieces in `src/structure.gd`, settings in `src/settings.gd`, civilizations in `src/civs.gd`, fighting in `src/combat.gd`, and animals in `src/creature.gd`. The look shared by every menu is in `src/ui.gd`. The pictures of things carried are drawn from shapes in `src/item_icon.gd`, and `src/item_slot.gd` is one square of them.
 
 The numbers that set how the game plays (how fast hunger falls, how hard a wolf bites, what war costs) are gathered in `src/balance.gd`. The self-tests are in `src/world_tests.gd`, which is only loaded when a test is asked for. The stand-in players are `src/stand_in.gd`, and `src/crowd.gd` makes a crowd of them. `src/terrain.gd` is the shape of the land and makes its ground a piece at a time; `src/field.gd` says what grows on each piece. `src/saving.gd` keeps the world on disk and `src/accounts.gd` is names and passwords, `src/admin.gd` is what whoever runs a world can type, and the log, and `src/listing.gd` keeps the list of worlds.
+
+## Armory preview and catalog
+
+From the project root on Windows, run `godot --path . --rendering-driver d3d12 -s tools/armory.gd -- armory.png catalog.json` with your Godot executable. This checks the inventory icons, meal descriptions and recipe references, then renders the six hunting weapons with a selection of resources. Omit the second output path to skip the JSON export. The catalog includes costs, alternative recipes, uses, stats and durability.
+
+The added items use multiplayer protocol 42. Test with a matching client and host. The skills, gather and beasts tests cover smithing costs, harvesting bonuses and hunting arts.
 
 ## Command-line options
 

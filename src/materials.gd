@@ -415,10 +415,11 @@ static func _lumpy_sphere(seed_value: int, radius: float, lumpiness: float, segm
 ## A smooth skin stretched over a row of oval rings, for bodies, limbs,
 ## trunks, and branches. Each ring is [centre, half-width, half-height,
 ## colour on top, colour underneath]; the last may be left out.
-static func loft(key: String, rings: Array, sides: int = 14) -> ArrayMesh:
+static func loft(key: String, rings: Array, sides: int = 14, smooth_path: bool = true) -> ArrayMesh:
 	if _cache.has(key):
 		return _cache[key]
-	rings = _smooth_rings(rings)
+	if smooth_path:
+		rings = _smooth_rings(rings)
 	var count: int = rings.size()
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -638,6 +639,22 @@ static func _lamps(st: SurfaceTool, rng: RandomNumberGenerator, centre: Vector3,
 				st.add_vertex(at + x_axis * corner[0] + y_axis * corner[1])
 
 
+## Merge flared roots into each cached trunk. Leave the generator for
+## branch shapes untouched so existing trees retain their silhouettes.
+static func _roots(wood: SurfaceTool, key: String, variant: int, reach: float) -> void:
+	for i in 4:
+		var angle := i * PI * 0.5 + variant * 0.81 + sin(i * 2.5) * 0.18
+		var axis := Vector3(cos(angle), 0, sin(angle))
+		var tip := axis * reach * (0.89 + 0.12 * sin(angle * 3.0))
+		var bend := Vector3(-axis.z, 0, axis.x) * 0.08
+		wood.append_from(loft(key + "_root%d" % i, [
+			[axis * 0.12 + Vector3.UP * 0.61, 0.09, 0.095, Color.WHITE],
+			[axis * 0.26 + Vector3.UP * 0.21, 0.134, 0.16, Color.WHITE],
+			[tip * 0.72 + bend + Vector3.UP * 0.025, 0.083, 0.091, Color.WHITE],
+			[tip + Vector3.DOWN * 0.16, 0.025, 0.021, Color.WHITE],
+		], 5, false), 0, Transform3D.IDENTITY)
+
+
 ## A broadleaf tree: [trunk and branches, crown of leaves]. Four variants.
 static func tree(variant: int) -> Array:
 	var key := "tree_%d" % (variant % 4)
@@ -659,6 +676,7 @@ static func tree(variant: int) -> Array:
 		[Vector3(0.0, height - 0.3, 0.0) + bend * 0.8, 0.1, 0.1, white],
 		[Vector3(0.0, height + 0.5, 0.0) + bend * 0.7, 0.03, 0.03, white],
 	], 10), 0, Transform3D.IDENTITY)
+	_roots(wood, key, variant % 4, 0.92)
 	var leaves := SurfaceTool.new()
 	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var round: Vector3 = Vector3(0.0, height - 0.6, 0.0) + bend * 0.8
@@ -730,7 +748,11 @@ static func pine(variant: int) -> Array:
 	for k in 3:
 		var a: float = k * TAU / 6.0
 		_card(st, Vector3(0.0, height - 0.15, 0.0), Vector3.UP * 0.5, Vector3(cos(a), 0.0, sin(a)) * 0.24, Vector3(0.0, height - 1.5, 0.0), 1.0)
-	_cache[key] = [trunk, st.commit()]
+	var wood := SurfaceTool.new()
+	wood.begin(Mesh.PRIMITIVE_TRIANGLES)
+	wood.append_from(trunk, 0, Transform3D.IDENTITY)
+	_roots(wood, key, variant % 3, 0.74)
+	_cache[key] = [wood.commit(), st.commit()]
 	return _cache[key]
 
 
@@ -777,6 +799,24 @@ static func _lathe(st: SurfaceTool, origin: Vector3, basis: Basis, profile: Arra
 				st.add_vertex(origin + basis * (d * ring[1] + Vector3.UP * ring[0]))
 
 
+## Folded leaves and petals. The ridge and edges share the same stalk
+## anchor. Negative UV.y marks living foliage for the glow shader.
+static func _blade(st: SurfaceTool, base: Vector3, axis: Vector3, width: float, rise: float, petal: bool) -> void:
+	var side := Vector3.UP.cross(axis).normalized() * width
+	var tip := base + axis + Vector3.UP * rise
+	var mid := base + axis * 0.62 + Vector3.UP * rise * 0.4
+	var ridge := mid + Vector3.UP * width * 0.47
+	var normal := (Vector3.UP - axis.normalized() * rise / axis.length()).normalized()
+	for point in [base, mid + side, ridge, ridge, mid + side, tip,
+			base, ridge, mid - side, ridge, tip, mid - side]:
+		var light := 0.05
+		if petal:
+			light = 0.45 if point == base else (1.0 if point == tip else 0.73)
+		st.set_normal((normal + (point - ridge) * 3.0).normalized())
+		st.set_uv(Vector2(light, -1.0 if point == ridge else -0.3))
+		st.add_vertex(point)
+
+
 ## The glowing plant of each region, as one mesh: a clump of lantern
 ## flowers, mushrooms, ember blooms, or crystals. Kinds 4 and 5 are crystal.
 static func glow_plant(region: int) -> ArrayMesh:
@@ -789,14 +829,21 @@ static func glow_plant(region: int) -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	match region:
 		1:
-			# Lantern flowers: thin stalks that bow under a hanging bell.
+			# Each lantern has a luminous heart cupped by five translucent petals.
 			for n in 4:
 				var a: float = n * 1.7 + rng.randf()
 				var h: float = rng.randf_range(0.28, 0.55)
 				var at: Vector3 = Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(0.03, 0.14)
 				var lean := Basis(Vector3(sin(a), 0.0, -cos(a)), rng.randf_range(0.08, 0.3))
 				_lathe(st, at, lean, [[0.0, 0.012, 0.0], [h, 0.008, 0.1]], 5)
-				_lathe(st, at + lean * Vector3(0.0, h - 0.07, 0.0), lean, [[0.0, 0.0, 0.7], [0.015, 0.05, 0.85], [0.06, 0.06, 1.0], [0.1, 0.035, 1.0], [0.115, 0.0, 1.0]], 8)
+				var cup: Vector3 = at + lean * Vector3.UP * (h - 0.036)
+				_lathe(st, cup, lean, [[0.0, 0.012, 0.3], [0.03, 0.032, 0.93], [0.066, 0.018, 1.0], [0.074, 0.0, 1.0]], 7)
+				for j in 5:
+					var ray := Vector3.RIGHT.rotated(Vector3.UP, a + j * TAU / 5.0)
+					_blade(st, cup, ray * 0.068, 0.032, 0.065 + 0.012 * sin(j * 2.5), true)
+				for j in 2:
+					var start: Vector3 = at + lean * Vector3.UP * h * (0.31 + 0.24 * j)
+					_blade(st, start, Vector3.RIGHT.rotated(Vector3.UP, a + j * 2.64) * 0.105, 0.027, 0.067, false)
 		2:
 			# Mushrooms: a tall one and its smaller neighbours.
 			for n in 4:

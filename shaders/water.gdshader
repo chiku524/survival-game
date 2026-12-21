@@ -14,6 +14,7 @@ uniform vec3 deep_color : source_color = vec3(0.025, 0.1, 0.14);
 // 1 for a sea of fire, as round the Ember Moon: it glows by day and night,
 // and its foam is flame.
 uniform float fire = 0.0;
+global uniform vec3 sky_key;
 
 varying vec3 wpos;
 
@@ -36,6 +37,18 @@ void fragment() {
 	vec3 ripple = normalize(n1 + n2 + n3 * 0.6 - vec3(1.3, 1.3, 0.0));
 	// Calmer far away, where ripples would only shimmer.
 	float dist = length(VERTEX);
+	// Broken expanding rings. A cell's ring dies away before reaching its
+	// boundary, so neighbouring drops need no extra texture samples.
+	if (surface_rain > 0.001 && fire < 0.5 && dist < 35.0) {
+		vec2 cell = uv * 2.6;
+		float seed = fract(dot(fract(floor(cell) * vec2(0.1031, 0.11369)), vec2(31.7, 17.9)));
+		vec2 offset = fract(cell) - 0.5 + (fract(seed * vec2(13.3, 9.7)) - 0.5) * 0.34;
+		float age = fract(TIME * 1.75 + seed * 9.0);
+		float radius = length(offset);
+		float arc = 1.0 - smoothstep(0.012, 0.06, abs(radius - age * 0.3));
+		ripple.xy += offset / max(radius, 0.01) * arc * surface_rain * 0.33
+			* (1.0 - age) * (1.0 - smoothstep(12.0, 35.0, dist));
+	}
 	float calm = 1.0 - smoothstep(60.0, 400.0, dist) * 0.7;
 	NORMAL_MAP = vec3(ripple.xy * 0.5 * calm + 0.5, 1.0);
 	NORMAL_MAP_DEPTH = 0.9;
@@ -54,7 +67,13 @@ void fragment() {
 	float t = 1.0 - exp(-bent_thickness * 0.75);
 	vec3 body = mix(shallow_color, deep_color, 1.0 - exp(-bent_thickness * 0.3));
 
+	// Long, broken bands cross the deeper channels. The same field drives
+	// the shore foam, so the surface moves together at the waterline.
 	float churn = texture(noise_tex, uv * 0.25 + TIME * 0.03).r;
+	float swell = texture(noise_tex, uv * vec2(0.013, 0.048) + vec2(TIME * 0.002, TIME * 0.008) + ripple.xy * 0.023).r;
+	float trough = smoothstep(0.27, 0.71, swell + churn * 0.12);
+	body *= mix(vec3(1.0), mix(vec3(0.49, 0.59, 0.78), vec3(1.07, 1.09, 1.02), trough), (1.0 - fire) * calm);
+	body *= mix(vec3(1.0), vec3(0.59, 0.75, 0.88), surface_rain * (1.0 - fire));
 	float lap = sin(TIME * 1.3 + uv.x * 0.4 + uv.y * 0.3 + churn * 6.0) * 0.5 + 0.5;
 	// Foam lies in a thin broken line where the water meets the shore,
 	// laced rather than solid.
@@ -81,6 +100,15 @@ void fragment() {
 	EMISSION += vec3(0.13, 0.27, 0.22) * caustic * caustic * clear_water * shallows;
 	float grazing = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	ALBEDO += vec3(0.12, 0.18, 0.27) * grazing * grazing * cover * clear_water;
+	// A path of sun glints tracks the solar disc. Break it across existing
+	// wave normals and soften the highlights at the horizon and in rain.
+	vec3 eye = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz;
+	vec3 wave = normalize(vec3(ripple.x * calm, 1.0, ripple.y * calm));
+	float alignment = clamp(dot(reflect(-eye, wave), sky_key), 0.0, 1.0);
+	float glitter = smoothstep(0.965, 0.998, alignment) * smoothstep(0.31, 0.64, lace);
+	float sunpath = smoothstep(0.78, 0.99, alignment) * 0.16 + glitter * 1.6;
+	vec3 glint = mix(vec3(1.0, 0.51, 0.19), vec3(1.0, 0.94, 0.79), smoothstep(0.0, 0.48, sky_key.y));
+	EMISSION += glint * sunpath * clear_water * (1.0 - surface_rain) * smoothstep(0.0, 0.33, thickness);
 	// A second broken breaker follows the shore. Crossed ripples catch
 	// small flecks of daylight on the crests, fading before they alias.
 	float crest = abs(thickness - 0.48 - lap * 0.23 - churn * 0.18);

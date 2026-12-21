@@ -104,6 +104,26 @@ func chain_hit(peer: int, target: int, weapon: String) -> int:
 	return count
 
 
+## Check before a wild creature loses health or its windup is interrupted.
+static func active_art(weapon: String, hits: int, counter: bool, winding: bool, health_fraction: float) -> bool:
+	if not Balance.ARTS.has(weapon):
+		return false
+	match Balance.ARTS[weapon][1]:
+		"full":
+			return health_fraction >= 1.0
+		"wind":
+			return winding
+		"third":
+			return hits == 3
+		"second":
+			return hits == 2
+		"low":
+			return health_fraction < 0.25
+		"counter":
+			return counter
+	return false
+
+
 ## True if this character can swing now; takes the stamina if so.
 func ready(peer: int, c: Dictionary, cost: float, seconds: float) -> bool:
 	var now: int = Time.get_ticks_msec()

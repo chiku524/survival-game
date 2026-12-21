@@ -73,6 +73,19 @@ const COUNTER_BONUS := 0.5
 const DODGE_RECOVERY_MS := 2400
 const CHAIN_MS := 1500
 const FINISHER := 1.35
+const FLINTWAKE_DAMAGE := 48.0
+const TIDECALL_DAMAGE := 53.0
+const LAST_CUT := 2
+const MOONLACE_STAMINA := 10.0
+# Added to the base wildlife melee multiplier, never to player damage.
+const ARTS := {
+	"Flintwake Sword": ["First Spark", "full", 0.45],
+	"Tidecall Spear": ["High Tide", "wind", 0.55],
+	"Choir Sword": ["Third Bell", "third", 0.60],
+	"Cinder Spear": ["Afterburn", "second", 0.35],
+	"Fang Spear": ["Winter Hunger", "low", 0.40],
+	"Aurorite Sword": ["Northern Lights", "counter", 0.55],
+}
 const PLAYER_WALK_SPEED := 4.6
 const PLAYER_SPRINT_SPEED := 7.8
 ## How fast a raft goes, whatever is carried on it. Swimming is about 2.5.

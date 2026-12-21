@@ -4,6 +4,7 @@ extends SceneTree
 ##
 ##     godot --path . -s tools/creature_sheet.gd -- out.png [walk] [run] [close] [side] [big] [only=5,10]
 ##
+## Use "visitors" for the two airborne landmark species.
 ## Each animal stands in the same light on plain grass, seen from the front
 ## quarter at a distance that fits its size. With "walk" or "run" they are
 ## caught mid-stride instead of standing; with "close", seen from nearer;
@@ -15,6 +16,7 @@ const Mat := preload("res://src/materials.gd")
 const COLUMNS := 4
 var tile := Vector2i(480, 360)
 var only: Array[int] = []
+var visitors := false
 var side := false
 var run := false
 
@@ -27,6 +29,7 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		out_path = args[0]
+	visitors = "visitors" in args
 	walking = "walk" in args
 	close = "close" in args
 	side = "side" in args
@@ -80,6 +83,8 @@ func _run() -> void:
 	camera.make_current()
 	Mat.ink_lines(camera)
 
+	if visitors:
+		only.assign([0, 1])
 	if only.is_empty():
 		for kind in CreatureScript.NAME.size():
 			only.append(kind)
@@ -88,22 +93,30 @@ func _run() -> void:
 	for at in only.size():
 		var kind: int = only[at]
 		var c := CharacterBody3D.new()
-		c.set_script(CreatureScript)
-		c.kind = kind
-		# Even numbers are stags among the deer.
-		c.index = 0
-		c.posed = true
-		c.owner_id = 1
-		c.position = Vector3.ZERO
-		root3d.add_child(c)
-		c.gait = CreatureScript.Gait.RUN if run else (CreatureScript.Gait.WALK if walking else CreatureScript.Gait.IDLE)
-		c._dress()
-		c.label.visible = false
+		if visitors:
+			var flyers := preload("res://src/sky_life.gd")
+			root3d.add_child(c)
+			c.position.y = 1.6
+			Mat.add_mesh(c, flyers.mesh(kind == 1), flyers.material(kind == 1), Vector3.ZERO)
+		else:
+			c.set_script(CreatureScript)
+			c.kind = kind
+			# Even numbers are stags among the deer.
+			c.index = 0
+			c.posed = true
+			c.owner_id = 1
+			c.position = Vector3.ZERO
+			root3d.add_child(c)
+			c.gait = CreatureScript.Gait.RUN if run else (CreatureScript.Gait.WALK if walking else CreatureScript.Gait.IDLE)
+			c._dress()
+			c.label.visible = false
 		# Framed by what was drawn, seen from the front quarter.
 		var box := _bounds(c)
 		var size: float = maxf(box.size.length(), 0.6)
 		var look_at := box.get_center()
 		camera.position = look_at + (Vector3(-1.0, 0.12, -0.02) if side else Vector3(-0.8, 0.28, -0.55)).normalized() * size * (0.95 if close else 1.45)
+		if visitors:
+			camera.position = look_at + Vector3(-0.31, 0.97, -0.72).normalized() * size * 1.09
 		camera.look_at(look_at, Vector3.UP)
 		# Counted in physics steps, so every run catches the same moment.
 		for i in 40:

@@ -35,6 +35,13 @@ void fragment() {
 	float n = texture(noise_tex, lpos.xz * 3.0 + lpos.y * 2.0).r;
 	vec3 stalk = mix(vec3(0.5, 0.48, 0.38), hue, 0.3) * 0.45;
 	ALBEDO = mix(stalk, hue * 0.55, lit) * mix(0.65, 1.0, n);
+	if (UV.y < -0.01) {
+		float vein = smoothstep(0.54, 0.97, -UV.y);
+		vec3 sepal = mix(vec3(0.038, 0.15, 0.047), vec3(0.22, 0.39, 0.08), vein);
+		vec3 petal = mix(hue * vec3(0.86, 0.48, 0.16), vec3(1.0, 0.96, 0.68), smoothstep(0.49, 1.0, lit));
+		ALBEDO = mix(sepal, petal * (0.69 + 0.26 * vein), smoothstep(0.12, 0.5, lit));
+		BACKLIGHT = ALBEDO * 0.34;
+	}
 	ROUGHNESS = mix(0.6, 0.1, glassy);
 	SPECULAR = mix(0.3, 0.9, glassy);
 	// A face of crystal seen edge-on shows the light inside it.

@@ -143,7 +143,8 @@ var moonfall_claimed := -1
 var moonfall_shown := -1
 var moonfall_hollows: Array = []
 var vaults: Array = []
-const NET_VERSION := 41
+# New gear and dishes can appear in inventories and exchange offers.
+const NET_VERSION := 42
 var peer_versions := {}
 ## The day the weathering on show was reckoned for.
 var weather_day := -1
@@ -1486,6 +1487,8 @@ func _build_places() -> void:
 			place.rotation.y = turn
 			place.setup(places.size(), kind, region, terrain)
 			places.append(place)
+			if not dedicated and kind in ["wreck", "hollow", "ruin"]:
+				preload("res://src/sky_life.gd").flock(place)
 			if kind == "hollow":
 				moonfall_hollows.append(place)
 
@@ -3622,6 +3625,12 @@ func _harvest(peer: int, id: int) -> void:
 		c["foraged"] = int(c.get("foraged", 0)) + 1
 		if c["foraged"] % Balance.SEED_EVERY == 0:
 			gained["Seeds"] = 1
+	if left == 0:
+		var meal: String = c.get("meal", "")
+		if meal == "bramble" and kind == ResourceScript.Kind.BUSH:
+			gained["Seeds"] = int(gained.get("Seeds", 0)) + 1
+		elif meal == "delver" and kind in [ResourceScript.Kind.TREE, ResourceScript.Kind.ROCK]:
+			gained[what] += Balance.LAST_CUT
 	_grant_all(peer, gained)
 	_xp(peer, skill, ResourceScript.BASE_XP[kind] * Skills.TIER_XP[tier])
 
@@ -3646,9 +3655,17 @@ func _attack(peer: int, index: int) -> void:
 	else:
 		var hits: int = combat.chain_hit(peer, index, weapon)
 		var multiplier := Balance.FINISHER if hits == 3 else 1.0
-		if combat.take_counter(peer, index):
+		var counter: bool = combat.take_counter(peer, index)
+		if counter:
 			multiplier += Balance.COUNTER_BONUS
+		if CombatScript.active_art(weapon, hits, counter, creature.wind > 0.0, creature.health / creature.max_health()):
+			var art: Array = Balance.ARTS[weapon]
+			multiplier += art[2]
+			_notice(peer, "%s! +%d%%" % [art[0], roundi(art[2] * 100.0)])
+		elif counter:
 			_notice(peer, "Counterstrike!")
+		if hits == 3 and weapon != "" and c.get("meal", "") == "moonlace":
+			c["stamina"] = minf(100.0, c["stamina"] + Balance.MOONLACE_STAMINA)
 		damage *= multiplier
 		field_event(peer, "hit", hits)
 	_hit_creature(peer, c, creature, damage)
@@ -6407,6 +6424,10 @@ func _update_sky() -> void:
 	cloud_mat.set_shader_parameter("cover", maxf(rain_seen, fog_amount * 0.7))
 	# Keep the local lamps and the guardian's warning readable through storms.
 	var chamber = vault_at(player.global_position) if player != null else null
+	# Materials follow the same blended weather as the particle curtains.
+	var wetness := rain_seen * (1.0 - snow_here) if chamber == null else 0.0
+	RenderingServer.global_shader_parameter_set("surface_rain", wetness)
+	RenderingServer.global_shader_parameter_set("sky_key", sun.global_basis.z)
 	env.ambient_light_sky_contribution = 0.65 if chamber == null else 0.12
 	if chamber != null:
 		sun.light_energy = 0.0
@@ -6626,12 +6647,33 @@ func _show_motes(dark: float) -> void:
 	motes.amount_ratio = lerpf(0.25, 1.0, dark) * (1.0 - 0.7 * rain_amount)
 
 
+## Round flakes and taper rain by stretching the same soft-edged profile.
+## Fade the closest particles before a streak can fill the camera.
+func _precipitation_material(tint: Color) -> StandardMaterial3D:
+	var profile := GradientTexture2D.new()
+	profile.width = 32
+	profile.height = 32
+	profile.fill = GradientTexture2D.FILL_RADIAL
+	profile.fill_from = Vector2(0.5, 0.5)
+	profile.fill_to = Vector2(0.5, 0.0)
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.48, 1.0])
+	fade.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.84), Color(1, 1, 1, 0)])
+	profile.gradient = fade
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = tint
+	mat.albedo_texture = profile
+	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	mat.distance_fade_min_distance = 0.75
+	mat.distance_fade_max_distance = 2.4
+	return mat
+
+
 ## Streaks of rain that fall around the player and stop at roofs.
 func _build_rain() -> void:
-	var streak := StandardMaterial3D.new()
-	streak.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	streak.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	streak.albedo_color = Color(0.8, 0.86, 0.95, 0.2)
+	var streak := _precipitation_material(Color(0.8, 0.86, 0.95, 0.32))
 	streak.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.012, 0.6)
@@ -6661,10 +6703,7 @@ func _build_rain() -> void:
 
 ## Flakes of snow that drift down around the player and stop at roofs.
 func _build_snow() -> void:
-	var flake := StandardMaterial3D.new()
-	flake.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	flake.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	flake.albedo_color = Color(0.96, 0.97, 1.0, 0.85)
+	var flake := _precipitation_material(Color(0.96, 0.97, 1.0, 0.92))
 	flake.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.05, 0.05)

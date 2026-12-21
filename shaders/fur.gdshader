@@ -133,12 +133,17 @@ void fragment() {
 	// The hair over a marking is bleached pale by it.
 	col = mix(col, col * 0.5 + glow_color * 0.2, marks * min(glow, 1.0) * 0.8);
 
+	// A cool undercoat and sun-bleached guard hairs surround each mark.
+	float guard_hair = smoothstep(0.43, 0.72, fine * 0.65 + hair * 0.35);
+	col *= mix(vec3(0.74, 0.84, 1.11), vec3(1.12, 1.04, 0.95), guard_hair);
+	col *= mix(vec3(0.83, 0.87, 1.04), vec3(1.07, 1.03, 1.02), below);
+	col *= 1.0 - 0.18 * surface_rain * below;
 	ALBEDO = col * passing_shade(noise_tex, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz, TIME);
 	float pulse = 0.78 + 0.22 * sin(TIME * 1.7 + lpos.z * 2.5);
-	EMISSION = glow_color * marks * glow * pulse * mix(0.7, 1.15, hair) * glow_level(0.55) * 2.2;
+	EMISSION = glow_color * marks * glow * pulse * mix(0.7, 1.15, hair) * glow_level(0.31) * 2.05;
 	float fuzz = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	ALBEDO += col * fuzz * fuzz * (0.12 + 0.27 * hair);
-	ROUGHNESS = mix(0.66, 0.91, fine);
+	ROUGHNESS = mix(0.66, 0.91, fine) - surface_rain * 0.19 * below;
 	SPECULAR = 0.3;
 	// Light passing through the thin fur at the edges.
 	BACKLIGHT = col * vec3(0.43, 0.30, 0.21);
