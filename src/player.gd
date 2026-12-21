@@ -434,7 +434,7 @@ func _physics_process(delta: float) -> void:
 		region_timer = 0.5
 		var now: int = terrain.region_at(global_position.x, global_position.z)
 		var realm_now: int = terrain.realm_at(global_position.x, global_position.z)
-		if now != region or realm_now != realm:
+		if (now != region or realm_now != realm) and world.vault_at(global_position) == null:
 			if region != 0:
 				if Realms.is_planet(realm_now):
 					show_message("You are on %s" % Realms.planet_words(Realms.planet_of(realm_now)))
@@ -768,6 +768,16 @@ func _interact() -> void:
 		if obj.has_method("waystone_realm"):
 			if hit["distance"] <= REACH + 1.5:
 				world.request("waystone", obj.waystone_realm())
+			return
+		if obj.has_method("vault_action"):
+			var action: Array = obj.vault_action()
+			if action[1] == "strike":
+				if swing_timer <= 0.0 and not blocking and hit["distance"] <= _weapon_reach():
+					_swing()
+					swing_timer = Items.swing_seconds(Items.striking_info(inventory, held))
+					world.request("vault", action)
+			elif hit["distance"] <= REACH:
+				world.request("vault", action)
 			return
 		if obj.has_method("place_cache"):
 			if hit["distance"] <= REACH + 1.0:
@@ -1243,6 +1253,9 @@ func respawned(at: Vector3, reason: String) -> void:
 ## The server has set this player down somewhere else: a ride between towns.
 func carried(at: Vector3, text: String) -> void:
 	global_position = at
+	var chamber = world.vault_at(at)
+	if chamber != null:
+		look_at_point(chamber.position + chamber.BOSS + Vector3.UP * 1.6)
 	velocity = Vector3.ZERO
 	stop_fishing("", false)
 	if hud.menu_open:

@@ -133,6 +133,8 @@ const ITEMS := {
 	"Glowcap": {"tier": 4, "food": 18.0, "water": 6.0, "weight": 0.1, "value": 35},
 	"Rimeberry": {"tier": 5, "food": 10.0, "water": 18.0, "weight": 0.1, "value": 50},
 	"Starfuel": {"tier": 5, "weight": 0.5, "value": 60},
+	"Choir Sword": {"tier": 4, "tool": "sword", "damage": 88.0, "reach": 3.5},
+	"Cinder Spear": {"tier": 5, "tool": "spear", "damage": 109.0, "reach": 4.8},
 	"Aurorite Sword": {"tier": 5, "tool": "sword", "damage": 124.0, "reach": 3.5},
 	# Found only on the rarest mini planets (see realms.gd).
 	"Starheart": {"tier": 5, "weight": 0.3, "value": 160},
@@ -544,6 +546,8 @@ static func recipe_of(item: String) -> Dictionary:
 ## it is not worn or is not a thing a smith can mend. The more worn, the more.
 static func mend_price(item: String, left: int) -> int:
 	var most: int = max_uses(item)
+	if item in ["Choir Sword", "Cinder Spear"] and left < most:
+		return maxi(Balance.SMITH_LEAST, ceili(60.0 * (most - left) / most))
 	var recipe: Dictionary = recipe_of(item)
 	if most == 0 or left >= most or recipe.is_empty() or item == "Torch":
 		return 0

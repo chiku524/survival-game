@@ -3473,6 +3473,32 @@ func _test_windup() -> void:
 	else:
 		await _wait_until(func(): return combat.dodges.has(other), 2.5)
 		print("TEST dodge request: accepted=%s" % [combat.dodges.has(other)])
+	await until.call(11.0)
+	var room = vaults[0]
+	if is_host:
+		_char(other)["found"].append(room.hollow.title)
+		# Establish the same movement baseline as a real server before the
+		# carry, so queued packets from the entrance cannot undo the trip.
+		await _wait_until(func(): return player_position(other).distance_to(room.nodes["enter"].global_position) < 4.0, 5.0)
+		strict_moves = true
+		print("TEST vault gate: ", player_position(other), " baseline ", moves[other]["pos"])
+		await _wait_until(func(): return room.trials.has(other), 15.0)
+		var arrived: bool = room.trials.has(other)
+		print("TEST vault travel host: ", player_position(other), " baseline ", moves[other]["pos"])
+		await _wait_until(func(): return not room.trials.has(other), 20.0)
+		print("TEST vault departure: ", player_position(other), " corrections ", refused)
+		print("TEST remote vault: entered=%s left=%s" % [arrived, not room.trials.has(other)])
+	else:
+		player.global_position = room.nodes["enter"].global_position + Vector3(0, -0.7, 1.3).rotated(Vector3.UP, room.hollow.rotation.y)
+		await get_tree().create_timer(0.9).timeout
+		request("vault", [0, "enter"])
+		await _wait_until(func(): return room.contains(player.global_position), 12.0)
+		var arrived: bool = room.contains(player.global_position)
+		print("TEST vault travel client: ", player.global_position, " ", player.message)
+		await get_tree().create_timer(0.6).timeout
+		request("vault", [0, "leave"])
+		await _wait_until(func(): return player.global_position.distance_to(room.outside) < 2, 12.0)
+		print("TEST vault travel: arrived=%s returned=%s" % [arrived, player.global_position.distance_to(room.outside) < 2])
 	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
 	get_tree().quit()
 
@@ -5604,7 +5630,106 @@ func _test_chart(shot_path: String) -> void:
 	_refresh_moonfall()
 	var rotated: bool = moonfall_site() != hollow and moonfall_site().moonfall and not hollow.moonfall
 	print("TEST Moonfall: locked=%s distance=%s once=%s rotated=%s" % [locked, far_denied, once, rotated])
+	await _test_vaults(shot_path)
 	get_tree().quit()
+
+
+func _test_vaults(shot_path: String) -> void:
+	var c: Dictionary = _char(1)
+	request("test_set", {"Iron Sword": 1})
+	for vault in vaults:
+		var i: int = vault.number
+		var door: Vector3 = vault.nodes["enter"].global_position
+		var entry: Vector3 = door + Vector3(0, -0.7, 1.3).rotated(Vector3.UP, vault.hollow.rotation.y)
+		player.global_position = entry
+		if not vault.hollow.title in c["found"]:
+			request("vault", [i, "enter"])
+			if vault.trials.has(1):
+				print("TEST locked vault entered")
+				return
+			player.global_position = vault.hollow.cache.global_position + Vector3.UP
+			request("search", vault.hollow.title)
+			hud.close_menu()
+		player.global_position = vault.outside + Vector3.RIGHT * 15
+		request("vault", [i, "enter"])
+		var denied: bool = not vault.trials.has(1) and not _judge_move(1, vault.position)
+		player.global_position = entry
+		player.look_at_point(door)
+		player._interact()
+		if not vault.trials.has(1):
+			print("TEST vault entrance failed ", i, " ", player.message)
+			return
+		await get_tree().create_timer(1.0).timeout
+		var previous_strict: bool = strict_moves
+		strict_moves = true
+		_sort_players()
+		var landed: bool = vault.contains(player.global_position) and player.is_on_floor() and _judge_move(1, player.global_position) and nearest_player(vault.position + Vector3.UP * 12)["id"] == 0
+		strict_moves = previous_strict
+		if shot_path != "":
+			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-vault%d.png" % i))
+		var t: Dictionary = vault.trials[1]
+		var order: Array = vault.ORDER[i]
+		request("vault", [i, str(order[0])])
+		var safe: bool = t["step"] == 0
+		for rune in [order[0], order[2], order[0], order[1], order[2]]:
+			var mark: Vector3 = vault.nodes[str(rune)].global_position
+			player.global_position = mark + Vector3(0, -0.9, 1.4)
+			player.look_at_point(mark)
+			player._interact()
+		var solved: bool = safe and t["step"] == 3 and t["hp"] == vault.HEALTH[i]
+		var centre: Vector3 = vault.position + vault.BOSS
+		player.global_position = centre + Vector3(0, 0.1, 6)
+		request("vault", [i, "strike"])
+		var distant: bool = t["hp"] == vault.HEALTH[i]
+		c["health"] = 100.0
+		vault.tick(4.0)
+		var warned: bool = vault.pulse.visible
+		vault.tick(1.2)
+		var avoided: bool = c["health"] == 100.0
+		player.global_position = centre + Vector3(0, 0.1, 2.7)
+		c["pos"] = player.global_position
+		player.look_at_point(centre + Vector3.UP * 1.8)
+		vault.tick(4.0)
+		vault.tick(1.2)
+		var hurt: bool = c["health"] < 100.0
+		if i == 1:
+			var full: float = t["hp"]
+			t["hp"] = full * 0.4
+			player.global_position = centre + Vector3(0, 0.1, 1.7)
+			var previous: float = c["health"]
+			vault.tick(4.0)
+			hurt = hurt and vault.inner
+			vault.tick(1.2)
+			hurt = hurt and c["health"] == previous
+			t["hp"] = full
+			player.global_position = centre + Vector3(0, 0.1, 2.7)
+		var item: String = vault.TREASURE[i]
+		for n in 20:
+			if t["hp"] <= 0:
+				break
+			c["next_swing"] = 0
+			c["stamina"] = 100.0
+			player.swing_timer = 0
+			player._primary()
+			var hp: float = t["hp"]
+			request("vault", [i, "strike"])
+			distant = distant and hp == t["hp"]
+		var won: bool = t["hp"] <= 0 and player.count(item) == 1 and c.get("vault_day_" + str(i)) == day
+		var caps: int = player.count("Glowcap")
+		for repeat_day in [day, day + 1]:
+			day = repeat_day
+			t["hp"] = 1.0
+			c["next_swing"] = 0
+			c["stamina"] = 100.0
+			request("vault", [i, "strike"])
+		won = won and player.count(item) == 1 and player.count("Glowcap") == caps + i + 1 and Items.mend_price(item, 1) > 0
+		request("hold", item)
+		await get_tree().process_frame
+		player.global_position = vault.position + Vector3(0, 0.1, 8)
+		player.look_at_point(vault.nodes["leave"].global_position)
+		player._interact()
+		var left: bool = player.global_position.is_equal_approx(vault.outside) and not vault.trials.has(1)
+		print("TEST vault %d: denied=%s landed=%s solved=%s range=%s pulse=%s won=%s returned=%s" % [i, denied, landed, solved, distant, warned and avoided and hurt, won, left])
 
 
 ## `--test-gather`: what grows or lies in one region only, and what it is

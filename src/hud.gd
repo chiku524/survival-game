@@ -335,6 +335,13 @@ func _update_guide() -> void:
 	if menu_open:
 		guide.hide()
 		return
+	var chamber = player.world.vault_at(at)
+	needle.visible = chamber == null
+	if chamber != null:
+		guide.show()
+		guide_name.text = chamber.title
+		guide_range.text = chamber.objective()
+		return
 	var here := Vector2(at.x, at.z)
 	var automatic: bool = view.destination_name.is_empty()
 	var point: Vector2 = view.destination
