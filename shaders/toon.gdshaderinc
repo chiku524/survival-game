@@ -20,7 +20,7 @@
 #define TOON_RIM 0.35
 #endif
 #ifndef TOON_SHADE
-#define TOON_SHADE vec3(0.2, 0.19, 0.32)
+#define TOON_SHADE vec3(0.19, 0.24, 0.40)
 #endif
 #ifndef TOON_STEP
 #define TOON_STEP 0.0
@@ -37,7 +37,11 @@ void light() {
 	float reach = LIGHT_IS_DIRECTIONAL ? 1.0 : ATTENUATION;
 	float lit = smoothstep(TOON_STEP - 0.04, TOON_STEP + 0.04, ndl) * shadow;
 	float square = smoothstep(0.62, 0.68, ndl) * shadow;
-	vec3 tone = mix(TOON_SHADE, vec3(0.82), lit) + vec3(0.16) * square;
+	// A narrow peach half-tone rounds the transition into cool shadow.
+	float penumbra = smoothstep(TOON_STEP - 0.19, TOON_STEP, ndl) * shadow;
+	vec3 half_tone = mix(TOON_SHADE, vec3(0.59, 0.44, 0.49), penumbra);
+	vec3 tone = mix(half_tone, vec3(0.84, 0.85, 0.88), lit);
+	tone += vec3(0.18, 0.15, 0.11) * square;
 	vec3 light_in = LIGHT_COLOR * reach / PI;
 	DIFFUSE_LIGHT += light_in * tone;
 
@@ -48,6 +52,11 @@ void light() {
 	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float rim = smoothstep(0.62, 0.68, edge) * smoothstep(-0.15, 0.2, ndl) * shadow;
 	DIFFUSE_LIGHT += light_in * rim * TOON_RIM;
+	// Keep a sliver of sky light even on dark fabric and fur.
+	if (LIGHT_IS_DIRECTIONAL) {
+		SPECULAR_LIGHT += light_in * vec3(0.46, 0.68, 1.0) * TOON_RIM
+			* smoothstep(0.72, 0.91, edge) * (0.23 + 0.36 * lit);
+	}
 
 	// A crisp spot of highlight, bigger on rougher things and fainter.
 	vec3 half_dir = normalize(LIGHT + VIEW);

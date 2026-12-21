@@ -108,18 +108,66 @@ func _make_words() -> void:
 	add_child(words)
 
 
+# Draw the iris, pupil and reflections on the same curved surface so the
+# highlights stay inside the eye as the head turns. One draw per eye.
+const EYE_SHADER := """
+shader_type spatial;
+uniform vec3 dye : source_color;
+varying vec2 eye_uv;
+void vertex() {
+	eye_uv = VERTEX.xy * 2.0;
+}
+void fragment() {
+	vec2 p = eye_uv;
+	float r = length(p * vec2(1.62, 1.05));
+	float aa = clamp(fwidth(r), 0.018, 0.45);
+	float pupil = 1.0 - smoothstep(0.37 - aa, 0.37 + aa, r);
+	vec3 iris = dye * mix(1.6, 0.24, smoothstep(-0.64, 0.42, p.y));
+	iris += (0.14 + dye) * (1.0 - smoothstep(0.07, 0.19, abs(r - 0.68))) * smoothstep(0.0, 0.52, -p.y);
+	vec3 ink = vec3(0.014, 0.008, 0.041);
+	iris = mix(iris, ink, max(pupil, smoothstep(0.77 - aa, 0.87 + aa, r)));
+	vec3 white = mix(vec3(0.99, 0.95, 0.91), vec3(0.51, 0.5, 0.71), smoothstep(0.1, 0.6, p.y));
+	vec3 col = mix(iris, white, smoothstep(0.94 - aa, 0.94 + aa, r));
+	float gleam = 1.0 - smoothstep(0.13, 0.16 + aa, length(p - vec2(-0.19, 0.34)));
+	gleam += 1.0 - smoothstep(0.05, 0.08 + aa, length(p - vec2(0.28, -0.38)));
+	ALBEDO = col * 0.7;
+	EMISSION = col * 0.26 + vec3(gleam * 1.35);
+	SPECULAR = 0.0;
+}
+"""
+
+
+static func _eye_material(id: int) -> ShaderMaterial:
+	var dyes := [Color("d88028"), Color("3675df"), Color("239972"), Color("975ad8"), Color("dcaa2c")]
+	var index := posmod(id, dyes.size())
+	var key := "iris_%d" % index
+	if not Mat._cache.has(key):
+		if not Mat._cache.has("eye_shader"):
+			var shader := Shader.new()
+			shader.code = EYE_SHADER
+			Mat._cache["eye_shader"] = shader
+		var mat := ShaderMaterial.new()
+		mat.shader = Mat._cache["eye_shader"]
+		mat.set_shader_parameter("dye", dyes[index])
+		Mat._cache[key] = mat
+	return Mat._cache[key]
+
+
 ## The body itself: torso, head, arms, and legs.
 func _dress(id: int) -> void:
-	# Each player gets their own clothes, hair, and skin, in the plain dyes
-	# and undyed wool, linen, and leather that people wear out here.
+	# Each player gets their own clothes, hair, and skin, with dyes inspired
+	# by the island's flowers, sea glass and mineral pigments.
 	var pick := RandomNumberGenerator.new()
 	pick.seed = hash("person %d" % id)
-	var dyes: Array = [Color(0.62, 0.57, 0.46), Color(0.46, 0.4, 0.31), Color(0.35, 0.4, 0.28), Color(0.3, 0.34, 0.4), Color(0.5, 0.25, 0.2), Color(0.55, 0.47, 0.3), Color(0.36, 0.31, 0.36), Color(0.72, 0.68, 0.58), Color(0.3, 0.36, 0.33), Color(0.58, 0.4, 0.24)]
+	var dyes: Array = [
+		Color("206a86"), Color("643d72"), Color("287763"), Color("364c83"), Color("ad4050"),
+		Color("cd803d"), Color("785598"), Color("eedec1"), Color("207e88"), Color("9f5244")
+	]
 	var shirt: Color = _vary(dyes[(id + pick.randi_range(0, 3)) % dyes.size()], pick, 0.035)
 	var trousers: Color = _vary([Color(0.24, 0.22, 0.2), Color(0.33, 0.27, 0.2), Color(0.3, 0.3, 0.27), Color(0.2, 0.22, 0.26), Color(0.4, 0.35, 0.27)][pick.randi_range(0, 4)], pick, 0.04)
 	var tone: float = pick.randf()
 	var skin: Color = Color(0.93, 0.76, 0.64).lerp(Color(0.72, 0.52, 0.38), clampf(tone * 1.6, 0.0, 1.0)).lerp(Color(0.38, 0.25, 0.17), clampf(tone * 1.6 - 0.6, 0.0, 1.0))
-	var hair: Color = [Color(0.08, 0.06, 0.05), Color(0.2, 0.13, 0.08), Color(0.36, 0.23, 0.12), Color(0.55, 0.4, 0.22), Color(0.6, 0.3, 0.14), Color(0.55, 0.53, 0.5)][pick.randi_range(0, 5)]
+	var hair: Color = [Color("262036"), Color("563341"), Color("996347"), Color("e6b467"), Color("c95839"), Color("c6d6eb")][pick.randi_range(0, 5)]
 	if tone > 0.7 and pick.randf() < 0.8:
 		hair = Color(0.07, 0.05, 0.04)
 	var leather: Color = _vary(Color(0.32, 0.22, 0.14), pick, 0.05)
@@ -174,6 +222,27 @@ func _dress(id: int) -> void:
 			[Vector3(0.0, 1.44, 0.004), 0.1512, 0.098, leather],
 			[Vector3(0.0, 1.48, 0.008), 0.081, 0.075, leather],
 		]), look, Vector3.ZERO)
+	# A folded travelling mantle with a woven border. All the coloured
+	# bands share a single mesh and follow the torso during animation.
+	var braid := _stuff(Color("ffcb71"), Mat.PERSON_CLOTH)
+	var lining := _stuff(Color("fff1cb"), Mat.PERSON_CLOTH)
+	var mantle := _stuff(shirt.darkened(0.36), Mat.PERSON_CLOTH)
+	Mat.add_mesh(self, Mat.loft(key + "_mantle", [
+		[Vector3(0, 1.354, 0), 0.196, 0.132, mantle],
+		[Vector3(0, 1.365, 0), 0.201, 0.135, braid],
+		[Vector3(0, 1.377, 0), 0.204, 0.135, braid],
+		[Vector3(0, 1.389, 0), 0.206, 0.134, mantle],
+		[Vector3(0, 1.43, 0), 0.208, 0.128, mantle],
+		[Vector3(0, 1.49, 0), 0.155, 0.106, shirt],
+		[Vector3(0, 1.51, 0), 0.115, 0.098, lining],
+		[Vector3(0, 1.53, 0), 0.122, 0.10, lining],
+		[Vector3(0, 1.57, 0), 0.092, 0.084, mantle],
+		[Vector3(0, 1.58, 0), 0.065, 0.064, braid],
+	]), look, Vector3.ZERO)
+	var clasp := Vector3(0, 1.439, -0.13)
+	var tilt := Vector3(-0.34, 0, PI / 4)
+	Mat.add_mesh(self, Mat.box(Vector3(0.072, 0.072, 0.014)), Mat.make(Color("ffc067"), 0.32), clasp, Vector3.ONE, tilt)
+	Mat.add_mesh(self, Mat.box(Vector3(0.046, 0.046, 0.016)), Mat.glowing(Color("36dcca"), 0.48), clasp + Vector3.FORWARD * 0.009, Vector3.ONE, tilt)
 	# A belt of leather with a buckle.
 	Mat.add_mesh(self, Mat.loft(key + "_belt", [
 		[Vector3(0.0, 0.925, 0.0), 0.1539, 0.115, leather],
@@ -220,9 +289,9 @@ func _dress(id: int) -> void:
 		], 16), look, at)
 	# A small nose and mouth, low on the face.
 	Mat.add_mesh(head, Mat.loft(key + "_nose", [
-		[Vector3(0.0, 1.722, -0.103), 0.005, 0.004, skin],
-		[Vector3(0.0, 1.706, -0.111), 0.008, 0.007, skin],
-		[Vector3(0.0, 1.7, -0.108), 0.009, 0.006, skin],
+		[Vector3(0.0, 1.722, -0.103), 0.003, 0.003, skin],
+		[Vector3(0.0, 1.706, -0.11), 0.005, 0.004, skin],
+		[Vector3(0.0, 1.7, -0.108), 0.005, 0.003, skin],
 	], 8), look, at)
 	var lips: float = -0.096 if beard else -0.091
 	Mat.add_mesh(head, Mat.loft(key + "_mouth", [
@@ -233,20 +302,12 @@ func _dress(id: int) -> void:
 	# Big eyes: a tall iris in a clear colour with a dark pupil, a heavy
 	# line of lashes over it that flicks out at the corner, and sparks of
 	# light, a big one high and a small one low.
-	var white: StandardMaterial3D = Mat.make(Color(0.95, 0.94, 0.92), 0.4)
-	var eye_dyes: Array = [Color(0.48, 0.25, 0.08), Color(0.16, 0.42, 0.85), Color(0.18, 0.56, 0.3), Color(0.5, 0.28, 0.72), Color(0.72, 0.5, 0.12)]
-	var iris: StandardMaterial3D = Mat.make(eye_dyes[id % eye_dyes.size()], 0.2)
-	var pupil: StandardMaterial3D = Mat.make(Color(0.04, 0.03, 0.05), 0.2)
-	var spark: StandardMaterial3D = Mat.glowing(Color(1.0, 1.0, 1.0), 0.6)
+	var eye := _eye_material(id)
 	var lash: Color = _stuff(Color(hair.r, hair.g, hair.b).darkened(0.55), Mat.PERSON_HAIR)
 	for side in [-1.0, 1.0]:
 		var turn := Vector3(0.0, -0.42 * side, 0.0)
 		Mat.add_mesh(head, _ear(key, skin), look, at + Vector3(0.088 * side, 1.745, 0.014), Vector3(side, 1.0, 1.0))
-		Mat.add_mesh(head, Mat.sphere(), white, at + Vector3(0.037 * side, 1.745, -0.094), Vector3(0.027, 0.03, 0.012), turn)
-		Mat.add_mesh(head, Mat.sphere(), iris, at + Vector3(0.036 * side, 1.743, -0.098), Vector3(0.019, 0.026, 0.009), turn)
-		Mat.add_mesh(head, Mat.sphere(), pupil, at + Vector3(0.036 * side, 1.742, -0.1015), Vector3(0.009, 0.013, 0.005), turn)
-		Mat.add_mesh(head, Mat.sphere(), spark, at + Vector3(0.036 * side + 0.005 * side, 1.751, -0.1045), Vector3(0.0075, 0.0075, 0.003), turn)
-		Mat.add_mesh(head, Mat.sphere(), spark, at + Vector3(0.036 * side - 0.005 * side, 1.735, -0.103), Vector3(0.0035, 0.0035, 0.002), turn)
+		Mat.add_mesh(head, Mat.sphere(), eye, at + Vector3(0.036 * side, 1.744, -0.098), Vector3(0.044, 0.034, 0.012), turn)
 		Mat.add_mesh(head, Mat.loft(key + "_lash", [
 			[Vector3(0.012, 1.756, -0.104), 0.003, 0.003, lash],
 			[Vector3(0.034, 1.762, -0.103), 0.0045, 0.004, lash],

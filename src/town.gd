@@ -62,7 +62,7 @@ func setup(title: String, ground) -> void:
 	Mat.add_mesh(self, Mat.sphere(), Mat.timber(Color(0.36, 0.27, 0.19)), Vector3(0.0, 9.02, 0.0), Vector3.ONE * 0.2)
 	var flag := MeshInstance3D.new()
 	flag.mesh = _flag_mesh()
-	flag.material_override = _flag_material(Color(0.7, 0.52, 0.2))
+	flag.material_override = _flag_material(Color(0.05, 0.41, 0.55))
 	flag.position = Vector3(0.08, 8.2, 0.0)
 	add_child(flag)
 	var sign := Label3D.new()
@@ -89,6 +89,7 @@ func setup(title: String, ground) -> void:
 	carter = _service("carter", Vector3(6.6, 0.0, -5.4))
 
 	_build_wall()
+	_festival_lines()
 	_build_paving()
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
@@ -282,6 +283,18 @@ func _build_wall() -> void:
 func _build_paving() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Lay mortar in the square so bright turf does not show through the
+	# joints. Follow the terrain grid's diagonal in the same draw call.
+	st.set_color(Color("716678"))
+	for x in range(-9, 9):
+		for z in range(-9, 9):
+			if Vector2(x + 0.5, z + 0.5).length() >= SQUARE:
+				continue
+			var corner := Vector3(x, 0, z)
+			for offset in [Vector3.ZERO, Vector3.RIGHT, Vector3.BACK, Vector3.RIGHT, Vector3.RIGHT + Vector3.BACK, Vector3.BACK]:
+				var p: Vector3 = corner + offset
+				p.y = _ground(p) + 0.012
+				st.add_vertex(p)
 	var sett_rng := RandomNumberGenerator.new()
 	sett_rng.seed = hash("setts " + town_name)
 	var lay := func(x: float, z: float) -> void:
@@ -299,9 +312,9 @@ func _build_paving() -> void:
 			var corner := Vector3(-0.5 if k % 2 == 0 else 0.5, 0.0, -0.5 if k < 2 else 0.5)
 			var mid: Vector3 = at + along * corner.x + across * corner.z
 			var twist: float = sett_rng.randf_range(-0.12, 0.12)
-			var size_a: float = sett_rng.randf_range(0.82, 0.94) * 0.5
-			var size_b: float = sett_rng.randf_range(0.82, 0.94) * 0.5
-			var stone: Color = Color(0.43, 0.41, 0.38).lerp(Color(0.4, 0.41, 0.42), sett_rng.randf()) * shade * sett_rng.randf_range(0.86, 1.1)
+			var size_a: float = sett_rng.randf_range(0.94, 0.99) * 0.5
+			var size_b: float = sett_rng.randf_range(0.94, 0.99) * 0.5
+			var stone: Color = Color(0.73, 0.65, 0.54).lerp(Color(0.53, 0.60, 0.70), sett_rng.randf()) * shade * sett_rng.randf_range(0.86, 1.1)
 			_slab(st, mid, along.rotated(Vector3.UP, twist) * size_a, across.rotated(Vector3.UP, twist) * size_b, stone)
 	for ix in range(-9, 10):
 		for iz in range(-9, 10):
@@ -327,7 +340,7 @@ func _build_paving() -> void:
 
 
 ## How high a stone's top is over the ground, and how far its edge goes in.
-const SLAB_PROUD := 0.045
+const SLAB_PROUD := 0.033
 const SLAB_SINK := 0.06
 ## Points across a stone, each way, so that it follows the ground.
 const SLAB_POINTS := 2
@@ -342,7 +355,7 @@ func _slab(st: SurfaceTool, mid: Vector3, along: Vector3, across: Vector3, color
 		for i in n + 1:
 			var p: Vector3 = mid + along * (2.0 * i / n - 1.0) + across * (2.0 * j / n - 1.0)
 			# The corners are worn a little lower than the middle.
-			var worn: float = 0.012 * (absf(2.0 * i / n - 1.0) + absf(2.0 * j / n - 1.0))
+			var worn: float = 0.005 * (absf(2.0 * i / n - 1.0) + absf(2.0 * j / n - 1.0))
 			top.append(Vector3(p.x, _ground(p) + SLAB_PROUD - worn, p.z))
 	st.set_color(color)
 	for j in n:
@@ -420,20 +433,61 @@ func _paving_material() -> ShaderMaterial:
 	return m
 
 
-## A plank house under thatch, its door towards the square.
+## Two garlands from the flagpole to the square. Batch the fabric
+## and cords into one mesh, without physics or shared random draws.
+func _festival_lines() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var palette := [Color("18bcb3"), Color("ffbf51"), Color("e95355"), Color("fff1ca")]
+	for side in [-1, 1]:
+		var base := _on_ground(Vector3(side * 8.4, 0, 1.0))
+		Mat.add_mesh(self, _post(0.055, 0.09, 4.4), Mat.timber(), base + Vector3.UP * 2.2)
+		var end := base + Vector3.UP * 4.4
+		var points := PackedVector3Array()
+		for i in 33:
+			var t := i / 32.0
+			points.append(Vector3.UP * 7.1 + (end - Vector3.UP * 7.1) * t - Vector3.UP * (4.6 * t * (1.0 - t)))
+		for i in 32:
+			var a := points[i]
+			var b := points[i + 1]
+			var drop := Vector3.DOWN * 0.033
+			st.set_color(Color("714334"))
+			for v in [a, b, a + drop, b, b + drop, a + drop]:
+				st.add_vertex(v)
+			if i % 2 == 0:
+				st.set_color(palette[((i >> 1) + side + 1) % 4])
+				for v in [a + drop, b + drop, (a + b) * 0.5 + Vector3.DOWN * 0.52]:
+					st.add_vertex(v)
+	st.generate_normals()
+	var fabric := StandardMaterial3D.new()
+	fabric.vertex_color_use_as_albedo = true
+	fabric.vertex_color_is_srgb = true
+	fabric.cull_mode = BaseMaterial3D.CULL_DISABLED
+	Mat.add_mesh(self, st.commit(), fabric, Vector3.ZERO)
+
+
+## A half-timbered house under glazed slate, its door towards the square.
 func _build_house(at: Vector3) -> void:
 	var house := Node3D.new()
 	add_child(house)
 	house.position = _on_ground(at)
 	house.rotation.y = atan2(at.x, at.z)
-	var planks: Material = Mat.planks()
+	var plaster := Mat.make(Color("ffe2b1"), 0.91)
+	var beams := []
+	var tile := Mat.slates(Color("24748a") if at.x * at.z > 0 else Color("49639c"))
+	for x in [-2.44, -1.54, -0.26, 2.44]:
+		beams.append(house.transform * Transform3D(Basis.from_scale(Vector3(0.14, 2.5, 0.16)), Vector3(x, 1.63, -2.0)))
+	for y in [0.51, 2.53, 2.76]:
+		beams.append(house.transform * Transform3D(Basis.from_scale(Vector3(5.24, 0.12, 4.22)), Vector3(0, y, 0)))
+	_many(Mat.box(Vector3.ONE), Mat.timber(Color("623846")), beams)
+	Mat.add_mesh(house, Mat.box(Vector3(5.98, 0.12, 0.18)), Mat.make(Color("e6a453"), 0.4), Vector3(0, 4.65, 0))
 	var dark: Material = Mat.make(Color(0.16, 0.12, 0.09), 0.8)
 	# The walls go down into the ground, so a slope shows no gap under them.
-	Mat.add_mesh(house, Mat.box(Vector3(5.0, 3.8, 4.0)), planks, Vector3(0.0, 0.9, 0.0))
+	Mat.add_mesh(house, Mat.box(Vector3(5.0, 3.8, 4.0)), plaster, Vector3(0.0, 0.9, 0.0))
 	Mat.add_mesh(house, Mat.box(Vector3(5.3, 1.6, 4.3)), Mat.masonry(), Vector3(0.0, -0.4, 0.0))
 	var roof := PrismMesh.new()
 	roof.size = Vector3(4.9, 1.9, 5.9)
-	Mat.add_mesh(house, roof, Mat.thatch(), Vector3(0.0, 3.72, 0.0), Vector3.ONE, Vector3(0.0, PI * 0.5, 0.0))
+	Mat.add_mesh(house, roof, tile, Vector3(0.0, 3.72, 0.0), Vector3.ONE, Vector3(0.0, PI * 0.5, 0.0))
 	Mat.add_mesh(house, Mat.box(Vector3(1.0, 1.9, 0.08)), dark, Vector3(-0.9, 1.35, -2.01))
 	Mat.add_mesh(house, Mat.box(Vector3(1.0, 0.8, 0.06)), Mat.glowing(Color(1.0, 0.75, 0.4), 0.7), Vector3(1.2, 1.7, -2.01))
 	for bar in [Vector3(1.0, 0.07, 0.09), Vector3(0.07, 0.8, 0.09)]:
@@ -478,7 +532,7 @@ func _build_well(at: Vector3) -> void:
 	water.bottom_radius = 0.78
 	water.height = 0.04
 	water.radial_segments = 14
-	Mat.add_mesh(self, water, Mat.make(Color(0.07, 0.12, 0.16), 0.15), foot + Vector3(0.0, 0.9, 0.0))
+	Mat.add_mesh(self, water, Mat.make(Color(0.05, 0.38, 0.46), 0.15), foot + Vector3(0.0, 0.9, 0.0))
 	for side in [-1.0, 1.0]:
 		Mat.add_mesh(self, Mat.box(Vector3(0.14, 2.3, 0.14)), Mat.timber(), foot + Vector3(side * 0.95, 1.15, 0.0))
 	var roof := PrismMesh.new()
@@ -560,7 +614,14 @@ void fragment() {
 	vec3 col = cloth * mix(0.86, 1.06, weave) * mix(0.82, 1.08, fade);
 	// The hem is stitched in a darker thread.
 	float hem = step(0.94, max(abs(UV.x - 0.5), abs(UV.y - 0.5)) * 2.0);
-	col = mix(col, cloth * 0.55, hem);
+	// The crescent and four-pointed ember are drawn in flag space.
+	vec2 p = (UV - 0.5) * vec2(1.64, 1.0);
+	float moon = (1.0 - smoothstep(0.28, 0.30, length(p))) * smoothstep(0.235, 0.255, length(p - vec2(0.105, -0.065)));
+	vec2 ray = sqrt(abs(p - vec2(0.13, -0.05)));
+	float star = 1.0 - smoothstep(0.37, 0.42, ray.x + ray.y);
+	float gold = max(hem, max(moon, star));
+	col = mix(col, vec3(1.0, 0.63, 0.18), gold);
+	EMISSION = vec3(0.38, 0.16, 0.025) * gold;
 	ALBEDO = col;
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.15;

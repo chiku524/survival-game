@@ -75,6 +75,14 @@ void fragment() {
 	float sparks = smoothstep(0.74, 0.8, texture(noise_tex, uv * 2.9 + TIME * vec2(0.03, -0.02)).r) * smoothstep(0.45, 0.6, swirl);
 	vec3 sea_light = mix(vec3(0.08, 0.85, 1.0), vec3(1.0, 0.55, 0.12), fire) * (foam * 2.2 + shallows * smoothstep(0.4, 0.7, swirl) * 0.5 + sparks * calm * 0.9 * (1.0 - smoothstep(40.0, 110.0, dist)));
 	EMISSION += sea_light * glow_level(0.04);
+	// A second broken breaker follows the shore. Crossed ripples catch
+	// small flecks of daylight on the crests, fading before they alias.
+	float crest = abs(thickness - 0.48 - lap * 0.23 - churn * 0.18);
+	float breaker = (1.0 - smoothstep(0.018, 0.065, crest)) * smoothstep(0.44, 0.61, lace);
+	float flecks = smoothstep(0.67, 0.76, swirl) * smoothstep(0.58, 0.75, lace);
+	float coast = smoothstep(0.0, 0.34, thickness) * (1.0 - smoothstep(24.0, 80.0, dist));
+	EMISSION += (1.0 - night) * coast * (vec3(0.53, 0.94, 1.0) * (breaker + flecks * 2.2)
+		+ vec3(0.01, 0.27, 0.29) * shallows * (0.6 + swirl));
 	// A sea of fire: molten in slow churning swirls, brightest where it
 	// is thin over rock, with a dark crust drifting on it.
 	float crust = smoothstep(0.5, 0.66, texture(noise_tex, uv * 0.09 + TIME * vec2(0.004, 0.003)).r + swirl * 0.2);

@@ -186,7 +186,7 @@ var next_structure_id := 1
 var sun: DirectionalLight3D
 var look_walk := false
 ## How thick the air is on a clear day.
-const HAZE := 0.0012
+const HAZE := 0.00165
 const MIST := 0.0015
 var moon: DirectionalLight3D
 var env: Environment
@@ -6094,7 +6094,7 @@ func _build_sky() -> void:
 	env.tonemap_white = 6.0
 	env.tonemap_exposure = 1.1
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.15
+	env.adjustment_saturation = 1.08
 	env.adjustment_contrast = 1.04
 	env.ssao_enabled = true
 	env.ssao_radius = 1.2
@@ -6167,15 +6167,15 @@ func _update_sky() -> void:
 	var warmth: float = 1.0 - clampf(elevation * 3.0, 0.0, 1.0)
 
 	sun.rotation_degrees = Vector3(-(time_of_day - 6.0) / 24.0 * 360.0, 35.0, 0.0)
-	sun.light_energy = daylight * 1.9 * (1.0 - 0.7 * rain_seen - 0.15 * storm_amount) * (1.0 - 0.5 * fog_amount)
+	sun.light_energy = daylight * 2.16 * (1.0 - 0.7 * rain_seen - 0.15 * storm_amount) * (1.0 - 0.5 * fog_amount)
 	sun.light_color = Color(1.0, 0.95, 0.86).lerp(Color(1.0, 0.55, 0.3), warmth)
 	sun.visible = daylight > 0.01
-	moon.light_energy = (1.0 - daylight) * 0.3
+	moon.light_energy = (1.0 - daylight) * 0.43
 	# Everything that glows is told how far into the night it is, and its
 	# light is let bloom further in the dark.
 	var dark: float = 1.0 - daylight
 	RenderingServer.global_shader_parameter_set("night", dark)
-	env.glow_intensity = lerpf(0.35, 0.8, dark)
+	env.glow_intensity = lerpf(0.48, 0.72, dark)
 	env.glow_bloom = lerpf(0.02, 0.1, dark)
 	env.glow_hdr_threshold = lerpf(1.1, 0.85, dark)
 	_show_motes(dark)
@@ -6183,14 +6183,14 @@ func _update_sky() -> void:
 	# The night sky is deep violet overhead, with sea-green low down.
 	# By day, a deep clear blue overhead paling to near white at the
 	# horizon; at dusk, peach and rose low down.
-	sky_mat.sky_top_color = Color(0.03, 0.015, 0.075).lerp(Color(0.1, 0.36, 0.9), daylight)
-	var horizon: Color = Color(0.72, 0.87, 0.98).lerp(Color(1.0, 0.62, 0.52), warmth * 0.75)
-	sky_mat.sky_horizon_color = Color(0.03, 0.075, 0.11).lerp(horizon, daylight)
+	sky_mat.sky_top_color = Color(0.062, 0.04, 0.16).lerp(Color(0.10, 0.43, 0.94), daylight)
+	var horizon: Color = Color(0.63, 0.89, 1.0).lerp(Color(1.0, 0.62, 0.52), warmth * 0.75)
+	sky_mat.sky_horizon_color = Color(0.105, 0.16, 0.32).lerp(horizon, daylight)
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
 	sky_mat.ground_bottom_color = Color(0.02, 0.03, 0.05).lerp(Color(0.2, 0.3, 0.36), daylight)
 	env.fog_light_color = sky_mat.sky_horizon_color
-	env.ambient_light_energy = lerpf(0.42, 1.15, daylight) + flash * 3.0
-	env.ambient_light_color = Color(0.3, 0.36, 0.6).lerp(Color(0.7, 0.76, 0.82), daylight)
+	env.ambient_light_energy = lerpf(0.56, 1.22, daylight) + flash * 3.0
+	env.ambient_light_color = Color(0.39, 0.46, 0.73).lerp(Color(0.76, 0.83, 0.98), daylight)
 	if aurora != null:
 		aurora.visible = look == 3 and dark > 0.2
 		if aurora.visible:

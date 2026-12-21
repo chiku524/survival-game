@@ -59,13 +59,13 @@ void fragment() {
 		alpha *= smoothstep(0.06, 0.3, abs(dot(face, normalize(VERTEX))));
 		float n = texture(noise_tex, lpos.xz * 0.35 + lpos.y * 0.21).r;
 		// Shaded in the heart of the crown, bright at its edge.
-		vec3 col = tint * leaf.rgb * COLOR.r * mix(0.7, 1.3, n);
+		vec3 col = tint * leaf.rgb * COLOR.r * mix(0.87, 1.22, smoothstep(0.42, 0.53, n));
 		// Young leaves at the edge are yellower.
 		col = mix(col, col * vec3(1.25, 1.12, 0.6), smoothstep(0.75, 1.0, COLOR.r) * n * 0.6);
 		// The outermost leaves take a wash of the tree's own light.
 		float outer = smoothstep(0.6, 1.0, COLOR.r);
 		col = mix(col, glow * leaf.rgb * 0.55, outer * 0.38 * glow_power);
-		ALBEDO = col;
+		ALBEDO = col * mix(vec3(0.68, 0.96, 1.54), vec3(1.28, 1.16, 0.85), outer);
 		ALPHA = alpha;
 		ALPHA_SCISSOR_THRESHOLD = 0.45;
 		NORMAL = round_normal;

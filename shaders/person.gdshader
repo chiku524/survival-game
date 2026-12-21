@@ -62,8 +62,10 @@ void fragment() {
 	shade = mix(shade, mix(vec3(0.97), vec3(1.04, 0.98, 0.96), blotch), skin);
 	col *= shade;
 	// The bright ring of sheen that lies round a head of hair in an anime.
-	float ring = smoothstep(0.012, 0.004, abs(lpos.y - 1.838 + (strand - 0.5) * 0.008)) * step(1.76, lpos.y);
-	col = mix(col, col * 1.9 + vec3(0.03), ring * hair * 0.75);
+	float height_on_lock = lpos.y - 1.838 + (strand - 0.5) * 0.021 + lpos.x * lpos.x * 1.4;
+	float ring = (1.0 - smoothstep(0.004, 0.015, abs(height_on_lock))) * smoothstep(0.26, 0.57, fine_strand);
+	col *= mix(vec3(1.0), vec3(0.84, 0.88, 1.18), hair * (1.0 - smoothstep(1.68, 1.87, lpos.y)));
+	col = mix(col, col * 1.65 + vec3(0.085, 0.075, 0.11), ring * hair * 0.75);
 	ALBEDO = col;
 
 	ROUGHNESS = cloth * 0.95 + leather * mix(0.55, 0.8, crease) + hair * 0.9 + skin * 0.58;
