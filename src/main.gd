@@ -74,7 +74,7 @@ var close_guard: Thread
 ## the main world's tunnel carries the game (UDP) and not the list (TCP).
 const LIST_ADDRESS := ""
 ## Games that cannot play together have different numbers here.
-const NET_VERSION := 40
+const NET_VERSION := WorldScript.NET_VERSION
 const TELL_SECONDS := 60.0
 const ASK_SECONDS := 20.0
 var list_address := LIST_ADDRESS

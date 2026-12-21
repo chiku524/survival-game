@@ -868,6 +868,8 @@ Worlds on the internet can be found from the start menu without knowing an addre
 
 ### The main world
 
+The preview client can join a v0.1.8 world to gather, craft and play with existing characters. Vaults, Moonfall and dodge rolls need an updated host. Once the host updates, older clients receive an update notice when they join. Multiplayer changes should preserve the released Godot RPC method list where possible. Adding a method can renumber unrelated calls such as harvesting. The two-player `pieces` test checks that a remote swing adds wood and reduces the stock of the same tree.
+
 One world can be kept always running for everyone. Its address, `cheerleader-expedited.tun.ply.gg:11805` (a [playit.gg](https://playit.gg/) tunnel to UDP 24565 on the PC, so no router change is needed and the PC's own address stays private), is `MAIN_ADDRESS` at the top of `src/main.gd` (`--main=ADDRESS` says otherwise), and every start menu shows it first, marked "Main server", with how many are playing once the list has heard from it, and "Always running" before.
 
 `tools/main-server.ps1` keeps it running on a Windows PC, and `tools/install-main-server.ps1`, run once as administrator, makes it start with the PC whether or not anyone signs in. Together they:

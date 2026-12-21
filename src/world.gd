@@ -143,6 +143,8 @@ var moonfall_claimed := -1
 var moonfall_shown := -1
 var moonfall_hollows: Array = []
 var vaults: Array = []
+const NET_VERSION := 41
+var peer_versions := {}
 ## The day the weathering on show was reckoned for.
 var weather_day := -1
 ## How many pieces a player may build outside claimed land at Building level 1.
@@ -667,12 +669,8 @@ func _ready() -> void:
 	# Everything placed with `rng` must happen in the same order in every game.
 	_build_towns()
 	_build_places()
-	for site in moonfall_hollows:
-		if site.tier in [1, 3]:
-			var vault = preload("res://src/vault.gd").new()
-			add_child(vault)
-			vault.setup(self, site, vaults.size())
-			vaults.append(vault)
+	if multiplayer.is_server():
+		_build_vaults()
 	voyage = VoyageScript.new()
 	voyage.world = self
 	voyage.build_waystones()
@@ -848,7 +846,7 @@ func _ready() -> void:
 			player.skills = mine["skills"]
 		civ.push()
 	else:
-		srv_join.rpc_id(1, local_name, my_key)
+		_join_server(my_key)
 
 	_start_tests({"settings": test_settings, "speed": test_speed, "bow": test_bow, "hold": test_hold, "skin": test_skin, "items": test_items, "war": test_war, "realwar": test_realwar, "weapons": test_weapons, "blows": test_blows, "torch": test_torch, "night": test_night, "animals": test_animals, "beasts": test_beasts, "hunt": test_hunt, "warpets": test_warpets, "windup": test_windup, "pack": test_pack, "farm": test_farm, "meals": test_meals, "wilds": test_wilds, "gather": test_gather, "chart": test_chart, "raft": test_raft, "weather": test_weather, "kinds": test_kinds, "finds": test_finds, "talk": test_talk, "town": test_town, "jobs": test_jobs, "spend": test_spend, "boing": test_boing, "skiff": test_skiff, "planets": test_planets, "ride": test_ride, "prices": test_prices, "party": test_party, "works": test_works, "siege": test_siege, "ranks": test_ranks, "places": test_places, "house": test_house, "seen": test_seen, "far": test_far, "pieces": test_pieces, "moves": test_moves, "saving": test_saving, "civ": test_civ, "civs": test_civs, "market": test_market, "trade": test_trade, "harvest": test_harvest, "survival": test_survival, "taming": test_taming, "fishing": test_fishing, "cheat": test_cheat, "skills": test_skills, "death": test_death}, shot_path, shot_delay, look_at, show_menu)
 
@@ -1492,9 +1490,18 @@ func _build_places() -> void:
 				moonfall_hollows.append(place)
 
 
+func _build_vaults() -> void:
+	for site in moonfall_hollows:
+		if site.tier in [1, 3]:
+			var vault = preload("res://src/vault.gd").new()
+			add_child(vault)
+			vault.setup(self, site, vaults.size())
+			vaults.append(vault)
+
+
 ## One hollow per game day. The order is identical on every peer.
 func moonfall_site():
-	if moonfall_hollows.is_empty():
+	if vaults.is_empty() or moonfall_hollows.is_empty():
 		return null
 	return moonfall_hollows[posmod(day - 1, moonfall_hollows.size())]
 
@@ -2246,12 +2253,22 @@ func _add_structure(id: int, kind: String, pos: Vector3, yaw: float, owner_id: i
 
 # --- Messages between games -------------------------------------------------
 
+func _join_server(key: String) -> void:
+	# Both messages are reliable and ordered. Older servers ignore actions
+	# before admission, so the original name and character key stay intact.
+	srv_do.rpc_id(1, "protocol", NET_VERSION)
+	srv_join.rpc_id(1, local_name, key)
+
+
 @rpc("any_peer", "call_remote", "reliable")
 func srv_join(player_name: String, key: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
 	if peer_key.has(id):
+		return
+	if peer_versions.get(id, 0) != NET_VERSION:
+		_turn_away(id, "This world needs a different game version. Update your game to join.")
 		return
 	var clean: String = player_name.strip_edges().substr(0, 20)
 	if clean == "":
@@ -2736,7 +2753,7 @@ func _admit(id: int, clean: String, key: String) -> void:
 	for bag in bags.values():
 		dropped.append([bag.id, bag.position, bag.label])
 	var you := {"moonfall_day": c.get("moonfall_day", -1), "inventory": c["inventory"], "wear": Wear.shown(c["wear"]), "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "marks": c["marks"], "bed": c["bed"], "chart": c["chart"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
-	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "shown": shown, "built": built, "tamed": tamed, "weather": weather, "you": you, "civs": civ.public()})
+	cl_world_state.rpc_id(id, {"protocol": NET_VERSION, "day": day, "time": time_of_day, "names": player_names, "shown": shown, "built": built, "tamed": tamed, "weather": weather, "you": you, "civs": civ.public()})
 	for plot in plots.values():
 		cl_plot.rpc_id(id, plot.id, plot.planted, plot.growth, plot.wet > 0.0)
 	if c.get("meal", "") != "":
@@ -2766,6 +2783,13 @@ func _admit(id: int, clean: String, key: String) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func cl_world_state(state: Dictionary) -> void:
+	if state.has("event"):
+		_apply_field_event(state["event"], state["value"])
+		return
+	if state.get("protocol", 0) == NET_VERSION:
+		_build_vaults()
+	else:
+		player.show_message("Older world. Vaults, Moonfall and dodge rolls need a server update.")
 	admitted.emit()
 	day = state["day"]
 	time_of_day = state["time"]
@@ -3048,7 +3072,11 @@ func srv_feed(index: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func srv_do(action: String, arg: Variant) -> void:
 	if multiplayer.is_server():
-		_do(multiplayer.get_remote_sender_id(), action, arg)
+		var peer := multiplayer.get_remote_sender_id()
+		if action == "protocol" and typeof(arg) == TYPE_INT and not peer_key.has(peer):
+			peer_versions[peer] = arg
+			return
+		_do(peer, action, arg)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -3084,13 +3112,14 @@ func cl_windup(id: int, seconds: float) -> void:
 
 func field_event(peer: int, kind: String, value: int) -> void:
 	if _is_local(peer):
-		cl_field_event(kind, value)
+		_apply_field_event(kind, value)
 	elif peer_key.has(peer):
-		cl_field_event.rpc_id(peer, kind, value)
+		# Keep the released RPC table stable. Adding a method here shifted
+		# the numeric IDs for harvest, time and other unrelated messages.
+		cl_world_state.rpc_id(peer, {"event": kind, "value": value})
 
 
-@rpc("authority", "call_remote", "reliable")
-func cl_field_event(kind: String, value: int) -> void:
+func _apply_field_event(kind: String, value: int) -> void:
 	if player == null:
 		return
 	match kind:
@@ -6174,6 +6203,7 @@ func _on_peer_connected(id: int) -> void:
 
 
 func _on_peer_disconnected(id: int) -> void:
+	peer_versions.erase(id)
 	struck.erase(id)
 	repass.erase(id)
 	rod_told.erase(id)

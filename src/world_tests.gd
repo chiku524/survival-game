@@ -2434,8 +2434,12 @@ func _test_far() -> void:
 ## one only when it goes there; and the far trees must be made when it
 ## arrives and cleared away when it has left.
 func _test_pieces() -> void:
-	while remote_players.is_empty():
-		await get_tree().create_timer(0.2).timeout
+	if is_host:
+		while remote_players.is_empty():
+			await get_tree().create_timer(0.2).timeout
+	else:
+		# Stock updates depend on admission, not seeing the host's avatar.
+		await admitted
 	await get_tree().create_timer(2.0).timeout
 	var near_tree: Dictionary = field.nearest(towns[0].position, ResourceScript.Kind.TREE, 1)
 	var far_tree: Dictionary = field.nearest(towns[1].position, ResourceScript.Kind.TREE, 1)
@@ -2446,13 +2450,21 @@ func _test_pieces() -> void:
 		player.global_position = start
 		await get_tree().create_timer(0.5).timeout
 		print("TEST cut: near=%d far=%d of %d, %d m apart" % [stock_of(near_tree), stock_of(far_tree), ResourceScript.MAX_STOCK[0], int(near_tree["pos"].distance_to(far_tree["pos"]))])
-		await get_tree().create_timer(12.0).timeout
+		# The rendered client may still be loading. Keep serving stock
+		# updates until it finishes. The harness bounds the whole test.
+		while not remote_players.is_empty():
+			await get_tree().create_timer(0.2).timeout
 	else:
 		await get_tree().create_timer(4.0).timeout
 		print("TEST told: near=%d near_shown=%s far_known=%s far_made=%s pieces=%d trees=%d" % [stock_of(near_tree), nodes[near_tree["id"]].stock if nodes.has(near_tree["id"]) else "not made", stocks.has(far_tree["id"]), nodes.has(far_tree["id"]), grown.size(), nodes.size()])
 		player.global_position = far_tree["pos"] + Vector3(2.0, 0.6, 0.0)
 		await get_tree().create_timer(3.0).timeout
 		print("TEST arrived: far=%d far_shown=%s near_made=%s" % [stock_of(far_tree), nodes[far_tree["id"]].stock if nodes.has(far_tree["id"]) else "not made", nodes.has(near_tree["id"])])
+		# Verify a remote swing reaches the server and both replies arrive.
+		var before: int = player.count("Wood")
+		request_harvest(far_tree["id"])
+		await get_tree().create_timer(0.8).timeout
+		print("TEST client cut: wood=%d stock=%d" % [player.count("Wood") - before, stock_of(far_tree)])
 		player.global_position = start
 		await get_tree().create_timer(4.0).timeout
 		print("TEST back: far_made=%s near_made=%s pieces=%d" % [nodes.has(far_tree["id"]), nodes.has(near_tree["id"]), grown.size()])

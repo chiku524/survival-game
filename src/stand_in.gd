@@ -71,7 +71,7 @@ func begin() -> void:
 				break
 	goal = here
 	local_name = called if called != "" else "Stand-in %d" % number
-	srv_join.rpc_id(1, local_name, "stand-in-%04d" % number)
+	_join_server("stand-in-%04d" % number)
 	joined = true
 
 
@@ -129,6 +129,8 @@ func _new_goal() -> void:
 # real one would run and look for an island that was never built.
 
 func cl_world_state(state: Dictionary) -> void:
+	if state.has("event"):
+		return
 	var you: Dictionary = state["you"]
 	inside = true
 	carried = you["inventory"]
