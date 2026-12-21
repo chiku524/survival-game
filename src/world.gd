@@ -143,7 +143,8 @@ var moonfall_claimed := -1
 var moonfall_shown := -1
 var moonfall_hollows: Array = []
 var vaults: Array = []
-const NET_VERSION := 41
+# New gear and dishes can appear in inventories and exchange offers.
+const NET_VERSION := 42
 var peer_versions := {}
 ## The day the weathering on show was reckoned for.
 var weather_day := -1
@@ -3624,6 +3625,12 @@ func _harvest(peer: int, id: int) -> void:
 		c["foraged"] = int(c.get("foraged", 0)) + 1
 		if c["foraged"] % Balance.SEED_EVERY == 0:
 			gained["Seeds"] = 1
+	if left == 0:
+		var meal: String = c.get("meal", "")
+		if meal == "bramble" and kind == ResourceScript.Kind.BUSH:
+			gained["Seeds"] = int(gained.get("Seeds", 0)) + 1
+		elif meal == "delver" and kind in [ResourceScript.Kind.TREE, ResourceScript.Kind.ROCK]:
+			gained[what] += Balance.LAST_CUT
 	_grant_all(peer, gained)
 	_xp(peer, skill, ResourceScript.BASE_XP[kind] * Skills.TIER_XP[tier])
 
@@ -3648,9 +3655,17 @@ func _attack(peer: int, index: int) -> void:
 	else:
 		var hits: int = combat.chain_hit(peer, index, weapon)
 		var multiplier := Balance.FINISHER if hits == 3 else 1.0
-		if combat.take_counter(peer, index):
+		var counter: bool = combat.take_counter(peer, index)
+		if counter:
 			multiplier += Balance.COUNTER_BONUS
+		if CombatScript.active_art(weapon, hits, counter, creature.wind > 0.0, creature.health / creature.max_health()):
+			var art: Array = Balance.ARTS[weapon]
+			multiplier += art[2]
+			_notice(peer, "%s! +%d%%" % [art[0], roundi(art[2] * 100.0)])
+		elif counter:
 			_notice(peer, "Counterstrike!")
+		if hits == 3 and weapon != "" and c.get("meal", "") == "moonlace":
+			c["stamina"] = minf(100.0, c["stamina"] + Balance.MOONLACE_STAMINA)
 		damage *= multiplier
 		field_event(peer, "hit", hits)
 	_hit_creature(peer, c, creature, damage)

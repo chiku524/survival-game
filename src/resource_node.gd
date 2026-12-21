@@ -258,7 +258,19 @@ func _build_ore(stretch: Vector3) -> void:
 		var a: float = own.randf() * TAU
 		var up: float = own.randf_range(0.15, 0.9)
 		var out: float = sqrt(1.0 - up * up) * 0.5
-		Mat.add_mesh(visual, Mat.sphere(), ore, Vector3(cos(a) * out * stretch.x, 0.25 + up * 0.5 * stretch.y, sin(a) * out * stretch.z), Vector3.ONE * own.randf_range(0.12, 0.22))
+		var at := Vector3(cos(a) * out * stretch.x, 0.25 + up * 0.5 * stretch.y, sin(a) * out * stretch.z)
+		var size := own.randf_range(0.12, 0.22)
+		if special in ["Coal", "Flint"]:
+			Mat.add_mesh(visual, Mat.box(Vector3.ONE), ore, at, Vector3(0.82, 1.12, 0.69) * size, Vector3(a, up, a))
+		else:
+			var length := 1.7 if special != "" and (special in Realms.MINERAL or special == Realms.STARHEART) else 1.0
+			var shard := Mat.loft("ore_prism", [
+				[Vector3.DOWN * 0.55, 0.34, 0.38, Color.WHITE],
+				[Vector3.UP * 0.42, 0.43, 0.44, Color.WHITE],
+				[Vector3.UP * 0.84, 0.01, 0.01, Color.WHITE],
+			], 5, false)
+			Mat.add_mesh(visual, shard, ore, at, Vector3(1, length, 1) * size, Vector3(0, -a, up - 1.15))
+
 
 
 ## The colour this glows: its region's, or for one of the better trees
@@ -360,17 +372,45 @@ func _build_bush(rng: RandomNumberGenerator) -> void:
 			"Mushrooms", "Glowcap":
 				var out: float = 0.35 + up * 0.75
 				var tall: float = 0.1 + (i % 3) * 0.07
-				Mat.add_mesh(berries, Mat.box(Vector3(0.05, tall, 0.05)), Mat.make(Color(0.9, 0.87, 0.8), 0.8), Vector3(cos(a) * out, tall * 0.5, sin(a) * out))
-				Mat.add_mesh(berries, Mat.sphere(), red, Vector3(cos(a) * out, tall, sin(a) * out), Vector3(0.2, 0.09, 0.2))
-			"Fireroot", "Cinderbloom":
-				# Long orange spikes standing out of the leaves.
-				Mat.add_mesh(berries, Mat.box(Vector3(0.035, 0.3, 0.035)), red, Vector3(cos(a) * r * 0.85, 0.7 + up * 0.5, sin(a) * r * 0.85), Vector3.ONE, Vector3(cos(a) * 0.3, 0.0, sin(a) * 0.3))
-			"Moorflax", "Frostbloom", "Rimeberry":
-				# Flat flowers.
-				Mat.add_mesh(berries, Mat.sphere(), red, Vector3(cos(a) * r, 0.5 + up * 0.6, sin(a) * r), Vector3(0.2, 0.07, 0.2) if special == "Moorflax" else Vector3(0.24, 0.12, 0.24))
+				var stem := Vector3(cos(a) * out, 0, sin(a) * out)
+				Mat.add_mesh(berries, Mat.limb(), Mat.make(Color("eadcc2")), stem + Vector3.UP * tall * 0.5, Vector3(0.047, tall, 0.047))
+				var cap := Mat.loft("velvet_cap", [
+					[Vector3.DOWN * 0.025, 0.035, 0.035, Color.WHITE],
+					[Vector3.ZERO, 0.117, 0.117, Color.WHITE],
+					[Vector3.UP * 0.059, 0.081, 0.081, Color.WHITE],
+					[Vector3.UP * 0.086, 0.005, 0.005, Color.WHITE],
+				], 10)
+				Mat.add_mesh(berries, cap, red, stem + Vector3.UP * tall, Vector3.ONE, Vector3(up * 0.26, a, 0))
+			"Fireroot", "Cinderbloom", "Moorflax", "Frostbloom":
+				var flame := special in ["Fireroot", "Cinderbloom"]
+				var at := Vector3(cos(a) * r, 0.53 + up * 0.61, sin(a) * r)
+				Mat.add_mesh(berries, _blossom(flame), red, at, Vector3.ONE, Vector3(0, -a, up * 0.55 - 0.72))
+			"Rimeberry":
+				Mat.add_mesh(berries, _berry_bunch(), red, Vector3(cos(a) * r, 0.5 + up * 0.6, sin(a) * r), Vector3.ONE * 1.65, Vector3(0, a, 0))
 			_:
 				# A bunch of small berries on short stalks, turned each its own way.
 				Mat.add_mesh(berries, _berry_bunch(), red, Vector3(cos(a) * r, 0.45 + up * 0.58, sin(a) * r), Vector3.ONE, Vector3(0.0, a * 3.0, 0.0))
+
+
+## Build a single shared mesh per bloom. Upright spikes for the warm
+## regions and an open six-point star in the moors and peaks.
+static func _blossom(flame: bool) -> ArrayMesh:
+	var key := "field_flower_%s" % flame
+	if not Mat._cache.has(key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var petal := Mat.loft("field_petal", [
+			[Vector3.ZERO, 0.015, 0.012, Color.WHITE],
+			[Vector3(0.078, 0.024, 0), 0.043, 0.017, Color.WHITE],
+			[Vector3(0.145, 0.065, 0), 0.001, 0.002, Color.WHITE],
+		], 5, false)
+		for i in 6:
+			var turn := Basis(Vector3.UP, i * TAU / 6.0)
+			if flame:
+				turn = turn * Basis(Vector3.BACK, 0.76 + 0.24 * (i % 2))
+			st.append_from(petal, 0, Transform3D(turn, Vector3.ZERO))
+		Mat._cache[key] = st.commit()
+	return Mat._cache[key]
 
 
 ## Six berries hanging together, one mesh, so a bush draws as before.

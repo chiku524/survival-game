@@ -250,6 +250,27 @@ Every blow is decided by the server, which knows where everyone is, what they ca
   | Axe | 0.7 s | 14 | 3.5 m | Wears down a raised guard, and breaks buildings in a war |
   | Fists | 0.45 s | 10 | 3.5 m | |
 
+  **Hunting arts** apply to melee hits against wild creatures, including great beasts. Select a weapon on the wheel to use its technique even when carrying a stronger weapon. A successful technique displays its name. Percentages add to the usual chain and counter bonuses as a share of the base blow. Thrown weapons, players, pets and vault guardians use their usual rules.
+
+  | Weapon | Technique | When it works | Extra damage |
+  |---|---|---|---|
+  | Flintwake Sword | First Spark | The creature has full health | 45% |
+  | Tidecall Spear | High Tide | The creature is winding up an attack | 55% |
+  | Choir Sword | Third Bell | Third consecutive hit | 60% |
+  | Cinder Spear | Afterburn | Second consecutive hit | 35% |
+  | Fang Spear | Winter Hunger | The creature has less than 25% health left | 40% |
+  | Aurorite Sword | Northern Lights | Counter after a perfect dodge | 55% |
+
+  Make the **Flintwake Sword** (48 damage) at a workbench with Crafting 5, 3 Flint, 2 Copper Bars and 1 Hardwood. The **Tidecall Spear** (53 damage) needs Crafting 12, 3 Salt, 2 Iron Bars and 2 Redwood. Both use the normal wear and repair rules. Select an ingredient in the pack to see what it helps make.
+
+  **Campfire provisions** share the usual single meal effect. Eating another dish replaces it. Sitting at a table extends its duration.
+
+  | Dish | Ingredients | Benefit |
+  |---|---|---|
+  | Bramble Jam | 4 Berries and 1 Squash | For 4 minutes each depleted bush gives one extra seed, even on a normal seed drop |
+  | Delver Chowder | 1 Cooked Trout, 2 Mushrooms and 1 Salt | For 6 minutes the final swing on a tree or rock gives two extra pieces |
+  | Moonlace Tea | 1 Glowcap and 2 Rimeberries | For 8 minutes each third consecutive weapon strike against wildlife restores 10 stamina |
+
   **Throwing a spear:** Q throws the spear in your hand. It is much slower than an arrow and drops a metre in the first 10 m, so it is for close marks unless you throw high. It lands a quarter harder than a thrust, takes three uses out of the spear, and then lies where it fell for five minutes; walk to it and press E to take it back. Anyone else can take it too. If you also carry a bow and arrows, Q looses an arrow unless you chose the spear with the mouse wheel.
 
   **An axe against a guard:** a blocked axe blow lets twice as much through as any other, costs the one blocking three times the breath, and wears their shield three times as fast.
@@ -982,6 +1003,12 @@ src/       game scripts
 The world is built in code. `src/main.gd` is the menu and network setup, and `src/world.gd` builds the island and handles everything shared between players. Sounds are made in `src/sounds.gd` and background sound is run by `src/ambience.gd`. Items and recipes are in `src/items.gd`, skills and the level curve in `src/skills.gd`, building pieces in `src/structure.gd`, settings in `src/settings.gd`, civilizations in `src/civs.gd`, fighting in `src/combat.gd`, and animals in `src/creature.gd`. The look shared by every menu is in `src/ui.gd`. The pictures of things carried are drawn from shapes in `src/item_icon.gd`, and `src/item_slot.gd` is one square of them.
 
 The numbers that set how the game plays (how fast hunger falls, how hard a wolf bites, what war costs) are gathered in `src/balance.gd`. The self-tests are in `src/world_tests.gd`, which is only loaded when a test is asked for. The stand-in players are `src/stand_in.gd`, and `src/crowd.gd` makes a crowd of them. `src/terrain.gd` is the shape of the land and makes its ground a piece at a time; `src/field.gd` says what grows on each piece. `src/saving.gd` keeps the world on disk and `src/accounts.gd` is names and passwords, `src/admin.gd` is what whoever runs a world can type, and the log, and `src/listing.gd` keeps the list of worlds.
+
+## Armory preview and catalog
+
+From the project root on Windows, run `godot --path . --rendering-driver d3d12 -s tools/armory.gd -- armory.png catalog.json` with your Godot executable. This checks the inventory icons, meal descriptions and recipe references, then renders the six hunting weapons with a selection of resources. Omit the second output path to skip the JSON export. The catalog includes costs, alternative recipes, uses, stats and durability.
+
+The added items use multiplayer protocol 42. Test with a matching client and host. The skills, gather and beasts tests cover smithing costs, harvesting bonuses and hunting arts.
 
 ## Command-line options
 

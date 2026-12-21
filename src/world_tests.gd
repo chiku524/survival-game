@@ -3791,6 +3791,29 @@ func _test_beasts() -> void:
 	var changed: bool = combat.chain_hit(1, 2, "Copper Sword") == 1
 	combat.chains[1]["until"] = -1
 	var timeout: bool = combat.chain_hit(1, 2, "Copper Sword") == 1
+	var arts := 0
+	for weapon in Balance.ARTS:
+		var hit_number := 1
+		if weapon == "Choir Sword":
+			hit_number = 3
+		elif weapon == "Cinder Spear":
+			hit_number = 2
+		var fraction := 1.0 if weapon == "Flintwake Sword" else 0.24
+		var active := CombatScript.active_art(weapon, hit_number, weapon == "Aurorite Sword", weapon == "Tidecall Spear", fraction)
+		if active and not CombatScript.active_art(weapon, 1, false, false, 0.25) and hud.describe(weapon).contains(Balance.ARTS[weapon][0]):
+			arts += 1
+	request("test_set", {"Choir Sword": 1, "Moonlace Tea": 1})
+	request("eat", "Moonlace Tea")
+	hunter["stamina"] = 70.0
+	hunter["next_swing"] = 0
+	combat.chain_hit(1, foe.index, "Choir Sword")
+	combat.chain_hit(1, foe.index, "Choir Sword")
+	var before_bell: float = foe.health
+	var expected: float = 88.0 * (1.0 + Skills.level_of(hunter["skills"], "Combat") / 100.0) * (Balance.FINISHER + 0.6)
+	request_attack(foe.index)
+	var bell := is_equal_approx(before_bell - foe.health, expected)
+	var refund := is_equal_approx(hunter["stamina"], 80.0 - Items.swing_stamina(Items.ITEMS["Choir Sword"]))
+	print("TEST arts: count=%d bell=%s refund=%s" % [arts, bell, refund])
 	var trail_found := false
 	for track in tracks:
 		if track.get("emberhide", false):
@@ -4714,6 +4737,15 @@ func _test_skills() -> void:
 	var before: int = player.count("Hardwood")
 	await _test_swing(tree, 1)
 	print("TEST copper axe: owned=%d hardwood_per_swing=%d damage=%.0f" % [player.count("Copper Axe"), player.count("Hardwood") - before, player.attack_damage()])
+	player.global_position = here + Vector3.UP
+	player.velocity = Vector3.ZERO
+	await get_tree().create_timer(0.4).timeout
+	request("test_set", {"Flint": 3, "Copper Bar": 2, "Hardwood": 1, "Salt": 3, "Redwood": 2, "Iron Bar": 2})
+	request("test_xp", {"Crafting": Skills.xp_for(40)})
+	request("craft", _recipe("Flintwake Sword"))
+	request("craft", _recipe("Tidecall Spear"))
+	var paid: bool = player.count("Flint") == 0 and player.count("Salt") == 0
+	print("TEST forge: flint=%d tide=%d paid=%s" % [player.count("Flintwake Sword"), player.count("Tidecall Spear"), paid])
 	player.global_position = here + Vector3(0.0, 1.0, -3.5)
 	player.look_at_point(here + Vector3(1.0, 0.8, 1.2))
 	await get_tree().create_timer(0.4).timeout
@@ -5900,6 +5932,26 @@ func _test_gather(shot_path: String) -> void:
 		hud.toggle_menu()
 		await get_tree().create_timer(0.6).timeout
 		get_viewport().get_texture().get_image().save_png(shot_path)
+	request("test_set", {"Berries": 4, "Squash": 1, "Cooked Trout": 1, "Mushrooms": 2, "Salt": 1, "Glowcap": 1, "Rimeberry": 2})
+	for dish in ["Bramble Jam", "Delver Chowder", "Moonlace Tea"]:
+		request("craft", _recipe(dish))
+	var prepared: bool = player.count("Moonlace Tea") == 1 and player.count("Cooked Trout") == 0
+	request("eat", "Bramble Jam")
+	var bush: Dictionary = first["Mushrooms"]
+	# A bush has one pick. On a normal seed drop the jam adds a second.
+	_set_stock(bush["id"], 1)
+	_char(1)["foraged"] = Balance.SEED_EVERY - 1
+	await _test_swing(bush, 1)
+	var seed_bonus: bool = player.count("Seeds") == 2
+	request("eat", "Delver Chowder")
+	var vein: Dictionary = first["Flint"]
+	_set_stock(vein["id"], 2)
+	await _test_swing(vein, 1)
+	var plain: int = player.count("Flint")
+	var early: bool = plain == ResourceScript.AMOUNT[ResourceScript.Kind.ROCK]
+	await _test_swing(vein, 1)
+	var rich: bool = player.count("Flint") == plain * 2 + Balance.LAST_CUT
+	print("TEST provisions: brewed=%s early=%s seed=%s ore=%s" % [prepared, early, seed_bonus, rich])
 	get_tree().quit()
 
 

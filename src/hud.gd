@@ -1581,6 +1581,11 @@ func describe(item: String) -> String:
 		if recipe["item"] == item:
 			lines.append(recipe["info"])
 			break
+	if Balance.ARTS.has(item) and Items.recipe_of(item).is_empty():
+		lines.append(Items.art_words(item))
+	var uses := Items.uses(item)
+	if uses != "":
+		lines.append(uses)
 	var on_key: int = Settings.quick.find(item)
 	if on_key >= 0:
 		lines.append("On key %d." % (on_key + 1))

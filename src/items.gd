@@ -22,9 +22,19 @@ const FISH := ["", "Raw Fish", "Raw Trout", "Raw Pike", "Raw Sturgeon", "Raw Dee
 ##   block          what a blow caught on a raised guard is multiplied by, again
 ##   skinning       hides more from every body skinned
 ##   weight         how heavy one is, where `weight_of` cannot work it out
-##   meal           a dish: how it helps for a while ("warm" or "stamina")
+##   meal           a dish and its temporary effect
 ##   meal_seconds   and for how long
+const ART_TRIGGER := {
+	"full": "against an unhurt target", "wind": "during its windup",
+	"third": "on the third chain hit", "second": "on the second chain hit",
+	"low": "below a quarter of its health", "counter": "on a perfect dodge counter",
+}
 const ITEMS := {
+	"Flintwake Sword": {"tier": 2, "tool": "sword", "damage": Balance.FLINTWAKE_DAMAGE, "reach": 3.5},
+	"Tidecall Spear": {"tier": 3, "tool": "spear", "damage": Balance.TIDECALL_DAMAGE, "reach": Balance.SPEAR_REACH},
+	"Bramble Jam": {"tier": 1, "food": 24.0, "weight": 0.3, "meal": "bramble", "meal_seconds": 240.0},
+	"Delver Chowder": {"tier": 2, "food": 52.0, "water": 18.0, "weight": 0.8, "meal": "delver", "meal_seconds": 360.0},
+	"Moonlace Tea": {"tier": 5, "food": 12.0, "water": 45.0, "weight": 0.4, "meal": "moonlace", "meal_seconds": 480.0},
 	"Wood": {"tier": 1}, "Hardwood": {"tier": 2}, "Redwood": {"tier": 3}, "Ironwood": {"tier": 4}, "Elderwood": {"tier": 5},
 	"Stone": {"tier": 1, "weight": 1.5}, "Copper Ore": {"tier": 2}, "Iron Ore": {"tier": 3}, "Cobalt Ore": {"tier": 4}, "Star Ore": {"tier": 5},
 	"Copper Bar": {"tier": 2}, "Iron Bar": {"tier": 3}, "Cobalt Bar": {"tier": 4}, "Star Bar": {"tier": 5},
@@ -192,13 +202,13 @@ static func _recipes() -> Array:
 	list.append({"item": "Stew", "cost": {"Cooked Meat": 1, "Berries": 3}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 10.0, "info": "Cooked at a campfire. Filling, quenches thirst, and for five minutes the cold bites half as hard"})
 	list.append({"item": "Fish Broth", "cost": {"Cooked Fish": 1, "Berries": 2}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 10.0, "info": "Cooked at a campfire. Quenches thirst, and the cold bites half as hard for a while, though not as long as after stew"})
 	list.append({"item": "Baked Squash", "cost": {"Squash": 1, "Berries": 2}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 10.0, "info": "Cooked at a campfire. For five minutes your breath comes back half as fast again and a sprint costs less"})
-	list.append({"item": "Hearty Roast", "cost": {"Cooked Meat": 2, "Squash": 1}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 16.0, "info": "Cooked at a campfire. For five minutes you can carry 25 more"})
+	list.append({"item": "Hearty Roast", "cost": {"Cooked Meat": 2, "Squash": 1}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 16.0, "info": "Cooked at a campfire. For five minutes your breath returns faster and sprinting costs less"})
 	list.append({"item": "Dried Fish", "cost": {"Raw Fish": 1}, "once": false, "tier": 1, "station": "rack", "skill": "Cooking", "xp": 6.0, "info": "Dried on a tanning rack. Light food for a journey"})
 	list.append({"item": "Dried Meat", "cost": {"Raw Meat": 1}, "once": false, "tier": 1, "station": "rack", "skill": "Cooking", "xp": 6.0, "info": "Dried on a tanning rack. Light food for a journey"})
 	list.append({"item": "Salted Meat", "cost": {"Raw Meat": 1, "Salt": 1}, "once": false, "makes": 2, "tier": 1, "station": "", "skill": "Cooking", "xp": 8.0, "info": "Makes two. Light, and more filling than cooked meat. Salt lies only in the Red Hills"})
 	list.append({"item": "Mushroom Soup", "cost": {"Mushrooms": 3, "Berries": 1}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 12.0, "info": "Cooked at a campfire. For eight minutes your breath comes back faster. Mushrooms grow only in the Deepwood"})
 	list.append({"item": "Fireroot Stew", "cost": {"Cooked Meat": 1, "Fireroot": 2}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 14.0, "info": "Cooked at a campfire. For ten minutes the cold bites half as hard. Fireroot grows only in the Red Hills"})
-	list.append({"item": "Bloom Tea", "cost": {"Frostbloom": 2, "Berries": 2}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 16.0, "info": "Brewed at a campfire. For ten minutes you can carry 25 more. Frostbloom grows only in the Starfall Peaks"})
+	list.append({"item": "Bloom Tea", "cost": {"Frostbloom": 2, "Berries": 2}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 16.0, "info": "Brewed at a campfire. For ten minutes your breath returns faster and sprinting costs less. Frostbloom grows only in the Starfall Peaks"})
 	list.append({"item": "Poultice", "cost": {"Moorflax": 2, "Berries": 2}, "once": false, "tier": 1, "station": "", "info": "Press H to heal. Mends 100, more than a salve. Moorflax grows only on the Ironmoor"})
 	list.append({"item": "Raft", "cost": {"Wood": 24, "Fiber": 12}, "once": true, "tier": 1, "station": "workbench", "info": "Carry it into deep water and you ride it: faster than a run with any load, dry, and fish bite sooner. Heavy on land"})
 	list.append({"item": "Tusk Knife", "cost": {"Great Tusk": 1, "Hardwood": 2, "Leather": 1}, "once": true, "tier": 2, "station": "", "info": "Three more hides from every body you skin. Made from the tusk of Old Tusk"})
@@ -210,7 +220,33 @@ static func _recipes() -> Array:
 	list.append({"item": "Starfuel", "cost": {"Emberglass": 1, "Cinderbloom": 2}, "once": false, "makes": 3, "tier": 4, "station": "furnace", "info": "Makes three, from what is found on the Ember Moon, so a skiff can be fuelled away from home"})
 	list.append({"item": "Starfuel", "cost": {"Starheart": 1, "Coal": 1}, "once": false, "makes": 5, "tier": 5, "station": "furnace", "info": "Makes five, from a heart of a fallen star. Starheart is found only on Rare, Epic and Legendary mini planets"})
 	list.append({"item": "Aurorite Sword", "cost": {"Aurorite": 6, "Star Bar": 2, "Leather": 1}, "once": true, "tier": 5, "station": "workbench", "info": "Hits for 124, harder than any blade of the island. Aurorite is found only on the Rime Moon"})
+	# Keep old recipe positions stable for saved shortcuts and test fixtures.
+	list.append({"item": "Flintwake Sword", "cost": {"Flint": 3, "Copper Bar": 2, "Hardwood": 1}, "once": true, "tier": 2, "station": "workbench", "info": "A chipped edge for the first strike."})
+	list.append({"item": "Tidecall Spear", "cost": {"Salt": 3, "Iron Bar": 2, "Redwood": 2}, "once": true, "tier": 3, "station": "workbench", "info": "Q throws it. Time your thrust as a beast draws back."})
+	list.append({"item": "Bramble Jam", "cost": {"Berries": 4, "Squash": 1}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 10.0, "info": "For four minutes the last pick of each bush gives an extra seed."})
+	list.append({"item": "Delver Chowder", "cost": {"Cooked Trout": 1, "Mushrooms": 2, "Salt": 1}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 14.0, "info": "For six minutes the last swing on a tree or rock yields two extra pieces."})
+	list.append({"item": "Moonlace Tea", "cost": {"Glowcap": 1, "Rimeberry": 2}, "once": false, "tier": 1, "station": "campfire", "skill": "Cooking", "xp": 16.0, "info": "For eight minutes melee finishers against wildlife restore ten stamina."})
+	for recipe in list:
+		if Balance.ARTS.has(recipe["item"]):
+			recipe["info"] += " " + art_words(recipe["item"])
 	return list
+
+
+static func art_words(item: String) -> String:
+	var art: Array = Balance.ARTS[item]
+	return "%s grants +%d%% base melee damage %s (wildlife)." % [art[0], roundi(art[2] * 100.0), ART_TRIGGER[art[1]]]
+
+
+## Show uses even for raw materials with no recipe of their own.
+static func uses(item: String) -> String:
+	var products := PackedStringArray()
+	for recipe in RECIPES:
+		if recipe["cost"].has(item) or (recipe.has("boost") and recipe["boost"][0] == item):
+			if not products.has(recipe["item"]):
+				products.append(recipe["item"])
+	if products.size() > 3:
+		return "Used for %s and %d more." % [", ".join(products.slice(0, 3)), products.size() - 3]
+	return "" if products.is_empty() else "Used for %s." % ", ".join(products)
 
 
 static func cost_text(cost: Dictionary) -> String:
@@ -323,9 +359,15 @@ static func best_food(inventory: Dictionary) -> String:
 	return best
 
 
-## What a dish does, in a few words: "warm" or "stamina".
+## What a dish does, in a few words.
 static func meal_words(kind: String) -> String:
 	match kind:
+		"bramble":
+			return "last bush pick gives +1 seed"
+		"delver":
+			return "last tree or rock hit gives +%d" % Balance.LAST_CUT
+		"moonlace":
+			return "wild finishers restore %d stamina" % Balance.MOONLACE_STAMINA
 		"warm":
 			return "the cold bites half as hard"
 		"stamina":
