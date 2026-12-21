@@ -40,6 +40,8 @@ var reticle: Control
 var hit_time := 0.0
 var hit_count := 0
 var cooling := false
+var threats := {}
+const MOONFALL_RANGE := 100.0
 var meal_label: Label
 var prompt_label: Label
 var message_label: Label
@@ -178,6 +180,7 @@ func _ready() -> void:
 			crosshair.draw_line(mid + ray * 4, mid + ray * 10, Color(Ui.INK, 0.8), 4, true)
 			crosshair.draw_line(mid + ray * 4, mid + ray * 10, Color.WHITE, 1.7, true)
 		crosshair.draw_circle(mid, 1.65, Ui.ACCENT)
+		_draw_threats(mid)
 		if player.dodge_cooldown > 0:
 			var fraction: float = player.dodge_cooldown * 1000.0 / Balance.DODGE_RECOVERY_MS
 			crosshair.draw_arc(mid, 19, -PI / 2, -PI / 2 + TAU * fraction, 36, Ui.GOOD, 2.5, true)
@@ -252,6 +255,47 @@ func _ready() -> void:
 			toggle_menu())
 
 
+# Triggered by the same animation locally and on remote clients.
+func warn_strike(animal) -> void:
+	threats[animal] = animal.windup()
+
+
+func _update_threats(delta: float) -> void:
+	if threats.is_empty():
+		return
+	for animal in threats.keys():
+		if not is_instance_valid(animal) or animal.gait != animal.Gait.REAR or animal.is_tame():
+			threats.erase(animal)
+			continue
+		threats[animal] -= delta
+		# Bound stale warnings if a movement update was lost.
+		if threats[animal] < -0.15:
+			threats.erase(animal)
+	reticle.queue_redraw()
+
+
+func _draw_threats(mid: Vector2) -> void:
+	if menu_open or player.health <= 0:
+		return
+	for animal in threats:
+		if not is_instance_valid(animal):
+			continue
+		var offset: Vector3 = animal.global_position - player.global_position
+		var sweep: float = Balance.GREAT_SWEEP if animal.kind in animal.GREAT else Balance.CREATURE_STRIKE_SLACK
+		if offset.length() > animal.reach() + sweep + 1.0:
+			continue
+		var angle: float = Vector2(offset.x, offset.z).angle() + player.rotation.y
+		var left := maxf(threats[animal], 0.0)
+		var radius: float = 35.0 + 19.0 * left / animal.windup()
+		var tint := Color("ff6351") if left * 1000 <= Balance.DODGE_MS else Ui.ACCENT
+		reticle.draw_arc(mid, radius, angle - 0.4, angle + 0.4, 20, Ui.INK, 7, true)
+		reticle.draw_arc(mid, radius, angle - 0.4, angle + 0.4, 20, tint, 4, true)
+		var ray := Vector2.RIGHT.rotated(angle)
+		var tip_at := mid + ray * (radius + 10)
+		for side in [-1, 1]:
+			reticle.draw_line(tip_at, tip_at - ray * 6 + ray.orthogonal() * side * 5, tint, 2.5, true)
+
+
 func confirm_hit(count: int) -> void:
 	hit_count = count
 	hit_time = 0.42
@@ -288,26 +332,45 @@ func _build_guide(root: Control) -> void:
 func _update_guide() -> void:
 	var view = civ.map_view
 	var at: Vector3 = player.global_position
-	guide.visible = not menu_open and view.destination_name != "" and player.terrain.realm_at(at.x, at.z) == 0
-	if not guide.visible:
+	if menu_open:
+		guide.hide()
 		return
 	var here := Vector2(at.x, at.z)
-	var metres := here.distance_to(view.destination)
-	if metres <= 6.0:
+	var automatic: bool = view.destination_name.is_empty()
+	var point: Vector2 = view.destination
+	var title: String = view.destination_name
+	if automatic:
+		var site = player.world.moonfall_site()
+		if site == null or player.world.moonfall_claimed >= player.world.day or at.distance_squared_to(site.position) > MOONFALL_RANGE * MOONFALL_RANGE:
+			guide.hide()
+			return
+		var chest: Vector3 = site.cache.global_position
+		point = Vector2(chest.x, chest.z)
+		title = "Moonfall"
+		if here.distance_to(point) <= 10.0:
+			title = "Claim the shard" if site.searched else "Search the strongbox"
+	guide.visible = player.terrain.realm_at(at.x, at.z) == 0
+	if not guide.visible:
+		return
+	var metres := here.distance_to(point)
+	if not automatic and metres <= 6.0:
 		player.show_message("Reached %s" % view.destination_name)
 		view.destination_name = ""
 		guide.hide()
 		return
-	var target := Vector3(view.destination.x, at.y, view.destination.y)
-	guide_name.text = view.destination_name
+	var target := Vector3(point.x, at.y, point.y)
+	guide_name.text = title
 	guide_range.text = "%d m  ·  %s" % [roundi(metres), player.world.compass(at, target)]
-	var next: Vector2 = view.bearing(here, player.rotation.y)
+	var next: Vector2 = (point - here).normalized().rotated(player.rotation.y)
+	if next.is_zero_approx():
+		next = Vector2.UP
 	if not next.is_equal_approx(direction):
 		direction = next
 		needle.queue_redraw()
 
 
 func _process(delta: float) -> void:
+	_update_threats(delta)
 	if hit_time > 0.0 or player.dodge_cooldown > 0.0 or cooling:
 		hit_time = maxf(0.0, hit_time - delta)
 		cooling = player.dodge_cooldown > 0.0

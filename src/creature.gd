@@ -1017,6 +1017,8 @@ func _pop() -> void:
 
 ## Draw back before a strike, for anyone watching to read.
 func _rear() -> void:
+	if world != null and world.hud != null and not is_tame():
+		world.hud.warn_strike(self)
 	var t := create_tween()
 	t.tween_property(model, "position:z", 0.3, windup() * 0.8)
 

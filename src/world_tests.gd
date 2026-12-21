@@ -3648,7 +3648,11 @@ func _test_beasts() -> void:
 	_test_go(tusk.global_position + Vector3(3.0, 0.0, 0.0))
 	var began: float = 100.0
 	var hurt := func() -> bool: return player.health < began - 1.0
+	await _test_until(func(): return hud.threats.has(tusk) or hurt.call())
+	var warned: bool = hud.threats.has(tusk) and not hurt.call()
 	await _test_until(hurt)
+	await get_tree().process_frame
+	print("TEST strike warning: before=%s cleared=%s" % [warned, not hud.threats.has(tusk)])
 	print("TEST struck: health_change=%.0f message='%s' windup=%.1f" % [player.health - began, player.message, tusk.windup()])
 
 	_char(1)["health"] = 100.0
@@ -5528,6 +5532,12 @@ func _test_chart(shot_path: String) -> void:
 	await get_tree().create_timer(0.3).timeout
 	if shot_path != "":
 		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-moonfall.png"))
+	var sensed: bool = hud.guide.visible and hud.guide_name.text == "Search the strongbox" and view.destination_name.is_empty()
+	view.destination_name = "Camp"
+	view.destination = Vector2(player.position.x + 30.0, player.position.z)
+	hud._update_guide()
+	var preferred: bool = hud.guide_name.text == "Camp"
+	view.destination_name = ""
 	var chest: Vector3 = hollow.cache.global_position
 	_test_go(chest + toward.normalized())
 	request("moonfall", hollow.title)
@@ -5538,10 +5548,14 @@ func _test_chart(shot_path: String) -> void:
 	var gems: int = player.count("Glowcap")
 	_test_go(chest + toward * 2.0)
 	request("moonfall", hollow.title)
+	hud._update_guide()
+	var resumed: bool = hud.guide.visible and hud.guide_name.text == "Moonfall"
 	var far_denied: bool = not c.has("moonfall_day")
 	_test_go(chest + toward.normalized())
 	request("moonfall", hollow.title)
 	request("moonfall", hollow.title)
+	hud._update_guide()
+	print("TEST shard guide: sensed=%s preferred=%s resumed=%s cleared=%s" % [sensed, preferred, resumed, not hud.guide.visible])
 	var once: bool = player.count("Coins") == coins + 8 * hollow.tier and player.count("Glowcap") == gems + 1 and c.get("moonfall_day") == day and not hollow.moonfall
 	day += 1
 	_refresh_moonfall()
