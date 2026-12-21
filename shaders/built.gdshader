@@ -8,6 +8,10 @@ uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform int kind = 0;
 uniform vec3 tint : source_color = vec3(0.5);
 
+
+#define TOON_RIM 0.15
+#include "res://shaders/toon.gdshaderinc"
+
 varying vec3 lpos;
 varying vec3 lnormal;
 

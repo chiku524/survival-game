@@ -9,6 +9,10 @@ instance uniform vec3 tint : source_color = vec3(0.5, 0.49, 0.46);
 // The colour of the light in this stone's veins and in the lichen on it.
 instance uniform vec3 glow : source_color = vec3(0.2, 1.0, 0.8);
 
+
+#define TOON_RIM 0.25
+#include "res://shaders/toon.gdshaderinc"
+
 varying vec3 lpos;
 varying vec3 wnormal;
 
@@ -27,8 +31,8 @@ void fragment() {
 	float mid = wrap(lpos, 1.9);
 	float fine = wrap(lpos, 7.0);
 	float vein = 1.0 - smoothstep(0.0, 0.035, abs(mid - 0.5));
-	vec3 col = tint * mix(0.62, 1.25, big) * mix(0.8, 1.15, mid) * mix(0.9, 1.1, fine);
-	col *= mix(1.0, 0.5, vein * 0.8);
+	vec3 col = tint * mix(0.8, 1.15, big) * mix(0.92, 1.06, mid) * mix(0.97, 1.03, fine);
+	col *= mix(1.0, 0.6, vein * 0.6);
 	float top = smoothstep(0.35, 0.8, wnormal.y);
 	float lichen = top * smoothstep(0.5, 0.62, mid);
 	col = mix(col, vec3(0.3, 0.33, 0.2), lichen * 0.5);
@@ -42,7 +46,7 @@ void fragment() {
 	SPECULAR = 0.3;
 
 	// Roughen the surface: tilt the normal by the slope of the stone's grain.
-	float height = big * 0.09 + mid * 0.035 + fine * 0.008 - vein * 0.012;
+	float height = big * 0.04 + mid * 0.01 - vein * 0.006;
 	vec3 px = dFdx(VERTEX);
 	vec3 py = dFdy(VERTEX);
 	vec3 r1 = cross(py, NORMAL);

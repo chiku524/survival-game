@@ -73,6 +73,7 @@ func _run() -> void:
 	camera.fov = 40.0
 	root3d.add_child(camera)
 	camera.make_current()
+	Mat.ink_lines(camera)
 
 	var columns: int = mini(COLUMNS, ids.size())
 	var sheet := Image.create(tile.x * columns, tile.y * ceili(ids.size() / float(columns)), false, Image.FORMAT_RGB8)

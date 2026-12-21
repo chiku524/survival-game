@@ -27,6 +27,10 @@ instance uniform float shag = 0.0;
 // How strongly the coat is marked with dark rosettes, as a snowcat's is.
 instance uniform float spots = 0.0;
 
+
+#define TOON_RIM 0.5
+#include "res://shaders/toon.gdshaderinc"
+
 varying vec3 lpos;
 varying vec3 wnormal;
 
@@ -55,7 +59,7 @@ void fragment() {
 	float marks = 0.0;
 	float fine = fine_at(lpos);
 	vec3 col = pow(clamp(COLOR.rgb, 0.0, 1.0), vec3(2.2));
-	col *= mix(0.74, 1.16, patch) * mix(0.78 - 0.08 * shag, 1.14 + 0.04 * shag, hair) * mix(0.86, 1.1, fine);
+	col *= mix(0.88, 1.08, patch) * mix(0.9 - 0.08 * shag, 1.07 + 0.04 * shag, hair) * mix(0.96, 1.03, fine);
 	if (shag > 0.0) {
 		// Long hair parts into locks, dark in the partings between them.
 		float lock = texture(noise_tex, vec2(lpos.x * 5.3 + lpos.z * 4.7, lpos.y * 2.9 - lpos.z * 2.1)).r;
@@ -95,7 +99,7 @@ void fragment() {
 
 	// The coat is shadowed underneath and in the folds between body and leg.
 	float below = smoothstep(-0.85, 0.35, wnormal.y);
-	col *= mix(0.5, 1.0, below);
+	col *= mix(0.72, 1.0, below);
 
 	// Tips paler than roots, seen most where the coat is seen edge-on.
 	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
@@ -108,7 +112,7 @@ void fragment() {
 	float hz = hair_at(lpos + vec3(0.0, 0.0, step_size)) - hair;
 	float fx = fine_at(lpos + vec3(step_size * 0.4, 0.0, 0.0)) - fine;
 	NORMAL_MAP = vec3(0.5 + hx * 0.6 + fx * 0.3, 0.5 + hz * 0.6, 1.0);
-	NORMAL_MAP_DEPTH = 0.35 + 0.3 * shag;
+	NORMAL_MAP_DEPTH = 0.12 + 0.2 * shag;
 
 	if (glow > 0.0 && spots <= 0.0) {
 		float upper = smoothstep(-0.45, 0.3, wnormal.y);
@@ -135,9 +139,7 @@ void fragment() {
 	ROUGHNESS = mix(0.72, 0.95, fine);
 	SPECULAR = 0.3;
 	// Light passing through the thin fur at the edges.
-	RIM = 0.55;
-	RIM_TINT = 0.6;
-	BACKLIGHT = col * 0.25;
+		BACKLIGHT = col * 0.25;
 	AO = mix(0.6, 1.0, below);
 	AO_LIGHT_AFFECT = 0.25;
 }

@@ -78,6 +78,7 @@ func _run() -> void:
 	camera.fov = 40.0
 	root3d.add_child(camera)
 	camera.make_current()
+	Mat.ink_lines(camera)
 
 	if only.is_empty():
 		for kind in CreatureScript.NAME.size():

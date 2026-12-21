@@ -59,12 +59,13 @@ void fragment() {
 	// Foam lies in a thin broken line where the water meets the shore,
 	// laced rather than solid.
 	float lace = texture(noise_tex, uv * 1.7 - TIME * 0.05).r;
-	float foam = (1.0 - smoothstep(0.0, 0.16 + lap * 0.16, thickness)) * smoothstep(0.38, 0.62, churn + lap * 0.25) * smoothstep(0.3, 0.6, lace) * 0.65;
+	// Drawn as clean white bands, as foam is painted in an anime.
+	float foam = (1.0 - smoothstep(0.14 + lap * 0.16, 0.18 + lap * 0.16, thickness)) * smoothstep(0.42, 0.48, churn + lap * 0.25) * smoothstep(0.38, 0.44, lace) * 0.9;
 
 	// The water's own colour is lit like anything else; the bed seen through
 	// it was lit already, so it is passed on as it is.
 	float cover = clamp(t + foam, 0.0, 1.0) * smoothstep(0.0, 0.05, thickness);
-	ALBEDO = mix(body, vec3(0.82, 0.84, 0.82), foam) * cover;
+	ALBEDO = mix(body, vec3(0.95, 0.97, 1.0), foam) * cover;
 	// Seen through even a little water, the bed is dimmed and turned green-grey.
 	EMISSION = bed * mix(vec3(1.0), vec3(0.5, 0.66, 0.62), clamp(bent_thickness * 1.4, 0.0, 1.0) * smoothstep(0.0, 0.05, thickness)) * (1.0 - cover);
 	// Sea-light: the foam glows where it breaks, a band of light follows
@@ -74,6 +75,14 @@ void fragment() {
 	float sparks = smoothstep(0.74, 0.8, texture(noise_tex, uv * 2.9 + TIME * vec2(0.03, -0.02)).r) * smoothstep(0.45, 0.6, swirl);
 	vec3 sea_light = mix(vec3(0.08, 0.85, 1.0), vec3(1.0, 0.55, 0.12), fire) * (foam * 2.2 + shallows * smoothstep(0.4, 0.7, swirl) * 0.5 + sparks * calm * 0.9 * (1.0 - smoothstep(40.0, 110.0, dist)));
 	EMISSION += sea_light * glow_level(0.04);
+	// A second broken breaker follows the shore. Crossed ripples catch
+	// small flecks of daylight on the crests, fading before they alias.
+	float crest = abs(thickness - 0.48 - lap * 0.23 - churn * 0.18);
+	float breaker = (1.0 - smoothstep(0.018, 0.065, crest)) * smoothstep(0.44, 0.61, lace);
+	float flecks = smoothstep(0.67, 0.76, swirl) * smoothstep(0.58, 0.75, lace);
+	float coast = smoothstep(0.0, 0.34, thickness) * (1.0 - smoothstep(24.0, 80.0, dist));
+	EMISSION += (1.0 - night) * coast * (vec3(0.53, 0.94, 1.0) * (breaker + flecks * 2.2)
+		+ vec3(0.01, 0.27, 0.29) * shallows * (0.6 + swirl));
 	// A sea of fire: molten in slow churning swirls, brightest where it
 	// is thin over rock, with a dark crust drifting on it.
 	float crust = smoothstep(0.5, 0.66, texture(noise_tex, uv * 0.09 + TIME * vec2(0.004, 0.003)).r + swirl * 0.2);

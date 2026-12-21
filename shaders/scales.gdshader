@@ -7,6 +7,10 @@ shader_type spatial;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 ember = vec3(1.0, 0.35, 0.08);
 
+
+#define TOON_RIM 0.45
+#include "res://shaders/toon.gdshaderinc"
+
 varying vec3 lpos;
 varying vec3 wnormal;
 

@@ -7,6 +7,30 @@ const Mat := preload("res://src/materials.gd")
 var kind := ""
 
 
+# Paint the seal and writing directly on each notice in local metres.
+static func _notice_paper() -> ShaderMaterial:
+	if not Mat._cache.has("notice_paper"):
+		var shader := Shader.new()
+		shader.code = """
+shader_type spatial;
+varying vec2 p;
+void vertex() { p = VERTEX.xy; }
+void fragment() {
+	float aa = clamp(fwidth(p.y), 0.001, 0.035);
+	float seal = 1.0 - smoothstep(0.04 - aa, 0.04 + aa, length(p - vec2(0.0, 0.17)));
+	float row = clamp(round((0.05 - p.y) / 0.074), 0.0, 2.0);
+	float stroke = max(abs(p.x) - 0.145 + row * 0.023, abs(p.y - 0.05 + row * 0.074) - 0.011);
+	vec3 paper = mix(vec3(0.79, 0.71, 0.49), vec3(0.46, 0.033, 0.04), seal);
+	ALBEDO = mix(vec3(0.23, 0.09, 0.04), paper, smoothstep(-aa, aa, stroke));
+	ROUGHNESS = 0.95;
+}
+"""
+		var material := ShaderMaterial.new()
+		material.shader = shader
+		Mat._cache["notice_paper"] = material
+	return Mat._cache["notice_paper"]
+
+
 func setup(k: String) -> void:
 	kind = k
 	var wood: Material = Mat.planks()
@@ -26,7 +50,12 @@ func setup(k: String) -> void:
 			_box(Vector3(0.16, 2.5, 0.16), Vector3(x, 1.25, 0.0), Mat.timber())
 		_box(Vector3(2.0, 1.2, 0.1), Vector3(0.0, 1.55, 0.0), wood)
 		_box(Vector3(2.5, 0.1, 0.6), Vector3(0.0, 2.5, 0.0), Mat.timber(), false)
-		var paper: Material = Mat.make(Color(0.9, 0.86, 0.72), 0.95)
+		var canopy := PrismMesh.new()
+		canopy.size = Vector3(0.87, 0.34, 2.75)
+		Mat.add_mesh(self, canopy, Mat.slates(Color("217188")), Vector3(0, 2.72, 0), Vector3.ONE, Vector3(0, PI / 2, 0))
+		for x in [-1.0, 1.0]:
+			_box(Vector3(0.19, 0.11, 0.19), Vector3(x, 2.31, 0), Mat.make(Color("ffc56c"), 0.36), false)
+		var paper := _notice_paper()
 		for note in [Vector3(-0.6, 1.7, 0.0), Vector3(0.05, 1.55, 0.0), Vector3(0.62, 1.72, 0.0)]:
 			for face in [-1.0, 1.0]:
 				_box(Vector3(0.42, 0.52, 0.02), note + Vector3(0.0, 0.0, 0.06 * face), paper, false)
@@ -72,12 +101,15 @@ func setup(k: String) -> void:
 		# A stone strongroom on a plinth, with dressed corners, a pitched
 		# slate roof gable-end to the square, steps up to an iron door, and
 		# the bank's gilded sign over it.
-		var stone: Material = Mat.masonry()
+		var stone: Material = Mat.masonry(Color("d6b992"))
 		var dressed: Material = Mat.masonry(Color(0.66, 0.63, 0.58))
-		var slate: Material = Mat.slates()
+		var slate: Material = Mat.slates(Color("22628c"))
 		var iron: Material = Mat.make(Color(0.2, 0.2, 0.23), 0.4)
 		var gold: StandardMaterial3D = Mat.make(Color(0.78, 0.6, 0.26), 0.3).duplicate()
-		gold.metallic = 1.0
+		gold.metallic = 0.46
+		_box(Vector3(3.82, 0.07, 3.42), Vector3(0, 2.78, 0), gold, false)
+		_box(Vector3(0.12, 0.12, 3.82), Vector3(0, 3.91, 0), gold, false)
+		Mat.add_mesh(self, Mat.box(Vector3(0.36, 0.36, 0.11)), gold, Vector3(0, 3.12, 1.78), Vector3.ONE, Vector3(0, 0, PI / 4))
 		_box(Vector3(3.9, 0.3, 3.5), Vector3(0.0, 0.15, 0.0), dressed, false)
 		_box(Vector3(3.4, 2.6, 3.0), Vector3(0.0, 1.3, 0.0), stone)
 		# Quoins up each corner, and pilasters either side of the door.

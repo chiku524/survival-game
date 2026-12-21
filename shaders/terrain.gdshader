@@ -12,6 +12,11 @@ uniform sampler2D normal_b : hint_normal, repeat_enable, filter_linear_mipmap_an
 // Snow lies in every region from this one upward: the season moves it.
 uniform float snow_line = 5.0;
 
+
+#define TOON_RIM 0.0
+#define TOON_SPEC 0.3
+#include "res://shaders/toon.gdshaderinc"
+
 varying vec3 wpos;
 varying vec3 wnormal;
 varying float region;
@@ -32,22 +37,22 @@ void fragment() {
 
 	float n5 = texture(noise_tex, wpos.xz * 2.3 + 0.17).r;
 	// Sand: drifts of paler and darker grains, with shell grit and pebbles.
-	vec3 sand = mix(vec3(0.71, 0.64, 0.49), vec3(0.6, 0.53, 0.4), n4) * mix(0.86, 1.08, n3) * mix(0.9, 1.06, n5);
+	vec3 sand = mix(vec3(0.94, 0.84, 0.66), vec3(0.72, 0.62, 0.44), n4) * mix(0.95, 1.03, n3) * mix(0.97, 1.02, n5);
 	sand = mix(sand, vec3(0.42, 0.39, 0.34), smoothstep(0.66, 0.74, n5) * 0.45);
-	vec3 grass = mix(vec3(0.3, 0.39, 0.18), vec3(0.2, 0.29, 0.13), n2);
+	vec3 grass = mix(vec3(0.45, 0.66, 0.29), vec3(0.19, 0.53, 0.36), n2);
 	// Drier, yellower turf in broad drifts, and clover-dark patches.
-	grass = mix(grass, vec3(0.45, 0.43, 0.25), smoothstep(0.5, 0.75, n1) * 0.6);
+	grass = mix(grass, vec3(0.75, 0.78, 0.31), smoothstep(0.5, 0.75, n1) * 0.6);
 	grass = mix(grass, vec3(0.16, 0.24, 0.11), smoothstep(0.6, 0.72, n4) * 0.35);
-	grass *= mix(0.9, 1.06, n5);
+	grass *= mix(0.97, 1.02, n5);
 	// Region borders fall on whole numbers; blend a little either side.
 	float edge = (n2 - 0.5) * 0.12;
-	vec3 forest = mix(vec3(0.19, 0.27, 0.13), vec3(0.12, 0.19, 0.09), n2);
+	vec3 forest = mix(vec3(0.15, 0.43, 0.32), vec3(0.1, 0.25, 0.14), n2);
 	// Fallen needles and leaf litter on the forest floor.
 	forest = mix(forest, vec3(0.3, 0.22, 0.14), smoothstep(0.45, 0.7, n4) * 0.5);
-	vec3 rust = mix(vec3(0.5, 0.39, 0.2), vec3(0.44, 0.28, 0.15), n2);
-	vec3 moor = mix(vec3(0.31, 0.33, 0.25), vec3(0.24, 0.25, 0.21), n2);
+	vec3 rust = mix(vec3(0.69, 0.40, 0.21), vec3(0.44, 0.28, 0.15), n2);
+	vec3 moor = mix(vec3(0.42, 0.39, 0.51), vec3(0.24, 0.25, 0.21), n2);
 	// Heather in purple-brown drifts.
-	moor = mix(moor, vec3(0.3, 0.22, 0.24), smoothstep(0.55, 0.75, n1) * 0.45);
+	moor = mix(moor, vec3(0.61, 0.34, 0.52), smoothstep(0.55, 0.75, n1) * 0.45);
 	vec3 snow = vec3(0.9, 0.92, 0.95) * mix(0.92, 1.0, n2);
 	// The moons keep their own: the Rime Moon is always under snow, and the
 	// others never are.
@@ -56,15 +61,17 @@ void fragment() {
 	grass = mix(grass, forest, smoothstep(1.92, 2.08, region + edge));
 	grass = mix(grass, rust, smoothstep(2.92, 3.08, region + edge));
 	grass = mix(grass, moor, smoothstep(3.92, 4.08, region + edge));
-	grass *= mix(0.8, 1.12, n3);
+	// Broad painted sweeps crossing the smaller patches of turf.
+	float sweep = smoothstep(0.48, 0.54, n1 * 0.68 + n2 * 0.25 + n3 * 0.07);
+	grass *= mix(vec3(0.88, 0.97, 1.08), vec3(1.12, 1.04, 0.91), sweep);
 	// Bare earth shows through in patches, most of all under the trees.
-	vec3 earth = mix(vec3(0.31, 0.26, 0.18), vec3(0.22, 0.18, 0.13), n3) * mix(0.85, 1.1, n5);
+	vec3 earth = mix(vec3(0.42, 0.32, 0.2), vec3(0.36, 0.27, 0.17), n3) * mix(0.96, 1.03, n5);
 	float bare = smoothstep(0.54, 0.72, n4 * 0.6 + n2 * 0.4) * 0.6;
 	grass = mix(grass, earth, bare);
 	grass = mix(grass, snow, snowy);
 	// Rock in bands, as if laid down in layers.
 	float strata = texture(noise_tex, vec2(wpos.y * 0.35 + n2 * 0.6, n1)).r;
-	vec3 rock = mix(vec3(0.4, 0.38, 0.35), vec3(0.5, 0.46, 0.4), strata) * mix(0.7, 1.15, n2) * mix(0.85, 1.1, n3);
+	vec3 rock = mix(vec3(0.4, 0.38, 0.35), vec3(0.5, 0.46, 0.4), strata) * mix(0.85, 1.1, n2) * mix(0.96, 1.04, n3);
 
 	vec3 col = mix(sand, grass, smoothstep(0.7, 1.6, h));
 	float rocky = max(smoothstep(0.22, 0.4, slope), smoothstep(10.0, 13.0, h));
@@ -102,7 +109,7 @@ void fragment() {
 	// Small bumps: coarse on rock and earth, fine on sand, soft under snow.
 	vec2 bump = (texture(normal_a, wpos.xz * 0.19).rg - 0.5) * 2.0 + (texture(normal_b, wpos.xz * 0.83).rg - 0.5) * 1.4;
 	float rough = mix(mix(0.35, 0.55, bare), 1.1, rocky) * mix(1.0, 0.35, snowy);
-	vec3 n = normalize(wnormal + vec3(bump.x, 0.0, bump.y) * rough * 0.5);
+	vec3 n = normalize(wnormal + vec3(bump.x, 0.0, bump.y) * rough * 0.16);
 
 	// Veins of light run through the ground like roots, in each region's
 	// colour: broad wandering ones, a finer web between them, and specks
