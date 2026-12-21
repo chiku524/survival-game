@@ -50,6 +50,7 @@ const HOSTED_PLAYERS := 32
 const MOST_PLAYERS := 500
 var settings: Control
 var games_box: VBoxContainer
+var welcome: Label
 ## Games heard on the network: address to {name, players, max, heard}.
 var found := {}
 var listener: PacketPeerUDP
@@ -336,12 +337,21 @@ func _test_signin() -> void:
 	get_tree().quit()
 
 
-## `--shot-menu=PATH` saves pictures of the start menu and its settings.
+## `--shot-menu=PATH` saves the start, world selection and settings screens.
 func _shoot_menu(path: String) -> void:
 	found["192.168.1.20"] = {"name": "Robin", "players": 3, "max": 8, "heard": Time.get_ticks_msec() + 60000}
 	Settings.recent = ["203.0.113.7"]
 	await get_tree().create_timer(2.5).timeout
 	get_viewport().get_texture().get_image().save_png(path)
+	# Preview the list with sample rows without signing into any world.
+	sign_box.hide()
+	play_box.show()
+	welcome.text = "Choose a world"
+	signed_label.text = "Logged in as Rowan"
+	_fill_games()
+	await get_tree().create_timer(0.5).timeout
+	get_viewport().get_texture().get_image().save_png(path.replace(".png", "-worlds.png"))
+	_show_signed()
 	settings.open()
 	await get_tree().create_timer(0.5).timeout
 	get_viewport().get_texture().get_image().save_png(path.replace(".png", "-settings.png"))
@@ -770,25 +780,36 @@ func _build_menu() -> void:
 	menu.theme = Ui.theme()
 	layer.add_child(menu)
 
-	# Dark at the edges and a little lighter behind the card.
-	var glow := Gradient.new()
-	glow.set_color(0, Color(0.12, 0.2, 0.19))
-	glow.set_color(1, Ui.INK)
-	var picture := GradientTexture2D.new()
-	picture.gradient = glow
-	picture.fill = GradientTexture2D.FILL_RADIAL
-	picture.fill_from = Vector2(0.5, 0.45)
-	picture.fill_to = Vector2(1.05, 0.45)
-	picture.width = 256
-	picture.height = 256
-	var back := TextureRect.new()
-	back.texture = picture
-	back.stretch_mode = TextureRect.STRETCH_SCALE
-	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	menu.add_child(back)
-
+	var coast := preload("res://src/title_coast.gd").new()
+	menu.add_child(coast)
+	var logo := VBoxContainer.new()
+	logo.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	logo.anchor_right = 0.62
+	logo.anchor_top = 0.088
+	logo.anchor_bottom = 0.088
+	logo.add_theme_constant_override("separation", 0)
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu.add_child(logo)
+	var display := SystemFont.new()
+	display.font_names = PackedStringArray(["Georgia", "Palatino Linotype", "DejaVu Serif", "Times New Roman"])
+	var wordmark := Label.new()
+	wordmark.text = "Hollowmere"
+	wordmark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	wordmark.add_theme_font_override("font", display)
+	wordmark.add_theme_font_size_override("font_size", 102)
+	wordmark.add_theme_color_override("font_color", Color("fff4dc"))
+	wordmark.add_theme_color_override("font_shadow_color", Color("0b18378a"))
+	wordmark.add_theme_constant_override("shadow_offset_y", 5)
+	logo.add_child(wordmark)
+	var line := Label.new()
+	line.text = "   E M B E R S    &    M O O N S   "
+	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	line.add_theme_font_size_override("font_size", 23)
+	line.add_theme_color_override("font_color", Ui.ACCENT)
+	logo.add_child(line)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.anchor_left = 0.56
 	menu.add_child(center)
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", Ui.panel_style(34.0))
@@ -800,21 +821,12 @@ func _build_menu() -> void:
 	card.add_child(box)
 
 	var title := Label.new()
-	title.text = "Hollowmere"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 44)
-	title.add_theme_color_override("font_color", Color.WHITE)
+	welcome = title
+	title.text = "Welcome to Hollowmere"
+	title.add_theme_font_override("font", display)
+	title.add_theme_font_size_override("font_size", 32)
+	title.add_theme_color_override("font_color", Color("fff4dc"))
 	box.add_child(title)
-	var subtitle := Label.new()
-	subtitle.text = "Embers & Moons"
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 20)
-	subtitle.add_theme_color_override("font_color", Color(1.0, 0.78, 0.52))
-	box.add_child(subtitle)
-	var blurb := Ui.hint(box, "Gather, explore, and survive. Alone or with friends.")
-	blurb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	blurb.add_theme_font_size_override("font_size", 15)
-	box.add_child(_spacer(4.0))
 	box.add_child(Ui.rule())
 	box.add_child(_spacer(2.0))
 
@@ -866,7 +878,15 @@ func _build_menu() -> void:
 	row.add_child(join)
 	games_box = VBoxContainer.new()
 	games_box.add_theme_constant_override("separation", 6)
-	box.add_child(games_box)
+	var worlds := ScrollContainer.new()
+	worlds.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	worlds.follow_focus = true
+	worlds.custom_minimum_size.y = 62.0
+	box.add_child(worlds)
+	games_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	worlds.add_child(games_box)
+	games_box.minimum_size_changed.connect(func():
+		worlds.custom_minimum_size.y = clampf(games_box.get_combined_minimum_size().y, 62.0, 188.0))
 
 	box = card_box
 	status = Label.new()
@@ -989,6 +1009,7 @@ func _show_signed() -> void:
 	if play_box == null:
 		return
 	play_box.visible = account_mode != ""
+	welcome.text = "Choose a world" if play_box.visible else "Welcome to Hollowmere"
 	if account_mode == "create":
 		signed_label.text = "New account: %s. It is made in the world you play now." % name_edit.text
 	else:

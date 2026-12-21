@@ -116,6 +116,7 @@ func setup(title: String, ground) -> void:
 		names[i] = names[j]
 		names[j] = held
 	var door: Vector3 = Vector3(-1.0, 0.0, 1.0) * (HOUSE_OUT - 3.4) * 0.7071
+	_batch_fittings()
 	_person(names[0], "at the exchange", Vector3(-7.3, 0.0, 0.2), PI, [
 		"Bring what you have to the stall. I keep five parts in a hundred of what a sale fetches.",
 		"The price is what the last one paid. Sell what nobody else is selling.",
@@ -148,6 +149,26 @@ func setup(title: String, ground) -> void:
 		"I go to every town, but I take nobody to one they have not walked to first.",
 		"The fare goes by the road: ten coins for every hundred paces.",
 		"What you carry rides with you."])
+
+
+## Group identical fittings within this town only. Leave service bodies,
+## labels, lights and animated villagers in their original scene hierarchy.
+func _batch_fittings() -> void:
+	var groups := {}
+	for child in get_children():
+		if child is MeshInstance3D and child.mesh is BoxMesh and child.get_child_count() == 0:
+			var key := [child.mesh, child.material_override]
+			if not groups.has(key):
+				groups[key] = []
+			groups[key].append(child)
+	for key in groups:
+		if groups[key].size() < 3:
+			continue
+		var transforms := []
+		for part in groups[key]:
+			transforms.append(part.transform)
+			part.free()
+		_many(key[0], key[1], transforms)
 
 
 ## One of the things to use here, by its kind.
@@ -225,6 +246,7 @@ func _build_wall() -> void:
 	tip.height = 0.45
 	tip.radial_segments = 9
 	tip.rings = 1
+	var roofs := []
 	var logs: Array = []
 	var tips: Array = []
 	var gap: float = GATE / RADIUS
@@ -261,6 +283,10 @@ func _build_wall() -> void:
 			_lantern(hang, lamp)
 		var over: Vector3 = Vector3(cos(gate), 0.0, sin(gate)) * RADIUS * cos(gap)
 		Mat.add_mesh(self, Mat.box(Vector3(GATE * 2.0 + 0.9, 0.35, 0.35)), wood, Vector3(over.x, high + 4.3, over.z), Vector3.ONE, Vector3(0.0, PI * 0.5 - gate, 0.0))
+		var gateway := Transform3D(Basis(Vector3.UP, PI * 0.5 - gate), Vector3(over.x, high + 4.47, over.z))
+		roofs.append(gateway)
+	var gallery := _gate_roof()
+	_many(gallery, Mat._cache["gate_finish"], roofs)
 	# Each log leans a hair from upright and is a little thicker or thinner,
 	# from a generator of its own so the rest of the town is laid out as before.
 	var lean_rng := RandomNumberGenerator.new()
@@ -275,6 +301,107 @@ func _build_wall() -> void:
 		tips[i] = Transform3D(tilt.scaled(Vector3(girth, 1.0, girth)), log_xf.origin + tilt * (tip_xf.origin - log_xf.origin))
 	_many(stake, Mat.bark(), logs)
 	_many(tip, Mat.timber(Color(0.58, 0.48, 0.36)), tips)
+
+
+# A tiled gallery and two copper-tipped lantern towers. Each course is
+# a ring in the same mesh, instanced across all four gates. The bottom
+# of the gallery rests on the old beam and leaves the passage clear.
+static func _gate_roof() -> ArrayMesh:
+	if Mat._cache.has("gate_gallery"):
+		return Mat._cache["gate_gallery"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var gold := Color("efaf55")
+	var blue := Color("254668")
+	var tile := Color("228195")
+	var cream := Color("ffdf9b")
+	var build := func(x: float, sides: int, layers: Array) -> void:
+		for j in range(1, layers.size()):
+			var lo: Array = layers[j - 1]
+			var hi: Array = layers[j]
+			for i in sides:
+				var a := TAU * (i + 0.5) / sides
+				var b := a + TAU / sides
+				var left := Vector3(cos(a), 0, sin(a))
+				var right := Vector3(cos(b), 0, sin(b))
+				var bottom := Vector3(x, lo[0], 0)
+				var top := Vector3(x, hi[0], 0)
+				var scale_lo := Vector3(lo[1], 0, lo[2])
+				var scale_hi := Vector3(hi[1], 0, hi[2])
+				var p := bottom + scale_lo * left
+				var q := bottom + scale_lo * right
+				var r := top + scale_hi * left
+				var s := top + scale_hi * right
+				# The UV marks only the glass, so the lanterns glow after dusk.
+				var glass: bool = hi[3] == cream
+				st.set_color(hi[3])
+				st.set_uv(Vector2(1 if glass else 0, 0))
+				for vertex in [p, q, r, q, s, r]:
+					st.add_vertex(vertex)
+				if glass:
+					st.set_color(blue)
+					st.set_uv(Vector2.ZERO)
+					var jamb := p + left * 0.018
+					var crown := r + left * 0.018
+					var width := Vector3(-left.z, 0, left.x) * 0.04
+					for vertex in [jamb - width, jamb + width, crown - width, jamb + width, crown + width, crown - width]:
+						st.add_vertex(vertex)
+	build.call(0.0, 4, [
+		[0, 5.72, 1.43], [0.09, 5.72, 1.43, gold], [0.18, 5.67, 1.38, blue],
+		[0.48, 5.25, 0.73, tile], [0.83, 5.12, 0.16, blue], [0.9, 5.12, 0.14, gold],
+		[0.91, 5.12, 0.005, gold]
+	])
+	for side in [-1, 1]:
+		build.call(side * 3.47, 8, [
+			[-0.22, 0.51, 0.51], [0.17, 0.68, 0.68, blue], [0.25, 0.71, 0.71, gold],
+			[0.78, 0.58, 0.58, blue], [0.94, 0.64, 0.64, gold],
+			[1.52, 0.56, 0.56, cream], [1.61, 0.59, 0.59, blue],
+			[1.68, 0.93, 0.93, gold], [1.78, 0.95, 0.95, blue],
+			[2.15, 0.52, 0.52, tile], [2.6, 0.26, 0.26, blue],
+			[2.66, 0.24, 0.24, gold], [3.1, 0.08, 0.08, tile],
+			[3.26, 0.13, 0.13, gold], [3.58, 0.008, 0.008, gold]
+		])
+	# A gold-edged arch on each face, plus a pendant at the keystone.
+	# These share the gallery draw call and leave the road clear.
+	var strip := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, tint: Color) -> void:
+		st.set_color(tint)
+		st.set_uv(Vector2(0.55 if tint == cream else 0.0, 0))
+		for point in [a, b, c, b, d, c]:
+			st.add_vertex(point)
+	for face in [-1.0, 1.0]:
+		for i in 32:
+			var a := PI * i / 32.0
+			var b := PI * (i + 1) / 32.0
+			var p := Vector3(3.48 * cos(a), -2.24 + 1.92 * sin(a), 0.26 * face)
+			var q := Vector3(3.48 * cos(b), -2.24 + 1.92 * sin(b), 0.26 * face)
+			strip.call(p, q, Vector3(p.x, 0, p.z), Vector3(q.x, 0, q.z), blue)
+			var lip := Vector3(0, -0.065, 0)
+			strip.call(p, q, p + lip, q + lip, gold)
+			strip.call(p, q, p - Vector3(0, 0, p.z), q - Vector3(0, 0, q.z), tile)
+		for layer in 3:
+			var mid := Vector3(0, -0.22, (0.34 + layer * 0.015) * face)
+			var span: Vector3 = Vector3.RIGHT * [0.55, 0.46, 0.19][layer]
+			var tip: Vector3 = Vector3.UP * [0.65, 0.54, 0.36][layer]
+			strip.call(mid + tip, mid + span, mid - span, mid - tip, [gold, blue, cream][layer])
+	st.generate_normals()
+	st.index()
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode cull_disabled;
+#include "res://shaders/myth.gdshaderinc"
+#include "res://shaders/toon.gdshaderinc"
+void fragment() {
+	ALBEDO = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
+	ROUGHNESS = 0.76;
+	EMISSION = vec3(1.0, 0.49, 0.115) * night * UV.x * 2.1;
+}
+"""
+	var finish := ShaderMaterial.new()
+	finish.shader = shader
+	Mat._cache["gate_finish"] = finish
+	Mat._cache["gate_gallery"] = st.commit()
+	return Mat._cache["gate_gallery"]
 
 
 ## Flagstones over the square and along the four roads. They are drawn as
@@ -504,8 +631,7 @@ func _build_stall(at: Vector3, awning: Color, wares: Color) -> void:
 	for x in [-1.25, 1.25]:
 		for z in [-0.6, 0.6]:
 			Mat.add_mesh(self, Mat.box(Vector3(0.12, 2.5, 0.12)), Mat.timber(), foot + Vector3(x, 1.25, z))
-	Mat.add_mesh(self, Mat.box(Vector3(3.0, 0.08, 1.7)), Mat.make(awning, 0.9), foot + Vector3(0.0, 2.55, 0.0))
-	Mat.add_mesh(self, Mat.box(Vector3(0.6, 0.08, 1.72)), Mat.make(Color(0.92, 0.9, 0.82), 0.9), foot + Vector3(0.0, 2.56, 0.0))
+	Mat.market_canopy(self, foot, awning)
 	for i in 5:
 		Mat.add_mesh(self, Mat.sphere(), Mat.make(wares.lerp(Color(0.5, 0.4, 0.3), rng.randf() * 0.4), 0.8), foot + Vector3(-0.9 + i * 0.45, 1.0, rng.randf_range(-0.2, 0.2)), Vector3(0.3, 0.24, 0.3))
 	# A barrel beside it.

@@ -3,22 +3,22 @@ extends RefCounted
 ## buttons, boxes, sliders, and lists their shape, and the few pieces every
 ## window is built from.
 
-const INK := Color(0.045, 0.062, 0.062)
-const PANEL := Color(0.078, 0.102, 0.1, 0.97)
-const RAISED := Color(0.15, 0.19, 0.185)
-const RAISED_HOVER := Color(0.2, 0.25, 0.24)
-const RAISED_DOWN := Color(0.1, 0.13, 0.125)
-const SUNK := Color(0.04, 0.055, 0.055, 0.85)
-const LINE := Color(0.2, 0.255, 0.245)
+const INK := Color("0a142b")
+const PANEL := Color("11203af8")
+const RAISED := Color("213958")
+const RAISED_HOVER := Color("315777")
+const RAISED_DOWN := Color("142942")
+const SUNK := Color("081429e8")
+const LINE := Color("365273")
 ## The edge of something to click, a little brighter than a plain line.
-const EDGE := Color(0.29, 0.36, 0.345)
-const ACCENT := Color(0.89, 0.73, 0.43)
-const ACCENT_HOVER := Color(0.96, 0.81, 0.52)
-const TEXT := Color(0.93, 0.91, 0.87)
-const DIM := Color(0.6, 0.65, 0.63)
-const GOOD := Color(0.52, 0.82, 0.57)
-const WARN := Color(0.93, 0.64, 0.36)
-const BAD := Color(0.92, 0.44, 0.39)
+const EDGE := Color("5881a0")
+const ACCENT := Color("ffd58c")
+const ACCENT_HOVER := Color("ffe7b8")
+const TEXT := Color("f3f5ff")
+const DIM := Color("b3cbe0")
+const GOOD := Color("70e5c9")
+const WARN := Color("ffb763")
+const BAD := Color("ff7e84")
 
 static var made: Theme
 
@@ -55,6 +55,7 @@ static func theme() -> Theme:
 	t.set_color("font_color", "Button", TEXT)
 	t.set_color("font_hover_color", "Button", Color.WHITE)
 	t.set_color("font_pressed_color", "Button", ACCENT_HOVER)
+	t.set_stylebox("hover_pressed", "Button", box(RAISED_HOVER, 7, 14.0, 7.0, ACCENT, 1))
 	t.set_color("font_hover_pressed_color", "Button", ACCENT_HOVER)
 	t.set_color("font_focus_color", "Button", TEXT)
 	t.set_color("font_disabled_color", "Button", Color(DIM, 0.6))
@@ -125,7 +126,10 @@ static func tick_box(on: bool) -> ImageTexture:
 
 ## The look of a window's own panel.
 static func panel_style(pad: float = 26.0) -> StyleBoxFlat:
-	var style := box(PANEL, 14, pad, pad - 4.0, LINE, 1)
+	var style := box(PANEL, 10, pad, pad - 4.0, EDGE, 1)
+	style.border_width_top = 3
+	style.corner_radius_top_right = 22
+	style.corner_radius_bottom_left = 22
 	style.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
 	style.shadow_size = 28
 	style.shadow_offset = Vector2(0.0, 8.0)
@@ -145,7 +149,7 @@ static func window(parent: Node, title: String, on_close: Callable = Callable(),
 	root.theme = theme()
 	parent.add_child(root)
 	var dim := ColorRect.new()
-	dim.color = Color(0.0, 0.02, 0.02, 0.5)
+	dim.color = Color(INK, 0.62)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(dim)

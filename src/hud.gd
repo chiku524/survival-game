@@ -138,10 +138,10 @@ func _ready() -> void:
 	var where := _card(root, Control.SIZE_SHRINK_BEGIN, Control.SIZE_SHRINK_BEGIN)
 	clock_label = Label.new()
 	clock_label.add_theme_font_size_override("font_size", 20)
-	clock_label.add_theme_color_override("font_color", Color.WHITE)
+	clock_label.add_theme_color_override("font_color", Ui.ACCENT)
 	where.add_child(clock_label)
 	place_label = Ui.hint(where, "")
-	place_label.add_theme_color_override("font_color", Ui.TEXT.darkened(0.1))
+	place_label.add_theme_color_override("font_color", Ui.TEXT)
 	party_label = Ui.hint(where, "")
 	party_label.add_theme_color_override("font_color", Color(1.0, 0.82, 0.35))
 	party_label.visible = false
@@ -150,12 +150,23 @@ func _ready() -> void:
 
 	# Top right: what is carried, and how heavy it is.
 	var pack := _card(root, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_BEGIN)
-	pack.custom_minimum_size = Vector2(200.0, 0.0)
+	pack.custom_minimum_size = Vector2(119.0, 0.0)
 	Ui.heading(pack, "Carrying")
 	weight_label = Ui.hint(pack, "")
 
-	var crosshair := _label(root, Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_CENTER, 22)
-	crosshair.text = "+"
+	var crosshair := Control.new()
+	crosshair.custom_minimum_size = Vector2(24,24)
+	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crosshair.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	crosshair.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	root.add_child(crosshair)
+	crosshair.draw.connect(func():
+		var mid := crosshair.size * 0.5
+		for i in 4:
+			var ray := Vector2.RIGHT.rotated(i * PI * 0.5)
+			crosshair.draw_line(mid + ray * 4, mid + ray * 10, Color(Ui.INK, 0.8), 4, true)
+			crosshair.draw_line(mid + ray * 4, mid + ray * 10, Color.WHITE, 1.7, true)
+		crosshair.draw_circle(mid, 1.65, Ui.ACCENT))
 	# A gap over each of these puts it a little below the crosshair, or a
 	# little above the foot of the screen.
 	prompt_label = _pill(root, Control.SIZE_SHRINK_CENTER, 170.0, true, 17)
@@ -170,11 +181,11 @@ func _ready() -> void:
 
 	var stats := _card(root, Control.SIZE_SHRINK_BEGIN, Control.SIZE_SHRINK_END)
 	stats.add_theme_constant_override("separation", 7)
-	_bar(stats, "Health", Color(0.86, 0.25, 0.27))
-	_bar(stats, "Hunger", Color(0.92, 0.62, 0.2))
-	_bar(stats, "Thirst", Color(0.25, 0.6, 0.92))
-	_bar(stats, "Stamina", Color(0.45, 0.8, 0.35))
-	_bar(stats, "Warmth", Color(0.96, 0.47, 0.2))
+	_bar(stats, "Health", Color("ff727e"))
+	_bar(stats, "Hunger", Color("ffc267"))
+	_bar(stats, "Thirst", Color("62cbff"))
+	_bar(stats, "Stamina", Color("63e2bd"))
+	_bar(stats, "Warmth", Color("ff9062"))
 	meal_label = Ui.hint(stats, "")
 	meal_label.add_theme_color_override("font_color", Ui.GOOD)
 	meal_label.visible = false
@@ -304,7 +315,7 @@ func set_clock(day: int, time_of_day: float, status: String, season: String = ""
 ## and the whole list on the Controls screen.
 func write_help() -> void:
 	var k := func(action: String) -> String: return Settings.key_name(action)
-	tip.text = "%s  make and build      %s  what you carry      Esc  menu and controls" % [k.call("menu"), k.call("inventory")]
+	tip.text = "[%s] Craft & build     [%s] Inventory     [Esc] Menu" % [k.call("menu"), k.call("inventory")]
 	help.text = "%s %s %s %s move   %s sprint   %s sneak   %s jump\n" % [k.call("forward"), k.call("left"), k.call("back"), k.call("right"), k.call("sprint"), k.call("sneak"), k.call("jump")]
 	help.text += "Click: attack / gather   Right click: block   %s: shoot, or throw a spear\n" % k.call("shoot")
 	help.text += "%s: use / feed / fish / drink   %s: take apart\n" % [k.call("use"), k.call("take_apart")]
@@ -1449,9 +1460,18 @@ func _label(parent: Control, h_flag: int, v_flag: int, font_size: int) -> Label:
 
 
 ## A quiet backing for a corner of the display. Returns the box to fill.
+static func _glass() -> StyleBoxFlat:
+	var frame := Ui.box(Color(Ui.INK, 0.81), 6, 16.0, 11.0, Color(Ui.EDGE, 0.76), 1)
+	frame.corner_radius_top_right = 18
+	frame.corner_radius_bottom_left = 18
+	frame.shadow_color = Color(Ui.INK, 0.25)
+	frame.shadow_size = 5
+	return frame
+
+
 func _card(parent: Control, h_flag: int, v_flag: int) -> VBoxContainer:
 	var back := PanelContainer.new()
-	back.add_theme_stylebox_override("panel", Ui.box(Color(Ui.INK, 0.6), 10, 14.0, 11.0))
+	back.add_theme_stylebox_override("panel", _glass())
 	back.size_flags_horizontal = h_flag
 	back.size_flags_vertical = v_flag
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1477,7 +1497,7 @@ func _pill(parent: Control, v_flag: int, gap: float, below: bool, font_size: int
 	space.custom_minimum_size = Vector2(0.0, gap)
 	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var back := PanelContainer.new()
-	back.add_theme_stylebox_override("panel", Ui.box(Color(Ui.INK, 0.7), 9, 16.0, 8.0))
+	back.add_theme_stylebox_override("panel", Ui.box(Color(Ui.INK, 0.84), 15, 18.0, 8.0, Color(Ui.ACCENT, 0.5), 1))
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	back.visible = false
@@ -1496,20 +1516,46 @@ func _pill(parent: Control, v_flag: int, gap: float, below: bool, font_size: int
 	return label
 
 
+# The same five silhouettes remain distinguishable without colour.
+static func _symbol(icon: Control, title: String, color: Color) -> void:
+	var points: Array
+	match title:
+		"Health":
+			points = [Vector2(8,15),Vector2(1,8),Vector2(1,4),Vector2(4,2),Vector2(8,5),Vector2(12,2),Vector2(15,4),Vector2(15,8)]
+		"Hunger":
+			icon.draw_line(Vector2(3,14),Vector2(9,8),color,3,true)
+			icon.draw_circle(Vector2(3,13),2,color)
+			icon.draw_circle(Vector2(10,6),5,color)
+			return
+		"Thirst":
+			points = [Vector2(8,0),Vector2(14,9),Vector2(13,13),Vector2(8,16),Vector2(3,13),Vector2(2,9)]
+		"Stamina":
+			points = [Vector2(10,0),Vector2(2,10),Vector2(7,10),Vector2(6,16),Vector2(14,6),Vector2(9,6)]
+		_:
+			points = [Vector2(6,0),Vector2(11,7),Vector2(13,4),Vector2(15,11),Vector2(11,15),Vector2(5,15),Vector2(1,10),Vector2(5,5),Vector2(6,9)]
+	icon.draw_colored_polygon(PackedVector2Array(points),color)
+
+
 func _bar(parent: Control, title: String, color: Color) -> void:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 10)
 	parent.add_child(row)
+	var icon := Control.new()
+	icon.custom_minimum_size = Vector2(16,16)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.draw.connect(_symbol.bind(icon, title, color))
+	row.add_child(icon)
 	var label := Label.new()
 	label.text = title
 	label.add_theme_font_size_override("font_size", 14)
 	label.add_theme_color_override("font_color", Ui.TEXT.darkened(0.1))
-	label.custom_minimum_size = Vector2(60.0, 0.0)
+	label.custom_minimum_size = Vector2(63.0, 0.0)
 	row.add_child(label)
 
 	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(190.0, 9.0)
+	bar.custom_minimum_size = Vector2(162.0, 8.0)
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.show_percentage = false
 	bar.max_value = 100.0

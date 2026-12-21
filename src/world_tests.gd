@@ -136,6 +136,15 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 		print("TEST cheat: inventory=%s structures=%d" % [player.inventory, structures.size()])
 	if test_death:
 		await _test_death(shot_path)
+	elif shot_path != "" and "--view-gate" in OS.get_cmdline_user_args() and not towns.is_empty():
+		# Review the third-person outfit, grass and town skyline together.
+		var centre: Vector3 = towns[0].position
+		var view := centre + Vector3(2.8, 0.0, -30.0)
+		view.y = terrain.ground_at(view.x, view.z) + 0.3
+		player.global_position = view
+		player.third = true
+		player.look_at_point(centre + Vector3(0, 3.0, -19.5))
+		await get_tree().create_timer(2.0).timeout
 	elif look_region > 0:
 		# `--region=N` stands at the nearest tree of that region's own tier.
 		var tree: Dictionary = _nearest_resource(ResourceScript.Kind.TREE, look_region)
@@ -187,6 +196,22 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 		hud.toggle_menu()
 		await get_tree().create_timer(0.3).timeout
 	if shot_path != "":
+		if "--sample-frames" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless":
+			# Let streaming finish before timing the rendered view in wall time.
+			for frame in 150:
+				await RenderingServer.frame_post_draw
+			var times := PackedFloat64Array()
+			var calls := PackedInt32Array()
+			var start := Time.get_ticks_usec()
+			for frame in 120:
+				await RenderingServer.frame_post_draw
+				var now := Time.get_ticks_usec()
+				times.append((now - start) / 1000.0)
+				start = now
+				calls.append(int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+			times.sort()
+			calls.sort()
+			print("TEST frame sample: median_ms=%.2f p95_ms=%.2f median_draws=%d" % [times[59], times[113], calls[59]])
 		var alive: int = 0
 		for c in creatures:
 			if c.is_alive():
@@ -4238,6 +4263,50 @@ func _test_items(shot_path: String) -> void:
 ## `--test-hold`: turn the wheel through what is carried, and see that a
 ## blow is struck with whatever is held.
 func _test_hold(shot_path: String) -> void:
+	# A slow frame during a swing used to send the arm past its target.
+	var figure := RemotePlayerScript.new()
+	figure.setup(2011, "Test", true)
+	figure.hold("Stone Axe")
+	figure.swing()
+	figure.walk(5.0, 0.25)
+	var bounded: bool = figure.arms[1].rotation.x > 0.0 and figure.arms[1].rotation.x <= 1.901
+	var attached: bool = figure.tool != null and figure.tool.get_parent() == figure.hand
+	for frame in 60:
+		figure.walk(0.0, 1.0 / 60.0)
+	var settled: bool = absf(figure.legs[0].rotation.x) < 0.001 and absf(figure.arms[1].rotation.x - figure.carry) < 0.001
+	figure.blink_in = 0.125
+	figure.walk(0.0, 0.01)
+	var shut: bool = not figure.eyes[0].visible and not figure.eyes[1].visible
+	figure.walk(0.0, 0.14)
+	var opened: bool = figure.eyes[0].visible and figure.eyes[1].visible
+	var rest: float = figure.cloak.rotation.x
+	figure.walk(6.0, 0.15)
+	var lifted: bool = figure.cloak.rotation.x < rest - 0.1
+	var flowers: ArrayMesh = terrain._blossom_mesh()
+	print("TEST traveller: blink=%s cloak=%s petals=%s" % [shut and opened, lifted, flowers.surface_get_array_index_len(0) == 99])
+	figure.speak_for("Welcome to the market")
+	for frame in 30:
+		figure.walk(0.0, 1.0 / 60.0)
+	var speaking: bool = figure.jaw > 0.2 and figure.elbows[0].rotation.x > 0.6
+	figure.guard()
+	figure.walk(0.0, 0.15)
+	var alert: bool = figure.focus > 0.8 and figure.eyes[0].scale.y < 0.03
+	for frame in 150:
+		figure.walk(0.0, 1.0 / 60.0)
+	var relaxed: bool = figure.focus < 0.001 and figure.jaw < 0.001 and figure.elbows[0].rotation.x < 0.15
+	var distant: ArrayMesh = terrain._tuft_mesh(true)
+	print("TEST expressions: speak=%s guard=%s rest=%s far_triangles=%d" % [speaking, alert, relaxed, distant.surface_get_array_index_len(0) / 3])
+	figure.hold("Bow")
+	var grip: MeshInstance3D = figure.tool.get_node("Grip")
+	var centre: Vector3 = figure.tool.transform * (grip.transform * grip.get_aabb().get_center())
+	print("TEST bow seated=%s" % [centre.length() < 0.002])
+	figure.free()
+	var near_count := TerrainScript._grass_count(1000, 20.0)
+	var mid_count := TerrainScript._grass_count(1000, 65.0)
+	var far_count := TerrainScript._grass_count(1000, 90.0)
+	print("TEST grass detail: full=%s graded=%s distant=%s" % [near_count == 1000, near_count > mid_count and mid_count > far_count, far_count in [220, 221]])
+	var grass: ArrayMesh = terrain._tuft_mesh()
+	print("TEST walking: bounded=%s attached=%s settled=%s tuft=%d/%d" % [bounded, attached, settled, grass.surface_get_array_len(0), grass.surface_get_array_index_len(0)])
 	await get_tree().create_timer(2.0).timeout
 	player.cycle_held(1)
 	print("TEST empty hands: held='%s' message='%s'" % [player.held, player.message])

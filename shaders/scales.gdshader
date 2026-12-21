@@ -27,6 +27,9 @@ void vertex() {
 void fragment() {
 	// Laid out along the body and around it, so the rows run lengthwise.
 	vec2 uv = vec2(lpos.z * 42.0, (lpos.y + abs(lpos.x) * 0.9) * 48.0);
+	// Fade subpixel seams to a steady glow instead of flickering sparks.
+	vec2 footprint = fwidth(uv);
+	float detail = 1.0 - smoothstep(0.2, 0.85, max(footprint.x, footprint.y));
 	vec2 cell = floor(uv);
 	vec2 f = fract(uv);
 	float near1 = 8.0;
@@ -50,20 +53,23 @@ void fragment() {
 		}
 	}
 	float seam = sqrt(near2) - sqrt(near1);
-	float scale_top = smoothstep(0.02, 0.22, seam);
+	float scale_top = mix(0.78, smoothstep(0.02, 0.22, seam), detail);
 
 	vec3 col = pow(clamp(COLOR.rgb, 0.0, 1.0), vec3(2.2));
-	float tint = hash2(id).x;
+	float tint = mix(0.5, hash2(id).x, detail);
 	float patch = texture(noise_tex, lpos.zy * 1.1 + lpos.x * 0.6).r;
 	col *= mix(0.78, 1.18, tint) * mix(0.75, 1.2, patch);
 	col *= mix(0.5, 1.0, scale_top);
 	float below = smoothstep(-0.85, 0.35, wnormal.y);
-	col *= mix(0.55, 1.0, below);
+	// Cool undersides and a narrow edge of reflected sky on the scales.
+	col *= mix(vec3(0.48,0.54,0.8), vec3(1.12,1.04,0.94), below);
+	float glint = smoothstep(0.68,0.8,1.0 - clamp(dot(NORMAL,VIEW),0.0,1.0));
+	col += vec3(0.045,0.11,0.16) * glint * scale_top;
 	ALBEDO = col;
 
 	// Each scale is domed: its normal leans away from its centre.
 	NORMAL_MAP = vec3(0.5 - to_centre.x * 0.55, 0.5 - to_centre.y * 0.55, 1.0);
-	NORMAL_MAP_DEPTH = 0.45;
+	NORMAL_MAP_DEPTH = 0.45 * detail;
 	ROUGHNESS = mix(0.75, 0.38, scale_top);
 	SPECULAR = 0.5;
 	RIM = 0.2;

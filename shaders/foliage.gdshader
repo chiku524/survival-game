@@ -64,8 +64,9 @@ void fragment() {
 		col = mix(col, col * vec3(1.25, 1.12, 0.6), smoothstep(0.75, 1.0, COLOR.r) * n * 0.6);
 		// The outermost leaves take a wash of the tree's own light.
 		float outer = smoothstep(0.6, 1.0, COLOR.r);
-		col = mix(col, glow * leaf.rgb * 0.55, outer * 0.38 * glow_power);
+		col = mix(col, glow * leaf.rgb * 0.55, outer * 0.23 * glow_power);
 		ALBEDO = col * mix(vec3(0.68, 0.96, 1.54), vec3(1.28, 1.16, 0.85), outer);
+		ALBEDO *= passing_shade(noise_tex, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz, TIME);
 		ALPHA = alpha;
 		ALPHA_SCISSOR_THRESHOLD = 0.45;
 		NORMAL = round_normal;
@@ -78,6 +79,6 @@ void fragment() {
 		float drift = texture(noise_tex, lpos.xz * 0.22 + lpos.y * 0.17 + vec2(TIME * 0.012, seed)).r;
 		float lit = smoothstep(0.42, 0.7, drift) * mix(0.35, 1.0, outer);
 		float rib = smoothstep(0.55, 1.0, leaf.r);
-		EMISSION = glow * leaf.rgb * lit * mix(0.35, 1.6, rib) * glow_power * glow_level(0.3) * 1.1;
+		EMISSION = glow * leaf.rgb * lit * mix(0.35, 1.6, rib) * glow_power * glow_level(0.14) * 1.1;
 	}
 }

@@ -62,8 +62,16 @@ var grass_cells := {}
 ## Asked of each blade: true where no grass is to grow, as in a town.
 var bare := Callable()
 var tuft: ArrayMesh
+var far_tuft: ArrayMesh
+# A completed neighbourhood stays loaded until its centre changes.
+var ground_ready := false
+var ground_centre := Vector2i.ZERO
+var grass_ready := false
+var grass_centre := Vector2i.ZERO
+var blossom: ArrayMesh
 var grass_mat: ShaderMaterial
 var tidy_timer := 0.0
+var grass_lod_timer := 0.0
 ## The north-west piece of each moon, by realm.
 var moon_corner: Array[Vector2i] = [Vector2i.ZERO]
 ## Mini planets whose far sheet and sea have been made, by realm. Each is
@@ -308,6 +316,8 @@ func build() -> void:
 		_build_far(Realms.CENTER[r], Realms.RADIUS, FAR_STEP * 0.6)
 		_build_water(r)
 	tuft = _tuft_mesh()
+	far_tuft = _tuft_mesh(true)
+	blossom = _blossom_mesh()
 	grass_mat = Mat.shader("res://shaders/grass.gdshader")
 
 
@@ -451,6 +461,25 @@ func _process(delta: float) -> void:
 		return
 	var middle: Vector2i = piece_at(follow.global_position.x, follow.global_position.z)
 	_build_planet(realm_at(follow.global_position.x, follow.global_position.z))
+	if middle != ground_centre:
+		ground_centre = middle
+		ground_ready = false
+	if not ground_ready:
+		ground_ready = _fill_ground(middle)
+
+	tidy_timer -= delta
+	var tidy: bool = tidy_timer <= 0.0
+	if tidy:
+		tidy_timer = 2.0
+		for cell in ground.keys():
+			if absi(cell.x - middle.x) > GROUND_REACH + 2 or absi(cell.y - middle.y) > GROUND_REACH + 2:
+				for part in ground[cell]:
+					part.queue_free()
+				ground.erase(cell)
+	_update_meadow(delta, tidy)
+
+
+func _fill_ground(middle: Vector2i) -> bool:
 	var next := Vector2i.ZERO
 	var next_d: int = 1 << 30
 	for dz in range(-GROUND_REACH, GROUND_REACH + 1):
@@ -462,17 +491,11 @@ func _process(delta: float) -> void:
 				next = cell
 	if next_d != 1 << 30:
 		_build_piece(next)
+		return false
+	return true
 
-	tidy_timer -= delta
-	var tidy: bool = tidy_timer <= 0.0
-	if tidy:
-		tidy_timer = 2.0
-		for cell in ground.keys():
-			if absi(cell.x - middle.x) > GROUND_REACH + 2 or absi(cell.y - middle.y) > GROUND_REACH + 2:
-				for part in ground[cell]:
-					part.queue_free()
-				ground.erase(cell)
 
+func _update_meadow(delta: float, tidy: bool) -> void:
 	var camera: Camera3D = get_viewport().get_camera_3d()
 	if camera == null or DisplayServer.get_name() == "headless":
 		return
@@ -480,7 +503,12 @@ func _process(delta: float) -> void:
 	var reach: int = ceili((GRASS_VIEW_DISTANCE + 12.0) / GRASS_CELL)
 
 	# Make the two nearest missing chunks each frame.
+	if grass_centre != here:
+		grass_centre = here
+		grass_ready = false
 	for n in 2:
+		if grass_ready:
+			break
 		var best := Vector2i.ZERO
 		var best_d: int = 1 << 30
 		for dz in range(-reach, reach + 1):
@@ -490,15 +518,39 @@ func _process(delta: float) -> void:
 					best_d = d
 					best = here + Vector2i(dx, dz)
 		if best_d == 1 << 30:
+			grass_ready = true
 			break
 		grass_cells[best] = _build_grass_cell(best)
 
+	# Instances are distributed randomly within a cell. Draw a shorter
+	# prefix in the distance, keeping the same seed as we approach.
+	grass_lod_timer -= delta
+	if grass_lod_timer <= 0.0:
+		grass_lod_timer = 0.12
+		for chunk in grass_cells.values():
+			if chunk == null:
+				continue
+			var offset: Vector3 = chunk.position - camera.global_position
+			var mm: MultiMesh = chunk.multimesh
+			var distance := Vector2(offset.x, offset.z).length()
+			# Keep a six metre overlap so the mesh stays stable near the boundary.
+			if distance > 62.0 and mm.mesh == tuft:
+				mm.mesh = far_tuft
+			elif distance < 56.0 and mm.mesh == far_tuft:
+				mm.mesh = tuft
+			var visible_count := _grass_count(mm.instance_count, distance)
+			if mm.visible_instance_count != visible_count:
+				mm.visible_instance_count = visible_count
 	if tidy:
 		for cell in grass_cells.keys():
 			if absi(cell.x - here.x) > reach + 2 or absi(cell.y - here.y) > reach + 2:
 				if grass_cells[cell] != null:
 					grass_cells[cell].queue_free()
 				grass_cells.erase(cell)
+
+
+static func _grass_count(total: int, distance: float) -> int:
+	return ceili(total * lerpf(1.0, 0.22, smoothstep(43.0, 88.0, distance)))
 
 
 ## One chunk of grass, or null if nothing grows there. Each chunk has its own
@@ -557,7 +609,76 @@ func _build_grass_cell(cell: Vector2i) -> MultiMeshInstance3D:
 	chunk.visibility_range_end_margin = 8.0
 	add_child(chunk)
 	_build_glow_plants(cell, origin, chunk)
+	if realm == 0:
+		_bloom(chunk, xforms, colors)
 	return chunk
+
+
+# Reuse accepted grass positions so petals stay off roads and beaches.
+# Sampling the existing list never advances the world's random sequence.
+func _bloom(chunk: Node3D, positions: Array[Transform3D], colors: PackedColorArray) -> void:
+	var dyes := [Color("fff4ce"), Color("ffa55b"), Color("a5a1ff"), Color("ff80a1")]
+	var stems := MultiMesh.new()
+	stems.transform_format = MultiMesh.TRANSFORM_3D
+	stems.use_colors = true
+	stems.mesh = blossom
+	stems.instance_count = ceili(positions.size() / 5.0)
+	var count := 0
+	for i in range(0, positions.size(), 5):
+		var p: Vector3 = chunk.position + positions[i].origin
+		var drift: float = detail.get_noise_2d(p.x * 0.36, p.z * 0.36)
+		if drift < -0.06 or colors[i].a > 0.45:
+			continue
+		var tint: Color = dyes[posmod(floori(drift * 5.0 + colors[i].a * 10.0), dyes.size())]
+		tint.a = colors[i].a
+		stems.set_instance_transform(count, positions[i])
+		stems.set_instance_color(count, tint)
+		count += 1
+	if count == 0:
+		return
+	stems.visible_instance_count = count
+	var patch := MultiMeshInstance3D.new()
+	patch.multimesh = stems
+	patch.material_override = grass_mat
+	patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	patch.visibility_range_end = 62.0
+	chunk.add_child(patch)
+
+
+# Negative blade indices distinguish the stem, petal and pollen in the
+# grass shader. All three use its wind field and winter snow coverage.
+func _blossom_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var centre := Vector3(0, 0.51, 0)
+	for i in 5:
+		var ray := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 5.0)
+		var across := ray.cross(Vector3.UP) * 0.034
+		var tip := centre + ray * (0.083 + 0.009 * sin(i * 4.0)) + Vector3.UP * (0.035 + 0.012 * cos(i * 3.0))
+		var mid := centre + ray * 0.036 + Vector3.UP * 0.009
+		# Fold the petal round a central ridge. Interpolate from a warm
+		# throat to pale rims with the same wind weight as the pollen.
+		var crest := mid + Vector3.UP * 0.013
+		for point in [centre, mid - across, crest, crest, mid - across, tip,
+				centre, crest, mid + across, crest, tip, mid + across]:
+			_blade_vertex(st, point, 0.0, -1.65 if point == centre else (-2.4 if point == tip else -2.0))
+		for point in [centre + Vector3.UP * 0.02, centre + ray * 0.024, centre + ray.rotated(Vector3.UP, TAU / 5.0) * 0.024]:
+			_blade_vertex(st, point, 0.0, -3.0)
+	# Paired tapered leaves follow the stalk at their attachment point.
+	for i in 2:
+		var start := Vector3.UP * (0.19 + i * 0.105)
+		var axis := Vector3.RIGHT.rotated(Vector3.UP, i * 2.6)
+		var side := axis.cross(Vector3.UP) * 0.042
+		var mid := start + axis * 0.074 + Vector3.UP * 0.067
+		var tip := start + axis * 0.16 + Vector3.UP * 0.092
+		for point in [start, mid - side, tip, start, tip, mid + side]:
+			_blade_vertex(st, point, 1.0 - point.y / 0.51, -1.0)
+	for dir in [Vector3.RIGHT, Vector3.FORWARD]:
+		var edge: Vector3 = dir * 0.006
+		for point in [-edge, edge, centre - edge, edge, centre + edge, centre - edge]:
+			_blade_vertex(st, point, 1.0 - point.y / 0.51, -1.0)
+	st.index()
+	return st.commit()
 
 
 ## The glowing plants of one chunk of grass: each region's own kind, in
@@ -618,7 +739,7 @@ func _build_glow_plants(cell: Vector2i, origin: Vector3, chunk: Node3D) -> void:
 ## One tuft: a handful of narrow blades that curve outwards as they rise,
 ## each a little different in shade, as real grass is, with a few dead ones
 ## among them.
-func _tuft_mesh() -> ArrayMesh:
+func _tuft_mesh(distant: bool = false) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
@@ -629,8 +750,12 @@ func _tuft_mesh() -> ArrayMesh:
 		var base: Vector3 = out * rng.randf_range(0.0, 0.34)
 		var yaw: float = rng.randf() * TAU
 		var side: Vector3 = Vector3(cos(yaw), 0.0, sin(yaw)) * rng.randf_range(0.007, 0.014)
-		var lean: Vector3 = out * rng.randf_range(0.05, 0.32)
-		var height: float = rng.randf_range(0.16, 0.6)
+		# Broad low leaves and fine stalks share the same tuft and wind.
+		var broad := b % 5 == 0
+		if broad:
+			side *= 2.8
+		var lean: Vector3 = out * rng.randf_range(0.05, 0.32) * (1.3 if broad else 1.0)
+		var height: float = rng.randf_range(0.16, 0.6) * (0.63 if broad else 1.0)
 		# Bent over further near the tip than at the root.
 		var mid: Vector3 = base + lean * 0.25 + Vector3.UP * height * 0.62
 		var top: Vector3 = base + lean + Vector3.UP * height * (1.0 - lean.length() * 0.5)
@@ -640,6 +765,12 @@ func _tuft_mesh() -> ArrayMesh:
 		var p3: Vector3 = mid + side * 0.75
 		# Which shade this blade is: most are green, some dry, a few dead.
 		var shade: float = rng.randf()
+		if distant:
+			# The same roots, tips and colours, without the middle bend.
+			_blade_vertex(st, base - side * 1.32, 1.0, shade)
+			_blade_vertex(st, base + side * 1.32, 1.0, shade)
+			_blade_vertex(st, top, 0.0, shade)
+			continue
 		_blade_vertex(st, p0, 1.0, shade)
 		_blade_vertex(st, p1, 1.0, shade)
 		_blade_vertex(st, p2, 0.45, shade)
@@ -649,6 +780,9 @@ func _tuft_mesh() -> ArrayMesh:
 		_blade_vertex(st, p2, 0.45, shade)
 		_blade_vertex(st, p3, 0.45, shade)
 		_blade_vertex(st, top, 0.0, shade)
+	# Adjacent triangles share their root and bend. Store five unique
+	# vertices per blade instead of sending nine through the wind shader.
+	st.index()
 	return st.commit()
 
 

@@ -21,6 +21,15 @@ vec3 region_glow(float region) {
 	return col;
 }
 
+// Project one moving pattern across leaves, grass and the ground.
+// World coordinates keep the boundaries continuous across chunks.
+vec3 passing_shade(sampler2D field, vec2 ground, float clock) {
+	vec2 wind = vec2(-0.003, 0.0016) * clock;
+	float bank = texture(field, ground * 0.007 + wind).r;
+	float light = smoothstep(0.38, 0.53, bank);
+	return mix(mix(vec3(0.57, 0.74, 0.98), vec3(1.04, 1.03, 1.0), light), vec3(1.0), night);
+}
+
 // How brightly living light shows: faint by day, full by night.
 float glow_level(float by_day) {
 	return mix(by_day, 1.0, night);
