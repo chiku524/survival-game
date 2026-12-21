@@ -38,7 +38,10 @@ void fragment() {
 	col = mix(col, vec3(0.3, 0.33, 0.2), lichen * 0.5);
 	float moss = top * smoothstep(0.52, 0.66, big);
 	col = mix(col, vec3(0.1, 0.16, 0.05) * mix(0.7, 1.3, fine), moss * 0.8);
-	ALBEDO = col;
+	// Patinated upper planes and cool mineral deposits below ledges.
+	vec3 strata = mix(vec3(0.72, 0.79, 0.99), vec3(1.14, 1.06, 0.91), smoothstep(-0.3, 0.86, wnormal.y));
+	ALBEDO = col * mix(strata, vec3(1.0), moss);
+	AO = mix(0.78, 1.0, smoothstep(-0.4, 0.42, wnormal.y));
 	ROUGHNESS = mix(0.82, 1.0, moss);
 	// The veins hold a thread of light, and the lichen glows after dark.
 	float thread = 1.0 - smoothstep(0.0, 0.012, abs(mid - 0.5));
@@ -46,7 +49,7 @@ void fragment() {
 	SPECULAR = 0.3;
 
 	// Roughen the surface: tilt the normal by the slope of the stone's grain.
-	float height = big * 0.04 + mid * 0.01 - vein * 0.006;
+	float height = big * 0.034 + mid * 0.009 - vein * 0.003;
 	vec3 px = dFdx(VERTEX);
 	vec3 py = dFdy(VERTEX);
 	vec3 r1 = cross(py, NORMAL);

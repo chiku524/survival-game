@@ -337,8 +337,8 @@ static func clump(variant: int) -> ArrayMesh:
 
 
 ## A weathered boulder of roughly radius 0.8. Three variants.
-static func rock(variant: int) -> ArrayMesh:
-	var key := "boulder_%d" % (variant % 3)
+static func rock(variant: int, slab: bool = false) -> ArrayMesh:
+	var key := ("slab_%d" if slab else "boulder_%d") % (variant % 3)
 	if _cache.has(key):
 		return _cache[key]
 	var base := SphereMesh.new()
@@ -356,6 +356,10 @@ static func rock(variant: int) -> ArrayMesh:
 	noise.fractal_octaves = 3
 	# Where the surface lies in a given direction: lumpy, with a flat base.
 	var surface := func(d: Vector3) -> Vector3:
+		if slab:
+			# Round the edges of the cavern's box colliders and weather the faces.
+			var length := pow(pow(d.x, 6) + pow(d.y, 6) + pow(d.z, 6), 1.0 / 6.0)
+			return d * (0.52 + noise.get_noise_3dv(d * 1.65) * 0.078) / length
 		var p: Vector3 = d * 0.8 * (1.0 + noise.get_noise_3dv(d) * 0.42)
 		p.y = maxf(p.y, -0.34)
 		return p

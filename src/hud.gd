@@ -31,6 +31,17 @@ var party_next := 0.0
 ## And under that the hunts in hand, as the server last told them.
 var hunt_label: Label
 var weight_label: Label
+var guide: Control
+var needle: Control
+var guide_name: Label
+var guide_range: Label
+var direction := Vector2.UP
+var reticle: Control
+var hit_time := 0.0
+var hit_count := 0
+var cooling := false
+var threats := {}
+const MOONFALL_RANGE := 100.0
 var meal_label: Label
 var prompt_label: Label
 var message_label: Label
@@ -154,7 +165,9 @@ func _ready() -> void:
 	Ui.heading(pack, "Carrying")
 	weight_label = Ui.hint(pack, "")
 
+	_build_guide(root)
 	var crosshair := Control.new()
+	reticle = crosshair
 	crosshair.custom_minimum_size = Vector2(24,24)
 	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	crosshair.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -166,14 +179,30 @@ func _ready() -> void:
 			var ray := Vector2.RIGHT.rotated(i * PI * 0.5)
 			crosshair.draw_line(mid + ray * 4, mid + ray * 10, Color(Ui.INK, 0.8), 4, true)
 			crosshair.draw_line(mid + ray * 4, mid + ray * 10, Color.WHITE, 1.7, true)
-		crosshair.draw_circle(mid, 1.65, Ui.ACCENT))
+		crosshair.draw_circle(mid, 1.65, Ui.ACCENT)
+		_draw_threats(mid)
+		if player.dodge_cooldown > 0:
+			var fraction: float = player.dodge_cooldown * 1000.0 / Balance.DODGE_RECOVERY_MS
+			crosshair.draw_arc(mid, 19, -PI / 2, -PI / 2 + TAU * fraction, 36, Ui.GOOD, 2.5, true)
+		if hit_time > 0.0:
+			var power := hit_time / 0.42
+			var ink := Color(Ui.ACCENT if hit_count == 3 else Ui.TEXT, minf(1.0, power * 2))
+			for i in 4:
+				var ray := Vector2.RIGHT.rotated(PI * 0.25 + i * PI * 0.5)
+				var start := mid + ray * (22.0 - 11.0 * power)
+				crosshair.draw_line(start, start + ray * (5 + hit_count * 3), ink, 2.5, true)
+			for i in hit_count:
+				crosshair.draw_circle(mid + Vector2((i - 1) * 9, 30), 3.0, ink))
 	# A gap over each of these puts it a little below the crosshair, or a
 	# little above the foot of the screen.
 	prompt_label = _pill(root, Control.SIZE_SHRINK_CENTER, 170.0, true, 17)
 	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message_label = _pill(root, Control.SIZE_SHRINK_END, 120.0, false, 18)
-	xp_label = _pill(root, Control.SIZE_SHRINK_BEGIN, 0.0, false, 16)
+	xp_label = _pill(root, Control.SIZE_SHRINK_BEGIN, 76.0, true, 16)
 	xp_label.add_theme_color_override("font_color", Ui.ACCENT)
+	var spacer: Control = xp_label.get_meta("pill").get_parent().get_child(0)
+	spacer.hide()
+	guide.visibility_changed.connect(func(): spacer.visible = guide.visible)
 
 	tip = _label(root, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_END, 14)
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -215,9 +244,9 @@ func _ready() -> void:
 	civ.player = player
 	add_child(civ)
 	civ.build()
-	var guide = TutorialScript.new()
-	guide.player = player
-	add_child(guide)
+	var tutorial = TutorialScript.new()
+	tutorial.player = player
+	add_child(tutorial)
 	settings = SettingsUi.new()
 	add_child(settings)
 	settings.closed.connect(func():
@@ -226,7 +255,134 @@ func _ready() -> void:
 			toggle_menu())
 
 
-func _process(_delta: float) -> void:
+# Triggered by the same animation locally and on remote clients.
+func warn_strike(animal) -> void:
+	threats[animal] = animal.windup()
+
+
+func _update_threats(delta: float) -> void:
+	if threats.is_empty():
+		return
+	for animal in threats.keys():
+		if not is_instance_valid(animal) or animal.gait != animal.Gait.REAR or animal.is_tame():
+			threats.erase(animal)
+			continue
+		threats[animal] -= delta
+		# Bound stale warnings if a movement update was lost.
+		if threats[animal] < -0.15:
+			threats.erase(animal)
+	reticle.queue_redraw()
+
+
+func _draw_threats(mid: Vector2) -> void:
+	if menu_open or player.health <= 0:
+		return
+	for animal in threats:
+		if not is_instance_valid(animal):
+			continue
+		var offset: Vector3 = animal.global_position - player.global_position
+		var sweep: float = Balance.GREAT_SWEEP if animal.kind in animal.GREAT else Balance.CREATURE_STRIKE_SLACK
+		if offset.length() > animal.reach() + sweep + 1.0:
+			continue
+		var angle: float = Vector2(offset.x, offset.z).angle() + player.rotation.y
+		var left := maxf(threats[animal], 0.0)
+		var radius: float = 35.0 + 19.0 * left / animal.windup()
+		var tint := Color("ff6351") if left * 1000 <= Balance.DODGE_MS else Ui.ACCENT
+		reticle.draw_arc(mid, radius, angle - 0.4, angle + 0.4, 20, Ui.INK, 7, true)
+		reticle.draw_arc(mid, radius, angle - 0.4, angle + 0.4, 20, tint, 4, true)
+		var ray := Vector2.RIGHT.rotated(angle)
+		var tip_at := mid + ray * (radius + 10)
+		for side in [-1, 1]:
+			reticle.draw_line(tip_at, tip_at - ray * 6 + ray.orthogonal() * side * 5, tint, 2.5, true)
+
+
+func confirm_hit(count: int) -> void:
+	hit_count = count
+	hit_time = 0.42
+	reticle.queue_redraw()
+
+
+func _build_guide(root: Control) -> void:
+	var box := _card(root, Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_BEGIN)
+	guide = box.get_parent()
+	guide.hide()
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 10)
+	box.add_child(row)
+	needle = Control.new()
+	needle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	needle.custom_minimum_size = Vector2(42, 42)
+	row.add_child(needle)
+	needle.draw.connect(func():
+		var mid := needle.size * 0.5
+		var side := direction.orthogonal()
+		needle.draw_arc(mid, 18, 0, TAU, 40, Ui.EDGE, 1.5, true)
+		needle.draw_circle(mid + Vector2.UP * 18, 2.3, Ui.ACCENT)
+		needle.draw_colored_polygon(PackedVector2Array([mid + direction * 14, mid - direction * 9 + side * 8, mid - direction * 5, mid - direction * 9 - side * 8]), Ui.GOOD))
+	var labels := VBoxContainer.new()
+	labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(labels)
+	guide_name = Ui.hint(labels, "")
+	guide_name.add_theme_color_override("font_color", Ui.ACCENT)
+	guide_name.add_theme_font_size_override("font_size", 17)
+	guide_range = Ui.hint(labels, "")
+
+
+func _update_guide() -> void:
+	var view = civ.map_view
+	var at: Vector3 = player.global_position
+	if menu_open:
+		guide.hide()
+		return
+	var chamber = player.world.vault_at(at)
+	needle.visible = chamber == null
+	if chamber != null:
+		guide.show()
+		guide_name.text = chamber.room_name()
+		guide_range.text = chamber.objective()
+		return
+	var here := Vector2(at.x, at.z)
+	var automatic: bool = view.destination_name.is_empty()
+	var point: Vector2 = view.destination
+	var title: String = view.destination_name
+	if automatic:
+		var site = player.world.moonfall_site()
+		if site == null or player.world.moonfall_claimed >= player.world.day or at.distance_squared_to(site.position) > MOONFALL_RANGE * MOONFALL_RANGE:
+			guide.hide()
+			return
+		var chest: Vector3 = site.cache.global_position
+		point = Vector2(chest.x, chest.z)
+		title = "Moonfall"
+		if here.distance_to(point) <= 10.0:
+			title = "Claim the shard" if site.searched else "Search the strongbox"
+	guide.visible = player.terrain.realm_at(at.x, at.z) == 0
+	if not guide.visible:
+		return
+	var metres := here.distance_to(point)
+	if not automatic and metres <= 6.0:
+		player.show_message("Reached %s" % view.destination_name)
+		view.destination_name = ""
+		guide.hide()
+		return
+	var target := Vector3(point.x, at.y, point.y)
+	guide_name.text = title
+	guide_range.text = "%d m  ·  %s" % [roundi(metres), player.world.compass(at, target)]
+	var next: Vector2 = (point - here).normalized().rotated(player.rotation.y)
+	if next.is_zero_approx():
+		next = Vector2.UP
+	if not next.is_equal_approx(direction):
+		direction = next
+		needle.queue_redraw()
+
+
+func _process(delta: float) -> void:
+	_update_threats(delta)
+	if hit_time > 0.0 or player.dodge_cooldown > 0.0 or cooling:
+		hit_time = maxf(0.0, hit_time - delta)
+		cooling = player.dodge_cooldown > 0.0
+		reticle.queue_redraw()
+	_update_guide()
 	bars["Health"].value = player.health
 	bars["Hunger"].value = player.hunger
 	bars["Thirst"].value = player.thirst

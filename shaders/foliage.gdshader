@@ -59,7 +59,7 @@ void fragment() {
 		alpha *= smoothstep(0.06, 0.3, abs(dot(face, normalize(VERTEX))));
 		float n = texture(noise_tex, lpos.xz * 0.35 + lpos.y * 0.21).r;
 		// Shaded in the heart of the crown, bright at its edge.
-		vec3 col = tint * leaf.rgb * COLOR.r * mix(0.87, 1.22, smoothstep(0.42, 0.53, n));
+		vec3 col = tint * leaf.rgb * COLOR.r * mix(0.78, 1.16, smoothstep(0.31, 0.63, n));
 		// Young leaves at the edge are yellower.
 		col = mix(col, col * vec3(1.25, 1.12, 0.6), smoothstep(0.75, 1.0, COLOR.r) * n * 0.6);
 		// The outermost leaves take a wash of the tree's own light.
@@ -69,11 +69,14 @@ void fragment() {
 		ALBEDO *= passing_shade(noise_tex, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz, TIME);
 		ALPHA = alpha;
 		ALPHA_SCISSOR_THRESHOLD = 0.45;
-		NORMAL = round_normal;
+		// Let a small part of the leaf tilt break up the rounded crown.
+		vec3 blade_normal = FRONT_FACING ? NORMAL : -NORMAL;
+		NORMAL = normalize(mix(round_normal, blade_normal, 0.13 * outer));
 		ROUGHNESS = 0.65;
 		SPECULAR = 0.3;
-		BACKLIGHT = col * 0.75;
-		AO = mix(0.7, 1.0, COLOR.r);
+		BACKLIGHT = col * vec3(0.94, 0.82, 0.47) * (0.48 + 0.52 * outer);
+		AO = mix(0.54, 1.0, COLOR.r);
+		AO_LIGHT_AFFECT = 0.27;
 		// Light moves through the crown in slow drifts, along the veins
 		// and pale ribs of the leaves.
 		float drift = texture(noise_tex, lpos.xz * 0.22 + lpos.y * 0.17 + vec2(TIME * 0.012, seed)).r;

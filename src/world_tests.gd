@@ -2434,8 +2434,12 @@ func _test_far() -> void:
 ## one only when it goes there; and the far trees must be made when it
 ## arrives and cleared away when it has left.
 func _test_pieces() -> void:
-	while remote_players.is_empty():
-		await get_tree().create_timer(0.2).timeout
+	if is_host:
+		while remote_players.is_empty():
+			await get_tree().create_timer(0.2).timeout
+	else:
+		# Stock updates depend on admission, not seeing the host's avatar.
+		await admitted
 	await get_tree().create_timer(2.0).timeout
 	var near_tree: Dictionary = field.nearest(towns[0].position, ResourceScript.Kind.TREE, 1)
 	var far_tree: Dictionary = field.nearest(towns[1].position, ResourceScript.Kind.TREE, 1)
@@ -2446,13 +2450,21 @@ func _test_pieces() -> void:
 		player.global_position = start
 		await get_tree().create_timer(0.5).timeout
 		print("TEST cut: near=%d far=%d of %d, %d m apart" % [stock_of(near_tree), stock_of(far_tree), ResourceScript.MAX_STOCK[0], int(near_tree["pos"].distance_to(far_tree["pos"]))])
-		await get_tree().create_timer(12.0).timeout
+		# The rendered client may still be loading. Keep serving stock
+		# updates until it finishes. The harness bounds the whole test.
+		while not remote_players.is_empty():
+			await get_tree().create_timer(0.2).timeout
 	else:
 		await get_tree().create_timer(4.0).timeout
 		print("TEST told: near=%d near_shown=%s far_known=%s far_made=%s pieces=%d trees=%d" % [stock_of(near_tree), nodes[near_tree["id"]].stock if nodes.has(near_tree["id"]) else "not made", stocks.has(far_tree["id"]), nodes.has(far_tree["id"]), grown.size(), nodes.size()])
 		player.global_position = far_tree["pos"] + Vector3(2.0, 0.6, 0.0)
 		await get_tree().create_timer(3.0).timeout
 		print("TEST arrived: far=%d far_shown=%s near_made=%s" % [stock_of(far_tree), nodes[far_tree["id"]].stock if nodes.has(far_tree["id"]) else "not made", nodes.has(near_tree["id"])])
+		# Verify a remote swing reaches the server and both replies arrive.
+		var before: int = player.count("Wood")
+		request_harvest(far_tree["id"])
+		await get_tree().create_timer(0.8).timeout
+		print("TEST client cut: wood=%d stock=%d" % [player.count("Wood") - before, stock_of(far_tree)])
 		player.global_position = start
 		await get_tree().create_timer(4.0).timeout
 		print("TEST back: far_made=%s near_made=%s pieces=%d" % [nodes.has(far_tree["id"]), nodes.has(near_tree["id"]), grown.size()])
@@ -3466,6 +3478,48 @@ func _test_windup() -> void:
 	if is_host:
 		print("TEST cut short: my_health_change=%.0f harm=%.0f blows_waiting=%d" % [player.health - mine, harm.call(mark), combat.blows.size()])
 	await until.call(10.0)
+	if not is_host:
+		request("dodge")
+		await _wait_until(func(): return player.dodge_cooldown > 0, 2.0)
+		print("TEST dodge receipt: rolling=%s" % [player.dodge_cooldown > 0])
+	else:
+		await _wait_until(func(): return combat.dodges.has(other), 2.5)
+		print("TEST dodge request: accepted=%s" % [combat.dodges.has(other)])
+	await until.call(11.0)
+	var room = vaults[0]
+	if is_host:
+		_char(other)["found"].append(room.hollow.title)
+		# Establish the same movement baseline as a real server before the
+		# carry, so queued packets from the entrance cannot undo the trip.
+		await _wait_until(func(): return player_position(other).distance_to(room.nodes["enter"].global_position) < 4.0, 5.0)
+		strict_moves = true
+		print("TEST vault gate: ", player_position(other), " baseline ", moves[other]["pos"])
+		await _wait_until(func(): return room.trials.has(other), 15.0)
+		var arrived: bool = room.trials.has(other)
+		print("TEST vault travel host: ", player_position(other), " baseline ", moves[other]["pos"])
+		# Exercise the same field events as a remote puzzle completion, without
+		# teleporting the visitor past any gates or changing the host's room.
+		if arrived:
+			for rune in room.ORDER[0]:
+				var key := str(rune)
+				room.use(other, _char(other), room.nodes[key].global_position, key)
+			print("TEST private gate: remote=%s host=%s" % [room.trials[other]["step"] == 3, room.opened])
+		await _wait_until(func(): return not room.trials.has(other), 20.0)
+		print("TEST vault departure: ", player_position(other), " corrections ", refused)
+		print("TEST remote vault: entered=%s left=%s" % [arrived, not room.trials.has(other)])
+	else:
+		player.global_position = room.nodes["enter"].global_position + Vector3(0, -0.7, 1.3).rotated(Vector3.UP, room.hollow.rotation.y)
+		await get_tree().create_timer(0.9).timeout
+		request("vault", [0, "enter"])
+		await _wait_until(func(): return room.contains(player.global_position), 12.0)
+		var arrived: bool = room.contains(player.global_position)
+		print("TEST vault travel client: ", player.global_position, " ", player.message)
+		await _wait_until(func(): return room.opened == 1, 5.0)
+		print("TEST remote gate: opened=%s" % room.opened)
+		await get_tree().create_timer(0.6).timeout
+		request("vault", [0, "leave"])
+		await _wait_until(func(): return player.global_position.distance_to(room.outside) < 2, 12.0)
+		print("TEST vault travel: arrived=%s returned=%s" % [arrived, player.global_position.distance_to(room.outside) < 2])
 	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
 	get_tree().quit()
 
@@ -3641,7 +3695,11 @@ func _test_beasts() -> void:
 	_test_go(tusk.global_position + Vector3(3.0, 0.0, 0.0))
 	var began: float = 100.0
 	var hurt := func() -> bool: return player.health < began - 1.0
+	await _test_until(func(): return hud.threats.has(tusk) or hurt.call())
+	var warned: bool = hud.threats.has(tusk) and not hurt.call()
 	await _test_until(hurt)
+	await get_tree().process_frame
+	print("TEST strike warning: before=%s cleared=%s" % [warned, not hud.threats.has(tusk)])
 	print("TEST struck: health_change=%.0f message='%s' windup=%.1f" % [player.health - began, player.message, tusk.windup()])
 
 	_char(1)["health"] = 100.0
@@ -3679,6 +3737,81 @@ func _test_beasts() -> void:
 	request("craft", recipe)
 	await get_tree().create_timer(0.3).timeout
 	print("TEST made: inventory=%s mend_cost=%s" % [player.inventory, Items.repair_cost(Items.RECIPES[recipe])])
+	var foe = great[1]
+	_test_go(foe.global_position + foe.global_transform.basis.z * 2.0)
+	var hunter: Dictionary = _char(1)
+	hunter["pos"] = player.global_position
+	hunter["health"] = 100.0
+	hunter["next_swing"] = 0
+	hunter["stamina"] = 1.0
+	request("dodge")
+	var tired: bool = not combat.dodges.has(1)
+	hunter["stamina"] = 100.0
+	request("dodge")
+	hunter["next_swing"] = 0
+	request("dodge")
+	damage_player(1, 10.0, "Wolf", foe.global_position)
+	var evaded: bool = hunter["health"] == 100.0 and hunter["stamina"] == 100.0 - Balance.DODGE_COST and player.dodge_left > 0.0
+	combat.dodges[1] -= Balance.DODGE_MS + 1
+	damage_player(1, 10.0, "Wolf", foe.global_position)
+	var expired: bool = hunter["health"] < 100.0
+	request("test_set", {"Copper Sword": 1})
+	var initial_xp: int = hunter["skills"].get("Combat", 0)
+	var hits := []
+	for i in 3:
+		hunter["next_swing"] = 0
+		var hp: float = foe.health
+		request_attack(foe.index)
+		request_attack(foe.index) # Inside the cooldown, this must not count.
+		hits.append(hp - foe.health)
+	# Exercise both edges of the opening without relying on rendering speed.
+	combat.dodges[1] = Time.get_ticks_msec() - Balance.PERFECT_MS - 1
+	damage_player(1, 10.0, "Bear", foe.global_position, foe.index)
+	var ordinary: bool = not combat.counters.has(1)
+	combat.dodges[1] = Time.get_ticks_msec()
+	damage_player(1, 10.0, "Bear", foe.global_position, foe.index)
+	var specific: bool = combat.counters.has(1) and not combat.take_counter(1, tusk.index)
+	if combat.counters.has(1):
+		combat.counters[1]["until"] = -1
+	var elapsed: bool = not combat.take_counter(1, foe.index)
+	var combo: bool = hits[0] > 0 and hits[1] == hits[0] and is_equal_approx(float(hits[2]), hits[0] * Balance.FINISHER) and hud.hit_count == 3 and not combat.chains.has(1)
+	combat.dodges[1] = Time.get_ticks_msec()
+	damage_player(1, 10.0, "Bear", foe.global_position, foe.index)
+	hunter["next_swing"] = 0
+	hunter["stamina"] = 100.0
+	# A combo can level Combat. Compare both blows at the same skill level.
+	print("TEST counter levels: %d -> %d" % [Skills.level(initial_xp), Skills.level_of(hunter["skills"], "Combat")])
+	hunter["skills"]["Combat"] = initial_xp
+	var before_counter: float = foe.health
+	request_attack(foe.index)
+	print("TEST counter damage: base=%.3f counter=%.3f" % [hits[0], before_counter - foe.health])
+	var boosted: bool = is_equal_approx(before_counter - foe.health, hits[0] * (1.0 + Balance.COUNTER_BONUS))
+	print("TEST counter: ordinary=%s specific=%s expired=%s boosted=%s spent=%s" % [ordinary, specific, elapsed, boosted, not combat.take_counter(1, foe.index)])
+	combat.chain_hit(1, 1, "Copper Sword")
+	var changed: bool = combat.chain_hit(1, 2, "Copper Sword") == 1
+	combat.chains[1]["until"] = -1
+	var timeout: bool = combat.chain_hit(1, 2, "Copper Sword") == 1
+	var trail_found := false
+	for track in tracks:
+		if track.get("emberhide", false):
+			var prints := _draw_tracks(track)
+			trail_found = track_text(track).begins_with("Emberhide bear") and prints.get_child(0).texture_emission != null
+			prints.queue_free()
+			break
+	var prize := false
+	var stronger := false
+	for animal in creatures:
+		if animal.emberhide:
+			var bite_power: float = animal.bite()
+			animal.owner_id = 1
+			stronger = animal.tier >= 2 and is_equal_approx(bite_power, animal.bite() * 1.25)
+			animal.owner_id = 0
+			var purse: int = player.count("Coins")
+			_hit_creature(1, hunter, animal, animal.health + 1.0)
+			prize = player.count("Coins") == purse + 5 * animal.tier
+			break
+	print("TEST Emberhide: trail=%s wild=%s prize=%s" % [trail_found, stronger, prize])
+	print("TEST evasion: tired=%s dodged=%s expired=%s combo=%s reset=%s" % [tired, evaded, expired, combo, changed and timeout])
 	get_tree().quit()
 
 
@@ -4964,8 +5097,15 @@ func _test_raft(shot_path: String) -> void:
 		# The server's check of every step, as it would be for somebody
 		# who had joined, made on this player's own steps.
 		moves.erase(1)
+		# Forty render timers accumulate frame overshoot on a busy GPU.
+		# Sample the same forty positions over exactly four physics seconds.
+		var duration := 4 * Engine.physics_ticks_per_second
+		var elapsed := 0
 		for tick in 40:
-			await get_tree().create_timer(0.1).timeout
+			var target := roundi((tick + 1) * duration / 40.0)
+			while elapsed < target:
+				await get_tree().physics_frame
+				elapsed += 1
 			if not _judge_move(1, player.global_position):
 				put_back += 1
 		var went: float = Vector2(player.global_position.x - start.x, player.global_position.z - start.z).length()
@@ -5440,6 +5580,19 @@ func _test_chart(shot_path: String) -> void:
 	var same: bool = view.part_at(point).distance_to(under) < 0.001 and view.spot(player.global_position.x, player.global_position.z).distance_to(point) < 1.0
 	var corner: Vector2 = view.part_at(Vector2.ZERO)
 	var near: float = view.zoom
+	# Navigate to the dropped bag after zooming. No saved mark is created.
+	var original_marks := marks.duplicate(true)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.shift_pressed = true
+	click.position = view.spot(own[0].position.x, own[0].position.z)
+	click.pressed = true
+	view._gui_input(click)
+	click.pressed = false
+	view._gui_input(click)
+	var bag_target: bool = view.destination_name == "Your bag" and view.destination.distance_to(Vector2(own[0].position.x, own[0].position.z)) < 0.1
+	var east: Vector2 = view.destination - Vector2.RIGHT * 20.0
+	var turning: bool = view.bearing(east, 0.0).is_equal_approx(Vector2.RIGHT) and view.bearing(east, -PI / 2.0).is_equal_approx(Vector2.UP)
 	await get_tree().create_timer(0.4).timeout
 	if shot_path != "":
 		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-near.png"))
@@ -5451,7 +5604,205 @@ func _test_chart(shot_path: String) -> void:
 	for i in 3:
 		view.zoom_at(point, false)
 	print("TEST map near: drawn %.0f times; the place under the pointer stayed=%s; the corner is inside=%s; slid %.0f of 40; at the edge the middle is %.3f, %.3f; back out %.0f times at %.2f, %.2f" % [near, same, corner.x >= 0.0 and corner.y >= 0.0 and corner.x <= 1.0, slid, edge.x, edge.y, view.zoom, view.centre.x, view.centre.y])
+	click.button_index = MOUSE_BUTTON_RIGHT
+	click.pressed = true
+	click.position = view.spot(marks[0][1], marks[0][2])
+	view._gui_input(click)
+	var cleared: bool = view.destination_name.is_empty() and marks == original_marks
+	view.guide_to(view.spot(towns[0].position.x, towns[0].position.z))
+	var selected: bool = view.destination_name == towns[0].town_name
+	hud.civ.toggle_map()
+	await get_tree().create_timer(0.4).timeout
+	var shown: bool = hud.guide.visible and hud.guide_name.text == towns[0].town_name
+	if shot_path != "":
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-guide.png"))
+	view.destination = Vector2(player.global_position.x, player.global_position.z)
+	hud._update_guide()
+	var arrived: bool = view.destination_name.is_empty() and not hud.guide.visible
+	print("TEST navigation: bag=%s turning=%s cleared=%s town=%s hud=%s arrived=%s" % [bag_target, turning, cleared, selected, shown, arrived])
+	var hollow = moonfall_site()
+	var toward := Vector3(0, 0, 7).rotated(Vector3.UP, hollow.rotation.y)
+	_test_go(hollow.position + toward)
+	player.look_at_point(hollow.cache.global_position + Vector3.UP)
+	await get_tree().create_timer(1.5).timeout
+	player.look_at_point(hollow.cache.global_position + Vector3.UP)
+	await get_tree().create_timer(0.3).timeout
+	if shot_path != "":
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-moonfall.png"))
+	var sensed: bool = hud.guide.visible and hud.guide_name.text == "Search the strongbox" and view.destination_name.is_empty()
+	view.destination_name = "Camp"
+	view.destination = Vector2(player.position.x + 30.0, player.position.z)
+	hud._update_guide()
+	var preferred: bool = hud.guide_name.text == "Camp"
+	view.destination_name = ""
+	var chest: Vector3 = hollow.cache.global_position
+	_test_go(chest + toward.normalized())
+	request("moonfall", hollow.title)
+	var locked: bool = not c.has("moonfall_day")
+	request("search", hollow.title)
+	hud.close_menu()
+	var coins: int = player.count("Coins")
+	var gems: int = player.count("Glowcap")
+	_test_go(chest + toward * 2.0)
+	request("moonfall", hollow.title)
+	hud._update_guide()
+	var resumed: bool = hud.guide.visible and hud.guide_name.text == "Moonfall"
+	var far_denied: bool = not c.has("moonfall_day")
+	_test_go(chest + toward.normalized())
+	request("moonfall", hollow.title)
+	request("moonfall", hollow.title)
+	hud._update_guide()
+	print("TEST shard guide: sensed=%s preferred=%s resumed=%s cleared=%s" % [sensed, preferred, resumed, not hud.guide.visible])
+	var once: bool = player.count("Coins") == coins + 8 * hollow.tier and player.count("Glowcap") == gems + 1 and c.get("moonfall_day") == day and not hollow.moonfall
+	day += 1
+	_refresh_moonfall()
+	var rotated: bool = moonfall_site() != hollow and moonfall_site().moonfall and not hollow.moonfall
+	print("TEST Moonfall: locked=%s distance=%s once=%s rotated=%s" % [locked, far_denied, once, rotated])
+	await _test_vaults(shot_path)
 	get_tree().quit()
+
+
+func _test_vaults(shot_path: String) -> void:
+	var c: Dictionary = _char(1)
+	request("test_set", {"Iron Sword": 1})
+	for vault in vaults:
+		var i: int = vault.number
+		var door: Vector3 = vault.nodes["enter"].global_position
+		var entry: Vector3 = door + Vector3(0, -0.7, 1.3).rotated(Vector3.UP, vault.hollow.rotation.y)
+		player.global_position = entry
+		if not vault.hollow.title in c["found"]:
+			request("vault", [i, "enter"])
+			if vault.trials.has(1):
+				print("TEST locked vault entered")
+				return
+			player.global_position = vault.hollow.cache.global_position + Vector3.UP
+			request("search", vault.hollow.title)
+			hud.close_menu()
+		player.global_position = vault.outside + Vector3.RIGHT * 15
+		request("vault", [i, "enter"])
+		var denied: bool = not vault.trials.has(1) and not _judge_move(1, vault.position)
+		player.global_position = entry
+		player.look_at_point(door)
+		player._interact()
+		if not vault.trials.has(1):
+			print("TEST vault entrance failed ", i, " ", player.message)
+			return
+		await get_tree().create_timer(1.0).timeout
+		var previous_strict: bool = strict_moves
+		strict_moves = true
+		_sort_players()
+		var landed: bool = vault.contains(player.global_position) and player.is_on_floor() and _judge_move(1, player.global_position) and nearest_player(vault.position + Vector3.UP * 12)["id"] == 0
+		strict_moves = previous_strict
+		if shot_path != "":
+			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-vault%d.png" % i))
+		var t: Dictionary = vault.trials[1]
+		var order: Array = vault.ORDER[i]
+		request("vault", [i, str(order[0])])
+		var safe: bool = t["step"] == 0
+		for rune in [order[0], order[2], order[0], order[1], order[2]]:
+			var mark: Vector3 = vault.nodes[str(rune)].global_position
+			player.global_position = mark + Vector3(0, -0.9, 1.4)
+			player.look_at_point(mark)
+			player._interact()
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var solved: bool = safe and t["step"] == 3 and t["hp"] == 0 and vault.opened == 1
+		var crossing := func(z: float) -> bool:
+			var from := Transform3D(Basis.IDENTITY, vault.position + Vector3(0, 0.15, z + 1.6))
+			return not player.test_move(from, Vector3(0, 0, -3.2))
+		var first: bool = crossing.call(24) and not crossing.call(11) and not _judge_move(1, vault.position)
+		vault.trials[-99] = {"step": 0}
+		var separate: bool = not vault.admits(-99, vault.position + Vector3(0, 0, 17))
+		vault.trials.erase(-99)
+		player.global_position = vault.position + Vector3(0, 0.1, 23.5)
+		player.look_at_point(vault.position + Vector3(0, 0.55, 14))
+		await get_tree().create_timer(0.35).timeout
+		if shot_path != "":
+			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-gallery%d.png" % i))
+		var touch := func(n: int) -> void:
+			var point: Vector3 = vault.nodes["trial" + str(n)].global_position
+			player.global_position = point + Vector3(0, -1.0, 1.65)
+			player.look_at_point(point)
+			player._interact()
+		var retry := false
+		if i == 0:
+			touch.call(0)
+			touch.call(0)
+			retry = t["mask"] == 1
+			vault.tick(7.5)
+			retry = retry and t["mask"] == 0 and vault.opened == 1
+			for n in [0, 1, 2]:
+				touch.call(n)
+		else:
+			touch.call(1)
+			retry = t["mask"] == 5 and vault.opened == 1
+			touch.call(1)
+			touch.call(0)
+			touch.call(2)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var second: bool = crossing.call(11) and t["step"] == 4 and t["hp"] == 0 and vault.opened == 2
+		player.global_position = vault.position + Vector3(0, 0.1, 7)
+		player.look_at_point(vault.position + Vector3(0, 1.6, -5))
+		vault.tick(0.01)
+		solved = solved and t["step"] == 5 and t["hp"] == vault.HEALTH[i]
+		print("TEST gates %d: first=%s private=%s retry=%s second=%s" % [i, first, separate, retry, second])
+		if shot_path != "":
+			await get_tree().create_timer(0.25).timeout
+			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-guardian%d.png" % i))
+		var centre: Vector3 = vault.position + vault.BOSS
+		player.global_position = centre + Vector3(0, 0.1, 6)
+		request("vault", [i, "strike"])
+		var distant: bool = t["hp"] == vault.HEALTH[i]
+		c["health"] = 100.0
+		vault.tick(4.0)
+		var warned: bool = vault.pulse.visible
+		vault.tick(1.2)
+		var avoided: bool = c["health"] == 100.0
+		player.global_position = centre + Vector3(0, 0.1, 2.7)
+		c["pos"] = player.global_position
+		player.look_at_point(centre + Vector3.UP * 1.8)
+		vault.tick(4.0)
+		vault.tick(1.2)
+		var hurt: bool = c["health"] < 100.0
+		if i == 1:
+			var full: float = t["hp"]
+			t["hp"] = full * 0.4
+			player.global_position = centre + Vector3(0, 0.1, 1.7)
+			var previous: float = c["health"]
+			vault.tick(4.0)
+			hurt = hurt and vault.inner
+			vault.tick(1.2)
+			hurt = hurt and c["health"] == previous
+			t["hp"] = full
+			player.global_position = centre + Vector3(0, 0.1, 2.7)
+		var item: String = vault.TREASURE[i]
+		for n in 20:
+			if t["hp"] <= 0:
+				break
+			c["next_swing"] = 0
+			c["stamina"] = 100.0
+			player.swing_timer = 0
+			player._primary()
+			var hp: float = t["hp"]
+			request("vault", [i, "strike"])
+			distant = distant and hp == t["hp"]
+		var won: bool = t["hp"] <= 0 and player.count(item) == 1 and c.get("vault_day_" + str(i)) == day
+		var caps: int = player.count("Glowcap")
+		for repeat_day in [day, day + 1]:
+			day = repeat_day
+			t["hp"] = 1.0
+			c["next_swing"] = 0
+			c["stamina"] = 100.0
+			request("vault", [i, "strike"])
+		won = won and player.count(item) == 1 and player.count("Glowcap") == caps + i + 1 and Items.mend_price(item, 1) > 0
+		request("hold", item)
+		await get_tree().process_frame
+		player.global_position = vault.position + Vector3(0, 0.1, 31)
+		player.look_at_point(vault.nodes["leave"].global_position)
+		player._interact()
+		var left: bool = player.global_position.is_equal_approx(vault.outside) and not vault.trials.has(1)
+		print("TEST vault %d: denied=%s landed=%s solved=%s range=%s pulse=%s won=%s returned=%s" % [i, denied, landed, solved, distant, warned and avoided and hurt, won, left])
 
 
 ## `--test-gather`: what grows or lies in one region only, and what it is

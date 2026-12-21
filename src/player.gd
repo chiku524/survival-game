@@ -96,6 +96,8 @@ var net_timer := 0.0
 var swing_timer := 0.0
 ## Seconds left of reeling from a blow, and how many blows have done it.
 var stagger_timer := 0.0
+var dodge_left := 0.0
+var dodge_cooldown := 0.0
 var staggers := 0
 var hand: Node3D
 var hand_item := ""
@@ -257,6 +259,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			"eat":
 				if captured:
 					_eat()
+			"dodge":
+				if captured and dodge_cooldown <= 0.0 and not blocking and not aboard and fishing == Fishing.NONE:
+					world.request("dodge")
 			"bandage":
 				if captured:
 					_bandage()
@@ -429,7 +434,7 @@ func _physics_process(delta: float) -> void:
 		region_timer = 0.5
 		var now: int = terrain.region_at(global_position.x, global_position.z)
 		var realm_now: int = terrain.realm_at(global_position.x, global_position.z)
-		if now != region or realm_now != realm:
+		if (now != region or realm_now != realm) and world.vault_at(global_position) == null:
 			if region != 0:
 				if Realms.is_planet(realm_now):
 					show_message("You are on %s" % Realms.planet_words(Realms.planet_of(realm_now)))
@@ -764,9 +769,21 @@ func _interact() -> void:
 			if hit["distance"] <= REACH + 1.5:
 				world.request("waystone", obj.waystone_realm())
 			return
+		if obj.has_method("vault_action"):
+			var action: Array = obj.vault_action()
+			if action[1] == "strike":
+				if swing_timer <= 0.0 and not blocking and hit["distance"] <= _weapon_reach():
+					_swing()
+					swing_timer = Items.swing_seconds(Items.striking_info(inventory, held))
+					world.request("vault", action)
+			elif hit["distance"] <= REACH:
+				world.request("vault", action)
+			return
 		if obj.has_method("place_cache"):
 			if hit["distance"] <= REACH + 1.0:
-				if obj.place.searched:
+				if obj.place.searched and obj.place.moonfall:
+					world.request("moonfall", obj.place.title)
+				elif obj.place.searched:
 					world.show_note(obj.place.title, "")
 				else:
 					world.request("search", obj.place.title)
@@ -1145,6 +1162,13 @@ func _show_swing() -> void:
 
 # --- Body -------------------------------------------------------------------
 
+func begin_dodge() -> void:
+	dodge_left = Balance.DODGE_MS / 1000.0
+	dodge_cooldown = Balance.DODGE_RECOVERY_MS / 1000.0
+	figure.dodge()
+	Sounds.play(self, "swing", -13.0)
+
+
 ## Head bob while walking and a wider view while sprinting.
 func _update_camera(delta: float, ground_speed: float, sprinting: bool) -> void:
 	var walking: bool = is_on_floor() and ground_speed > 0.5
@@ -1158,7 +1182,10 @@ func _update_camera(delta: float, ground_speed: float, sprinting: bool) -> void:
 			step_count = steps
 			_footstep(-24.0 if sneaking else (-10.0 if sprinting else -14.0))
 	eye_drop = move_toward(eye_drop, 0.55 if sneaking else 0.0, 3.0 * delta)
-	var eye := Vector3(0.0, EYE_HEIGHT - eye_drop, 0.0)
+	dodge_left = maxf(0.0, dodge_left - delta)
+	dodge_cooldown = maxf(0.0, dodge_cooldown - delta)
+	var dip := sin(PI * dodge_left * 1000.0 / Balance.DODGE_MS)
+	var eye := Vector3(0.0, EYE_HEIGHT - eye_drop - 0.23 * dip, 0.0)
 	cam_back = move_toward(cam_back, THIRD_BACK if third else 0.0, 12.0 * delta)
 	figure.visible = cam_back > 0.7
 	hand.visible = not figure.visible
@@ -1213,6 +1240,8 @@ func _keep_in_bounds() -> void:
 
 ## The server has put this player back at their bed or starting point.
 func respawned(at: Vector3, reason: String) -> void:
+	dodge_left = 0.0
+	dodge_cooldown = 0.0
 	global_position = at
 	velocity = Vector3.ZERO
 	stamina = 100.0
@@ -1224,6 +1253,9 @@ func respawned(at: Vector3, reason: String) -> void:
 ## The server has set this player down somewhere else: a ride between towns.
 func carried(at: Vector3, text: String) -> void:
 	global_position = at
+	var chamber = world.vault_at(at)
+	if chamber != null:
+		look_at_point(chamber.position + chamber.BOSS + Vector3.UP * 1.6)
 	velocity = Vector3.ZERO
 	stop_fishing("", false)
 	if hud.menu_open:

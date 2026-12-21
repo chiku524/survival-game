@@ -99,7 +99,7 @@ void fragment() {
 
 	// The coat is shadowed underneath and in the folds between body and leg.
 	float below = smoothstep(-0.85, 0.35, wnormal.y);
-	col *= mix(vec3(0.62, 0.65, 0.85), vec3(1.13, 1.05, 0.94), below);
+	col *= mix(vec3(0.56, 0.60, 0.84), vec3(1.17, 1.065, 0.91), below);
 
 	// Tips paler than roots, seen most where the coat is seen edge-on.
 	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
@@ -136,10 +136,12 @@ void fragment() {
 	ALBEDO = col * passing_shade(noise_tex, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz, TIME);
 	float pulse = 0.78 + 0.22 * sin(TIME * 1.7 + lpos.z * 2.5);
 	EMISSION = glow_color * marks * glow * pulse * mix(0.7, 1.15, hair) * glow_level(0.55) * 2.2;
-	ROUGHNESS = mix(0.72, 0.95, fine);
+	float fuzz = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	ALBEDO += col * fuzz * fuzz * (0.12 + 0.27 * hair);
+	ROUGHNESS = mix(0.66, 0.91, fine);
 	SPECULAR = 0.3;
 	// Light passing through the thin fur at the edges.
-		BACKLIGHT = col * 0.25;
+	BACKLIGHT = col * vec3(0.43, 0.30, 0.21);
 	AO = mix(0.6, 1.0, below);
 	AO_LIGHT_AFFECT = 0.25;
 }

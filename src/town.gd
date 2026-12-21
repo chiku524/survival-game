@@ -429,7 +429,18 @@ func _build_paving() -> void:
 		# No road is laid on the beach or into the water.
 		if _on_ground(at).y + position.y < 1.5:
 			return
-		var turn: float = rng.randf_range(-0.2, 0.2)
+		# Pack the joints along the road too. Sample the surface under
+		# each half-metre of the bed, keeping the edges of the road ragged.
+		if x * x + z * z >= SQUARE * SQUARE:
+			st.set_color(Color("76645f"))
+			var pitch := Vector3(0.50, 0, 0.55) if absf(x) > absf(z) else Vector3(0.55, 0, 0.50)
+			for dx in [-pitch.x, 0.0]:
+				for dz in [-pitch.z, 0.0]:
+					for offset in [Vector3.ZERO, Vector3.RIGHT, Vector3.BACK, Vector3.RIGHT, Vector3.RIGHT + Vector3.BACK, Vector3.BACK]:
+						var p: Vector3 = Vector3(x + dx, 0, z + dz) + offset * pitch
+						p.y = _ground(p) + 0.011
+						st.add_vertex(p)
+		var turn: float = rng.randf_range(-0.14, 0.14)
 		var along := Vector3(cos(turn), 0.0, sin(turn)) * rng.randf_range(0.43, 0.52)
 		var across := Vector3(-sin(turn), 0.0, cos(turn)) * rng.randf_range(0.43, 0.52)
 		var shade: float = rng.randf_range(0.8, 1.15)
@@ -439,8 +450,8 @@ func _build_paving() -> void:
 			var corner := Vector3(-0.5 if k % 2 == 0 else 0.5, 0.0, -0.5 if k < 2 else 0.5)
 			var mid: Vector3 = at + along * corner.x + across * corner.z
 			var twist: float = sett_rng.randf_range(-0.12, 0.12)
-			var size_a: float = sett_rng.randf_range(0.94, 0.99) * 0.5
-			var size_b: float = sett_rng.randf_range(0.94, 0.99) * 0.5
+			var size_a: float = sett_rng.randf_range(0.91, 0.97) * 0.5
+			var size_b: float = sett_rng.randf_range(0.91, 0.97) * 0.5
 			var stone: Color = Color(0.73, 0.65, 0.54).lerp(Color(0.53, 0.60, 0.70), sett_rng.randf()) * shade * sett_rng.randf_range(0.86, 1.1)
 			_slab(st, mid, along.rotated(Vector3.UP, twist) * size_a, across.rotated(Vector3.UP, twist) * size_b, stone)
 	for ix in range(-9, 10):
@@ -606,6 +617,20 @@ func _build_house(at: Vector3) -> void:
 		beams.append(house.transform * Transform3D(Basis.from_scale(Vector3(0.14, 2.5, 0.16)), Vector3(x, 1.63, -2.0)))
 	for y in [0.51, 2.53, 2.76]:
 		beams.append(house.transform * Transform3D(Basis.from_scale(Vector3(5.24, 0.12, 4.22)), Vector3(0, y, 0)))
+	# Corner posts, braces and deep eaves use the same instanced timbers.
+	var panes := []
+	for sign_x in [-1.0, 1.0]:
+		var wall_x: float = sign_x * 2.5
+		for z in [-1.95, -0.68, 0.68, 1.95]:
+			beams.append(house.transform * Transform3D(Basis.from_scale(Vector3(0.16, 2.15, 0.14)), Vector3(wall_x, 1.5, z)))
+		for sign_z in [-1.0, 1.0]:
+			var brace := Basis(Vector3.RIGHT, sign_z * 0.52) * Basis.from_scale(Vector3(0.14, 2.13, 0.115))
+			beams.append(house.transform * Transform3D(brace, Vector3(wall_x, 1.51, sign_z * 1.32)))
+			beams.append(house.transform * Transform3D(Basis.from_scale(Vector3(0.22, 0.15, 1.45)), Vector3(wall_x, 1.62 + sign_z * 0.55, 0)))
+		beams.append(house.transform * Transform3D(Basis.from_scale(Vector3(0.16, 1.1, 0.06)), Vector3(wall_x, 1.62, 0)))
+		beams.append(house.transform * Transform3D(Basis.from_scale(Vector3(5.91, 0.14, 0.16)), Vector3(0, 2.75, 2.38 * sign_x)))
+		panes.append(house.transform * Transform3D(Basis.from_scale(Vector3(0.055, 1.04, 1.23)), Vector3(wall_x, 1.62, 0)))
+	_many(Mat.box(Vector3.ONE), Mat.glowing(Color("ffdba1"), 0.48), panes)
 	_many(Mat.box(Vector3.ONE), Mat.timber(Color("623846")), beams)
 	Mat.add_mesh(house, Mat.box(Vector3(5.98, 0.12, 0.18)), Mat.make(Color("e6a453"), 0.4), Vector3(0, 4.65, 0))
 	var dark: Material = Mat.make(Color(0.16, 0.12, 0.09), 0.8)

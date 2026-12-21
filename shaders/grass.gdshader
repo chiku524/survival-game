@@ -59,7 +59,10 @@ void fragment() {
 	vec3 col = base * mix(0.82, 1.08, fract(blade * 7.31));
 	col = mix(col, col * vec3(1.12, 1.05, 0.72), smoothstep(0.55, 0.85, blade) * 0.6);
 	col = mix(col, vec3(0.56, 0.5, 0.34) * mix(0.8, 1.05, patch), step(0.875, blade) * 0.85);
-	col *= mix(0.72, 1.22, up) * mix(0.94, 1.12, patch);
+	col *= mix(0.67, 1.16, up) * mix(0.94, 1.12, patch);
+	// Keep the colour of whole clumps distinct from blade-to-blade detail.
+	float drift = smoothstep(0.29, 0.73, patch);
+	col *= mix(vec3(0.80, 0.95, 1.12), vec3(1.08, 1.04, 0.87), drift);
 	// Blue-green roots give way to sunlit tips in drifting ribbons.
 	col *= mix(vec3(0.72, 1.04, 1.52), vec3(1.18, 1.09, 0.96), smoothstep(0.35, 0.78, up + lit * 0.24));
 	col = mix(col, col * vec3(1.25, 1.12, 0.72), smoothstep(0.75, 1.0, up) * 0.45);
@@ -74,7 +77,7 @@ void fragment() {
 	SPECULAR = 0.2;
 	BACKLIGHT = ALBEDO * 0.3;
 	AO = mix(0.35, 1.0, up);
-	AO_LIGHT_AFFECT = 0.3;
+	AO_LIGHT_AFFECT = 0.46;
 	// One blade in three carries light in its tip, in its region's colour
 	// (painted into the alpha of each tuft).
 	float carries = step(0.66, fract(blade * 3.77));

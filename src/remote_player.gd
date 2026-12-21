@@ -52,6 +52,8 @@ var shown := ""
 var glow: OmniLight3D
 ## How many times this body has been seen to strike.
 var swings := 0
+var roll_body: Node3D
+var roll_left := 0.0
 var swing_time := 0.0
 ## Seconds the guard is still shown raised; kept up by being told again.
 var guard_time := 0.0
@@ -76,6 +78,12 @@ func setup(id: int, player_name: String, mine: bool = false, bare: bool = false)
 		add_child(hand)
 	else:
 		_dress(id)
+		# Rotate only the model. The collision body, name and chat stay upright.
+		roll_body = Node3D.new()
+		for part in get_children():
+			remove_child(part)
+			roll_body.add_child(part)
+		add_child(roll_body)
 	if own:
 		# One's own body has no name over it, but what one says shows.
 		_make_words()
@@ -136,12 +144,20 @@ void fragment() {
 	float pupil = 1.0 - smoothstep(0.37 - aa, 0.37 + aa, r);
 	vec3 iris = dye * mix(1.6, 0.24, smoothstep(-0.64, 0.42, p.y));
 	iris += (0.14 + dye) * (1.0 - smoothstep(0.07, 0.19, abs(r - 0.68))) * smoothstep(0.0, 0.52, -p.y);
+	// Illuminate the lower iris and fade the radial fibres at distance.
+	float angle = atan(p.y, p.x + 0.00001);
+	float fibres = sin(angle * 21.0 + r * 4.0) * sin(angle * 9.0 - r * 2.0);
+	iris *= 1.0 + 0.18 * fibres * (1.0 - smoothstep(0.05, 0.16, aa));
+	iris += dye * 0.51 * (1.0 - smoothstep(0.0, 0.095, abs(r - 0.48))) * smoothstep(0.0, 0.5, -p.y);
 	vec3 ink = vec3(0.014, 0.008, 0.041);
 	iris = mix(iris, ink, max(pupil, smoothstep(0.77 - aa, 0.87 + aa, r)));
 	vec3 white = mix(vec3(0.99, 0.95, 0.91), vec3(0.51, 0.5, 0.71), smoothstep(0.1, 0.6, p.y));
 	vec3 col = mix(iris, white, smoothstep(0.94 - aa, 0.94 + aa, r));
 	float gleam = 1.0 - smoothstep(0.13, 0.16 + aa, length(p - vec2(-0.19, 0.34)));
 	gleam += 1.0 - smoothstep(0.05, 0.08 + aa, length(p - vec2(0.28, -0.38)));
+	float recess = smoothstep(0.42, 1.0, length(eye_uv));
+	col *= mix(vec3(1.0), vec3(0.78, 0.65, 0.71), recess * 0.72);
+	col *= 1.0 - smoothstep(0.22, 0.82, eye_uv.y) * 0.35;
 	ALBEDO = col * 0.7;
 	EMISSION = col * 0.26 + vec3(gleam * 1.35);
 	SPECULAR = 0.0;
@@ -263,8 +279,18 @@ func _dress(id: int) -> void:
 		[Vector3(0, 1.389, 0), 0.206, 0.134, mantle],
 		[Vector3(0, 1.43, 0), 0.208, 0.128, mantle],
 		[Vector3(0, 1.49, 0), 0.155, 0.106, shirt],
-		[Vector3(0, 1.51, 0), 0.115, 0.098, lining],
-		[Vector3(0, 1.53, 0), 0.122, 0.10, lining],
+		[Vector3(0, 1.504, 0), 0.126, 0.103, mantle],
+		[Vector3(0, 1.508, 0), 0.117, 0.097, mantle],
+		[Vector3(0, 1.51, 0), 0.115, 0.098, braid],
+		[Vector3(0, 1.514, 0), 0.119, 0.101, braid],
+		[Vector3(0, 1.516, 0), 0.119, 0.101, lining],
+		[Vector3(0, 1.524, 0), 0.122, 0.104, lining],
+		[Vector3(0, 1.527, 0), 0.12, 0.10, mantle],
+		[Vector3(0, 1.538, 0), 0.116, 0.099, mantle],
+		[Vector3(0, 1.542, 0), 0.113, 0.094, braid],
+		[Vector3(0, 1.545, 0), 0.112, 0.094, braid],
+		[Vector3(0, 1.548, 0), 0.107, 0.091, shirt],
+		[Vector3(0, 1.558, 0), 0.101, 0.088, shirt],
 		[Vector3(0, 1.57, 0), 0.092, 0.084, mantle],
 		[Vector3(0, 1.58, 0), 0.065, 0.064, braid],
 	]), look, Vector3.ZERO)
@@ -330,8 +356,8 @@ func _dress(id: int) -> void:
 	# A small nose and mouth, low on the face.
 	Mat.add_mesh(head, Mat.loft(key + "_nose", [
 		[Vector3(0.0, 1.722, -0.103), 0.003, 0.003, skin],
-		[Vector3(0.0, 1.706, -0.11), 0.005, 0.004, skin],
-		[Vector3(0.0, 1.7, -0.108), 0.005, 0.003, skin],
+		[Vector3(0.0, 1.706, -0.111), 0.006, 0.005, skin],
+		[Vector3(0.0, 1.7, -0.106), 0.006, 0.003, skin],
 	], 8), look, at)
 	var lips: float = -0.109 if beard else -0.101
 	var face := SurfaceTool.new()
@@ -356,7 +382,8 @@ func _dress(id: int) -> void:
 			[Vector3(0.012 * side, 1.756, -0.104), 0.003, 0.003, lash],
 			[Vector3(0.034 * side, 1.762, -0.103), 0.0045, 0.004, lash],
 			[Vector3(0.054 * side, 1.757, -0.094), 0.004, 0.0035, lash],
-			[Vector3(0.066 * side, 1.75, -0.082), 0.002, 0.002, lash],
+			[Vector3(0.061 * side, 1.753, -0.088), 0.0027, 0.0021, lash],
+			[Vector3(0.067 * side, 1.755, -0.081), 0.0006, 0.0007, lash],
 		], 6), 0, Transform3D.IDENTITY)
 		face.append_from(Mat.loft(key + "_brow_%d" % side, [
 			[Vector3(0.016 * side, 1.781, -0.106), 0.0035, 0.003, hair],
@@ -903,7 +930,21 @@ func say(text: String) -> void:
 	words_left = Balance.SPOKEN_SECONDS
 
 
+func dodge() -> void:
+	if roll_body != null:
+		roll_left = Balance.DODGE_MS / 1000.0
+
+
 func _process(delta: float) -> void:
+	if roll_left > 0.0:
+		roll_left = maxf(0.0, roll_left - delta)
+		var t := 1.0 - roll_left * 1000.0 / Balance.DODGE_MS
+		var curl := sin(PI * t)
+		var spin := Basis(Vector3.RIGHT, -TAU * smoothstep(0.0, 1.0, t)) * Basis(Vector3.BACK, curl * 0.38)
+		var pivot := Vector3.UP * 0.98
+		roll_body.transform = Transform3D(spin, pivot - spin * pivot + Vector3.UP * (0.14 * curl - 0.3 * absf(sin(TAU * t))))
+		if roll_left == 0.0:
+			roll_body.transform = Transform3D.IDENTITY
 	if words_left > 0.0:
 		words_left -= delta
 		words.modulate.a = clampf(words_left, 0.0, 1.0)
@@ -948,17 +989,18 @@ func _stride(delta: float) -> void:
 		head.position.y = lerpf(head.position.y, HEAD_PIVOT + lift, settle)
 		head.rotation.z = lerpf(head.rotation.z, 0.012 * sin(breath) - stride * 0.046 * sin(phase), settle)
 		var nod := smoothstep(0.0, 0.24, speech_left) * sin(syllable * 7.5) * 0.065
-		head.rotation.x = lerpf(head.rotation.x, -stride * 0.09 + 0.012 * cos(breath) + nod, settle)
+		head.rotation.x = lerpf(head.rotation.x, -stride * 0.09 + 0.012 * cos(breath) + nod - 0.6 * sin(PI * roll_left * 1000.0 / Balance.DODGE_MS), settle)
 		cloak.rotation.z = lerpf(cloak.rotation.z, 0.075 * stride * sin(phase - 0.7), settle)
 	var follow := 1.0 - exp(-12.0 * delta)
 	var reach := 1.0 - exp(-26.0 * delta) if swing_time > 0.0 or wind_time > 0.0 else follow
 	for i in legs.size():
-		legs[i].rotation.x = lerp_angle(legs[i].rotation.x, sin(phase + i * PI) * stride, follow)
+		var tuck := sin(PI * roll_left * 1000.0 / Balance.DODGE_MS)
+		legs[i].rotation.x = lerp_angle(legs[i].rotation.x, sin(phase + i * PI) * stride + tuck * 1.35, follow)
 		# Each arm swings against the leg on its own side.
 		var arm: float = -sin(phase + i * PI) * stride * 0.7
 		var side := -1.0 if i == 0 else 1.0
 		var gesture := smoothstep(0.0, 0.28, speech_left) if i == 0 and stride == 0.0 else 0.0
-		arm += gesture * (0.36 + 0.12 * sin(syllable * 5.0))
+		arm += tuck * 1.0 + gesture * (0.36 + 0.12 * sin(syllable * 5.0))
 		arms[i].rotation.z = lerpf(arms[i].rotation.z, side * (0.07 + gesture * 0.19 + stride * 0.09), follow)
 		if i == 1 and tool != null:
 			# The hand that holds something is carried a little forward.
@@ -977,7 +1019,7 @@ func _stride(delta: float) -> void:
 			# down on a straighter leg; the elbow is never quite straight,
 			# and bends more as the arm swings forward or holds something.
 			var swing_through: float = maxf(cos(phase + i * PI), 0.0) if stride > 0.0 else 0.0
-			knees[i].rotation.x = lerp_angle(knees[i].rotation.x, -(0.08 + swing_through * stride * 1.4), follow)
+			knees[i].rotation.x = lerp_angle(knees[i].rotation.x, -(0.08 + swing_through * stride * 1.4 + 1.8 * tuck), follow)
 			var bend: float = 0.12 + maxf(arm, 0.0) * 0.35 + gesture * 0.68 + stride * 0.38
 			if i == 1 and tool != null:
 				bend = 0.3

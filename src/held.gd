@@ -37,6 +37,19 @@ static func make(want: String) -> Node3D:
 	var wood: Material = Mat.timber()
 	var tier: int = Items.ITEMS[want]["tier"]
 	var head_mat: Material = _head(tier)
+	if want == "Choir Sword":
+		head_mat = Mat.make(Color("70bbdd"), 0.2)
+		var song := Mat.glowing(Color("76efff"), 1.7)
+		for side in [-1, 1]:
+			Mat.add_mesh(tool, Mat.box(Vector3(0.009, 0.48, 0.006)), song, Vector3(side * 0.006, 0.44, 0))
+			Mat.add_mesh(tool, Mat.sphere(), song, Vector3(0, 0.164, side * 0.105), Vector3.ONE * 0.027)
+	elif want == "Cinder Spear":
+		head_mat = Mat.make(Color("dc6537"), 0.26)
+		var ember := Mat.glowing(Color("ff903d"), 2)
+		for n in 3:
+			Mat.add_mesh(tool, Mat.limb(), ember, Vector3(0, 0.76 + n * 0.06, 0), Vector3(0.046, 0.016, 0.046))
+		for side in [-1, 1]:
+			Mat.add_mesh(tool, Mat.cone(), head_mat, Vector3(0, 1.01, side * 0.042), Vector3(0.035, 0.14, 0.035), Vector3(side * 0.45, 0, 0))
 	var white := Color.WHITE
 	if Items.ITEMS[want].has("rod"):
 		# A long whippy rod, thick at the butt and fine at the tip.

@@ -33,9 +33,10 @@ void fragment() {
 	// cool lavender shade in its folds and underneath.
 	vec2 toward = uv + vec2(0.012, 0.008);
 	float n_toward = texture(noise_tex, toward).r * 0.65 + texture(noise_tex, toward * 2.7 + 0.3).r * 0.35;
-	float lit = smoothstep(-0.015, 0.015, n - n_toward + 0.01);
+	float loft = n - n_toward;
+	float lit = mix(smoothstep(-0.023, 0.023, loft + 0.01), smoothstep(-0.12, 0.14, loft), 0.42);
 	lit = max(lit, 1.0 - smoothstep(0.58, 0.64, n));
-	vec3 shade = cloud_color * vec3(0.72, 0.76, 0.93);
+	vec3 shade = cloud_color * mix(vec3(0.52, 0.62, 0.87), vec3(0.83, 0.84, 0.96), smoothstep(0.59, 0.78, n));
 	vec3 cloud = mix(shade, cloud_color * 1.04, mix(lit, 0.6, cover));
 	// The sky-lights: long folded ribbons that drift and waver, green
 	// running to violet, fading under cloud and in bad weather.
@@ -48,7 +49,7 @@ void fragment() {
 	float gaps = smoothstep(0.5, 0.72, texture(noise_tex, auv * 0.8 - TIME * 0.0025 + 0.5).r);
 	float lights = ribbon * rays * gaps * night * (1.0 - cover) * (1.0 - smoothstep(900.0, 2400.0, dist));
 	vec3 hue = mix(vec3(0.1, 1.0, 0.55), vec3(0.6, 0.25, 1.0), smoothstep(0.4, 0.65, fold));
-	float silver = smoothstep(0.035, 0.09, n - n_toward) * (1.0 - smoothstep(0.57, 0.64, n));
+	float silver = smoothstep(0.022, 0.09, loft) * (1.0 - smoothstep(0.57, 0.64, n));
 	cloud += cloud_color * silver * vec3(0.61, 0.52, 0.39) * (1.0 - cover);
 	float cirrus = smoothstep(0.56, 0.86, wisp) * (1.0 - night) * (1.0 - cover);
 	float veil = max(a * 0.96, cirrus * 0.32 * (1.0 - smoothstep(900.0, 2300.0, dist)));
