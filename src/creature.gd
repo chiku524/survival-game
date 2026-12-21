@@ -776,7 +776,7 @@ func _great_think(delta: float) -> void:
 				gait = Gait.IDLE
 				_lunge()
 				for id in world._peers_near(global_position, reach() + Balance.GREAT_SWEEP):
-					world.combat.hurt(id, bite(), "%s strikes you" % creature_name(), global_position)
+					world.combat.wild_hit(id, bite(), "%s strikes you" % creature_name(), global_position)
 		elif dist < reach():
 			gait = Gait.IDLE
 			rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 10.0 * delta)

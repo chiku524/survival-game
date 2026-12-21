@@ -232,6 +232,8 @@ Every blow is decided by the server, which knows where everyone is, what they ca
 
 - **Swings and stamina:** a swing costs 10 stamina and a bow shot 14. Sprinting spends the same stamina, so arriving out of breath matters. With too little you cannot swing.
 - **Blocking:** hold the **right mouse button**. A blow or bite from the front does 30% of its harm and costs you stamina instead; with none left your guard breaks. You walk slowly and cannot swing while blocking, and stamina does not come back. Other players see your arm raised.
+- **Dodge** — Press **Z** just before a wild animal or great beast strikes. The roll costs 24 stamina, protects for 0.45 seconds from server acceptance and has a 2.4-second cooldown. The mint ring around the crosshair counts down to readiness. Keep moving to reposition. The roll gives no extra speed and offers no protection from players or their pets. Release your guard first and finish any swing, fishing or hauling. You cannot dodge while wading or rafting.
+- **Melee combinations** — Land three melee blows on the same wild creature with the same weapon, at most 1.5 seconds apart. The third hit flashes gold and deals 35% extra damage before hide protection. A wild hit that you fail to dodge breaks the chain. The crosshair flashes and shows one pip per confirmed strike. This bonus does not apply to ranged attacks, pets or players.
 - **Reading a blow:** a boar or wolf draws back for a little under half a second before it strikes. Step out of its reach in that time and it misses. An animal that is hit flinches and stands still for a moment. A blow, arrow, or spear from another player that you do not block staggers you: for 0.4 seconds you cannot strike and move at less than half speed.
 - **A player's blow is drawn back too.** A blow at another player lands a moment after the click: 0.2 s with a sword, 0.3 s with a spear, 0.45 s with an axe, a quarter of a second with fists. The other player sees the arm go up and back over the shoulder for that time, which is when to raise a guard or step away: it lands only on someone still within reach. And a blow that staggers you while yours is drawn back stops yours from coming, so a sword gets in ahead of an axe. Blows at animals, trees, and buildings land at once, as before.
 - **Bows:** craft a Bow and Arrows (five at a time), and press **Q** to loose one where you are looking. An arrow takes time to arrive and drops as it flies: about 30 cm at 15 m and over a metre at 30 m, so aim above a far mark and ahead of a moving one. Arrows work on animals too.
@@ -479,6 +481,7 @@ Twenty places are set out across the island, the same in every game: an old camp
 
 - **The strongbox:** each place has one. Aim at it and press **E** to search it. It holds coins, 30 for each tier of its region, and goods of that region: dried meat and leather at a camp, stone or metal bars at a ruin, wood and fiber at a wreck, ore and hides in a hollow. Searching also trains Foraging.
 - **Once each:** every player can search every strongbox once. Nobody can empty one before you.
+- **Moonfall** — Each game day, one of the five hollows sprouts blue and green crystals. Press **N** for a regional clue. Once you know the hollow, its map symbol gets a mint ring. Shift-click the symbol to follow your guide. Search its strongbox normally, close the note, then press **E** on the box to claim the floating shard. If you searched it earlier, you can claim it straight away. Each character can collect one glowcap and 8 coins per region tier once per game day. The event moves at midnight on the island clock, including in worlds that use real days for wars.
 - **Something to read:** searching opens what is written at the place, a line or two left by whoever was there. Press **E** on the strongbox afterwards to read it again.
 - **One leads to the next:** a note in each strongbox tells of the nearest place you have not heard of, and which way it lies. A new character begins having heard of the one nearest their town, and is told so on arriving.
 - **The map** shows the places you have heard of or walked up to in outline, and those you have searched filled in, each by name.
@@ -717,6 +720,8 @@ A game started from the command line (`--solo`, `--host`) keeps no accounts unle
 
 ## Multiplayer
 
+This build uses network version 38. Use matching clients and servers for combat feedback and Moonfall rewards.
+
 One player hosts and the others join.
 
 1. The host picks **Host for friends**. The top-left corner of the screen then shows the address to share, for example `192.168.1.20:24565`.
@@ -924,6 +929,7 @@ Names are matched without regard to capitals, and may have spaces in them.
 | Mouse | Look |
 | Shift | Sprint |
 | Ctrl | Sneak |
+| Z | Dodge a wild creature's attack |
 | Space | Jump |
 | Left click | Attack an animal, gather, or place a piece |
 | E | Gather, cook at a campfire, feed or command an animal, cast a fishing line, or drink at the water's edge |
@@ -1026,10 +1032,10 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-meals` | Self-test: cooked meat fills 40 and at a table 50, and a stew eaten there lasts 375 seconds; the four dishes are cooked only at a fire, the eat key leaves them alone, stew halves the cold, baked squash brings breath back faster, a hearty roast helps your breath too, and the help wears off and ends on dying |
 | `--test-farm` | Self-test: a bush gives a seed at the third picking, and a plot is planted, grows slowly dry and faster watered or rained on, and is harvested |
 | `--test-pack` | Self-test: tools go on the number keys by themselves, a key holds and puts away, a key eats or uses the very thing on it, and the screen of what is carried shows every thing and what is in use |
-| `--test-windup` | Self-test for two games: an axe blow is seen drawn back before it lands, stepping away in that time avoids it, and a sword landing first stops it |
+| `--test-windup` | Self-test for two games: dodge acceptance and client feedback. An axe blow is seen drawn back before it lands, stepping away in that time avoids it, and a sword landing first stops it |
 | `--test-warpets` | Self-test for two games: a tame boar leaves the other player alone and cannot be hurt until their civilizations are at war; then it attacks them and they kill it |
 | `--test-hunt` | Self-test for two games: one player alone, in front of Old Tusk, loses ground to its mending; with a second striking from behind it dies, and both have a tusk |
-| `--test-beasts` | Self-test: each great beast is in its own region away from the towns, Old Tusk strikes, turns three quarters of a blow from in front and none from behind, mends, and leaves a tusk that a knife is made of |
+| `--test-beasts` | Self-test: dodge stamina, cooldown and expiry, melee finishers and chain resets. Each great beast is in its own region away from the towns, Old Tusk strikes, turns three quarters of a blow from in front and none from behind, mends, and leaves a tusk that a knife is made of |
 | `--test-animals` | Self-test: the animals of the regions are all in their own regions, a ram ignores a player who keeps away and butts one who does not, a bear's blow is slow to come, a snowcat hunts at noon, a hare dies to one blow |
 | `--test-night` | Self-test: a shadowcat hunts in the dark, cannot be fed, is gone at first light, and is back after dark |
 | `--test-torch` | Self-test: a wolf leaves a lit torch alone, the torch burns out, and then the wolf attacks |
@@ -1058,7 +1064,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-kinds` | Self-test: deer, rams, and elk are in herds and wolves in packs, each sharing its ground; a deer carried off thirty metres walks back to its herd; running at one deer makes the herd bolt; a bear is awake by day and asleep at its den by night and in winter, leaves alone a player standing beside it in the dark, and goes for them at noon; wolves range further by night; and every lot of tracks points nearer home |
 | `--test-weather` | Self-test: the seasons fall on the right days and move the snow; rain, storm, snow, and blizzard each cost the warmth they should, in the meadows and the red hills, in spring and winter; nights are colder in winter and milder in summer; a storm puts out a fire in the open and not one under a floor; a dead fire is not a fire, cannot be lit in the storm or without wood, and is lit with one piece; and fog halves what animals see |
 | `--test-raft` | Self-test: a raft needs a workbench and is made; the same stretch of deep water is swum, and then crossed with a raft and 80 stone at about twice the speed, standing above the water, without losing warmth, and without a step the server's check would refuse; and ashore it is only a load |
-| `--test-chart` | Self-test: guiding to a bag and a town, turning, clearing and arriving. The map starts with the country round the start seen and a far spot not; going there uncovers it for the game and the server alike; markers are named, trimmed to twenty letters, limited to twelve, refused off the island, and taken off; a bed built is marked as where you wake; and the bag left by dying is counted as yours |
+| `--test-chart` | Self-test: Moonfall eligibility, range, duplicate claims and daily rotation, guiding to a bag and a town, turning, clearing and arriving. The map starts with the country round the start seen and a far spot not; going there uncovers it for the game and the server alike; markers are named, trimmed to twenty letters, limited to twelve, refused off the island, and taken off; a bed built is marked as where you wake; and the bag left by dying is counted as yours |
 | `--test-gather` | Self-test: each region's own plant and mineral is found in that region and nowhere else; each is picked or mined bare handed and a pickaxe doubles a mineral; coal gives two bars for one, a flint ten arrows for five; the five new things are made; a poultice mends 90 and fireroot stew warms for ten minutes; and every item has a picture |
 | `--test-wilds` | Self-test: a chest in the wilds opens for its builder and their civilization and for nobody else, who cannot take it apart either; and with room for two more pieces a third is refused until one is taken apart |
 | `--test-skills` | Self-test: check that better trees and ore are locked, then smelt a bar and make a copper axe |

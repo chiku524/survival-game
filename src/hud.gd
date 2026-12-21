@@ -36,6 +36,10 @@ var needle: Control
 var guide_name: Label
 var guide_range: Label
 var direction := Vector2.UP
+var reticle: Control
+var hit_time := 0.0
+var hit_count := 0
+var cooling := false
 var meal_label: Label
 var prompt_label: Label
 var message_label: Label
@@ -161,6 +165,7 @@ func _ready() -> void:
 
 	_build_guide(root)
 	var crosshair := Control.new()
+	reticle = crosshair
 	crosshair.custom_minimum_size = Vector2(24,24)
 	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	crosshair.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -172,7 +177,19 @@ func _ready() -> void:
 			var ray := Vector2.RIGHT.rotated(i * PI * 0.5)
 			crosshair.draw_line(mid + ray * 4, mid + ray * 10, Color(Ui.INK, 0.8), 4, true)
 			crosshair.draw_line(mid + ray * 4, mid + ray * 10, Color.WHITE, 1.7, true)
-		crosshair.draw_circle(mid, 1.65, Ui.ACCENT))
+		crosshair.draw_circle(mid, 1.65, Ui.ACCENT)
+		if player.dodge_cooldown > 0:
+			var fraction: float = player.dodge_cooldown * 1000.0 / Balance.DODGE_RECOVERY_MS
+			crosshair.draw_arc(mid, 19, -PI / 2, -PI / 2 + TAU * fraction, 36, Ui.GOOD, 2.5, true)
+		if hit_time > 0.0:
+			var power := hit_time / 0.42
+			var ink := Color(Ui.ACCENT if hit_count == 3 else Ui.TEXT, minf(1.0, power * 2))
+			for i in 4:
+				var ray := Vector2.RIGHT.rotated(PI * 0.25 + i * PI * 0.5)
+				var start := mid + ray * (22.0 - 11.0 * power)
+				crosshair.draw_line(start, start + ray * (5 + hit_count * 3), ink, 2.5, true)
+			for i in hit_count:
+				crosshair.draw_circle(mid + Vector2((i - 1) * 9, 30), 3.0, ink))
 	# A gap over each of these puts it a little below the crosshair, or a
 	# little above the foot of the screen.
 	prompt_label = _pill(root, Control.SIZE_SHRINK_CENTER, 170.0, true, 17)
@@ -235,6 +252,12 @@ func _ready() -> void:
 			toggle_menu())
 
 
+func confirm_hit(count: int) -> void:
+	hit_count = count
+	hit_time = 0.42
+	reticle.queue_redraw()
+
+
 func _build_guide(root: Control) -> void:
 	var box := _card(root, Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_BEGIN)
 	guide = box.get_parent()
@@ -284,7 +307,11 @@ func _update_guide() -> void:
 		needle.queue_redraw()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if hit_time > 0.0 or player.dodge_cooldown > 0.0 or cooling:
+		hit_time = maxf(0.0, hit_time - delta)
+		cooling = player.dodge_cooldown > 0.0
+		reticle.queue_redraw()
 	_update_guide()
 	bars["Health"].value = player.health
 	bars["Hunger"].value = player.hunger

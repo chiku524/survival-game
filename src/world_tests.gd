@@ -3466,6 +3466,13 @@ func _test_windup() -> void:
 	if is_host:
 		print("TEST cut short: my_health_change=%.0f harm=%.0f blows_waiting=%d" % [player.health - mine, harm.call(mark), combat.blows.size()])
 	await until.call(10.0)
+	if not is_host:
+		request("dodge")
+		await _wait_until(func(): return player.dodge_cooldown > 0, 2.0)
+		print("TEST dodge receipt: rolling=%s" % [player.dodge_cooldown > 0])
+	else:
+		await _wait_until(func(): return combat.dodges.has(other), 2.5)
+		print("TEST dodge request: accepted=%s" % [combat.dodges.has(other)])
 	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
 	get_tree().quit()
 
@@ -3679,6 +3686,38 @@ func _test_beasts() -> void:
 	request("craft", recipe)
 	await get_tree().create_timer(0.3).timeout
 	print("TEST made: inventory=%s mend_cost=%s" % [player.inventory, Items.repair_cost(Items.RECIPES[recipe])])
+	var foe = great[1]
+	_test_go(foe.global_position + foe.global_transform.basis.z * 2.0)
+	var hunter: Dictionary = _char(1)
+	hunter["pos"] = player.global_position
+	hunter["health"] = 100.0
+	hunter["next_swing"] = 0
+	hunter["stamina"] = 1.0
+	request("dodge")
+	var tired: bool = not combat.dodges.has(1)
+	hunter["stamina"] = 100.0
+	request("dodge")
+	hunter["next_swing"] = 0
+	request("dodge")
+	damage_player(1, 10.0, "Wolf", foe.global_position)
+	var evaded: bool = hunter["health"] == 100.0 and hunter["stamina"] == 100.0 - Balance.DODGE_COST and player.dodge_left > 0.0
+	combat.dodges[1] -= Balance.DODGE_MS + 1
+	damage_player(1, 10.0, "Wolf", foe.global_position)
+	var expired: bool = hunter["health"] < 100.0
+	request("test_set", {"Copper Sword": 1})
+	var hits := []
+	for i in 3:
+		hunter["next_swing"] = 0
+		var hp: float = foe.health
+		request_attack(foe.index)
+		request_attack(foe.index) # Inside the cooldown, this must not count.
+		hits.append(hp - foe.health)
+	var combo: bool = hits[0] > 0 and hits[1] == hits[0] and is_equal_approx(float(hits[2]), hits[0] * Balance.FINISHER) and hud.hit_count == 3 and not combat.chains.has(1)
+	combat.chain_hit(1, 1, "Copper Sword")
+	var changed: bool = combat.chain_hit(1, 2, "Copper Sword") == 1
+	combat.chains[1]["until"] = -1
+	var timeout: bool = combat.chain_hit(1, 2, "Copper Sword") == 1
+	print("TEST evasion: tired=%s dodged=%s expired=%s combo=%s reset=%s" % [tired, evaded, expired, combo, changed and timeout])
 	get_tree().quit()
 
 
@@ -5480,6 +5519,34 @@ func _test_chart(shot_path: String) -> void:
 	hud._update_guide()
 	var arrived: bool = view.destination_name.is_empty() and not hud.guide.visible
 	print("TEST navigation: bag=%s turning=%s cleared=%s town=%s hud=%s arrived=%s" % [bag_target, turning, cleared, selected, shown, arrived])
+	var hollow = moonfall_site()
+	var toward := Vector3(0, 0, 7).rotated(Vector3.UP, hollow.rotation.y)
+	_test_go(hollow.position + toward)
+	player.look_at_point(hollow.cache.global_position + Vector3.UP)
+	await get_tree().create_timer(1.5).timeout
+	player.look_at_point(hollow.cache.global_position + Vector3.UP)
+	await get_tree().create_timer(0.3).timeout
+	if shot_path != "":
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-moonfall.png"))
+	var chest: Vector3 = hollow.cache.global_position
+	_test_go(chest + toward.normalized())
+	request("moonfall", hollow.title)
+	var locked: bool = not c.has("moonfall_day")
+	request("search", hollow.title)
+	hud.close_menu()
+	var coins: int = player.count("Coins")
+	var gems: int = player.count("Glowcap")
+	_test_go(chest + toward * 2.0)
+	request("moonfall", hollow.title)
+	var far_denied: bool = not c.has("moonfall_day")
+	_test_go(chest + toward.normalized())
+	request("moonfall", hollow.title)
+	request("moonfall", hollow.title)
+	var once: bool = player.count("Coins") == coins + 8 * hollow.tier and player.count("Glowcap") == gems + 1 and c.get("moonfall_day") == day and not hollow.moonfall
+	day += 1
+	_refresh_moonfall()
+	var rotated: bool = moonfall_site() != hollow and moonfall_site().moonfall and not hollow.moonfall
+	print("TEST Moonfall: locked=%s distance=%s once=%s rotated=%s" % [locked, far_denied, once, rotated])
 	get_tree().quit()
 
 

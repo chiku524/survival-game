@@ -33,6 +33,51 @@ var next_shot := 1
 ## Blows at players that are drawn back and have not landed yet, each
 ## {peer, target, at, weapon, damage}.
 var blows: Array = []
+# Server-only, per connection. No wall-clock timestamps in saved characters.
+var dodges := {}
+var chains := {}
+
+
+func clear_actions(peer: int) -> void:
+	dodges.erase(peer)
+	chains.erase(peer)
+
+
+func dodge(peer: int, c: Dictionary, pos: Vector3) -> void:
+	var now := Time.get_ticks_msec()
+	if now < int(dodges.get(peer, -Balance.DODGE_RECOVERY_MS)) + Balance.DODGE_RECOVERY_MS:
+		return
+	if c["health"] <= 0 or pos.y < world.terrain.water_level - 0.5 or world.afloat(c, pos) or world.hauls.has(peer) or world.fishers.has(peer):
+		return
+	if not ready(peer, c, Balance.DODGE_COST, Balance.DODGE_MS / 1000.0):
+		return
+	dodges[peer] = now
+	world.field_event(peer, "dodge", peer)
+	for id in world._peers_near(pos, world.EVENT_VIEW):
+		if id != peer:
+			world.field_event(id, "dodge", peer)
+
+
+func wild_hit(peer: int, damage: float, text: String, from: Variant) -> void:
+	if Time.get_ticks_msec() - int(dodges.get(peer, -Balance.DODGE_MS)) < Balance.DODGE_MS:
+		world._notice(peer, "Dodged!")
+		return
+	chains.erase(peer)
+	hurt(peer, damage, text, from)
+
+
+# Only called for a validated melee hit. Changing target or weapon starts over.
+func chain_hit(peer: int, target: int, weapon: String) -> int:
+	var now := Time.get_ticks_msec()
+	var last: Dictionary = chains.get(peer, {})
+	var count := 1
+	if last.get("target") == target and last.get("weapon") == weapon and now <= last["until"]:
+		count = last["count"] + 1
+	if count == 3:
+		chains.erase(peer)
+	else:
+		chains[peer] = {"target": target, "weapon": weapon, "until": now + Balance.CHAIN_MS, "count": count}
+	return count
 
 
 ## True if this character can swing now; takes the stamina if so.

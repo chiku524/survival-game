@@ -139,6 +139,9 @@ var host_address := ""
 
 var time_of_day := 8.0
 var day := 1
+var moonfall_claimed := -1
+var moonfall_shown := -1
+var moonfall_hollows: Array = []
 ## The day the weathering on show was reckoned for.
 var weather_day := -1
 ## How many pieces a player may build outside claimed land at Building level 1.
@@ -828,6 +831,7 @@ func _ready() -> void:
 			admitted.emit.call_deferred()
 			player.global_position = mine["pos"] if mine["has_pos"] else mine["spawn"]
 			player.set_inventory(mine["inventory"], {}, Wear.shown(mine["wear"]))
+			moonfall_claimed = mine.get("moonfall_day", -1)
 			_set_found(mine["found"], mine["known"])
 			_set_map(mine["marks"], mine["spawn"], mine["bed"])
 			chart = mine["chart"].duplicate()
@@ -888,6 +892,8 @@ func _process(delta: float) -> void:
 			voyage.keep_stone(terrain.realm_at(player.global_position.x, player.global_position.z))
 		var land: Dictionary = claim_at(player.global_position)
 		var place: String = terrain.place_name(player.global_position.x, player.global_position.z)
+		if moonfall_shown != day:
+			_refresh_moonfall()
 		_near_places(delta)
 		if player.town != "":
 			place = player.town + " (safe)"
@@ -1465,6 +1471,40 @@ func _build_places() -> void:
 			place.rotation.y = turn
 			place.setup(places.size(), kind, region, terrain)
 			places.append(place)
+			if kind == "hollow":
+				moonfall_hollows.append(place)
+
+
+## One hollow per game day. The order is identical on every peer.
+func moonfall_site():
+	if moonfall_hollows.is_empty():
+		return null
+	return moonfall_hollows[posmod(day - 1, moonfall_hollows.size())]
+
+
+func _refresh_moonfall() -> void:
+	var active = moonfall_site()
+	for hollow in moonfall_hollows:
+		hollow.set_moonfall(hollow == active and moonfall_claimed < day)
+	moonfall_shown = day
+
+
+func _claim_moonfall(peer: int, c: Dictionary, pos: Vector3, title: Variant) -> void:
+	var site = moonfall_site()
+	if site == null or typeof(title) != TYPE_STRING or site.title != title:
+		return
+	if not title in c["found"] or pos.distance_to(site.cache.global_position) > 4.0:
+		return
+	if c.get("moonfall_day", -1) >= day:
+		return
+	# Record the claim and reward in the same character save part.
+	c["moonfall_day"] = day
+	var coins: int = 8 * site.tier
+	count_coins("Moonfall", coins)
+	_grant_all(peer, {"Coins": coins, "Glowcap": 1})
+	saving.soon(saving.char_part(peer_key[peer]))
+	field_event(peer, "moonfall", day)
+	_notice(peer, "Moonfall at %s   +%d coins and a glowcap" % [title, coins])
 
 
 ## How poor a spot is for a place of this kind: under 400 will do, and less
@@ -1803,7 +1843,7 @@ func request_remove(id: int) -> void:
 
 ## Server: an animal at `from` has bitten someone.
 func damage_player(id: int, amount: float, source: String, from: Variant = null) -> void:
-	combat.hurt(id, amount, "A %s attacks you" % source.to_lower(), from)
+	combat.wild_hit(id, amount, "A %s attacks you" % source.to_lower(), from)
 
 
 ## A ring of tall stones round the place a great beast keeps to, so that it
@@ -2663,7 +2703,7 @@ func _admit(id: int, clean: String, key: String) -> void:
 	var dropped: Array = []
 	for bag in bags.values():
 		dropped.append([bag.id, bag.position, bag.label])
-	var you := {"inventory": c["inventory"], "wear": Wear.shown(c["wear"]), "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "marks": c["marks"], "bed": c["bed"], "chart": c["chart"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
+	var you := {"moonfall_day": c.get("moonfall_day", -1), "inventory": c["inventory"], "wear": Wear.shown(c["wear"]), "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "marks": c["marks"], "bed": c["bed"], "chart": c["chart"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
 	cl_world_state.rpc_id(id, {"day": day, "time": time_of_day, "names": player_names, "shown": shown, "built": built, "tamed": tamed, "weather": weather, "you": you, "civs": civ.public()})
 	for plot in plots.values():
 		cl_plot.rpc_id(id, plot.id, plot.planted, plot.growth, plot.wet > 0.0)
@@ -2713,6 +2753,8 @@ func cl_world_state(state: Dictionary) -> void:
 		cl_creature_owner(entry[0], entry[1], entry[2], entry[3])
 	cl_civs(state["civs"])
 	var you: Dictionary = state["you"]
+	moonfall_claimed = you.get("moonfall_day", -1)
+	_refresh_moonfall()
 	player.global_position = you["pos"] if you["has_pos"] else you["spawn"]
 	player.set_inventory(you["inventory"], {}, you["wear"])
 	player.skills = you["skills"]
@@ -3003,6 +3045,30 @@ func cl_shown(id: int, item: String) -> void:
 func cl_windup(id: int, seconds: float) -> void:
 	if remote_players.has(id):
 		remote_players[id].wind(seconds)
+
+
+func field_event(peer: int, kind: String, value: int) -> void:
+	if _is_local(peer):
+		cl_field_event(kind, value)
+	elif peer_key.has(peer):
+		cl_field_event.rpc_id(peer, kind, value)
+
+
+@rpc("authority", "call_remote", "reliable")
+func cl_field_event(kind: String, value: int) -> void:
+	if player == null:
+		return
+	match kind:
+		"dodge":
+			if value == multiplayer.get_unique_id():
+				player.begin_dodge()
+			elif remote_players.has(value):
+				remote_players[value].dodge()
+		"hit":
+			hud.confirm_hit(value)
+		"moonfall":
+			moonfall_claimed = value
+			_refresh_moonfall()
 
 
 ## A player near this game's own has struck at something.
@@ -3505,9 +3571,20 @@ func _attack(peer: int, index: int) -> void:
 	var struck_with: Dictionary = Items.striking_info(c["inventory"], c.get("held", ""))
 	if not combat.ready_with(peer, c, struck_with):
 		return
-	_wear(peer, Items.striking(c["inventory"], c.get("held", "")))
+	var weapon: String = Items.striking(c["inventory"], c.get("held", ""))
+	_wear(peer, weapon)
 	_push_inventory(peer)
-	_hit_creature(peer, c, creature, struck_with["damage"] * (1.0 + Skills.level_of(c["skills"], "Combat") / 100.0))
+	var damage: float = struck_with["damage"] * (1.0 + Skills.level_of(c["skills"], "Combat") / 100.0)
+	if creature.is_tame():
+		combat.chains.erase(peer)
+	else:
+		var hits: int = combat.chain_hit(peer, index, weapon)
+		if hits == 3:
+			damage *= Balance.FINISHER
+		field_event(peer, "hit", hits)
+	_hit_creature(peer, c, creature, damage)
+	if not creature.is_alive():
+		combat.chains.erase(peer)
 
 
 ## Server: a blow or an arrow has landed on an animal.
@@ -4644,6 +4721,7 @@ func cl_meal(kind: String, seconds: float) -> void:
 ## their bed or starting point; everything else they carried is left in a
 ## bag where they fell.
 func _kill(peer: int, reason: String) -> void:
+	combat.clear_actions(peer)
 	var c: Dictionary = _char(peer)
 	if c.get("meal", "") != "":
 		_set_meal(peer, c, "", 0.0)
@@ -5111,6 +5189,10 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 	var pos: Vector3 = at
 	var inv: Dictionary = c["inventory"]
 	match action:
+		"moonfall":
+			_claim_moonfall(peer, c, pos, arg)
+		"dodge":
+			combat.dodge(peer, c, pos)
 		"craft":
 			if typeof(arg) != TYPE_INT or arg < 0 or arg >= Items.RECIPES.size():
 				return
@@ -6065,6 +6147,7 @@ func _on_peer_disconnected(id: int) -> void:
 		peer_key.erase(id)
 		talked.erase(id)
 		fishers.erase(id)
+		combat.clear_actions(id)
 		moves.erase(id)
 		for piece in watching.get(id, {}):
 			watchers[piece].erase(id)

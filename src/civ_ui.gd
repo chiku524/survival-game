@@ -675,6 +675,15 @@ class MapView extends Control:
 			draw_colored_polygon(PackedVector2Array([at + Vector2(0.0, -13.5), at + Vector2(9.0, -10.0), at + Vector2(0.0, -6.5)]), MARK)
 			_label(at + Vector2(8.0, 5.0), mark[0], MARK)
 
+		# Give a regional clue without revealing an undiscovered hollow.
+		var site = world.moonfall_site()
+		if site != null and world.moonfall_claimed < world.day:
+			var hint: String = "Moonfall   ·   Search the hollow in %s" % ui.player.terrain.REGION_NAME[site.tier]
+			if site.known or site.searched:
+				hint = "Moonfall   ·   %s" % site.title
+				draw_arc(spot(site.position.x, site.position.z), 9.0, 0, TAU, 28, Ui.GOOD, 2.0, true)
+			_label(Vector2(12, size.y - 14), hint, Ui.GOOD, 15)
+
 		# You: an arrow pointing the way you face. On a moon the map is of
 		# the island still, so it says where you are instead.
 		var me: Vector3 = ui.player.global_position

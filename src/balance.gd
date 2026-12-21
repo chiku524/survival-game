@@ -65,6 +65,11 @@ const REGION_COLD := [0.0, 0.0, 0.0, 0.0, 0.15, 0.4, 0.0, 0.05, 0.45]
 
 # --- The player --------------------------------------------------------------
 
+const DODGE_COST := 24.0
+const DODGE_MS := 450
+const DODGE_RECOVERY_MS := 2400
+const CHAIN_MS := 1500
+const FINISHER := 1.35
 const PLAYER_WALK_SPEED := 4.6
 const PLAYER_SPRINT_SPEED := 7.8
 ## How fast a raft goes, whatever is carried on it. Swimming is about 2.5.

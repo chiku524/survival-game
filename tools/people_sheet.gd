@@ -2,7 +2,7 @@ extends SceneTree
 ## Draws people side by side on one picture, for comparing how they look
 ## before and after a change to their bodies or clothes.
 ##
-##     godot --path . -s tools/people_sheet.gd -- out.png [walk] [close] [rear] [bench] [expressions] [ids=1,2,3]
+##     godot --path . -s tools/people_sheet.gd -- out.png [walk] [close] [rear] [bench] [expressions] [roll] [ids=1,2,3]
 ##
 ## With expressions, show rest, speech, guard and blink in successive columns.
 ## Each person stands in the same light on plain grass, seen from the front
@@ -18,6 +18,7 @@ var ids: Array[int] = [2, 2003, 2011, 2026, 2034, 2047, 2051, 2068]
 var out_path := "people.png"
 var walking := false
 var expressions := false
+var rolling := false
 var close := false
 var holding := false
 var rear := false
@@ -30,6 +31,7 @@ func _initialize() -> void:
 		out_path = args[0]
 	walking = "walk" in args
 	expressions = "expressions" in args
+	rolling = "roll" in args
 	close = "close" in args
 	holding = "hold" in args
 	rear = "rear" in args
@@ -129,6 +131,12 @@ func _run() -> void:
 				person.walk(3.0, 1.0 / 60.0)
 			else:
 				person.walk(0.0, 1.0 / 60.0)
+		if rolling:
+			person.set_process(false)
+			person.dodge()
+			for step in [4, 10, 15, 22][at % 4]:
+				person._process(1.0 / 60.0)
+				person.walk(4.6, 1.0 / 60.0)
 		var look_at := Vector3(0.0, 1.68, 0.0) if close else Vector3(0.0, 0.95, 0.0)
 		camera.position = look_at + Vector3(-0.55, 0.12, 1.0 if rear else -1.0).normalized() * (0.75 if close else 3.3)
 		camera.look_at(look_at, Vector3.UP)

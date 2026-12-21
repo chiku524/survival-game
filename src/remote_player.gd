@@ -52,6 +52,8 @@ var shown := ""
 var glow: OmniLight3D
 ## How many times this body has been seen to strike.
 var swings := 0
+var roll_body: Node3D
+var roll_left := 0.0
 var swing_time := 0.0
 ## Seconds the guard is still shown raised; kept up by being told again.
 var guard_time := 0.0
@@ -76,6 +78,12 @@ func setup(id: int, player_name: String, mine: bool = false, bare: bool = false)
 		add_child(hand)
 	else:
 		_dress(id)
+		# Rotate only the model. The collision body, name and chat stay upright.
+		roll_body = Node3D.new()
+		for part in get_children():
+			remove_child(part)
+			roll_body.add_child(part)
+		add_child(roll_body)
 	if own:
 		# One's own body has no name over it, but what one says shows.
 		_make_words()
@@ -903,7 +911,21 @@ func say(text: String) -> void:
 	words_left = Balance.SPOKEN_SECONDS
 
 
+func dodge() -> void:
+	if roll_body != null:
+		roll_left = Balance.DODGE_MS / 1000.0
+
+
 func _process(delta: float) -> void:
+	if roll_left > 0.0:
+		roll_left = maxf(0.0, roll_left - delta)
+		var t := 1.0 - roll_left * 1000.0 / Balance.DODGE_MS
+		var curl := sin(PI * t)
+		var spin := Basis(Vector3.RIGHT, -TAU * smoothstep(0.0, 1.0, t)) * Basis(Vector3.BACK, curl * 0.38)
+		var pivot := Vector3.UP * 0.98
+		roll_body.transform = Transform3D(spin, pivot - spin * pivot + Vector3.UP * (0.14 * curl - 0.3 * absf(sin(TAU * t))))
+		if roll_left == 0.0:
+			roll_body.transform = Transform3D.IDENTITY
 	if words_left > 0.0:
 		words_left -= delta
 		words.modulate.a = clampf(words_left, 0.0, 1.0)
@@ -948,17 +970,18 @@ func _stride(delta: float) -> void:
 		head.position.y = lerpf(head.position.y, HEAD_PIVOT + lift, settle)
 		head.rotation.z = lerpf(head.rotation.z, 0.012 * sin(breath) - stride * 0.046 * sin(phase), settle)
 		var nod := smoothstep(0.0, 0.24, speech_left) * sin(syllable * 7.5) * 0.065
-		head.rotation.x = lerpf(head.rotation.x, -stride * 0.09 + 0.012 * cos(breath) + nod, settle)
+		head.rotation.x = lerpf(head.rotation.x, -stride * 0.09 + 0.012 * cos(breath) + nod - 0.6 * sin(PI * roll_left * 1000.0 / Balance.DODGE_MS), settle)
 		cloak.rotation.z = lerpf(cloak.rotation.z, 0.075 * stride * sin(phase - 0.7), settle)
 	var follow := 1.0 - exp(-12.0 * delta)
 	var reach := 1.0 - exp(-26.0 * delta) if swing_time > 0.0 or wind_time > 0.0 else follow
 	for i in legs.size():
-		legs[i].rotation.x = lerp_angle(legs[i].rotation.x, sin(phase + i * PI) * stride, follow)
+		var tuck := sin(PI * roll_left * 1000.0 / Balance.DODGE_MS)
+		legs[i].rotation.x = lerp_angle(legs[i].rotation.x, sin(phase + i * PI) * stride + tuck * 1.35, follow)
 		# Each arm swings against the leg on its own side.
 		var arm: float = -sin(phase + i * PI) * stride * 0.7
 		var side := -1.0 if i == 0 else 1.0
 		var gesture := smoothstep(0.0, 0.28, speech_left) if i == 0 and stride == 0.0 else 0.0
-		arm += gesture * (0.36 + 0.12 * sin(syllable * 5.0))
+		arm += tuck * 1.0 + gesture * (0.36 + 0.12 * sin(syllable * 5.0))
 		arms[i].rotation.z = lerpf(arms[i].rotation.z, side * (0.07 + gesture * 0.19 + stride * 0.09), follow)
 		if i == 1 and tool != null:
 			# The hand that holds something is carried a little forward.
@@ -977,7 +1000,7 @@ func _stride(delta: float) -> void:
 			# down on a straighter leg; the elbow is never quite straight,
 			# and bends more as the arm swings forward or holds something.
 			var swing_through: float = maxf(cos(phase + i * PI), 0.0) if stride > 0.0 else 0.0
-			knees[i].rotation.x = lerp_angle(knees[i].rotation.x, -(0.08 + swing_through * stride * 1.4), follow)
+			knees[i].rotation.x = lerp_angle(knees[i].rotation.x, -(0.08 + swing_through * stride * 1.4 + 1.8 * tuck), follow)
 			var bend: float = 0.12 + maxf(arm, 0.0) * 0.35 + gesture * 0.68 + stride * 0.38
 			if i == 1 and tool != null:
 				bend = 0.3

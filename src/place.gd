@@ -62,6 +62,8 @@ class Cache extends StaticBody3D:
 		return place.index
 
 	func prompt_text() -> String:
+		if place.moonfall and place.searched:
+			return "[E] Claim Moonfall treasure"
 		return "[E] Read what is written here" if place.searched else "[E] Search the strongbox"
 
 
@@ -72,6 +74,8 @@ var tier := 1
 var cache: Cache
 ## Whether the player at this game has already searched it.
 var searched := false
+var moonfall := false
+var crystals: Node3D
 ## Whether that player has heard of it or seen it, so that it is on their map.
 var known := false
 ## Its own run of chances, so that no two of a kind are quite alike and
@@ -103,6 +107,49 @@ func setup(number: int, what: String, region: int, land) -> void:
 	_strongbox(box_at)
 
 
+## Faceted stones at the entrance and a floating shard above the chest.
+## This is decoration only. It never changes the terrain or collision.
+func set_moonfall(active: bool) -> void:
+	moonfall = active
+	if not active:
+		if crystals != null:
+			crystals.hide()
+		return
+	if crystals != null:
+		crystals.show()
+		return
+	crystals = Node3D.new()
+	add_child(crystals)
+	var gem := CylinderMesh.new()
+	gem.radial_segments = 5
+	gem.rings = 0
+	gem.top_radius = 0.0
+	gem.bottom_radius = 0.18
+	gem.height = 1.0
+	var mint := Mat.glowing(Color("42e6ce"), 0.86)
+	var blue := Mat.glowing(Color("547adf"), 0.52)
+	for side in [-1, 1]:
+		for i in 5:
+			var x: float = side * (1.67 + i * 0.24)
+			var z := 1.52 + 0.22 * sin(i * 2.0)
+			var height := 0.65 + 0.85 * pow(sin(i * 1.16), 2.0)
+			var root := Vector3(x, _ground(x, z) + height * 0.42, z)
+			Mat.add_mesh(crystals, gem, mint if i % 2 == 0 else blue, root, Vector3(1, height, 1), Vector3(0.17, i, side * (2 - i) * 0.24))
+	var shard := Node3D.new()
+	crystals.add_child(shard)
+	shard.position = cache.position + Vector3.UP * 1.23
+	for sign_y in [-1, 1]:
+		Mat.add_mesh(shard, gem, mint if sign_y > 0 else blue, Vector3.UP * sign_y * 0.14, Vector3(0.85, 0.28, 0.85), Vector3(0, 0, PI if sign_y < 0 else 0.0))
+	var light := OmniLight3D.new()
+	light.light_color = Color("65f6eb")
+	light.omni_range = 4.5
+	light.light_energy = 1.6
+	shard.add_child(light)
+	var drift := shard.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+	drift.tween_property(shard, "position:y", shard.position.y + 0.18, 1.3)
+	drift.tween_property(shard, "position:y", shard.position.y, 1.3)
+
+
 ## A colour as it is in this region.
 func _c(color: Color) -> Color:
 	return color * TINT[tier]
@@ -118,9 +165,14 @@ func _ground(x: float, z: float) -> float:
 ## shows on a slope.
 func _box(size: Vector3, at: Vector3, material: Material, turn: Vector3 = Vector3.ZERO, hard: bool = true) -> void:
 	var pos := Vector3(at.x, _ground(at.x, at.z) + at.y, at.z)
-	Mat.add_mesh(self, Mat.box(size), material, pos, Vector3.ONE, turn)
+	if kind == "hollow" and hard:
+		var stone := Mat.add_mesh(self, Mat.rock(solid.get_child_count(), true), Mat.shader("res://shaders/rock.gdshader"), pos, size, turn)
+		stone.set_instance_shader_parameter("tint", material.albedo_color)
+		stone.set_instance_shader_parameter("glow", Color("57bfde"))
+	else:
+		Mat.add_mesh(self, Mat.box(size), material, pos, Vector3.ONE, turn)
 	# Moss or snow lies on whatever stands fairly upright and is big enough.
-	if CAPS.has(tier) and hard and size.y > 0.35 and absf(turn.x) < 0.2 and absf(turn.z) < 0.2:
+	if kind != "hollow" and CAPS.has(tier) and hard and size.y > 0.35 and absf(turn.x) < 0.2 and absf(turn.z) < 0.2:
 		Mat.add_mesh(self, Mat.box(Vector3(size.x + 0.05, 0.07, size.z + 0.05)), Mat.make(CAPS[tier], 0.95), pos + Vector3(0.0, size.y * 0.5 + 0.03, 0.0).rotated(Vector3.RIGHT, turn.x).rotated(Vector3.BACK, turn.z), Vector3.ONE, turn)
 	if hard:
 		var shape := CollisionShape3D.new()
