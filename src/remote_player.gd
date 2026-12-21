@@ -28,6 +28,8 @@ var arms: Array[Node3D] = []
 var knees: Array[Node3D] = []
 var elbows: Array[Node3D] = []
 var phase := 0.0
+var head: Node3D
+var breath := 0.0
 ## Something solid to aim at; its "peer" meta says whose body it is.
 var body: StaticBody3D
 ## True for the body of the player at this PC, seen in third person: it has
@@ -178,6 +180,8 @@ func _dress(id: int) -> void:
 	# A few shave their heads.
 	if pick.randf() < 0.12:
 		style = 3
+	if style != 3 and posmod(id, 5) == 1:
+		style = 4
 	var beard: bool = pick.randf() < 0.2
 	var lip: Color = skin.lerp(Color(0.5, 0.27, 0.25), 0.3)
 
@@ -261,7 +265,8 @@ func _dress(id: int) -> void:
 	], 10), look, Vector3.ZERO)
 	# The head is drawn larger than life, as an anime draws it, swelling
 	# out from the top of the neck.
-	var head := Node3D.new()
+	head = Node3D.new()
+	breath = posmod(id, 17) * TAU / 17.0
 	head.position = Vector3(0.0, HEAD_PIVOT, 0.0)
 	head.scale = Vector3.ONE * HEAD_SCALE
 	add_child(head)
@@ -339,7 +344,14 @@ func _dress(id: int) -> void:
 		Mat.add_mesh(elbow, Mat.loft(key + "_forearm", [
 			[Vector3(0.0, 0.02, 0.0), 0.0378, 0.0405, shirt],
 			[Vector3(0.0, -0.05, -0.004), 0.0387, 0.0414, cuff if not long_sleeves else shirt],
-			[Vector3(0.0, -0.16, 0.0), 0.0317, 0.0317, cuff],
+			[Vector3(0, -0.095, 0), 0.035, 0.036, cuff],
+			[Vector3(0, -0.11, 0), 0.04, 0.04, braid],
+			[Vector3(0, -0.12, 0), 0.04, 0.04, leather],
+			[Vector3(0.0, -0.16, 0.0), 0.035, 0.035, leather],
+			[Vector3(0, -0.196, 0), 0.031, 0.03, leather],
+			[Vector3(0, -0.203, 0), 0.032, 0.031, braid],
+			[Vector3(0, -0.213, 0), 0.032, 0.031, braid],
+			[Vector3(0, -0.222, 0), 0.029, 0.027, leather],
 			[Vector3(0.0, -0.235, 0.0), 0.0255, 0.0229, skin],
 		], 10), look, Vector3.ZERO)
 		if not long_sleeves:
@@ -369,7 +381,8 @@ func _dress(id: int) -> void:
 		add_child(hip)
 		Mat.add_mesh(hip, Mat.loft(key + "_thigh", [
 			[Vector3(0.0, 0.04, 0.0), 0.0756, 0.0828, trousers],
-			[Vector3(0.0, -0.18, -0.006), 0.0666, 0.072, trousers],
+			[Vector3(0.0, -0.18, -0.006), 0.069, 0.076, trousers],
+			[Vector3(0, -0.295, -0.005), 0.057, 0.065, trousers],
 			[Vector3(0.0, -0.36, 0.0), 0.0522, 0.0558, trousers],
 			[Vector3(0.0, -0.44, 0.0), 0.0486, 0.0522, trousers],
 		], 10), look, Vector3.ZERO)
@@ -383,9 +396,12 @@ func _dress(id: int) -> void:
 		], 10), look, Vector3.ZERO)
 		# A boot: a turned-down cuff, the ankle, and a foot with a heel and toe.
 		Mat.add_mesh(knee, Mat.loft(key + "_boot", [
-			[Vector3(0.0, -0.2, 0.004), 0.056, 0.06, boot],
+			[Vector3(0.0, -0.2, 0.004), 0.058, 0.066, leather],
+			[Vector3(0, -0.215, 0.004), 0.059, 0.066, braid],
+			[Vector3(0, -0.225, 0.004), 0.059, 0.066, leather],
 			[Vector3(0.0, -0.245, 0.004), 0.054, 0.058, boot],
-			[Vector3(0.0, -0.33, 0.0), 0.046, 0.05, boot],
+			[Vector3(0.0, -0.33, 0.0), 0.043, 0.048, boot],
+			[Vector3(0, -0.38, 0), 0.044, 0.051, leather],
 			[Vector3(0.0, -0.42, -0.004), 0.045, 0.054, boot],
 		], 10), look, Vector3.ZERO)
 		Mat.add_mesh(knee, Mat.loft(key + "_foot", [
@@ -415,7 +431,7 @@ static func _stuff(color: Color, stuff: float) -> Color:
 ## from it in tapering ribbons, each bent a little outward. A fringe hangs
 ## over the brow to just above the eyes, locks fall in front of the ears,
 ## and more fall behind. `style` 0 is short and spiked at the crown, 1 has
-## a long sweeping fringe, and 2 falls past the shoulders. All of it is one
+## a long sweeping fringe, 2 falls past the shoulders, and 4 is tied high. All of it is one
 ## mesh, so a head of hair costs one draw.
 static func _hair(key: String, style: int, color: Color, pick: RandomNumberGenerator) -> ArrayMesh:
 	var st := SurfaceTool.new()
@@ -430,7 +446,7 @@ static func _hair(key: String, style: int, color: Color, pick: RandomNumberGener
 	cap.reverse()
 	parts.append(Mat.loft(key + "_cap", cap, 16))
 	var locks: Array = []
-	var long_fringe: bool = style == 1
+	var long_fringe: bool = style == 1 or style == 4
 	# The fringe, across the brow.
 	for i in 9:
 		var a: float = lerpf(-1.0, 1.0, i / 8.0) + pick.randf_range(-0.05, 0.05)
@@ -445,13 +461,25 @@ static func _hair(key: String, style: int, color: Color, pick: RandomNumberGener
 		locks.append([Vector3(0.088 * side, 1.86, -0.03), Vector3(0.103 * side, low, -0.052), Vector3(side, 0.0, -0.3), 0.024, 0.008, true])
 		locks.append([Vector3(0.095 * side, 1.86, 0.02), Vector3(0.11 * side, low + 0.04, 0.012), Vector3(side, 0.0, 0.2), 0.03, 0.009, true])
 	# Behind, down the back of the head.
-	var end: float = [1.7, 1.67, 1.42][clampi(style, 0, 2)]
+	var end: float = 1.73 if style == 4 else [1.7, 1.67, 1.42][style]
 	for i in 7:
 		var a: float = lerpf(1.75, 4.53, i / 6.0)
 		var out := Vector3(sin(a), 0.0, -cos(a))
 		var root := Vector3(sin(a) * 0.08, 1.88, 0.026 - cos(a) * 0.09)
 		var tip := Vector3(sin(a) * 0.1, end + pick.randf_range(-0.02, 0.02), 0.03 - cos(a) * (0.13 if style == 2 else 0.12))
 		locks.append([root, tip, out, 0.034 if style == 2 else 0.03, 0.01, false])
+	# The high tail fans out from a brass clasp and curls back in at the tips.
+	if style == 4:
+		var band := _stuff(Color("eeb44c"), Mat.PERSON_CLOTH)
+		parts.append(Mat.loft(key + "_tie", [
+			[Vector3(0, 1.866, 0.099), 0.047, 0.043, band],
+			[Vector3(0, 1.89, 0.145), 0.041, 0.037, band],
+		], 10))
+		for i in 7:
+			var spread := (i - 3) / 3.0
+			var root := Vector3(spread * 0.016, 1.89, 0.144)
+			var tip := Vector3(spread * 0.073, 1.54 + absf(spread) * 0.17, 0.21 + 0.025 * sin(i * 4.0))
+			locks.append([root, tip, Vector3(spread, 1, 1), 0.034, 0.016, false])
 	# Spikes standing up from the crown.
 	if style == 0:
 		for i in 4:
@@ -462,6 +490,8 @@ static func _hair(key: String, style: int, color: Color, pick: RandomNumberGener
 		var root: Vector3 = l[0]
 		var tip: Vector3 = l[1]
 		var bend: Vector3 = (root + tip) * 0.5 + (l[2] as Vector3).normalized() * 0.018
+		if style == 4 and n >= locks.size() - 7:
+			bend += Vector3(0, 0.27, 0.13)
 		var rings: Array = []
 		var widths: Array = [1.0, 1.0, 0.85, 0.55, 0.12]
 		for k in 5:
@@ -471,7 +501,9 @@ static func _hair(key: String, style: int, color: Color, pick: RandomNumberGener
 			var d: float = maxf(l[4] * widths[k], 0.0025)
 			# A lock beside the face lies flat against it, its width
 			# running front to back.
-			rings.append([at, d if l[5] else w, w if l[5] else d, color])
+			var dye := color.lightened(0.065 * t * t + 0.025 * sin(float(n)) + 0.025)
+			dye.a = color.a
+			rings.append([at, d if l[5] else w, w if l[5] else d, dye])
 		parts.append(Mat.loft(key + "_lock%d" % n, rings, 6))
 	for part in parts:
 		st.append_from(part, 0, Transform3D.IDENTITY)
@@ -629,9 +661,19 @@ func _stride(delta: float) -> void:
 		# A footfall each time a leg swings through.
 		if not own and not quiet and floori(phase / PI) != floori(before_phase / PI):
 			Sounds.play_at(self, global_position, "step", -12.0 if speed > 2.5 else -24.0, 1.0, 25.0, 0.12)
-		stride = 0.6
+		stride = lerpf(0.27, 0.68, smoothstep(0.4, 6.5, speed))
+	# The neck absorbs each step. Bare server figures have no head mesh.
+	if head != null:
+		breath = fmod(breath + delta * 1.9, TAU)
+		var settle := 1.0 - exp(-10.0 * delta)
+		var lift := 0.004 * sin(breath) + stride * 0.015 * cos(phase * 2.0)
+		head.position.y = lerpf(head.position.y, HEAD_PIVOT + lift, settle)
+		head.rotation.z = lerpf(head.rotation.z, 0.012 * sin(breath) - stride * 0.046 * sin(phase), settle)
+		head.rotation.x = lerpf(head.rotation.x, -stride * 0.09 + 0.012 * cos(breath), settle)
+	var follow := 1.0 - exp(-12.0 * delta)
+	var reach := 1.0 - exp(-26.0 * delta) if swing_time > 0.0 or wind_time > 0.0 else follow
 	for i in legs.size():
-		legs[i].rotation.x = lerp_angle(legs[i].rotation.x, sin(phase + i * PI) * stride, 12.0 * delta)
+		legs[i].rotation.x = lerp_angle(legs[i].rotation.x, sin(phase + i * PI) * stride, follow)
 		# Each arm swings against the leg on its own side.
 		var arm: float = -sin(phase + i * PI) * stride * 0.7
 		if i == 1 and tool != null:
@@ -645,19 +687,19 @@ func _stride(delta: float) -> void:
 		if i == 0 and guard_time > 0.0:
 			# The other arm is held up across the body.
 			arm = 1.4
-		arms[i].rotation.x = lerp_angle(arms[i].rotation.x, arm, (26.0 if swing_time > 0.0 or wind_time > 0.0 else 12.0) * delta)
+		arms[i].rotation.x = lerp_angle(arms[i].rotation.x, arm, reach)
 		if i < knees.size():
 			# The knee folds as the leg swings through, and the foot comes
 			# down on a straighter leg; the elbow is never quite straight,
 			# and bends more as the arm swings forward or holds something.
 			var swing_through: float = maxf(cos(phase + i * PI), 0.0) if stride > 0.0 else 0.0
-			knees[i].rotation.x = lerp_angle(knees[i].rotation.x, -(0.08 + swing_through * stride * 1.4), 12.0 * delta)
+			knees[i].rotation.x = lerp_angle(knees[i].rotation.x, -(0.08 + swing_through * stride * 1.4), follow)
 			var bend: float = 0.12 + maxf(arm, 0.0) * 0.35
 			if i == 1 and tool != null:
 				bend = 0.3
 			if i == 1 and (swing_time > 0.0 or wind_time > 0.0):
 				bend = 0.15 if swing_time > 0.17 else 0.5
-			elbows[i].rotation.x = lerp_angle(elbows[i].rotation.x, bend, (26.0 if swing_time > 0.0 or wind_time > 0.0 else 12.0) * delta)
+			elbows[i].rotation.x = lerp_angle(elbows[i].rotation.x, bend, reach)
 	swing_time = maxf(swing_time - delta, 0.0)
 	wind_time = maxf(wind_time - delta, 0.0)
 	guard_time = maxf(guard_time - delta, 0.0)

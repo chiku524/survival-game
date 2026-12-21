@@ -629,8 +629,12 @@ func _tuft_mesh() -> ArrayMesh:
 		var base: Vector3 = out * rng.randf_range(0.0, 0.34)
 		var yaw: float = rng.randf() * TAU
 		var side: Vector3 = Vector3(cos(yaw), 0.0, sin(yaw)) * rng.randf_range(0.007, 0.014)
-		var lean: Vector3 = out * rng.randf_range(0.05, 0.32)
-		var height: float = rng.randf_range(0.16, 0.6)
+		# Broad low leaves and fine stalks share the same tuft and wind.
+		var broad := b % 5 == 0
+		if broad:
+			side *= 2.8
+		var lean: Vector3 = out * rng.randf_range(0.05, 0.32) * (1.3 if broad else 1.0)
+		var height: float = rng.randf_range(0.16, 0.6) * (0.63 if broad else 1.0)
 		# Bent over further near the tip than at the root.
 		var mid: Vector3 = base + lean * 0.25 + Vector3.UP * height * 0.62
 		var top: Vector3 = base + lean + Vector3.UP * height * (1.0 - lean.length() * 0.5)
@@ -649,6 +653,9 @@ func _tuft_mesh() -> ArrayMesh:
 		_blade_vertex(st, p2, 0.45, shade)
 		_blade_vertex(st, p3, 0.45, shade)
 		_blade_vertex(st, top, 0.0, shade)
+	# Adjacent triangles share their root and bend. Store five unique
+	# vertices per blade instead of sending nine through the wind shader.
+	st.index()
 	return st.commit()
 
 

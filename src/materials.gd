@@ -5,6 +5,48 @@ extends RefCounted
 static var _cache := {}
 
 
+## A bowed market canopy with scalloped hems. The exchange and the
+## decorative stalls share the same frame dimensions and fabric.
+static func market_canopy(parent: Node3D, origin: Vector3, dye: Color) -> void:
+	var key := "canopy_" + dye.to_html()
+	if not _cache.has(key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in 9:
+			var x := -1.5 + i / 3.0
+			var across := Vector3.RIGHT / 3.0
+			var stripe := dye if i % 2 == 0 else Color("ffedbf")
+			st.set_color(stripe)
+			for j in 8:
+				var u := j / 4.0 - 1.0
+				var v := u + 0.25
+				var a := Vector3(x, 2.55 + 0.33 * (1.0 - u * u), u * 0.87)
+				var b := Vector3(x, 2.55 + 0.33 * (1.0 - v * v), v * 0.87)
+				for p in [a, a + across, b, b, a + across, b + across]:
+					st.add_vertex(p)
+			for side in [-1, 1]:
+				var corner := Vector3(x, 2.55, 0.87 * side)
+				for j in 4:
+					var u := j / 4.0
+					var v := u + 0.25
+					var a := corner + across * u
+					var b := corner + across * v
+					var c := a + Vector3.DOWN * (0.12 + 0.13 * sin(u * PI))
+					var d := b + Vector3.DOWN * (0.12 + 0.13 * sin(v * PI))
+					for p in [a, b, c, c, b, d]:
+						st.add_vertex(p)
+		st.generate_normals()
+		st.index()
+		_cache[key] = st.commit()
+	if not _cache.has("market_cloth"):
+		var cloth := StandardMaterial3D.new()
+		cloth.vertex_color_use_as_albedo = true
+		cloth.vertex_color_is_srgb = true
+		cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_cache["market_cloth"] = toon(cloth)
+	add_mesh(parent, _cache[key], _cache["market_cloth"], origin)
+
+
 static func noise_texture() -> NoiseTexture2D:
 	if not _cache.has("noise"):
 		var n := FastNoiseLite.new()

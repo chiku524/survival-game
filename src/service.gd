@@ -40,8 +40,7 @@ func setup(k: String) -> void:
 		for x in [-1.25, 1.25]:
 			for z in [-0.6, 0.6]:
 				_box(Vector3(0.12, 2.5, 0.12), Vector3(x, 1.25, z), Mat.timber(), false)
-		_box(Vector3(3.0, 0.08, 1.7), Vector3(0.0, 2.55, 0.0), Mat.make(Color(0.58, 0.22, 0.18), 0.95), false)
-		_box(Vector3(0.6, 0.08, 1.72), Vector3(0.0, 2.56, 0.0), Mat.make(Color(0.92, 0.9, 0.82), 0.9), false)
+		Mat.market_canopy(self, Vector3.ZERO, Color("cb4751"))
 		_box(Vector3(0.5, 0.5, 0.5), Vector3(1.9, 0.25, 0.3), wood)
 		_box(Vector3(0.4, 0.3, 0.4), Vector3(-0.6, 1.05, 0.0), Mat.make(Color(0.85, 0.65, 0.15), 0.4), false)
 	elif kind == "board":

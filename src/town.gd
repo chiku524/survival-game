@@ -504,8 +504,7 @@ func _build_stall(at: Vector3, awning: Color, wares: Color) -> void:
 	for x in [-1.25, 1.25]:
 		for z in [-0.6, 0.6]:
 			Mat.add_mesh(self, Mat.box(Vector3(0.12, 2.5, 0.12)), Mat.timber(), foot + Vector3(x, 1.25, z))
-	Mat.add_mesh(self, Mat.box(Vector3(3.0, 0.08, 1.7)), Mat.make(awning, 0.9), foot + Vector3(0.0, 2.55, 0.0))
-	Mat.add_mesh(self, Mat.box(Vector3(0.6, 0.08, 1.72)), Mat.make(Color(0.92, 0.9, 0.82), 0.9), foot + Vector3(0.0, 2.56, 0.0))
+	Mat.market_canopy(self, foot, awning)
 	for i in 5:
 		Mat.add_mesh(self, Mat.sphere(), Mat.make(wares.lerp(Color(0.5, 0.4, 0.3), rng.randf() * 0.4), 0.8), foot + Vector3(-0.9 + i * 0.45, 1.0, rng.randf_range(-0.2, 0.2)), Vector3(0.3, 0.24, 0.3))
 	# A barrel beside it.

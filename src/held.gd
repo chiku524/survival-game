@@ -109,22 +109,26 @@ static func make(want: String) -> Node3D:
 		if tier == 1:
 			_wrap(tool, 0.9, 0.98, 0.022)
 	elif want.ends_with("Sword"):
-		# Leather-bound grip, a round pommel, a crossguard, and a blade with
+		# Leather-bound grip, a brass pommel, a crescent guard, and a blade with
 		# a ridge down its middle that narrows to a point.
 		Mat.add_mesh(tool, Mat.loft("held_sword_grip", [
 			[Vector3(0.0, -0.08, 0.0), 0.017, 0.015, white],
 			[Vector3(0.0, 0.02, 0.0), 0.019, 0.017, white],
 			[Vector3(0.0, 0.12, 0.0), 0.016, 0.014, white],
 		], 8), _leather(), Vector3.ZERO)
-		Mat.add_mesh(tool, Mat.sphere(), head_mat, Vector3(0.0, -0.1, 0.0), Vector3(0.034, 0.03, 0.026))
+		var brass := Mat.make(Color("f5ae4c"), 0.31)
+		Mat.add_mesh(tool, Mat.sphere(), brass, Vector3(0.0, -0.1, 0.0), Vector3(0.048, 0.045, 0.04))
 		Mat.add_mesh(tool, Mat.loft("held_sword_guard", [
-			[Vector3(0.0, 0.135, -0.1), 0.012, 0.011, white],
-			[Vector3(0.0, 0.13, -0.04), 0.012, 0.01, white],
-			[Vector3(0.0, 0.13, 0.04), 0.012, 0.01, white],
-			[Vector3(0.0, 0.135, 0.1), 0.012, 0.011, white],
-		], 7), head_mat, Vector3.ZERO)
+			[Vector3(0.0, 0.197, -0.136), 0.003, 0.003, white],
+			[Vector3(0.0, 0.148, -0.086), 0.014, 0.014, white],
+			[Vector3(0.0, 0.127, 0.0), 0.021, 0.021, white],
+			[Vector3(0.0, 0.148, 0.086), 0.014, 0.014, white],
+			[Vector3(0.0, 0.197, 0.136), 0.003, 0.003, white],
+		], 7), brass, Vector3.ZERO)
 		Mat.add_mesh(tool, Mat.loft("held_sword_blade", [
-			[Vector3(0.0, 0.14, 0.0), 0.008, 0.03, white],
+			[Vector3(0.0, 0.14, 0.0), 0.009, 0.036, white],
+			[Vector3(0.0, 0.212, 0.0), 0.009, 0.047, white],
+			[Vector3(0.0, 0.27, 0.0), 0.008, 0.032, white],
 			[Vector3(0.0, 0.4, 0.0), 0.0065, 0.027, white],
 			[Vector3(0.0, 0.7, 0.0), 0.005, 0.022, white],
 			[Vector3(0.0, 0.83, 0.0), 0.003, 0.011, white],

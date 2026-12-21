@@ -4238,6 +4238,20 @@ func _test_items(shot_path: String) -> void:
 ## `--test-hold`: turn the wheel through what is carried, and see that a
 ## blow is struck with whatever is held.
 func _test_hold(shot_path: String) -> void:
+	# A slow frame during a swing used to send the arm past its target.
+	var figure := RemotePlayerScript.new()
+	figure.setup(2011, "Test", true)
+	figure.hold("Stone Axe")
+	figure.swing()
+	figure.walk(5.0, 0.25)
+	var bounded: bool = figure.arms[1].rotation.x > 0.0 and figure.arms[1].rotation.x <= 1.901
+	var attached: bool = figure.tool != null and figure.tool.get_parent() == figure.hand
+	for frame in 60:
+		figure.walk(0.0, 1.0 / 60.0)
+	var settled: bool = absf(figure.legs[0].rotation.x) < 0.001 and absf(figure.arms[1].rotation.x - figure.carry) < 0.001
+	figure.free()
+	var grass: ArrayMesh = terrain._tuft_mesh()
+	print("TEST walking: bounded=%s attached=%s settled=%s tuft=%d/%d" % [bounded, attached, settled, grass.surface_get_array_len(0), grass.surface_get_array_index_len(0)])
 	await get_tree().create_timer(2.0).timeout
 	player.cycle_held(1)
 	print("TEST empty hands: held='%s' message='%s'" % [player.held, player.message])
