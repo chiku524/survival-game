@@ -4940,7 +4940,17 @@ func _test_places(shot_path: String) -> void:
 	var from_town: float = INF
 	var wrong := 0
 	var shores := 0
+	var visitors := [0, 0]
+	var misplaced := 0
 	for place in places:
+		for i in 2:
+			var flock := place.get_node_or_null("Sunfins" if i == 0 else "Veilwings") as MultiMeshInstance3D
+			if flock == null:
+				continue
+			visitors[i] += flock.multimesh.instance_count
+			var expected: bool = place.kind == "wreck" if i == 0 else place.kind in ["ruin", "hollow"]
+			if not expected or flock.multimesh.instance_count != (2 if i == 0 else 4):
+				misplaced += 1
 		by_region[place.tier] += 1
 		kinds[place.kind] = int(kinds.get(place.kind, 0)) + 1
 		if terrain.region_at(place.position.x, place.position.z) != place.tier or place.position.y < terrain.water_level:
@@ -4953,6 +4963,7 @@ func _test_places(shot_path: String) -> void:
 		for town in towns:
 			from_town = minf(from_town, place.position.distance_to(town.position))
 	by_region.remove_at(0)
+	print("TEST visitors: sunfins=%d veilwings=%d misplaced=%d" % [visitors[0], visitors[1], misplaced])
 	print("TEST places: %d; by region %s; kinds %s; misplaced %d; wrecks on a shore %d; nearest two %d m apart; nearest to a town %d m" % [places.size(), by_region, kinds, wrong, shores, int(apart), int(from_town)])
 	# Nothing grows through the middle of one.
 	var growing := 0

@@ -313,11 +313,14 @@ War between civilizations:
   | Snowcat | Starfall Peaks | A white cat that hunts by day as well as night. Sees you from 18 m, runs faster than you sprint, bites for 18. A fire or a lit torch keeps it off. 2 meat, 3 hides. Cannot be tamed |
   | Mossback | Meadowlands, Deepwood | A great, slow, shaggy grazer in herds of three, with a beard, a boss of curled horn, and moss, ferns, and mushrooms growing on its back. Harmless, and slow to take alarm; it takes some killing. 6 meat, 3 hides. Eats berries; tame after 5 |
   | Lanternstag | Ironmoor, Starfall Peaks | A pale stag in herds of three, with tall antlers whose every point ends in a bead of cold light, so a herd is seen at night as a drift of small lamps. Harmless and quick to bolt. 3 meat, 2 hides. Eats berries; tame after 5 |
-  | Emberdrake | Red Hills | A wingless drake, long and low, in dark scales that glow like embers along the belly, with a crest of spines and swept-back horns. Lives alone, sees you from 13 m, bites for 17. A fire keeps it off. 3 meat, 2 hides. Eats meat or fish; tame after 7 |
+  | Emberdrake | Red Hills | A ground drake with ember-red wing sails that flex as it runs, long and low, in dark scales that glow like embers along the belly, with a crest of spines and swept-back horns. Lives alone, sees you from 13 m, bites for 17. A fire keeps it off. 3 meat, 2 hides. Eats meat or fish; tame after 7 |
 
   Like the others, each is tougher the further out its region is, so these figures are the least each can be.
 
   ![A ram](docs/ram.png)
+
+- **Sky visitors** — Look up at the shipwrecks to see pairs of Sunfins, orange rays with glowing tails. Four turquoise Veilwings circle each ruin and hollow. Try The Heron, Oldwall and Fox Hollow in the Meadowlands. These ambient creatures have no collision, combat or loot. Each flock shares a mesh and follows a local flight path without adding network or save records.
+- **Identifying the guardians** — Old Tusk has tall hooked tusks, the Red Mother has a fiery mane, Grey Horn has a second pair of horns and the Pale Hunter has a fan of icy cheek blades. In the vaults, brass chimes flank the Bell Keeper and volcanic spires rise behind the Ash Regent.
 
 - **The great beasts:** there are four, one each in the Deepwood, the Red Hills, Ironmoor, and the Starfall Peaks. Each keeps to a lair marked by a ring of seven tall stones, well away from any town, and follows nobody more than 40 m from it.
 

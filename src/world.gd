@@ -1486,6 +1486,8 @@ func _build_places() -> void:
 			place.rotation.y = turn
 			place.setup(places.size(), kind, region, terrain)
 			places.append(place)
+			if not dedicated and kind in ["wreck", "hollow", "ruin"]:
+				preload("res://src/sky_life.gd").flock(place)
 			if kind == "hollow":
 				moonfall_hollows.append(place)
 

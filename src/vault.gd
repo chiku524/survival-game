@@ -346,6 +346,7 @@ func _guardian() -> void:
 				Mat.add_mesh(guardian, Mat.cone(), tint if n == 0 else trim, Vector3((1.35 + 0.27 * n) * s, 1.21, 0), Vector3(0.14, 0.49, 0.14), Vector3(0, 0, -s * 0.55))
 		else:
 			Mat.add_mesh(guardian, Mat.cone(), trim, Vector3(0.38 * s, 1.9, 0.2), Vector3(0.135, 0.48, 0.12), Vector3(0, 0, -s * 0.18))
+	preload("res://src/beast_art.gd").new("guardian_%d" % number).regent(guardian, number == 1)
 	guardian.rotation.x = 0.24
 
 # Every seal and hit is checked against the player's position on the host.
