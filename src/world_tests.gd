@@ -196,6 +196,22 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 		hud.toggle_menu()
 		await get_tree().create_timer(0.3).timeout
 	if shot_path != "":
+		if "--sample-frames" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless":
+			# Let streaming finish before timing the rendered view in wall time.
+			for frame in 150:
+				await RenderingServer.frame_post_draw
+			var times := PackedFloat64Array()
+			var calls := PackedInt32Array()
+			var start := Time.get_ticks_usec()
+			for frame in 120:
+				await RenderingServer.frame_post_draw
+				var now := Time.get_ticks_usec()
+				times.append((now - start) / 1000.0)
+				start = now
+				calls.append(int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+			times.sort()
+			calls.sort()
+			print("TEST frame sample: median_ms=%.2f p95_ms=%.2f median_draws=%d" % [times[59], times[113], calls[59]])
 		var alive: int = 0
 		for c in creatures:
 			if c.is_alive():
@@ -4267,7 +4283,19 @@ func _test_hold(shot_path: String) -> void:
 	figure.walk(6.0, 0.15)
 	var lifted: bool = figure.cloak.rotation.x < rest - 0.1
 	var flowers: ArrayMesh = terrain._blossom_mesh()
-	print("TEST traveller: blink=%s cloak=%s petals=%s" % [shut and opened, lifted, flowers.surface_get_array_index_len(0) == 57])
+	print("TEST traveller: blink=%s cloak=%s petals=%s" % [shut and opened, lifted, flowers.surface_get_array_index_len(0) == 99])
+	figure.speak_for("Welcome to the market")
+	for frame in 30:
+		figure.walk(0.0, 1.0 / 60.0)
+	var speaking: bool = figure.jaw > 0.2 and figure.elbows[0].rotation.x > 0.6
+	figure.guard()
+	figure.walk(0.0, 0.15)
+	var alert: bool = figure.focus > 0.8 and figure.eyes[0].scale.y < 0.03
+	for frame in 150:
+		figure.walk(0.0, 1.0 / 60.0)
+	var relaxed: bool = figure.focus < 0.001 and figure.jaw < 0.001 and figure.elbows[0].rotation.x < 0.15
+	var distant: ArrayMesh = terrain._tuft_mesh(true)
+	print("TEST expressions: speak=%s guard=%s rest=%s far_triangles=%d" % [speaking, alert, relaxed, distant.surface_get_array_index_len(0) / 3])
 	figure.hold("Bow")
 	var grip: MeshInstance3D = figure.tool.get_node("Grip")
 	var centre: Vector3 = figure.tool.transform * (grip.transform * grip.get_aabb().get_center())

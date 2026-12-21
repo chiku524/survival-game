@@ -2,8 +2,9 @@ extends SceneTree
 ## Draws people side by side on one picture, for comparing how they look
 ## before and after a change to their bodies or clothes.
 ##
-##     godot --path . -s tools/people_sheet.gd -- out.png [walk] [close] [rear] [bench] [ids=1,2,3]
+##     godot --path . -s tools/people_sheet.gd -- out.png [walk] [close] [rear] [bench] [expressions] [ids=1,2,3]
 ##
+## With expressions, show rest, speech, guard and blink in successive columns.
 ## Each person stands in the same light on plain grass, seen from the front
 ## quarter. With "walk" they are caught mid-stride; with "close", only the
 ## head and shoulders are framed. "ids=" picks whose clothes and looks are
@@ -16,6 +17,7 @@ var tile := Vector2i(400, 520)
 var ids: Array[int] = [2, 2003, 2011, 2026, 2034, 2047, 2051, 2068]
 var out_path := "people.png"
 var walking := false
+var expressions := false
 var close := false
 var holding := false
 var rear := false
@@ -27,6 +29,7 @@ func _initialize() -> void:
 	if args.size() > 0:
 		out_path = args[0]
 	walking = "walk" in args
+	expressions = "expressions" in args
 	close = "close" in args
 	holding = "hold" in args
 	rear = "rear" in args
@@ -116,6 +119,11 @@ func _run() -> void:
 		if walking:
 			person.speed = 3.0
 			person.phase = 1.0
+		if expressions:
+			match at % 4:
+				1: person.speak_for("Welcome to Hollowmere")
+				2: person.guard_time = 1.0
+				3: person.blink_in = 0.62
 		for i in 30:
 			if walking:
 				person.walk(3.0, 1.0 / 60.0)

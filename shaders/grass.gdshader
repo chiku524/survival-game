@@ -64,7 +64,9 @@ void fragment() {
 	col *= mix(vec3(0.72, 1.04, 1.52), vec3(1.18, 1.09, 0.96), smoothstep(0.35, 0.78, up + lit * 0.24));
 	col = mix(col, col * vec3(1.25, 1.12, 0.72), smoothstep(0.75, 1.0, up) * 0.45);
 	if (blade < 0.0) {
-		col = blade < -2.5 ? vec3(1.0, 0.69, 0.16) : (blade < -1.5 ? base : vec3(0.21, 0.46, 0.23));
+		vec3 petal = mix(base, vec3(1.0, 0.96, 0.86), 0.55 * smoothstep(2.0, 2.4, -blade));
+		petal *= mix(vec3(1.0, 0.61, 0.44), vec3(1.0), smoothstep(1.65, 2.0, -blade));
+		col = blade < -2.5 ? vec3(1.0, 0.69, 0.16) : (blade < -1.5 ? petal : mix(vec3(0.09, 0.32, 0.23), vec3(0.54, 0.77, 0.27), up));
 	}
 	col = mix(col, vec3(0.88, 0.9, 0.93), frost * mix(0.55, 0.9, up));
 	ALBEDO = pow(col, vec3(2.2)) * passing_shade(noise_tex, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz, TIME);

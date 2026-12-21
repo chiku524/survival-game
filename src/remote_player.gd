@@ -31,7 +31,11 @@ var phase := 0.0
 var head: Node3D
 var breath := 0.0
 var eyes: Array[MeshInstance3D] = []
-var lashes: Array[MeshInstance3D] = []
+var features: MeshInstance3D
+var speech_left := 0.0
+var syllable := 0.0
+var focus := 0.0
+var jaw := 0.0
 var blink_in := 2.0
 var blink_period := 4.0
 var cloak: MeshInstance3D
@@ -120,12 +124,13 @@ func _make_words() -> void:
 const EYE_SHADER := """
 shader_type spatial;
 uniform vec3 dye : source_color;
+instance uniform vec2 gaze = vec2(0.0);
 varying vec2 eye_uv;
 void vertex() {
 	eye_uv = VERTEX.xy * 2.0;
 }
 void fragment() {
-	vec2 p = eye_uv;
+	vec2 p = eye_uv - gaze;
 	float r = length(p * vec2(1.62, 1.05));
 	float aa = clamp(fwidth(r), 0.018, 0.45);
 	float pupil = 1.0 - smoothstep(0.37 - aa, 0.37 + aa, r);
@@ -328,12 +333,16 @@ func _dress(id: int) -> void:
 		[Vector3(0.0, 1.706, -0.11), 0.005, 0.004, skin],
 		[Vector3(0.0, 1.7, -0.108), 0.005, 0.003, skin],
 	], 8), look, at)
-	var lips: float = -0.101 if beard else -0.091
-	Mat.add_mesh(head, Mat.loft(key + "_mouth", [
+	var lips: float = -0.109 if beard else -0.101
+	var face := SurfaceTool.new()
+	face.begin(Mesh.PRIMITIVE_TRIANGLES)
+	face.append_from(Mat.loft(key + "_mouth", [
 		[Vector3(-0.014, 1.672, lips + 0.003), 0.0015, 0.002, lip],
+		[Vector3(-0.007, 1.669, lips + 0.001), 0.002, 0.003, lip],
 		[Vector3(0.0, 1.668, lips), 0.002, 0.003, lip],
+		[Vector3(0.007, 1.669, lips + 0.001), 0.002, 0.003, lip],
 		[Vector3(0.014, 1.672, lips + 0.003), 0.0015, 0.002, lip],
-	], 6), look, at)
+	], 6), 0, Transform3D.IDENTITY)
 	# Big eyes: a tall iris in a clear colour with a dark pupil, a heavy
 	# line of lashes over it that flicks out at the corner, and sparks of
 	# light, a big one high and a small one low.
@@ -341,19 +350,19 @@ func _dress(id: int) -> void:
 	var lash: Color = _stuff(Color(hair.r, hair.g, hair.b).darkened(0.55), Mat.PERSON_HAIR)
 	for side in [-1.0, 1.0]:
 		var turn := Vector3(0.0, -0.42 * side, 0.0)
-		Mat.add_mesh(head, _ear(key, skin), look, at + Vector3(0.088 * side, 1.745, 0.014), Vector3(side, 1.0, 1.0))
+		Mat.add_mesh(head, _ear(key, skin, side), look, at)
 		eyes.append(Mat.add_mesh(head, Mat.sphere(), eye, at + Vector3(0.036 * side, 1.744, -0.099), Vector3(0.044, 0.034, 0.012), turn))
-		lashes.append(Mat.add_mesh(head, Mat.loft(key + "_lash", [
-			[Vector3(0.012, 1.756, -0.104), 0.003, 0.003, lash],
-			[Vector3(0.034, 1.762, -0.103), 0.0045, 0.004, lash],
-			[Vector3(0.054, 1.757, -0.094), 0.004, 0.0035, lash],
-			[Vector3(0.066, 1.75, -0.082), 0.002, 0.002, lash],
-		], 6), look, at, Vector3(side, 1.0, 1.0)))
-		Mat.add_mesh(head, Mat.loft(key + "_brow", [
-			[Vector3(0.016, 1.79, -0.104), 0.0035, 0.003, hair],
-			[Vector3(0.036, 1.795, -0.102), 0.004, 0.0035, hair],
-			[Vector3(0.056, 1.791, -0.092), 0.003, 0.0025, hair],
-		], 6), look, at, Vector3(side, 1.0, 1.0))
+		face.append_from(Mat.loft(key + "_lash_%d" % side, [
+			[Vector3(0.012 * side, 1.756, -0.104), 0.003, 0.003, lash],
+			[Vector3(0.034 * side, 1.762, -0.103), 0.0045, 0.004, lash],
+			[Vector3(0.054 * side, 1.757, -0.094), 0.004, 0.0035, lash],
+			[Vector3(0.066 * side, 1.75, -0.082), 0.002, 0.002, lash],
+		], 6), 0, Transform3D.IDENTITY)
+		face.append_from(Mat.loft(key + "_brow_%d" % side, [
+			[Vector3(0.016 * side, 1.781, -0.106), 0.0035, 0.003, hair],
+			[Vector3(0.036 * side, 1.787, -0.103), 0.004, 0.0035, hair],
+			[Vector3(0.056 * side, 1.783, -0.093), 0.003, 0.0025, hair],
+		], 6), 0, Transform3D.IDENTITY)
 
 		# Arms: an upper arm from the shoulder, and a forearm and hand that
 		# bend at the elbow.
@@ -474,6 +483,17 @@ func _dress(id: int) -> void:
 		], 10), look, Vector3.ZERO)
 		legs.append(hip)
 		knees.append(knee)
+	# Both brows, lashes and the lip line share one deformable mesh per face.
+	if not Mat._cache.has("expression_ink"):
+		var ink := ShaderMaterial.new()
+		ink.shader = Shader.new()
+		ink.shader.code = EXPRESSION_SHADER
+		Mat._cache["expression_ink"] = ink
+	features = Mat.add_mesh(head, face.commit(), Mat._cache["expression_ink"], at)
+	# The head already casts a shadow over these small surface details.
+	features.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for iris in eyes:
+		iris.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	hand = Node3D.new()
 	hand.position = Vector3(0.0, -0.3, -0.02)
 	elbows[1].add_child(hand)
@@ -518,7 +538,7 @@ func _join_rigid(joint: Node3D, offset: Vector3) -> void:
 	for child in joint.get_children():
 		if not child is MeshInstance3D or child.material_override != Mat.person():
 			continue
-		if child.position == offset and child.basis == Basis.IDENTITY and not lashes.has(child):
+		if child.position == offset and child.basis == Basis.IDENTITY:
 			parts.append(child)
 	if parts.size() < 2:
 		return
@@ -530,18 +550,67 @@ func _join_rigid(joint: Node3D, offset: Vector3) -> void:
 	Mat.add_mesh(joint, st.commit(), Mat.person(), offset)
 
 
-func _blink(delta: float) -> void:
+const EXPRESSION_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+instance uniform vec4 expression = vec4(0.0);
+void vertex() {
+	float jaw = expression.x;
+	float focus = expression.y;
+	float lift = expression.z;
+	if (VERTEX.y < 1.74) {
+		float corner = smoothstep(0.0, 0.014, abs(VERTEX.x));
+		VERTEX.y += (VERTEX.y - 1.669) * 2.6 * jaw * (1.0 - 0.66 * corner);
+		VERTEX.y -= 0.004 * jaw + 0.006 * focus * corner;
+		VERTEX.x *= 1.13 - jaw * 0.27;
+	} else if (VERTEX.y < 1.77) {
+		VERTEX.y -= expression.w * 0.02 + focus * 0.004;
+	} else {
+		float inner = 1.0 - smoothstep(0.016, 0.055, abs(VERTEX.x));
+		VERTEX.y += lift * (0.005 + 0.003 * inner) + focus * (0.004 - 0.016 * inner);
+	}
+}
+void fragment() {
+	ALBEDO = pow(COLOR.rgb, vec3(2.2)) * 0.44;
+}
+"""
+
+
+func speak_for(text: String) -> void:
+	speech_left = clampf(text.length() * 0.055, 0.65, 4.0)
+	syllable = 0.0
+
+
+func _expression(delta: float) -> void:
+	var talking := speech_left > 0.0
+	if talking:
+		speech_left = maxf(0.0, speech_left - delta)
+		syllable += delta
+	var intent := swing_time > 0.0 or wind_time > 0.0 or guard_time > 0.0
+	var settle := 1.0 - exp(-18.0 * delta)
+	focus = lerpf(focus, 1.0 if intent else 0.0, settle)
+	var opening := 0.5 + 0.44 * sin(syllable * 27.0) + 0.19 * sin(syllable * 13.0)
+	jaw = lerpf(jaw, clampf(opening, 0.0, 1.0) if talking else 0.0, settle)
+	var lift := smoothstep(0.0, 0.18, speech_left) * (0.65 + 0.35 * cos(syllable * 6.0))
+	var closed := _blink(delta)
+	features.set_instance_shader_parameter("expression", Vector4(jaw, focus, lift, closed))
+	var gaze := Vector2(0.13 * tanh(4.0 * sin(breath * 1.6)), 0.06 * cos(breath * 2.3))
+	for eye in eyes:
+		eye.set_instance_shader_parameter("gaze", gaze * (1.0 - focus))
+
+
+func _blink(delta: float) -> float:
 	blink_in -= delta
 	if blink_in <= 0.0:
 		blink_in = blink_period
 	var closed := smoothstep(0.0, 0.105, blink_in) * (1.0 - smoothstep(0.13, 0.2, blink_in))
 	for i in eyes.size():
-		if closed == 0.0 and eyes[i].visible and is_equal_approx(eyes[i].scale.y, 0.034):
+		if closed == 0.0 and focus < 0.001 and eyes[i].visible and is_equal_approx(eyes[i].scale.y, 0.034):
 			continue
 		eyes[i].visible = closed < 0.97
-		eyes[i].scale.y = 0.034 * (1.0 - closed * 0.98)
+		eyes[i].scale.y = 0.034 * (1.0 - closed * 0.98) * (1.0 - focus * 0.24)
 		eyes[i].position.y = 1.744 - HEAD_PIVOT - closed * 0.005
-		lashes[i].position.y = -HEAD_PIVOT - closed * 0.02
+	return closed
 
 
 # Shoulder seam pinned, flutter increasing towards the embroidered hem.
@@ -717,12 +786,12 @@ static func _hair(key: String, style: int, color: Color, pick: RandomNumberGener
 
 
 ## An ear: a curled rim standing out from the side of the head.
-static func _ear(key: String, skin: Color) -> ArrayMesh:
-	return Mat.loft(key + "_ear", [
-		[Vector3(0.0, 0.03, 0.006), 0.008, 0.012, skin],
-		[Vector3(0.008, 0.012, 0.012), 0.012, 0.02, skin],
-		[Vector3(0.01, -0.012, 0.01), 0.011, 0.018, skin],
-		[Vector3(0.002, -0.03, 0.0), 0.007, 0.01, skin],
+static func _ear(key: String, skin: Color, side: float) -> ArrayMesh:
+	return Mat.loft(key + "_ear_%d" % side, [
+		[Vector3(0.088 * side, 1.775, 0.02), 0.008, 0.012, skin],
+		[Vector3(0.096 * side, 1.757, 0.026), 0.012, 0.02, skin],
+		[Vector3(0.098 * side, 1.733, 0.024), 0.011, 0.018, skin],
+		[Vector3(0.09 * side, 1.715, 0.014), 0.007, 0.01, skin],
 	], 8)
 
 
@@ -817,6 +886,7 @@ func lose() -> void:
 
 ## Show what this player has just said aloud, over the name, for a while.
 func say(text: String) -> void:
+	speak_for(text)
 	if words == null:
 		return
 	if label == null:
@@ -870,20 +940,26 @@ func _stride(delta: float) -> void:
 		stride = lerpf(0.27, 0.68, smoothstep(0.4, 6.5, speed))
 	# The neck absorbs each step. Bare server figures have no head mesh.
 	if head != null:
-		_blink(delta)
+		_expression(delta)
 		cloak.rotation.x = lerpf(cloak.rotation.x, -stride * 0.58, 1.0 - exp(-5.0 * delta))
 		breath = fmod(breath + delta * 1.9, TAU)
 		var settle := 1.0 - exp(-10.0 * delta)
 		var lift := 0.004 * sin(breath) + stride * 0.015 * cos(phase * 2.0)
 		head.position.y = lerpf(head.position.y, HEAD_PIVOT + lift, settle)
 		head.rotation.z = lerpf(head.rotation.z, 0.012 * sin(breath) - stride * 0.046 * sin(phase), settle)
-		head.rotation.x = lerpf(head.rotation.x, -stride * 0.09 + 0.012 * cos(breath), settle)
+		var nod := smoothstep(0.0, 0.24, speech_left) * sin(syllable * 7.5) * 0.065
+		head.rotation.x = lerpf(head.rotation.x, -stride * 0.09 + 0.012 * cos(breath) + nod, settle)
+		cloak.rotation.z = lerpf(cloak.rotation.z, 0.075 * stride * sin(phase - 0.7), settle)
 	var follow := 1.0 - exp(-12.0 * delta)
 	var reach := 1.0 - exp(-26.0 * delta) if swing_time > 0.0 or wind_time > 0.0 else follow
 	for i in legs.size():
 		legs[i].rotation.x = lerp_angle(legs[i].rotation.x, sin(phase + i * PI) * stride, follow)
 		# Each arm swings against the leg on its own side.
 		var arm: float = -sin(phase + i * PI) * stride * 0.7
+		var side := -1.0 if i == 0 else 1.0
+		var gesture := smoothstep(0.0, 0.28, speech_left) if i == 0 and stride == 0.0 else 0.0
+		arm += gesture * (0.36 + 0.12 * sin(syllable * 5.0))
+		arms[i].rotation.z = lerpf(arms[i].rotation.z, side * (0.07 + gesture * 0.19 + stride * 0.09), follow)
 		if i == 1 and tool != null:
 			# The hand that holds something is carried a little forward.
 			arm = carry + arm * 0.3
@@ -902,7 +978,7 @@ func _stride(delta: float) -> void:
 			# and bends more as the arm swings forward or holds something.
 			var swing_through: float = maxf(cos(phase + i * PI), 0.0) if stride > 0.0 else 0.0
 			knees[i].rotation.x = lerp_angle(knees[i].rotation.x, -(0.08 + swing_through * stride * 1.4), follow)
-			var bend: float = 0.12 + maxf(arm, 0.0) * 0.35
+			var bend: float = 0.12 + maxf(arm, 0.0) * 0.35 + gesture * 0.68 + stride * 0.38
 			if i == 1 and tool != null:
 				bend = 0.3
 			if i == 1 and (swing_time > 0.0 or wind_time > 0.0):

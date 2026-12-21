@@ -55,6 +55,7 @@ func prompt_text() -> String:
 func speak() -> String:
 	var line: String = lines[next_line % lines.size()]
 	next_line += 1
+	figure.speak_for(line)
 	return line
 
 
@@ -66,6 +67,6 @@ func _process(delta: float) -> void:
 		if Vector2(to.x, to.z).length() < NOTICE:
 			want = atan2(-to.x, -to.z)
 		# Let a blink finish if the visitor steps out of range.
-		if to.length_squared() < NOTICE * NOTICE or figure.blink_in < 0.21:
+		if to.length_squared() < NOTICE * NOTICE or figure.blink_in < 0.21 or figure.speech_left > 0.0 or figure.jaw > 0.001:
 			figure.walk(0.0, delta)
 	rotation.y = lerp_angle(rotation.y, want, minf(4.0 * delta, 1.0))

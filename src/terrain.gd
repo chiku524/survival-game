@@ -62,6 +62,12 @@ var grass_cells := {}
 ## Asked of each blade: true where no grass is to grow, as in a town.
 var bare := Callable()
 var tuft: ArrayMesh
+var far_tuft: ArrayMesh
+# A completed neighbourhood stays loaded until its centre changes.
+var ground_ready := false
+var ground_centre := Vector2i.ZERO
+var grass_ready := false
+var grass_centre := Vector2i.ZERO
 var blossom: ArrayMesh
 var grass_mat: ShaderMaterial
 var tidy_timer := 0.0
@@ -310,6 +316,7 @@ func build() -> void:
 		_build_far(Realms.CENTER[r], Realms.RADIUS, FAR_STEP * 0.6)
 		_build_water(r)
 	tuft = _tuft_mesh()
+	far_tuft = _tuft_mesh(true)
 	blossom = _blossom_mesh()
 	grass_mat = Mat.shader("res://shaders/grass.gdshader")
 
@@ -454,6 +461,25 @@ func _process(delta: float) -> void:
 		return
 	var middle: Vector2i = piece_at(follow.global_position.x, follow.global_position.z)
 	_build_planet(realm_at(follow.global_position.x, follow.global_position.z))
+	if middle != ground_centre:
+		ground_centre = middle
+		ground_ready = false
+	if not ground_ready:
+		ground_ready = _fill_ground(middle)
+
+	tidy_timer -= delta
+	var tidy: bool = tidy_timer <= 0.0
+	if tidy:
+		tidy_timer = 2.0
+		for cell in ground.keys():
+			if absi(cell.x - middle.x) > GROUND_REACH + 2 or absi(cell.y - middle.y) > GROUND_REACH + 2:
+				for part in ground[cell]:
+					part.queue_free()
+				ground.erase(cell)
+	_update_meadow(delta, tidy)
+
+
+func _fill_ground(middle: Vector2i) -> bool:
 	var next := Vector2i.ZERO
 	var next_d: int = 1 << 30
 	for dz in range(-GROUND_REACH, GROUND_REACH + 1):
@@ -465,17 +491,11 @@ func _process(delta: float) -> void:
 				next = cell
 	if next_d != 1 << 30:
 		_build_piece(next)
+		return false
+	return true
 
-	tidy_timer -= delta
-	var tidy: bool = tidy_timer <= 0.0
-	if tidy:
-		tidy_timer = 2.0
-		for cell in ground.keys():
-			if absi(cell.x - middle.x) > GROUND_REACH + 2 or absi(cell.y - middle.y) > GROUND_REACH + 2:
-				for part in ground[cell]:
-					part.queue_free()
-				ground.erase(cell)
 
+func _update_meadow(delta: float, tidy: bool) -> void:
 	var camera: Camera3D = get_viewport().get_camera_3d()
 	if camera == null or DisplayServer.get_name() == "headless":
 		return
@@ -483,7 +503,12 @@ func _process(delta: float) -> void:
 	var reach: int = ceili((GRASS_VIEW_DISTANCE + 12.0) / GRASS_CELL)
 
 	# Make the two nearest missing chunks each frame.
+	if grass_centre != here:
+		grass_centre = here
+		grass_ready = false
 	for n in 2:
+		if grass_ready:
+			break
 		var best := Vector2i.ZERO
 		var best_d: int = 1 << 30
 		for dz in range(-reach, reach + 1):
@@ -493,6 +518,7 @@ func _process(delta: float) -> void:
 					best_d = d
 					best = here + Vector2i(dx, dz)
 		if best_d == 1 << 30:
+			grass_ready = true
 			break
 		grass_cells[best] = _build_grass_cell(best)
 
@@ -506,7 +532,15 @@ func _process(delta: float) -> void:
 				continue
 			var offset: Vector3 = chunk.position - camera.global_position
 			var mm: MultiMesh = chunk.multimesh
-			mm.visible_instance_count = _grass_count(mm.instance_count, Vector2(offset.x, offset.z).length())
+			var distance := Vector2(offset.x, offset.z).length()
+			# Keep a six metre overlap so the mesh stays stable near the boundary.
+			if distance > 62.0 and mm.mesh == tuft:
+				mm.mesh = far_tuft
+			elif distance < 56.0 and mm.mesh == far_tuft:
+				mm.mesh = tuft
+			var visible_count := _grass_count(mm.instance_count, distance)
+			if mm.visible_instance_count != visible_count:
+				mm.visible_instance_count = visible_count
 	if tidy:
 		for cell in grass_cells.keys():
 			if absi(cell.x - here.x) > reach + 2 or absi(cell.y - here.y) > reach + 2:
@@ -620,12 +654,25 @@ func _blossom_mesh() -> ArrayMesh:
 	for i in 5:
 		var ray := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 5.0)
 		var across := ray.cross(Vector3.UP) * 0.034
-		var tip := centre + ray * 0.069 + Vector3.UP * 0.024
+		var tip := centre + ray * (0.083 + 0.009 * sin(i * 4.0)) + Vector3.UP * (0.035 + 0.012 * cos(i * 3.0))
 		var mid := centre + ray * 0.036 + Vector3.UP * 0.009
-		for point in [centre, mid - across, tip, centre, tip, mid + across]:
-			_blade_vertex(st, point, 0.0, -2.0)
+		# Fold the petal round a central ridge. Interpolate from a warm
+		# throat to pale rims with the same wind weight as the pollen.
+		var crest := mid + Vector3.UP * 0.013
+		for point in [centre, mid - across, crest, crest, mid - across, tip,
+				centre, crest, mid + across, crest, tip, mid + across]:
+			_blade_vertex(st, point, 0.0, -1.65 if point == centre else (-2.4 if point == tip else -2.0))
 		for point in [centre + Vector3.UP * 0.02, centre + ray * 0.024, centre + ray.rotated(Vector3.UP, TAU / 5.0) * 0.024]:
 			_blade_vertex(st, point, 0.0, -3.0)
+	# Paired tapered leaves follow the stalk at their attachment point.
+	for i in 2:
+		var start := Vector3.UP * (0.19 + i * 0.105)
+		var axis := Vector3.RIGHT.rotated(Vector3.UP, i * 2.6)
+		var side := axis.cross(Vector3.UP) * 0.042
+		var mid := start + axis * 0.074 + Vector3.UP * 0.067
+		var tip := start + axis * 0.16 + Vector3.UP * 0.092
+		for point in [start, mid - side, tip, start, tip, mid + side]:
+			_blade_vertex(st, point, 1.0 - point.y / 0.51, -1.0)
 	for dir in [Vector3.RIGHT, Vector3.FORWARD]:
 		var edge: Vector3 = dir * 0.006
 		for point in [-edge, edge, centre - edge, edge, centre + edge, centre - edge]:
@@ -692,7 +739,7 @@ func _build_glow_plants(cell: Vector2i, origin: Vector3, chunk: Node3D) -> void:
 ## One tuft: a handful of narrow blades that curve outwards as they rise,
 ## each a little different in shade, as real grass is, with a few dead ones
 ## among them.
-func _tuft_mesh() -> ArrayMesh:
+func _tuft_mesh(distant: bool = false) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
@@ -718,6 +765,12 @@ func _tuft_mesh() -> ArrayMesh:
 		var p3: Vector3 = mid + side * 0.75
 		# Which shade this blade is: most are green, some dry, a few dead.
 		var shade: float = rng.randf()
+		if distant:
+			# The same roots, tips and colours, without the middle bend.
+			_blade_vertex(st, base - side * 1.32, 1.0, shade)
+			_blade_vertex(st, base + side * 1.32, 1.0, shade)
+			_blade_vertex(st, top, 0.0, shade)
+			continue
 		_blade_vertex(st, p0, 1.0, shade)
 		_blade_vertex(st, p1, 1.0, shade)
 		_blade_vertex(st, p2, 0.45, shade)
