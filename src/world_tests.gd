@@ -4268,6 +4268,10 @@ func _test_hold(shot_path: String) -> void:
 	var lifted: bool = figure.cloak.rotation.x < rest - 0.1
 	var flowers: ArrayMesh = terrain._blossom_mesh()
 	print("TEST traveller: blink=%s cloak=%s petals=%s" % [shut and opened, lifted, flowers.surface_get_array_index_len(0) == 57])
+	figure.hold("Bow")
+	var grip: MeshInstance3D = figure.tool.get_node("Grip")
+	var centre: Vector3 = figure.tool.transform * (grip.transform * grip.get_aabb().get_center())
+	print("TEST bow seated=%s" % [centre.length() < 0.002])
 	figure.free()
 	var near_count := TerrainScript._grass_count(1000, 20.0)
 	var mid_count := TerrainScript._grass_count(1000, 65.0)

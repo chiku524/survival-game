@@ -116,6 +116,7 @@ func setup(title: String, ground) -> void:
 		names[i] = names[j]
 		names[j] = held
 	var door: Vector3 = Vector3(-1.0, 0.0, 1.0) * (HOUSE_OUT - 3.4) * 0.7071
+	_batch_fittings()
 	_person(names[0], "at the exchange", Vector3(-7.3, 0.0, 0.2), PI, [
 		"Bring what you have to the stall. I keep five parts in a hundred of what a sale fetches.",
 		"The price is what the last one paid. Sell what nobody else is selling.",
@@ -148,6 +149,26 @@ func setup(title: String, ground) -> void:
 		"I go to every town, but I take nobody to one they have not walked to first.",
 		"The fare goes by the road: ten coins for every hundred paces.",
 		"What you carry rides with you."])
+
+
+## Group identical fittings within this town only. Leave service bodies,
+## labels, lights and animated villagers in their original scene hierarchy.
+func _batch_fittings() -> void:
+	var groups := {}
+	for child in get_children():
+		if child is MeshInstance3D and child.mesh is BoxMesh and child.get_child_count() == 0:
+			var key := [child.mesh, child.material_override]
+			if not groups.has(key):
+				groups[key] = []
+			groups[key].append(child)
+	for key in groups:
+		if groups[key].size() < 3:
+			continue
+		var transforms := []
+		for part in groups[key]:
+			transforms.append(part.transform)
+			part.free()
+		_many(key[0], key[1], transforms)
 
 
 ## One of the things to use here, by its kind.
@@ -340,6 +361,28 @@ static func _gate_roof() -> ArrayMesh:
 			[2.66, 0.24, 0.24, gold], [3.1, 0.08, 0.08, tile],
 			[3.26, 0.13, 0.13, gold], [3.58, 0.008, 0.008, gold]
 		])
+	# A gold-edged arch on each face, plus a pendant at the keystone.
+	# These share the gallery draw call and leave the road clear.
+	var strip := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, tint: Color) -> void:
+		st.set_color(tint)
+		st.set_uv(Vector2(0.55 if tint == cream else 0.0, 0))
+		for point in [a, b, c, b, d, c]:
+			st.add_vertex(point)
+	for face in [-1.0, 1.0]:
+		for i in 32:
+			var a := PI * i / 32.0
+			var b := PI * (i + 1) / 32.0
+			var p := Vector3(3.48 * cos(a), -2.24 + 1.92 * sin(a), 0.26 * face)
+			var q := Vector3(3.48 * cos(b), -2.24 + 1.92 * sin(b), 0.26 * face)
+			strip.call(p, q, Vector3(p.x, 0, p.z), Vector3(q.x, 0, q.z), blue)
+			var lip := Vector3(0, -0.065, 0)
+			strip.call(p, q, p + lip, q + lip, gold)
+			strip.call(p, q, p - Vector3(0, 0, p.z), q - Vector3(0, 0, q.z), tile)
+		for layer in 3:
+			var mid := Vector3(0, -0.22, (0.34 + layer * 0.015) * face)
+			var span: Vector3 = Vector3.RIGHT * [0.55, 0.46, 0.19][layer]
+			var tip: Vector3 = Vector3.UP * [0.65, 0.54, 0.36][layer]
+			strip.call(mid + tip, mid + span, mid - span, mid - tip, [gold, blue, cream][layer])
 	st.generate_normals()
 	st.index()
 	var shader := Shader.new()

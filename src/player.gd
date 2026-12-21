@@ -1095,9 +1095,9 @@ func _update_hand() -> void:
 		tool.rotation = Vector3(-0.8, 0.0, -0.35)
 		rod_tip = tool.get_node("Tip")
 	elif want == "Bow":
-		# Upright at arm's length.
-		tool.position = Vector3(-0.02, 0.12, -0.3)
+		# Keep the first-person sight line with the grip now at the origin.
 		tool.rotation = Vector3(0.0, 1.0, 0.12)
+		tool.position = Vector3(-0.02, 0.12, -0.3) + tool.basis * Vector3(0, 0, -0.17)
 	elif want == "Torch":
 		tool.position = Vector3(0.0, -0.08, -0.1)
 		tool.rotation = Vector3(-0.25, 0.0, -0.1)

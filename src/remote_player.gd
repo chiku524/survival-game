@@ -393,14 +393,28 @@ func _dress(id: int) -> void:
 				[Vector3(0.0, 0.01, 0.0), 0.0431, 0.0458, shirt],
 				[Vector3(0.0, -0.035, 0.0), 0.044, 0.0466, shirt],
 			], 10), look, Vector3.ZERO)
-		# A hand: palm and fingers together, held with the thumb forward.
+		# A hand with the thumb forward.
 		Mat.add_mesh(elbow, Mat.loft(key + "_hand", [
 			[Vector3(0.0, -0.235, 0.0), 0.02, 0.027, skin],
 			[Vector3(0.0, -0.28, -0.004), 0.019, 0.04, skin],
-			[Vector3(0.0, -0.32, -0.002), 0.016, 0.037, skin],
-			[Vector3(0.002 * side, -0.355, 0.004), 0.011, 0.028, skin],
+			[Vector3(0.0, -0.303, -0.002), 0.016, 0.037, skin],
 		], 9), look, Vector3.ZERO)
-		Mat.add_mesh(elbow, Mat.loft(key + "_thumb", [
+		# Stagger the fingertips and curl them slightly toward the palm.
+		for finger in 4:
+			var z := -0.028 + finger * 0.017
+			var end: float = [-0.353, -0.361, -0.355, -0.342][finger]
+			Mat.add_mesh(elbow, Mat.loft(key + "_finger_%d_%d" % [side, finger], [
+				[Vector3(0, -0.295, z), 0.013, 0.01, skin],
+				[Vector3(0, -0.32, z), 0.01, 0.0086, skin],
+				[Vector3(-0.009 * side, end + 0.008, z), 0.008, 0.008, skin],
+				[Vector3(-0.014 * side, end, z), 0.005, 0.006, skin],
+			], 6), look, Vector3.ZERO)
+		Mat.add_mesh(elbow, Mat.loft(key + "_wrist_trim", [
+			[Vector3(0, -0.226, 0), 0.031, 0.034, leather],
+			[Vector3(0, -0.237, 0), 0.031, 0.034, braid],
+			[Vector3(0, -0.245, 0), 0.028, 0.03, leather],
+		], 9), look, Vector3.ZERO)
+		Mat.add_mesh(elbow, Mat.loft(key + "_thumb_%d" % side, [
 			[Vector3(0.004 * side, -0.255, -0.022), 0.011, 0.011, skin],
 			[Vector3(0.002 * side, -0.29, -0.04), 0.009, 0.009, skin],
 			[Vector3(0.0, -0.31, -0.044), 0.007, 0.007, skin],
@@ -415,16 +429,18 @@ func _dress(id: int) -> void:
 		Mat.add_mesh(hip, Mat.loft(key + "_thigh", [
 			[Vector3(0.0, 0.04, 0.0), 0.0756, 0.0828, trousers],
 			[Vector3(0.0, -0.18, -0.006), 0.069, 0.076, trousers],
-			[Vector3(0, -0.295, -0.005), 0.057, 0.065, trousers],
+			[Vector3(0, -0.295, -0.005), 0.062, 0.069, trousers],
 			[Vector3(0.0, -0.36, 0.0), 0.0522, 0.0558, trousers],
-			[Vector3(0.0, -0.44, 0.0), 0.0486, 0.0522, trousers],
+			[Vector3(0.0, -0.44, 0.0), 0.052, 0.056, trousers],
 		], 10), look, Vector3.ZERO)
 		var knee := Node3D.new()
 		knee.position = Vector3(0.0, -0.43, 0.0)
 		hip.add_child(knee)
 		Mat.add_mesh(knee, Mat.loft(key + "_shin", [
 			[Vector3(0.0, 0.02, -0.004), 0.0497, 0.0534, trousers],
-			[Vector3(0.0, -0.12, 0.01), 0.0478, 0.057, trousers],
+			[Vector3(0, -0.055, 0.004), 0.05, 0.053, trousers],
+			[Vector3(0, -0.125, 0.012), 0.057, 0.061, trousers],
+			[Vector3(0, -0.19, 0.009), 0.051, 0.054, trousers],
 			[Vector3(0.0, -0.26, 0.0), 0.0386, 0.0414, trousers],
 		], 10), look, Vector3.ZERO)
 		# A boot: a turned-down cuff, the ankle, and a foot with a heel and toe.
@@ -442,6 +458,19 @@ func _dress(id: int) -> void:
 			[Vector3(0.0, -0.455, -0.02), 0.046, 0.04, boot],
 			[Vector3(0.0, -0.47, -0.09), 0.047, 0.028, boot],
 			[Vector3(0.0, -0.475, -0.135), 0.034, 0.02, boot],
+		], 10), look, Vector3.ZERO)
+		# A raised heel and a slim welt under the toe.
+		Mat.add_mesh(knee, Mat.loft(key + "_sole", [
+			[Vector3(0, -0.477, 0.064), 0.035, 0.013, leather],
+			[Vector3(0, -0.477, 0.022), 0.046, 0.014, leather],
+			[Vector3(0, -0.471, -0.038), 0.045, 0.009, leather],
+			[Vector3(0, -0.481, -0.1), 0.05, 0.011, leather],
+			[Vector3(0, -0.48, -0.148), 0.028, 0.01, leather],
+		], 10), look, Vector3.ZERO)
+		Mat.add_mesh(knee, Mat.loft(key + "_ankle_strap", [
+			[Vector3(0, -0.353, 0), 0.045, 0.051, leather],
+			[Vector3(0, -0.366, 0), 0.049, 0.057, braid],
+			[Vector3(0, -0.379, 0), 0.046, 0.054, leather],
 		], 10), look, Vector3.ZERO)
 		legs.append(hip)
 		knees.append(knee)

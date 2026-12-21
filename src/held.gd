@@ -59,14 +59,23 @@ static func make(want: String) -> Node3D:
 		# Its belly curves away from the archer, with the string behind, and
 		# a wrapped grip in the middle.
 		var stave: Array = []
-		for i in 9:
-			var along: float = i / 4.0 - 1.0
+		for i in 17:
+			var along: float = i / 8.0 - 1.0
 			# Recurved a little at the tips.
-			var bow_out: float = -0.17 * (1.0 - along * along) + 0.03 * pow(absf(along), 6.0)
+			var bow_out: float = 0.29 * along * along - 0.09 * pow(absf(along), 6.0)
 			stave.append([Vector3(0.0, along * 0.55, bow_out), 0.01 + 0.008 * (1.0 - absf(along)), 0.013 + 0.012 * (1.0 - absf(along)), white])
 		Mat.add_mesh(tool, Mat.loft("held_bow", stave, 8), wood, Vector3.ZERO)
-		Mat.add_mesh(tool, Mat.box(Vector3(0.003, 1.08, 0.003)), Mat.make(Color(0.82, 0.78, 0.68), 0.9), Vector3(0.0, 0.0, 0.025))
-		_wrap(tool, -0.07, 0.07, 0.026, -0.17)
+		Mat.add_mesh(tool, Mat.box(Vector3(0.003, 1.08, 0.003)), Mat.make(Color(0.82, 0.78, 0.68), 0.9), Vector3(0.0, 0.0, 0.2))
+		_wrap(tool, -0.07, 0.07, 0.026).name = "Grip"
+		# Gilded collars taper into the wood above and below the binding.
+		var collar := Mat.loft("bow_collar", [
+			[Vector3(0, 0.064, 0.004), 0.027, 0.028, white],
+			[Vector3(0, 0.078, 0.006), 0.03, 0.031, white],
+			[Vector3(0, 0.096, 0.009), 0.021, 0.026, white],
+			[Vector3(0, 0.165, 0.026), 0.013, 0.019, white],
+		], 8)
+		for angle in [0.0, PI]:
+			Mat.add_mesh(tool, collar, Mat.make(Color("efb85e"), 0.35), Vector3.ZERO, Vector3.ONE, Vector3(0, 0, angle))
 	elif want == "Torch":
 		Mat.add_mesh(tool, Mat.loft("held_torch", [
 			[Vector3(0.0, -0.1, 0.0), 0.018, 0.018, white],
@@ -176,8 +185,8 @@ static func _head(tier: int) -> StandardMaterial3D:
 
 
 ## A band of cord or leather wound round a haft from `from` to `to`.
-static func _wrap(tool: Node3D, from: float, to: float, radius: float, z: float = 0.0) -> void:
-	Mat.add_mesh(tool, Mat.loft("held_wrap_%.3f_%.3f_%.3f_%.3f" % [from, to, radius, z], [
+static func _wrap(tool: Node3D, from: float, to: float, radius: float, z: float = 0.0) -> MeshInstance3D:
+	return Mat.add_mesh(tool, Mat.loft("held_wrap_%.3f_%.3f_%.3f_%.3f" % [from, to, radius, z], [
 		[Vector3(0.0, from, z), radius * 0.92, radius * 0.92, Color.WHITE],
 		[Vector3(0.0, (from + to) * 0.5, z), radius, radius, Color.WHITE],
 		[Vector3(0.0, to, z), radius * 0.92, radius * 0.92, Color.WHITE],
