@@ -1773,8 +1773,12 @@ func _test_town(shot_path: String) -> void:
 	var people: Array = []
 	var named := true
 	var matching := true
-	var paving := true
+	var paving := not _paving_near(Vector3(100000, 0, 100000))
 	for town in towns:
+		for offset in [Vector3.ZERO, Vector3.RIGHT * 31.0, Vector3.BACK * 31.0, Vector3.FORWARD * 31.0, Vector3.LEFT * 31.0]:
+			var tile_centre := _cell(town.position + offset, TerrainScript.GRASS_CELL)
+			var centre := Vector3(tile_centre.x + 0.5, 0, tile_centre.y + 0.5) * TerrainScript.GRASS_CELL
+			paving = paving and _paving_near(centre)
 		# The dedicated path keeps every collision and villager identity.
 		var mirror := TownScript.new()
 		mirror.position = town.position
@@ -2706,6 +2710,7 @@ func exercise_player() -> void:
 				breakdown = "elapsed=%d world=%d nodes=%d draw=%d next=%d" % [now - start, world_end_ms - last, draw_start_ms - world_end_ms, draw_end_ms - draw_start_ms, now - draw_end_ms]
 			else:
 				breakdown = "no complete draw"
+			breakdown += " end_ms=%d" % roundi(Time.get_unix_time_from_system() * 1000.0)
 			var idx := 0
 			for monitor in pipeline_counters:
 				breakdown += " %s=%d" % [pipeline_counters[monitor], int(Performance.get_monitor(monitor)) - counts[idx]]
@@ -4729,6 +4734,18 @@ func _test_hold(shot_path: String) -> void:
 ## whether the server put it back. It does not count as a test on the
 ## server, so it is checked like any player.
 func _test_speed() -> void:
+	# Same cell, different winners. Exclude a closer underground player,
+	# include a neighbour, preserve tie order and invalidate on the next step.
+	near_cells.clear()
+	wildlife_candidates.clear()
+	near_cells[Vector2i(-1, 0)] = [[-2, Vector3(-1, 0, 2), 2.0, false]]
+	near_cells[Vector2i.ZERO] = [[-3, Vector3(1, 0, 2), 0.0, true], [-4, Vector3(3, 0, 2), 3.0, false]]
+	var first := nearest_player(Vector3(1, 0, 2))
+	var second := nearest_player(Vector3(4, 0, 2))
+	var search_ok: bool = first.id == -2 and second.id == -4 and second.speed == 3.0
+	_sort_players()
+	search_ok = search_ok and nearest_player(Vector3(1, 0, 2)).id >= 0
+	print("TEST wildlife search: exact=%s" % search_ok)
 	# Compare every distant island vertex with the original nine samples.
 	var points: PackedVector3Array = terrain.get_child(0).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var exact := points.size() == 129 * 129
@@ -4794,11 +4811,22 @@ func _test_settings(shot_path: String) -> void:
 	hud.settings.open()
 	hud.settings.gpu_box.button_pressed = true
 	await get_tree().create_timer(0.2).timeout
+	var grass_sample := MultiMesh.new()
+	grass_sample.transform_format = MultiMesh.TRANSFORM_3D
+	grass_sample.mesh = terrain.tuft
+	grass_sample.instance_count = 1000
+	terrain._grass_detail(grass_sample, 10.0)
+	var grass_ok := grass_sample.visible_instance_count == 1000
+	terrain._grass_detail(grass_sample, 70.0)
+	grass_ok = grass_ok and grass_sample.visible_instance_count < TerrainScript._grass_count(1000, 70.0)
 	var lighter := Engine.max_fps > 0 and Engine.max_fps <= 60 and not env.ssil_enabled and not env.volumetric_fog_enabled
 	lighter = lighter and not env.ssao_enabled and is_zero_approx(sun.light_angular_distance)
 	lighter = lighter and get_viewport().msaa_3d == Viewport.MSAA_DISABLED and is_equal_approx(get_viewport().scaling_3d_scale, minf(original_scale, 0.8))
 	hud.settings.gpu_box.button_pressed = false
 	await get_tree().create_timer(0.2).timeout
+	terrain._grass_detail(grass_sample, 70.0)
+	grass_ok = grass_ok and grass_sample.visible_instance_count == TerrainScript._grass_count(1000, 70.0)
+	print("TEST grass settings: restored=%s" % grass_ok)
 	var restored := Engine.max_fps == original_fps and env.ssil_enabled and env.volumetric_fog_enabled
 	restored = restored and env.ssao_enabled and is_equal_approx(sun.light_angular_distance, 0.62)
 	restored = restored and get_viewport().msaa_3d == original_msaa and is_equal_approx(get_viewport().scaling_3d_scale, original_scale)

@@ -31,8 +31,12 @@ def report_gpu_load():
     except (OSError, subprocess.SubprocessError):
         print("Pre-launch GPU counters unavailable", flush=True)
         return
-    print("Pre-launch busiest GPU process:", sample.stdout.decode("ascii", "replace").strip()
-          or "no activity reported", flush=True)
+    reading = sample.stdout.decode("ascii", "replace").strip()
+    usage = re.search(r"usage=([0-9]+)%", reading)
+    if reading and (not usage or int(usage[1]) > 100):
+        print("Pre-launch GPU counter outside valid range", flush=True)
+        return
+    print("Pre-launch busiest GPU process:", reading or "no activity reported", flush=True)
 
 
 def run(root):

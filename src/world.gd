@@ -180,6 +180,7 @@ var watch_at := {}
 var watch_timer := 0.0
 ## Server: players and animals sorted into squares, and where fires burn.
 var near_cells := {}
+var wildlife_candidates := {}
 var herd_cells := {}
 var fires := {}
 ## The towns new characters begin in, as places in `towns`.
@@ -338,6 +339,9 @@ var physics_in_frame := 0
 var physics_steps := 0
 var longest_frame_us := 0
 var longest_work := ""
+var frame_tail_us := 0
+var first_step_us := 0
+var process_begin_us := 0
 var peak_save_us := 0
 var peak_waiting := 0
 var join_frame_us := 0
@@ -872,6 +876,9 @@ func _ready() -> void:
 		if dedicated:
 			# Nobody plays on this game; keep its player out of the world.
 			Engine.max_fps = 60
+			if stats:
+				get_tree().physics_frame.connect(_mark_first_step)
+				get_tree().process_frame.connect(_mark_process)
 			hud.set_process(false)
 			# Start before the first physics step with an empty player grid.
 			# Otherwise every wild creature simulates while the world loads.
@@ -1020,6 +1027,21 @@ func _refresh_clock() -> void:
 	hud.set_clock(day, time_of_day, (where + "\n" + status_line()).strip_edges(), Balance.SEASONS[season()])
 
 
+# Bound the unaccounted time on a dedicated server. The interval between
+# deferred work and the first step includes frame pacing and OS scheduling.
+func _mark_frame_tail() -> void:
+	frame_tail_us = Time.get_ticks_usec()
+
+
+func _mark_first_step() -> void:
+	if first_step_us == 0:
+		first_step_us = Time.get_ticks_usec()
+
+
+func _mark_process() -> void:
+	process_begin_us = Time.get_ticks_usec()
+
+
 ## Print how hard the server is working: how many frames it manages (fewer
 ## than sixty means it cannot keep up), the longest one, and how much is
 ## sent and received.
@@ -1034,6 +1056,12 @@ func _count_stats(delta: float, tick_us: int) -> void:
 		if gap > longest_frame_us:
 			longest_frame_us = gap
 			longest_work = "tick_us=%d physics_us=%d steps=%d remaining_us=%d" % [tick_us, physics_in_frame, physics_steps, gap - tick_us - physics_in_frame]
+			if dedicated and last_frame_us <= frame_tail_us and frame_tail_us <= process_begin_us:
+				var step := first_step_us if first_step_us > 0 else process_begin_us
+				longest_work += " tail_us=%d between_us=%d other_physics_us=%d before_tick_us=%d end_ms=%d" % [frame_tail_us - last_frame_us, step - frame_tail_us, process_begin_us - step - physics_in_frame, now - process_begin_us - tick_us, roundi(Time.get_unix_time_from_system() * 1000.0)]
+	if dedicated:
+		first_step_us = 0
+		_mark_frame_tail.call_deferred()
 	physics_in_frame = 0
 	physics_steps = 0
 	if join_frame_pending and last_frame_us != 0:
@@ -1132,19 +1160,23 @@ func nearest_player(from: Vector3) -> Dictionary:
 	var closest: Array
 	var best_dist: float = INF
 	var home: Vector2i = _cell(from, NEAR_CELL)
-	for dz in range(-1, 2):
-		for dx in range(-1, 2):
-			var cell := home + Vector2i(dx, dz)
-			if not near_cells.has(cell):
-				continue
-			for entry in near_cells[cell]:
-				# Wildlife pursues in the horizontal plane. A vault has a roof.
-				if entry[3]:
-					continue
-				var d: float = from.distance_squared_to(entry[1])
-				if d < best_dist:
-					best_dist = d
-					closest = entry
+	# Share the candidate list, never the winner. Keep the original
+	# traversal order so equidistant players break ties as before.
+	if not wildlife_candidates.has(home):
+		var candidates := []
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				var cell := home + Vector2i(dx, dz)
+				if near_cells.has(cell):
+					for entry in near_cells[cell]:
+						if not entry[3]: # A vault has a roof.
+							candidates.append(entry)
+		wildlife_candidates[home] = candidates
+	for entry in wildlife_candidates[home]:
+		var d: float = from.distance_squared_to(entry[1])
+		if d < best_dist:
+			best_dist = d
+			closest = entry
 	if best_dist == INF:
 		return {"id": 0, "pos": from, "speed": 0.0}
 	return {"id": closest[0], "pos": closest[1], "speed": closest[2]}
@@ -1153,7 +1185,8 @@ func nearest_player(from: Vector3) -> Dictionary:
 ## Server: sort everyone into squares, once each step, for the many things
 ## that ask who is near a place.
 func _sort_players() -> void:
-	near_cells = {}
+	wildlife_candidates.clear()
+	near_cells.clear()
 	if not dedicated:
 		near_cells[_cell(player.global_position, NEAR_CELL)] = [[multiplayer.get_unique_id(), player.global_position, Vector2(player.velocity.x, player.velocity.z).length(), vault_at(player.global_position) != null]]
 	for id in remote_players:
@@ -1916,6 +1949,17 @@ func _build_towns() -> void:
 			starters.append(towns.size())
 		towns.append(town)
 	terrain.bare = trodden
+	terrain.paving_near = _paving_near
+
+
+## Skip individual paving tests when the entire cell misses every town.
+func _paving_near(origin: Vector3) -> bool:
+	var reach := 40.0 + TerrainScript.GRASS_CELL * 0.5
+	for town in towns:
+		var centre: Vector3 = town.position
+		if absf(origin.x - centre.x) <= reach and absf(origin.z - centre.z) <= reach:
+			return true
+	return false
 
 
 ## True where a town has worn the grass away.

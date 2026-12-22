@@ -10,6 +10,7 @@ extends StaticBody3D
 ## is made a piece at a time as they come near and dropped when they have
 ## gone; one coarse sheet stands in for everything further off.
 
+const Settings := preload("res://src/settings.gd")
 const Mat := preload("res://src/materials.gd")
 const Realms := preload("res://src/realms.gd")
 
@@ -63,6 +64,7 @@ var piece_indices := PackedInt32Array()
 var grass_cells := {}
 ## Asked of each blade: true where no grass is to grow, as in a town.
 var bare := Callable()
+var paving_near := Callable()
 var tuft: ArrayMesh
 var mid_tuft: ArrayMesh
 var far_tuft: ArrayMesh
@@ -144,6 +146,10 @@ func region_value(x: float, z: float) -> float:
 	var r: int = realm_at(x, z)
 	if r > 0:
 		return Realms.region_of(r) + 0.5
+	return _island_region(x, z)
+
+
+func _island_region(x: float, z: float) -> float:
 	var far: float = Vector2(x, z).distance_to(start_point()) / (SIZE * 0.6)
 	far += wobble.get_noise_2d(x, z) * 0.03
 	return 1.0 + clampf(far, 0.0, 0.999) * REGIONS
@@ -170,7 +176,7 @@ func height_at(x: float, z: float) -> float:
 	if r > 0:
 		return _moon_height(r, x - Realms.CENTER[r].x, z - Realms.CENTER[r].y)
 	# The land gets hillier region by region.
-	var rise: float = region_value(x, z) - 1.0
+	var rise: float = _island_region(x, z) - 1.0
 	var h: float = noise.get_noise_2d(x, z) * (10.0 + 1.5 * rise) + 3.0 + 0.5 * rise
 	h += detail.get_noise_2d(x, z) * 0.9
 	var d: float = Vector2(x, z).length() / (SIZE * 0.5)
@@ -578,6 +584,8 @@ func _update_meadow(delta: float, tidy: bool) -> void:
 				continue
 			grass_cells[cell] = _build_grass_cell(cell)
 			built += 1
+			if stream_busy():
+				limit = built
 		grass_ready = built < limit
 
 	# Instances are distributed randomly within a cell. Draw a shorter
@@ -613,6 +621,9 @@ func _grass_detail(mm: MultiMesh, distance: float) -> void:
 	if mm.mesh != next:
 		mm.mesh = next
 	var visible_count := _grass_count(mm.instance_count, distance)
+	if Settings.reduce_gpu_load:
+		# Keep the nearest blades. Trim only the distant random prefix.
+		visible_count = ceili(visible_count * lerpf(1.0, 0.45, smoothstep(24.0, 64.0, distance)))
 	if mm.visible_instance_count != visible_count:
 		mm.visible_instance_count = visible_count
 
@@ -634,6 +645,8 @@ func _build_grass_cell(cell: Vector2i) -> MultiMeshInstance3D:
 	rng.seed = (cell.x * 73856093) ^ (cell.y * 19349663) ^ 99
 	var xforms: Array[Transform3D] = []
 	var colors := PackedColorArray()
+	var check_paving: bool = bare.is_valid() and (not paving_near.is_valid() or paving_near.call(origin))
+	var share: float = Realms.GRASS_SHARE[Realms.look(realm)]
 	for i in GRASS_PER_CELL:
 		var x: float = origin.x + rng.randf_range(-0.5, 0.5) * GRASS_CELL
 		var z: float = origin.z + rng.randf_range(-0.5, 0.5) * GRASS_CELL
@@ -641,21 +654,22 @@ func _build_grass_cell(cell: Vector2i) -> MultiMeshInstance3D:
 		if h < 1.2 or h > 11.0:
 			continue
 		# Thin out towards the beach, the rocky hilltops, and the frozen north.
-		var region: int = region_at(x, z)
+		var shade_region := region_value(x, z)
+		var region := int(shade_region)
 		var density: float = smoothstep(1.2, 2.2, h) * (1.0 - smoothstep(8.5, 11.0, h))
 		if region == REGIONS:
 			density *= 0.35
-		density *= Realms.GRASS_SHARE[Realms.look(realm)]
+		density *= share
 		if rng.randf() > density:
 			continue
 		var s: float = rng.randf_range(0.7, 1.5)
 		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s))
 		var tint: Color = GRASS_FRESH[region].lerp(GRASS_DRY[region], rng.randf() * rng.randf())
-		if bare.is_valid() and bare.call(x, z):
+		if check_paving and bare.call(x, z):
 			continue
 		xforms.append(Transform3D(basis, Vector3(x - origin.x, h, z - origin.z)))
 		# The alpha carries the region, for the colour the tips glow.
-		tint.a = region_value(x, z) / 10.0
+		tint.a = shade_region / 10.0
 		colors.append(tint)
 	if xforms.is_empty():
 		return null
@@ -680,7 +694,7 @@ func _build_grass_cell(cell: Vector2i) -> MultiMeshInstance3D:
 	chunk.visibility_range_end = GRASS_VIEW_DISTANCE
 	chunk.visibility_range_end_margin = 8.0
 	add_child(chunk)
-	_build_glow_plants(cell, origin, chunk)
+	_build_glow_plants(cell, origin, chunk, check_paving)
 	if realm == 0:
 		_bloom(chunk, xforms, colors)
 	return chunk
@@ -757,7 +771,7 @@ func _blossom_mesh() -> ArrayMesh:
 ## drifts and rings, with a rare great one among them. They hang on the
 ## chunk, so they come and go with it. They have their own random numbers
 ## and are only looked at: nothing is gathered from them.
-func _build_glow_plants(cell: Vector2i, origin: Vector3, chunk: Node3D) -> void:
+func _build_glow_plants(cell: Vector2i, origin: Vector3, chunk: Node3D, check_paving: bool) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = (cell.x * 83492791) ^ (cell.y * 2971215073) ^ 4177
 	var region: int = region_at(origin.x, origin.z)
@@ -780,7 +794,7 @@ func _build_glow_plants(cell: Vector2i, origin: Vector3, chunk: Node3D) -> void:
 		thick *= 0.55 + 0.9 * smoothstep(-0.1, 0.35, detail.get_noise_2d(x * 0.7 + 90.0, z * 0.7))
 		if roll > thick:
 			continue
-		if bare.is_valid() and bare.call(x, z):
+		if check_paving and bare.call(x, z):
 			continue
 		xforms.append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3(s, s, s)), Vector3(x - origin.x, h, z - origin.z)))
 		# Mostly the region's colour; some lean towards a neighbour of it.
