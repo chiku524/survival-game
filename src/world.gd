@@ -307,6 +307,14 @@ var accounts
 var accounts_on := false
 ## Server: games that have asked to join and not yet shown who they are.
 var pending := {}
+## At most one admission per connected peer, in arrival order.
+var joining_peers := {}
+var received_spawn := false
+var peak_join_us := 0
+var peak_waiting := 0
+var join_frame_us := 0
+var last_frame_us := 0
+var join_frame_pending := false
 ## Server: the question put to each player who has asked to change their
 ## password, until they answer it.
 var repass := {}
@@ -948,6 +956,12 @@ func _refresh_clock() -> void:
 ## than sixty means it cannot keep up), the longest one, and how much is
 ## sent and received.
 func _count_stats(delta: float) -> void:
+	# A wall-clock frame with admission work, separate from cold startup.
+	var now := Time.get_ticks_usec()
+	if join_frame_pending and last_frame_us != 0:
+		join_frame_us = maxi(join_frame_us, now - last_frame_us)
+	last_frame_us = now
+	join_frame_pending = false
 	stats_frames += 1
 	stats_worst = maxf(stats_worst, delta)
 	stats_wait -= delta
@@ -964,6 +978,10 @@ func _count_stats(delta: float) -> void:
 		if animal.awake:
 			up += 1
 	print("STATS players=%d frames=%d a second, worst %d ms; animals awake %d of %d; sent %d KB a second, received %d; players put back %d; saved %d KB in %d parts" % [peer_key.size(), stats_frames / 5, int(stats_worst * 1000.0), up, creatures.size(), int(sent), int(received), refused["speed"] + refused["ground"] + refused["air"] + refused["wall"], saving.bytes_written / 1024, saving.parts_written])
+	print("JOIN peak_queue=%d peak_work_us=%d peak_frame_us=%d corrections=%s" % [peak_waiting, peak_join_us, join_frame_us, refused])
+	join_frame_us = 0
+	peak_waiting = 0
+	peak_join_us = 0
 	stats_wait = 5.0
 	stats_frames = 0
 	stats_worst = 0.0
@@ -1847,7 +1865,7 @@ func craft_problem(recipe: Dictionary, inventory: Dictionary, skills: Dictionary
 
 
 func send_player_state(pos: Vector3, yaw: float) -> void:
-	if not is_host:
+	if not is_host and received_spawn:
 		srv_move.rpc_id(1, pos, yaw)
 
 
@@ -2292,7 +2310,7 @@ func srv_join(player_name: String, key: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
-	if peer_key.has(id):
+	if peer_key.has(id) or joining_peers.has(id):
 		return
 	if peer_versions.get(id, 0) != NET_VERSION:
 		_turn_away(id, "This world needs a different game version. Update your game to join.")
@@ -2306,7 +2324,7 @@ func srv_join(player_name: String, key: String) -> void:
 		_turn_away(id, barred)
 		return
 	if not accounts_on:
-		_admit(id, clean, key)
+		_schedule_join(id, _admit.bind(id, clean, key.substr(0, 64)))
 		return
 	# A world that keeps accounts: the name must be shown to be theirs.
 	var problem: String = AccountsScript.name_problem(clean)
@@ -2462,6 +2480,30 @@ func _change_own_password(old: String, new: String) -> void:
 	player.show_message("Your password is changed. Type the new one on the start screen next time")
 
 
+## Never build an entire wave of characters in the network poll. Keep
+## account checks and mutation together so queued logins see earlier joins.
+func _schedule_join(id: int, finish: Callable) -> void:
+	if not dedicated:
+		finish.call()
+		return
+	joining_peers[id] = finish
+	peak_waiting = maxi(peak_waiting, joining_peers.size())
+
+
+func _drain_joins() -> void:
+	join_frame_pending = true
+	var start := Time.get_ticks_usec()
+	for n in 2:
+		var id: int = joining_peers.keys()[0]
+		var finish: Callable = joining_peers[id]
+		joining_peers.erase(id)
+		if id in multiplayer.get_peers() and not peer_key.has(id):
+			finish.call()
+		if joining_peers.is_empty() or Time.get_ticks_usec() - start >= 3000:
+			break
+	peak_join_us = maxi(peak_join_us, Time.get_ticks_usec() - start)
+
+
 ## A free name and what to keep of a password for it.
 @rpc("any_peer", "call_remote", "reliable")
 func srv_register(salt: PackedByteArray, stirs: int, stored: PackedByteArray) -> void:
@@ -2470,6 +2512,13 @@ func srv_register(salt: PackedByteArray, stirs: int, stored: PackedByteArray) ->
 		return
 	var asked: Dictionary = pending[id]
 	pending.erase(id)
+	if salt.size() != 16 or stored.size() != 32:
+		_turn_away(id, "Invalid registration data")
+		return
+	_schedule_join(id, _finish_register.bind(id, asked, salt, stirs, stored))
+
+
+func _finish_register(id: int, asked: Dictionary, salt: PackedByteArray, stirs: int, stored: PackedByteArray) -> void:
 	# A character played from this PC before the world kept accounts goes
 	# with the first name made from that PC.
 	var key: String = "account:" + asked["name"].to_lower()
@@ -2495,6 +2544,10 @@ func srv_login(reply: PackedByteArray) -> void:
 		return
 	var asked: Dictionary = pending[id]
 	pending.erase(id)
+	_schedule_join(id, _finish_login.bind(id, asked, reply if reply.size() == 32 else PackedByteArray()))
+
+
+func _finish_login(id: int, asked: Dictionary, reply: PackedByteArray) -> void:
 	var account: Dictionary = accounts.find(asked["name"])
 	if account.is_empty() or accounts.shut(asked["name"]) or not accounts.right(asked["name"], asked["once"], reply):
 		accounts.miss(asked["name"])
@@ -2509,6 +2562,7 @@ func srv_login(reply: PackedByteArray) -> void:
 
 ## Server: tell a game why it cannot come in, and close the door behind it.
 func _turn_away(id: int, reason: String) -> void:
+	joining_peers.erase(id)
 	pending.erase(id)
 	cl_turned_away.rpc_id(id, reason)
 	await get_tree().create_timer(1.5).timeout
@@ -2764,9 +2818,10 @@ func _turned_away(reason: String) -> void:
 
 ## Server: a player is who they say. Give them their character and the world.
 func _admit(id: int, clean: String, key: String) -> void:
-	# Zeroes restore ENet's normal timeout settings once the world is ready.
-	_join_timeout(id, 0)
-	var c: Dictionary = _enter(id, clean, key)
+	# Keep the loading timeout until the first position arrives. A long
+	# island build may still have unacknowledged packets in flight.
+	var tamed: Array = []
+	var c: Dictionary = _enter(id, clean, key, tamed)
 	# From here on the server has its own word on where this player is.
 	if c["has_pos"] or not loose_start:
 		moves[id] = _fresh_move(c["pos"] if c["has_pos"] else c["spawn"])
@@ -2774,10 +2829,6 @@ func _admit(id: int, clean: String, key: String) -> void:
 	var built: Array = []
 	for node in structures.values():
 		built.append([node.id, node.kind, node.position, node.rotation.y, node.owner_id, node.health, node.since, node.lit])
-	var tamed: Array = []
-	for animal in creatures:
-		if animal.is_tame():
-			tamed.append([animal.index, animal.owner_id, animal.staying, _owner_name(animal.owner_key)])
 	var dropped: Array = []
 	for bag in bags.values():
 		dropped.append([bag.id, bag.position, bag.label])
@@ -2801,7 +2852,15 @@ func _admit(id: int, clean: String, key: String) -> void:
 		elif node.civ != 0 and (node.kind in StructureScript.WORKS or node.kind in StructureScript.SITES):
 			cl_whose.rpc_id(id, node.id, node.civ)
 	cl_player_joined.rpc(id, clean)
-	civ.push()
+	# The initial snapshot already includes public data. Only a member
+	# changes the public roster. Other members see the new invite option.
+	if c["civ"] != 0:
+		civ.push_soon()
+	else:
+		send_civ(id, civ.private(id), false)
+		for peer in peer_key:
+			if _char(peer)["civ"] != 0:
+				send_civ(peer, civ.private(peer), false)
 	_catch_up(id, c)
 	social.passing(id, true)
 	c["address"] = admin.address_of(id)
@@ -2815,11 +2874,14 @@ func cl_world_state(state: Dictionary) -> void:
 	if state.has("event"):
 		_apply_field_event(state["event"], state["value"])
 		return
+	# Acknowledge the snapshot before synchronously building vaults.
+	var transport := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if transport != null:
+		transport.host.flush()
 	if state.get("protocol", 0) == NET_VERSION:
 		_build_vaults()
 	else:
 		player.show_message("Older world. Vaults, Moonfall and dodge rolls need a server update.")
-	admitted.emit()
 	day = state["day"]
 	time_of_day = state["time"]
 	weather = state["weather"]
@@ -2841,6 +2903,8 @@ func cl_world_state(state: Dictionary) -> void:
 	moonfall_claimed = you.get("moonfall_day", -1)
 	_refresh_moonfall()
 	player.global_position = you["pos"] if you["has_pos"] else you["spawn"]
+	player.velocity = Vector3.ZERO
+	received_spawn = true
 	player.set_inventory(you["inventory"], {}, you["wear"])
 	player.skills = you["skills"]
 	_set_found(you.get("found", []), you.get("known", []))
@@ -2853,6 +2917,8 @@ func cl_world_state(state: Dictionary) -> void:
 		cl_bag_add(entry[0], entry[1], entry[2])
 	var needs: Array = you["needs"]
 	player.set_needs(needs[0], needs[1], needs[2], needs[3], false)
+	send_player_state(player.global_position, player.rotation.y)
+	admitted.emit()
 
 
 @rpc("authority", "call_local", "reliable")
@@ -2861,7 +2927,9 @@ func cl_player_joined(id: int, player_name: String) -> void:
 	if id != multiplayer.get_unique_id():
 		# Other games make a body for a player only once they come into view.
 		if is_host:
-			_ensure_remote(id)
+			_ensure_remote(id).set_player_name(_display_name(id))
+		elif remote_players.has(id):
+			remote_players[id].set_player_name(_display_name(id))
 		player.show_message("%s joined" % player_name)
 
 
@@ -2873,7 +2941,10 @@ func srv_move(pos: Vector3, yaw: float) -> void:
 	if not is_host or not peer_key.has(id):
 		return
 	if _judge_move(id, pos):
-		_ensure_remote(id).set_target(pos, yaw)
+		var avatar = _ensure_remote(id)
+		if not avatar.has_target:
+			_join_timeout(id, 0)
+		avatar.set_target(pos, yaw)
 
 
 ## The players near this game's own: who, and for each where and which way.
@@ -3234,6 +3305,9 @@ func _set_stock(id: int, value: int) -> void:
 ## Server: work out which pieces of the map each game should be hearing
 ## about, and send what is left on the ones that have just come into view.
 func _watch_pieces() -> void:
+	# Adjacent newcomers share most pieces. Look up each piece once per
+	# pass, then discard the cache so later harvesting is always visible.
+	var changes := {}
 	for id in remote_players:
 		var avatar = remote_players[id]
 		if not avatar.has_target or not peer_key.has(id):
@@ -3264,10 +3338,16 @@ func _watch_pieces() -> void:
 			continue
 		var ids := PackedInt32Array()
 		var left := PackedByteArray()
-		for piece in fresh:
-			for slot in FieldScript.SLOTS:
-				var thing: int = piece * FieldScript.SLOTS + slot
-				if stocks.has(thing):
+		if not stocks.is_empty():
+			for piece in fresh:
+				if not changes.has(piece):
+					var changed := PackedInt32Array()
+					for slot in FieldScript.SLOTS:
+						var thing: int = piece * FieldScript.SLOTS + slot
+						if stocks.has(thing):
+							changed.append(thing)
+					changes[piece] = changed
+				for thing in changes[piece]:
 					ids.append(thing)
 					left.append(stocks[thing])
 		cl_stocks.rpc_id(id, fresh, ids, left)
@@ -4636,7 +4716,7 @@ func _owner_name(key: String) -> String:
 
 
 ## A player has arrived: find their character from last time, or start one.
-func _enter(peer: int, player_name: String, key: String) -> Dictionary:
+func _enter(peer: int, player_name: String, key: String, tamed: Variant = null) -> Dictionary:
 	key = key.substr(0, 64)
 	if key.length() < 8:
 		key = "guest-%d" % peer
@@ -4698,6 +4778,8 @@ func _enter(peer: int, player_name: String, key: String) -> Dictionary:
 	for animal in creatures:
 		if animal.owner_key == key:
 			cl_creature_owner.rpc(animal.index, peer, animal.staying, player_name)
+		if tamed != null and animal.is_tame():
+			tamed.append([animal.index, animal.owner_id, animal.staying, _owner_name(animal.owner_key)])
 	return c
 
 
@@ -5995,6 +6077,8 @@ func save_world() -> void:
 
 
 func _server_tick(delta: float) -> void:
+	if not joining_peers.is_empty():
+		_drain_joins()
 	age += delta
 	crop_wait += delta
 	if crop_wait >= 1.0:
@@ -6226,10 +6310,9 @@ func _send_nearby(delta: float) -> void:
 
 
 func _ensure_remote(id: int) -> Node3D:
-	var known_name: String = _display_name(id)
 	if remote_players.has(id):
-		remote_players[id].set_player_name(known_name)
 		return remote_players[id]
+	var known_name: String = _display_name(id)
 	var avatar = RemotePlayerScript.new()
 	# A server with nobody at it needs something to hit and nothing to look at.
 	avatar.setup(id, known_name, false, dedicated)
@@ -6251,9 +6334,13 @@ func _on_peer_connected(id: int) -> void:
 	if testing:
 		print("TEST peer connected at %d ms" % Time.get_ticks_msec())
 	await get_tree().create_timer(join_seconds).timeout
-	if id in multiplayer.get_peers() and not peer_key.has(id):
+	if peer_key.has(id):
+		# Bound the loading allowance even if a client never sends movement.
+		_join_timeout(id, 0)
+	elif id in multiplayer.get_peers():
 		admin.note("%s connected and was not let in within %d seconds, and was dropped" % [admin.address_of(id), int(join_seconds)])
 		pending.erase(id)
+		joining_peers.erase(id)
 		multiplayer.multiplayer_peer.disconnect_peer(id)
 
 
@@ -6266,6 +6353,7 @@ func _join_timeout(id: int, milliseconds: int) -> void:
 
 
 func _on_peer_disconnected(id: int) -> void:
+	joining_peers.erase(id)
 	if testing and multiplayer.is_server() and not peer_key.has(id):
 		print("TEST disconnected before admission at %d ms" % Time.get_ticks_msec())
 	peer_versions.erase(id)

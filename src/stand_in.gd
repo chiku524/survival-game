@@ -15,6 +15,7 @@ var number := 0
 var land
 ## True to start in the first town, as newcomers do; otherwise anywhere.
 var together := false
+var assigned := false
 var joined := false
 var here := Vector3.ZERO
 var facing := 0.0
@@ -58,7 +59,7 @@ func begin() -> void:
 	dice.seed = number * 7919 + 1
 	var town: Vector2 = land.start_point() + TOWNS[0][1]
 	here = _on_land(town.x + dice.randf_range(-6.0, 6.0), town.y + 9.0 + dice.randf_range(-6.0, 6.0))
-	if not together:
+	if not together and not assigned:
 		# As a real crowd would begin: around the towns of the first region,
 		# some in the streets and some a few minutes' walk out.
 		var first: Array = TOWNS.filter(func(entry): return entry[2] == 1)
@@ -72,7 +73,6 @@ func begin() -> void:
 	goal = here
 	local_name = called if called != "" else "Stand-in %d" % number
 	_join_server("stand-in-%04d" % number)
-	joined = true
 
 
 func _process(delta: float) -> void:
@@ -133,9 +133,10 @@ func cl_world_state(state: Dictionary) -> void:
 		return
 	var you: Dictionary = state["you"]
 	inside = true
+	joined = true
 	carried = you["inventory"]
-	if you["has_pos"]:
-		here = you["pos"]
+	if you["has_pos"] or assigned:
+		here = you["pos"] if you["has_pos"] else you["spawn"]
 		goal = here
 
 

@@ -2262,12 +2262,21 @@ func _test_works(shot_path: String) -> void:
 func _test_civs(shot_path: String) -> void:
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
+	# A host creates the remote avatar before the client has built its
+	# vaults. Start the timed course only once the client's kit arrived.
+	var other: int = remote_players.keys()[0]
+	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 300})
+	if is_host:
+		while _char(other)["inventory"].get("Wood", 0) != 200:
+			await get_tree().process_frame
+		_notice(other, "begin")
+	else:
+		while player.message != "begin":
+			await get_tree().process_frame
 	var began: int = Time.get_ticks_msec()
 	var until := func(t: float) -> void:
 		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
-	var other: int = remote_players.keys()[0]
 	await until.call(1.0)
-	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 300})
 	var site: Vector3 = _test_site(towns[0].position, 100.0)
 	_test_go(site + Vector3(0.0 if is_host else 3.0, 0.0, 7.0))
 	await until.call(2.5)
@@ -2438,8 +2447,10 @@ func _test_pieces() -> void:
 		while remote_players.is_empty():
 			await get_tree().create_timer(0.2).timeout
 	else:
-		# Stock updates depend on admission, not seeing the host's avatar.
+		# A client may spend many frames waiting for an authoritative spawn.
+		var waiting := not received_spawn
 		await admitted
+		print("TEST spawn: gated=%s ready=%s corrections=%d" % [waiting, received_spawn, corrections])
 	await get_tree().create_timer(2.0).timeout
 	var near_tree: Dictionary = field.nearest(towns[0].position, ResourceScript.Kind.TREE, 1)
 	var far_tree: Dictionary = field.nearest(towns[1].position, ResourceScript.Kind.TREE, 1)

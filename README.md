@@ -806,7 +806,11 @@ The island is cut into pieces 64 m square. Each game makes the ground, trees, ro
 
 ### Trying a crowd
 
-On Windows, run `test.cmd crowd -Stress -Keep` to simulate 100 players for 40 seconds on a temporary loopback server. Add `-Together` to start everyone in the first town. The stress test requires traffic, at least one 55-60 FPS server sample at capacity, and all 100 players connected for the last three client samples. Inspect `crowd-host.out` for slow frames during the join surge. These tests do not measure internet latency or the public tunnel.
+Dedicated servers process at most two admissions per frame in arrival order. If the first takes 3 ms or longer, the second waits until the next frame. Disconnected players leave the queue. A joining game waits for its character position before reporting movement, then the server checks movement as usual.
+
+With `--stats`, the `JOIN` line shows the peak number waiting, the longest batch of admissions and the longest frame containing that work (both in microseconds) over each reporting interval. Correction counts by reason accumulate since startup. Compare the first full sample with later samples to distinguish join spikes from persistent movement issues.
+
+On Windows, run `test.cmd crowd -Stress -Keep` to simulate 100 players for 40 seconds on a temporary loopback server. Add `-Together` to start everyone in the first town, or `-AssignedSpawn` to exercise ordinary server spawn positions and first-step checks. A connection counts only after the player receives the world snapshot. The stress test requires traffic, at least one 55-60 FPS server sample at capacity, and all 100 players connected for the last three client samples. Inspect `crowd-host.out` for slow frames during the join surge. These tests do not measure internet latency or the public tunnel. Run `test.cmd pieces,moves -HeadlessMoves` for the spawn, resource sync and movement checks without drawing two worlds.
 
 `crowd.cmd` finds out how many players a server can hold without gathering them. It starts a server with nobody at it and one more program that joins as a hundred stand-in players, who walk about and swing their arms, then prints what the server said.
 
@@ -1066,7 +1070,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-port=N` | Local multiplayer tests only. Use a private UDP port on loopback and suppress host announcements. |
 | `--main=ADDRESS` | The main world, shown first on the start menu, as `HOST` or `HOST:PORT` |
 | `--stats` | With `--host` or `--server`: print every five seconds how hard the server is working, and how many times it has put a player back |
-| `--crowd=N` | With `--join=ADDRESS`: join as N stand-in players and no real one. `--crowd-seconds=S` leaves after S seconds; `--crowd-together` starts them all in the first town. `crowd.cmd` does all of it |
+| `--crowd=N` | With `--join=ADDRESS`: join as N stand-in players and no real one. `--crowd-seconds=S` leaves after S seconds; `--crowd-together` starts them all in the first town. Use `--crowd-assigned` for normal server spawns without `--crowd-start`. `crowd.cmd` does all of it |
 | `--test-far` | Self-test for a host and a client together: going out of view of each other and of animals, and coming back |
 | `--test-pieces` | Self-test for a host and a client together: trees are made and cleared as a player moves, and one cut by one player is cut for the other, also when they arrive later |
 | `--test-settings` | Self-test: the first steps guide, changing keys, and the settings screen |

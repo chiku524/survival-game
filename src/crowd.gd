@@ -17,6 +17,8 @@ var port := 0
 var count := 0
 ## Start everyone in the first town, the hardest case for the server.
 var together := false
+## Exercise normal server-assigned spawns without --crowd-start.
+var assigned := false
 ## Leave after this long, or stay for good at 0.
 var seconds := 0.0
 ## What every stand-in answers a world that keeps accounts with.
@@ -76,6 +78,7 @@ func _make() -> void:
 	bot.number = bots.size() + 1
 	bot.land = land
 	bot.together = together
+	bot.assigned = assigned
 	bot.password = password
 	main.add_child(bot)
 	api.connected_to_server.connect(bot.begin)

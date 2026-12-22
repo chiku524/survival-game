@@ -238,6 +238,7 @@ func _ready() -> void:
 		stand_ins.count = crowd
 		stand_ins.seconds = crowd_seconds
 		stand_ins.together = crowd_together
+		stand_ins.assigned = "--crowd-assigned" in OS.get_cmdline_user_args()
 		stand_ins.password = crowd_password
 		add_child(stand_ins)
 		return
