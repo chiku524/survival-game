@@ -202,7 +202,7 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	# A test plays by itself; a stray click on its window must not join in.
-	if Settings.frozen:
+	if Settings.frozen or not world.atlas.local_trip.is_empty():
 		return
 	var captured: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if fishing != Fishing.NONE and _fishing_input(event, captured):
@@ -272,7 +272,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				hud.toggle_pack()
 			"use":
 				if captured:
-					_interact()
+					var action: Array = world.atlas.focus(self)
+					if not action.is_empty():
+						world.request("expedition", action)
+					else:
+						_interact()
 			"eat":
 				if captured:
 					_eat()
@@ -358,6 +362,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not world.atlas.local_trip.is_empty():
+		world.atlas.ride_frame(delta)
+		return
 	if focus_target != null or charge_start >= 0:
 		_update_combat(delta)
 	var input := Vector2.ZERO
@@ -376,13 +383,14 @@ func _physics_process(delta: float) -> void:
 	if fishing != Fishing.NONE:
 		input = Vector2.ZERO
 
-	var depth: float = terrain.water_level - global_position.y
+	var dive: bool = world.atlas.local_area == "wreck"
+	var depth: float = terrain.water_level - global_position.y if world.atlas.local_area.is_empty() else (1.0 if dive else 0.0)
 	var wading: bool = depth > 0.5
 	var floating: bool = depth > 1.4
 	var was_on_floor: bool = is_on_floor()
 	# With a raft carried, deep water is ridden over and not swum.
 	var rode: bool = aboard
-	aboard = count("Raft") > 0 and RaftScript.floats(terrain, global_position, aboard)
+	aboard = world.atlas.local_area.is_empty() and count("Raft") > 0 and RaftScript.floats(terrain, global_position, aboard)
 	if aboard:
 		wading = false
 		floating = false
@@ -417,7 +425,12 @@ func _physics_process(delta: float) -> void:
 	velocity.x = flat.x
 	velocity.z = flat.y
 
-	if aboard:
+	if dive:
+		var rise: bool = Settings.down("jump") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		velocity.y = 2.4 if rise else (-2.4 if sneaking else 0.0)
+		if global_position.y >= -29.0 and velocity.y > 0:
+			velocity.y = 0.0
+	elif aboard:
 		velocity.y = (terrain.water_level + RaftScript.DECK - global_position.y) * 8.0
 	elif floating:
 		# Bob at the surface instead of walking along the sea floor.
@@ -684,6 +697,10 @@ func _update_prompt() -> void:
 		prompt = ""
 		return
 	prompt = ""
+	var expedition: Array = world.atlas.focus(self)
+	if not expedition.is_empty():
+		prompt = world.atlas.hint(expedition)
+		return
 	if world.events.aimed(self):
 		prompt = ("[Click] " if world.events.fight() else "[E] ") + world.events.hint()
 		if world.events.warning:
@@ -1309,7 +1326,7 @@ func begin_dodge() -> void:
 func _update_camera(delta: float, ground_speed: float, sprinting: bool) -> void:
 	var walking: bool = is_on_floor() and ground_speed > 0.5
 	bob_strength = move_toward(bob_strength, 1.0 if walking else 0.0, 5.0 * delta)
-	var swimming: bool = terrain.water_level - global_position.y > 1.4 and ground_speed > 0.5
+	var swimming: bool = world.atlas.local_area != "cave" and terrain.water_level - global_position.y > 1.4 and ground_speed > 0.5
 	if walking or swimming:
 		bob_phase += ground_speed * delta * 1.7
 		# One footfall each time the view dips.
@@ -1345,7 +1362,7 @@ func _update_camera(delta: float, ground_speed: float, sprinting: bool) -> void:
 ## Grass, planks, or water, whichever is underfoot.
 func _footstep(volume: float) -> void:
 	var sound := "step"
-	if terrain.water_level - global_position.y > 0.1:
+	if world.atlas.local_area != "cave" and terrain.water_level - global_position.y > 0.1:
 		sound = "step_water"
 	else:
 		for i in get_slide_collision_count():
@@ -1376,6 +1393,7 @@ func _keep_in_bounds() -> void:
 
 ## The server has put this player back at their bed or starting point.
 func respawned(at: Vector3, reason: String) -> void:
+	world.atlas.cancel(multiplayer.get_unique_id())
 	focus_target = null
 	art_ready_ms = 0
 	_cancel_charge()

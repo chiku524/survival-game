@@ -303,6 +303,15 @@ The hunter who lands the final blow and each connected hunter who dealt at least
 
 Some herds and packs include smaller **Young** animals. They stay close to their family, alert relatives when hit and usually need one fewer feeding. Rare **Opaline** animals have pale coats with luminous markings. These traits are stable per spawn and do not change existing pet ownership.
 
+### Regional expeditions
+
+Open **N** and hover over a gold square to read the next objective. **Shift-click** it for a bearing, then use **E** at the marker. Start at an abandoned settlement and bring a pickaxe. Each of the five island regions has a different story and sluice pattern. The settlements, waterfalls and caches follow the world's existing landmarks, so you can explore them on an existing save.
+
+1. Read the settlement chart and follow the next gold square behind the waterfall. Explore the side tunnels and watch the streams change as you turn the sluices. The west wheel toggles channels 1 and 2, the east wheel toggles 2 and 3, and the temple wheel toggles 3. Match the pattern on the HUD and read the altar. Each visitor controls their own puzzle.
+2. Leave through the south passage. Dive from the coastal bell with **40 seconds of air**. Use **Jump** to rise and **Sneak** to dive. Refill at the air bell, swim up to the wreck deck for the captain's bearings and return to the surface. Running out of air returns you to shore.
+3. Dig at the marked cache for local materials, coins and the flight route. At the settlement, climb the cliff (30 stamina), glide to the first floating island (12) and ride a sky ray to the shrine (18). Each leg follows a fixed route. Use the return marker to descend.
+4. Claim the shrine for coins, Star Filament and Lumen Crystal. Completed charts turn green. Each character keeps their progress and can claim each cache and shrine once. Rejoining during an expedition returns you to safe ground.
+
 ### Fighting and war
 
 Every blow is decided by the server, which knows where everyone is, what they carry, and whether they may fight at all.
@@ -836,7 +845,7 @@ A game started from the command line (`--solo`, `--host`) keeps no accounts unle
 
 ## Multiplayer
 
-This build uses network version 46. Use matching clients and servers for mythical creatures, island events, equipment, crafted variants, combat feedback, Moonfall rewards and underground vaults.
+This build uses network version 47. Use matching clients and servers for regional expeditions, mythical creatures, island events, equipment, crafted variants, combat feedback, Moonfall rewards and underground vaults.
 
 One player hosts and the others join.
 
@@ -1170,8 +1179,8 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-settings` | Self-test: the first steps guide, changing keys, and the settings screen |
 | `--test-lan` | Self-test: sit at the menu for five seconds and report the games heard on the network |
 | `--test-speed` | Self-test for a client of a server that is not taking test requests: claim to jump 70 m and see whether the server puts you back |
-| `--test-moves` | Self-test for a host and a client together: the client walks, runs, jumps, and stands on a floor honestly and is left alone; it tries to walk through a wall, go three times too fast, and rise into the air, and is put back; and it falls nine metres and is hurt |
-| `--test-saving` | Self-test: only the parts of the world that changed are written, and backups are made. Run again with `--test-saving-again` on the same `--save` to see that the world comes back as it was left |
+| `--test-moves` | Self-test for a host and a client together: the client walks, runs, jumps, and stands on a floor honestly and is left alone; it tries to walk through a wall, go three times too fast, and rise into the air, and is put back; and it falls nine metres and is hurt. It also follows a chart into a grotto and walks there under movement validation |
+| `--test-saving` | Self-test: only the parts of the world that changed are written, and backups are made. Run again with `--test-saving-again` on the same `--save` to verify the world and regional chart progress are restored |
 | `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
 | `--test-weapons` | Self-test with two players: a sword swings faster than an axe, an axe is harder on a guard, a spear reaches further and can be thrown and taken back, a raised guard is seen, and clean blows stagger |
@@ -1211,7 +1220,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-kinds` | Self-test: deer, rams, and elk are in herds and wolves in packs, each sharing its ground; a deer carried off thirty metres walks back to its herd; running at one deer makes the herd bolt; a bear is awake by day and asleep at its den by night and in winter, leaves alone a player standing beside it in the dark, and goes for them at noon; wolves range further by night; and every lot of tracks points nearer home |
 | `--test-weather` | Self-test: the seasons fall on the right days and move the snow; rain, storm, snow, and blizzard each cost the warmth they should, in the meadows and the red hills, in spring and winter; nights are colder in winter and milder in summer; a storm puts out a fire in the open and not one under a floor; a dead fire is not a fire, cannot be lit in the storm or without wood, and is lit with one piece; and fog halves what animals see |
 | `--test-raft` | Self-test: a raft needs a workbench and is made; the same stretch of deep water is swum, and then crossed with a raft and 80 stone at about twice the speed, standing above the water, without losing warmth, and without a step the server's check would refuse; and ashore it is only a load |
-| `--test-chart` | Self-test: island events, daily claims, moving guides, vault travel, gates, seals, bell timing, linked braziers, shockwaves, first and repeat rewards, Moonfall eligibility, range, duplicate claims and daily rotation, guiding to a bag and a town, turning, clearing and arriving. The map starts with the country round the start seen and a far spot not; going there uncovers it for the game and the server alike; markers are named, trimmed to twenty letters, limited to twelve, refused off the island, and taken off; a bed built is marked as where you wake; and the bag left by dying is counted as yours |
+| `--test-chart` | Self-test covering five expedition routes, sluices, dive recovery, sky travel, reward limits, map targeting, island events, daily claims, moving guides, vault travel, gates, seals, bell timing, linked braziers, shockwaves, first and repeat rewards, Moonfall eligibility, range, duplicate claims and daily rotation, guiding to a bag and a town, turning, clearing and arriving. The map starts with the country round the start seen and a far spot not; going there uncovers it for the game and the server alike; markers are named, trimmed to twenty letters, limited to twelve, refused off the island, and taken off; a bed built is marked as where you wake; and the bag left by dying is counted as yours |
 | `--test-gather` | Self-test: each region's own plant and mineral is found in that region and nowhere else; each is picked or mined bare handed and a pickaxe doubles a mineral; coal gives two bars for one, a flint ten arrows for five; the five new things are made; a poultice mends 90 and fireroot stew warms for ten minutes; and every item has a picture |
 | `--test-wilds` | Self-test: a chest in the wilds opens for its builder and their civilization and for nobody else, who cannot take it apart either; and with room for two more pieces a third is refused until one is taken apart |
 | `--test-skills` | Self-test: check that better trees and ore are locked, then smelt a bar and make a copper axe |

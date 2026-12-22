@@ -152,8 +152,10 @@ var moonfall_claimed := -1
 var moonfall_shown := -1
 var moonfall_hollows: Array = []
 var vaults: Array = []
+const Expedition := preload("res://src/expedition.gd")
+var atlas := Expedition.new()
 # New gear and dishes can appear in inventories and exchange offers.
-const NET_VERSION := 46
+const NET_VERSION := 47
 var peer_versions := {}
 ## The day the weathering on show was reckoned for.
 var weather_day := -1
@@ -720,6 +722,8 @@ func _ready() -> void:
 
 	# Everything placed with `rng` must happen in the same order in every game.
 	_build_towns()
+	atlas.world = self
+	add_child(atlas)
 	_build_places()
 	if multiplayer.is_server():
 		_build_vaults()
@@ -908,6 +912,7 @@ func _ready() -> void:
 			player.set_inventory(mine["inventory"], {}, Wear.shown(mine["wear"]))
 			_sync_outfit(1, mine)
 			player.mastery = mine.get("mastery", {})
+			atlas.progress = mine.get("atlas", {}).duplicate()
 			events.claimed = mine.get("island_claim", -1)
 			moonfall_claimed = mine.get("moonfall_day", -1)
 			_set_found(mine["found"], mine["known"])
@@ -1123,6 +1128,7 @@ func _count_stats(delta: float, tick_us: int) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	atlas.tick(delta)
 	var began := Time.get_ticks_usec() if stats else 0
 	_fly_shots(delta)
 	if is_host:
@@ -1700,6 +1706,7 @@ func _build_vaults() -> void:
 			add_child(vault)
 			vault.setup(self, site, vaults.size())
 			vaults.append(vault)
+	atlas.setup(self)
 
 
 ## One hollow per game day. The order is identical on every peer.
@@ -1713,7 +1720,7 @@ func vault_at(at: Vector3):
 	for vault in vaults:
 		if vault.contains(at):
 			return vault
-	return null
+	return atlas.room_at(at)
 
 
 func _refresh_moonfall() -> void:
@@ -3009,7 +3016,7 @@ func _admit(id: int, clean: String, key: String) -> void:
 	var dropped: Array = []
 	for bag in bags.values():
 		dropped.append([bag.id, bag.position, bag.label])
-	var you := {"island_claim": c.get("island_claim", -1), "mastery": c.get("mastery", {}), "moonfall_day": c.get("moonfall_day", -1), "inventory": c["inventory"], "wear": Wear.shown(c["wear"]), "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "marks": c["marks"], "bed": c["bed"], "chart": c["chart"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
+	var you := {"atlas":c.get("atlas", {}), "island_claim": c.get("island_claim", -1), "mastery": c.get("mastery", {}), "moonfall_day": c.get("moonfall_day", -1), "inventory": c["inventory"], "wear": Wear.shown(c["wear"]), "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "marks": c["marks"], "bed": c["bed"], "chart": c["chart"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
 	cl_world_state.rpc_id(id, {"protocol": NET_VERSION, "island_state": events.snapshot(), "day": day, "time": time_of_day, "names": player_names, "shown": shown, "outfits": outfits, "built": built, "tamed": tamed, "weather": weather, "you": you, "civs": civ.public()})
 	for plot in plots.values():
 		cl_plot.rpc_id(id, plot.id, plot.planted, plot.growth, plot.wet > 0.0)
@@ -3049,6 +3056,12 @@ func _admit(id: int, clean: String, key: String) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func cl_world_state(state: Dictionary) -> void:
+	if state.has("journey"):
+		atlas.begin_view(state.journey)
+		return
+	if state.has("atlas"):
+		atlas.receive(state.atlas)
+		return
 	if state.has("myth_zone"):
 		myths.show_zone(self, state.myth_zone)
 		return
@@ -3094,6 +3107,7 @@ func cl_world_state(state: Dictionary) -> void:
 		cl_creature_owner(entry[0], entry[1], entry[2], entry[3])
 	cl_civs(state["civs"])
 	var you: Dictionary = state["you"]
+	atlas.progress = you.get("atlas", {})
 	player.mastery = you.get("mastery", {})
 	events.restore(state.get("island_state", []))
 	events.claimed = you.get("island_claim", -1)
@@ -3192,7 +3206,11 @@ func _fresh_move(pos: Vector3) -> Dictionary:
 ## A player whose step is refused is put back where they last stood. The
 ## server also works out how far they fell, and what it cost them.
 func _judge_move(id: int, pos: Vector3) -> bool:
+	if atlas.trips.has(id):
+		return false
 	var below = vault_at(pos)
+	if atlas.visits.has(id) and (below == null or below != atlas.room_at(pos)):
+		return false
 	if below != null and not below.admits(id, pos):
 		return false
 	if not strict_moves or not moves.has(id):
@@ -3212,7 +3230,8 @@ func _judge_move(id: int, pos: Vector3) -> bool:
 	elif c["stamina"] > 10.0:
 		m["spent"] = 0.0
 	var top: float = PlayerScript.SPRINT_SPEED if m["spent"] < 1.0 else WINDED_SPEED
-	var wading: bool = pos.y < terrain.water_level - 0.5
+	var diving: bool = atlas.visits.get(id, {}).get("area") == "wreck"
+	var wading: bool = diving or (below == null and pos.y < terrain.water_level - 0.5)
 	# On a raft the raft sets the pace.
 	var rafting: bool = afloat(c, pos) and afloat(c, was)
 	if rafting:
@@ -3225,7 +3244,7 @@ func _judge_move(id: int, pos: Vector3) -> bool:
 	# Distance is allowed as time goes by, with a little saved up, so that
 	# messages arriving in a bunch are not mistaken for a dash.
 	m["allow"] = minf(m["allow"] + top * 1.1 * dt, top * 0.6 + 0.5)
-	m["climb"] = minf(m["climb"] + CLIMB_RATE * dt, CLIMB_MOST)
+	m["climb"] = minf(m["climb"] + (2.8 if diving else CLIMB_RATE) * dt, CLIMB_MOST)
 
 	var flat: float = Vector2(pos.x - was.x, pos.z - was.z).length()
 	# Height lost counts towards distance: a steep slope is slid down faster
@@ -3235,15 +3254,17 @@ func _judge_move(id: int, pos: Vector3) -> bool:
 	# jumps are rationed.
 	var steep: float = maxf(pos.y - was.y - flat * 1.2, 0.0)
 	var ground: float = below.position.y if below != null else maxf(terrain.height_at(pos.x, pos.z), terrain.water_level - 1.5)
-	if afloat(c, pos):
+	if below == null and afloat(c, pos):
 		ground = terrain.water_level
-	var held_up: bool = pos.y <= ground + 0.8 or _stood_on(id, pos, ground)
+	var held_up: bool = diving or pos.y <= ground + 0.8 or _stood_on(id, pos, ground)
 	var aloft: float = (now - m["air_ms"]) / 1000.0
 	var why := ""
 	if need > m["allow"]:
 		why = "speed"
 	elif pos.y < ground - 1.5:
 		why = "ground"
+	elif diving and (pos.y > ground + 4.2 or absf(pos.y - was.y) > m["climb"]):
+		why = "air"
 	elif steep > m["climb"]:
 		why = "air"
 	elif not held_up and pos.y > m["base"] + PlayerScript.JUMP_VELOCITY * aloft - 0.5 * PlayerScript.GRAVITY * aloft * aloft + 0.8:
@@ -3268,7 +3289,7 @@ func _judge_move(id: int, pos: Vector3) -> bool:
 		return false
 
 	m["allow"] -= need
-	m["climb"] -= steep
+	m["climb"] -= absf(pos.y - was.y) if diving else steep
 	m["pos"] = pos
 	if held_up:
 		if not m["up"] and not wading:
@@ -5026,6 +5047,9 @@ func _enter(peer: int, player_name: String, key: String, tamed: Variant = null) 
 	c["blocking"] = false
 	c["next_swing"] = 0
 	# A disconnected player starts outside the entrance, never behind a seal.
+	if c.has("expedition_return"):
+		c.pos = c.expedition_return
+		c.erase("expedition_return")
 	var chamber = vault_at(c["pos"])
 	if chamber != null:
 		c["pos"] = chamber.outside
@@ -5084,7 +5108,9 @@ func _tick_characters(delta: float) -> void:
 		_tick_warmth(peer, c, pos, delta, current_season, inside_vault)
 		# Sprinting spends stamina; a raised guard keeps it from coming back.
 		var meal: String = c.get("meal", "")
-		if speed > 6.0:
+		if atlas.trips.has(peer):
+			pass
+		elif speed > 6.0:
 			c["stamina"] = maxf(c["stamina"] - Balance.SPRINT_STAMINA * Items.sprint_cost(c["inventory"], meal) * delta, 0.0)
 		elif not c["blocking"] and c["stamina"] < 100.0:
 			c["stamina"] = minf(c["stamina"] + Balance.STAMINA_BACK * Items.breath_back(c["inventory"], meal) * delta, 100.0)
@@ -5196,6 +5222,8 @@ func cl_meal(kind: String, seconds: float) -> void:
 ## their bed or starting point; everything else they carried is left in a
 ## bag where they fell.
 func _kill(peer: int, reason: String) -> void:
+	atlas.cancel(peer)
+	_char(peer).erase("expedition_return")
 	combat.clear_actions(peer)
 	for vault in vaults:
 		vault.trials.erase(peer)
@@ -5671,6 +5699,8 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 	var pos: Vector3 = at
 	var inv: Dictionary = c["inventory"]
 	match action:
+		"expedition":
+			atlas.use(peer, c, pos, arg)
 		"vault":
 			if typeof(arg) == TYPE_ARRAY and arg.size() == 2 and typeof(arg[0]) == TYPE_INT and typeof(arg[1]) == TYPE_STRING and arg[0] >= 0 and arg[0] < vaults.size():
 				vaults[arg[0]].use(peer, c, pos, arg[1])
@@ -6681,6 +6711,7 @@ func _join_timeout(id: int, milliseconds: int) -> void:
 
 
 func _on_peer_disconnected(id: int) -> void:
+	atlas.cancel(id)
 	joining_peers.erase(id)
 	if testing and multiplayer.is_server() and not peer_key.has(id):
 		print("TEST disconnected before admission at %d ms" % Time.get_ticks_msec())
@@ -6905,6 +6936,8 @@ func _update_sky() -> void:
 	cloud_mat.set_shader_parameter("cover", maxf(rain_seen, fog_amount * 0.7))
 	# Keep the local lamps and the guardian's warning readable through storms.
 	var chamber = vault_at(player.global_position) if player != null else null
+	if chamber is Expedition.Chamber and chamber.area not in ["wreck", "cave"]:
+		chamber = null # Sky islands keep their outdoor lighting.
 	# Materials follow the same blended weather as the particle curtains.
 	var wetness := rain_seen * (1.0 - snow_here) if chamber == null else 0.0
 	RenderingServer.global_shader_parameter_set("surface_rain", wetness)
@@ -6913,7 +6946,10 @@ func _update_sky() -> void:
 	if chamber != null:
 		sun.light_energy = 0.0
 		moon.light_energy = 0.0
-		env.ambient_light_color = Color("96b0df") if chamber.number == 0 else Color("e0b4ae")
+		if chamber is Expedition.Chamber:
+			env.ambient_light_color = Color("439fca") if chamber.area == "wreck" else Color("96b0df")
+		else:
+			env.ambient_light_color = Color("96b0df") if chamber.number == 0 else Color("e0b4ae")
 		env.ambient_light_energy = 0.94
 		env.fog_density = 0.002
 		env.fog_light_color = env.ambient_light_color.darkened(0.45)

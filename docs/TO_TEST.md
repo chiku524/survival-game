@@ -3,6 +3,12 @@
 Changes made since the last testing pass go here, for the next one. Clear an
 entry once a pass has covered it.
 
+## Regional expeditions
+
+- On an existing world, check the gold squares at different map zoom levels. Walk from a chart to its waterfall and inspect how the structures meet the slope and nearby trees.
+- Take two players into the same temple and confirm their switches and channels stay independent. Swim to the wreck deck, then test the air bell and a timeout separately.
+- Inspect all three sky crossings in daylight and at night. Disconnect halfway across, reconnect and confirm the character returns safely with the cache still claimed.
+
 ## Last pass
 
 All 61 tests passed (1037 seconds) with five changes in them, the check

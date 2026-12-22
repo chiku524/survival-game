@@ -452,14 +452,12 @@ class MapView extends Control:
 		destination_name = "Waypoint"
 		tracking_day = -1
 		var island = world.events
-		if island.active() and spot(island.point.x, island.point.z).distance_to(point) < 12.0:
-			tracking_day = island.stamp
-			destination = Vector2(island.point.x, island.point.z)
-			destination_name = island.NAMES[island.kind]
-			ui.mark_box.release_focus()
-			return
+		var event_distance := spot(island.point.x, island.point.z).distance_to(point) if island.active() else INF
 		# Only snap to things already shown on the map, even under fog.
 		var candidates: Array = world.marks.duplicate()
+		for path in world.atlas.routes:
+			var objective: Vector3 = path.points[world.atlas.target(path)]
+			candidates.append([world.atlas.map_name(path), objective.x, objective.z])
 		for beast in world.myths.beasts:
 			if beast.realm == 0:
 				candidates.append([beast.creature_name(), beast.lair.x, beast.lair.z])
@@ -481,6 +479,10 @@ class MapView extends Control:
 				best = distance
 				destination = Vector2(entry[1], entry[2])
 				destination_name = entry[0]
+		if event_distance < 12 and (event_distance < best or destination_name == "Waypoint"):
+			tracking_day = island.stamp
+			destination = Vector2(island.point.x, island.point.z)
+			destination_name = island.NAMES[island.kind]
 		ui.mark_box.release_focus()
 
 	func bearing(from: Vector2, yaw: float) -> Vector2:
@@ -687,6 +689,15 @@ class MapView extends Control:
 			draw_colored_polygon(PackedVector2Array([at + Vector2(0.0, -13.5), at + Vector2(9.0, -10.0), at + Vector2(0.0, -6.5)]), MARK)
 			_label(at + Vector2(8.0, 5.0), mark[0], MARK)
 
+		for path in world.atlas.routes:
+			var objective: Vector3 = path.points[world.atlas.target(path)]
+			var pin := spot(objective.x, objective.z)
+			var done: bool = world.atlas.progress.get(path.tier, 0) >= 5
+			var ink := Ui.GOOD if done else Color("ffdd89")
+			draw_rect(Rect2(pin - Vector2(5,5), Vector2(10,10)), Color.BLACK)
+			draw_rect(Rect2(pin - Vector2(4,4), Vector2(8,8)), ink)
+			if zoom >= 2 or pin.distance_to(get_local_mouse_position()) < 16:
+				_label(pin + Vector2(7,16), world.atlas.map_name(path), ink)
 		for beast in world.myths.beasts:
 			if beast.realm != 0:
 				continue

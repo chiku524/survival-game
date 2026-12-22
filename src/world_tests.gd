@@ -2542,6 +2542,7 @@ func _test_saving(stage: int) -> void:
 		get_tree().quit()
 		return
 	if stage == 2:
+		print("TEST atlas restored: %s" % (atlas.progress.get(2) == 4 and atlas.progress.get(5) == 5))
 		print("TEST guardian restored: %s" % (myths.beasts[0].stage() == 2 and myths.beasts[0].health == 800.0 and myths.beasts[6].owner_id == 1))
 		print("TEST event restored: %s" % (events.kind == events.RUINS and events.progress == 2 and events.claimed == day - 1))
 		print("TEST gear restored: %s" % (player.outfit.get("boots") == "Nightglass Boots" and player.outfit.get("dye") == 2 and player.count("Tide Fine Greatsword") == 1 and Wear.in_use(player.wear, "Tide Fine Greatsword", 100) == 37))
@@ -2614,6 +2615,7 @@ func _test_saving(stage: int) -> void:
 	events.step(self, 0.2)
 	events.contribute(self, 2)
 	wearer["island_claim"] = day - 1
+	wearer["atlas"] = {2:4, 5:5}
 	myths.beasts[0].health = 800.0
 	myths.beasts[6].owner_key = peer_key[1]
 	myths.beasts[6].set_owner_state(1, true, wearer.name)
@@ -2911,6 +2913,25 @@ func _test_moves() -> void:
 	player.driven = {}
 	await get_tree().create_timer(0.8).timeout
 	print("TEST hill: slope=%.2f went down %d m, put_back=%d" % [hill[2], int(down), corrections - before])
+	# Simulate the long hike, then enable normal validation at the door.
+	var trail: Dictionary = atlas.routes[0]
+	request("test_strict", false)
+	await get_tree().create_timer(0.4).timeout
+	for action in ["chart","falls"]:
+		player.global_position = trail.points[action] + Vector3.UP * 0.4
+		player.velocity = Vector3.ZERO
+		await get_tree().create_timer(0.9).timeout
+		request("expedition", [1,action])
+	await _wait_until(func(): return atlas.local_area == "cave", 3)
+	request("test_strict", true)
+	await get_tree().create_timer(0.5).timeout
+	before = corrections
+	player.rotation.y = 0
+	player.driven = {"move":Vector2.UP, "jump":false, "sprint":false}
+	await get_tree().create_timer(0.8).timeout
+	player.driven = {}
+	var room = vault_at(player.global_position)
+	print("TEST remote grotto: entered=%s chart=%s stable=%s" % [room == trail.rooms.cave, atlas.progress.get(1) == 1, corrections == before])
 	get_tree().quit()
 
 
@@ -6390,7 +6411,89 @@ func _test_chart(shot_path: String) -> void:
 	print("TEST Moonfall: locked=%s distance=%s once=%s rotated=%s" % [locked, far_denied, once, rotated])
 	await _test_vaults(shot_path)
 	_test_island_events()
+	_test_expeditions()
 	get_tree().quit()
+
+
+func _test_expeditions() -> void:
+	var c: Dictionary = _char(1)
+	request("test_set", {"Stone Pickaxe":1})
+	var completed := 0
+	var blocked := true
+	var dive := true
+	var rides := true
+	var map_ok := true
+	var seen := {}
+	var view = hud.civ.map_view
+	for path in atlas.routes:
+		var tier: int = path.tier
+		var use := func(key: String):
+			player.global_position = path.points[key] + Vector3.BACK * 1.5
+			atlas.tick(0.21)
+			request("expedition", [tier, key])
+		var mark: Vector3 = path.points.chart
+		view.guide_to(view.spot(mark.x, mark.z))
+		map_ok = map_ok and view.destination_name == atlas.map_name(path)
+		blocked = blocked and not _judge_move(1, path.rooms.cave.position) and not _judge_move(1, path.rooms.nest.position)
+		use.call("falls")
+		blocked = blocked and not atlas.visits.has(1)
+		use.call("chart")
+		request("expedition", [tier, "falls"])
+		blocked = blocked and not atlas.visits.has(1)
+		use.call("falls")
+		if atlas.local_area != "cave":
+			print("TEST failed grotto ", tier, path.points)
+			continue
+		use.call("altar")
+		blocked = blocked and atlas.progress[tier] == 1 and not atlas.visits[1].area == "wreck"
+		var goal: int = atlas.TARGET[tier]
+		seen[goal] = true
+		for lever in ["left","right","middle"]:
+			var bit: int = {"left":1,"right":2,"middle":4}[lever]
+			if (atlas.lamps ^ goal) & bit:
+				use.call(lever)
+		use.call("altar")
+		use.call("exit")
+		use.call("bell")
+		if atlas.local_area != "wreck":
+			print("TEST failed dive ", tier, atlas.progress)
+			continue
+		atlas.tick(18.0)
+		dive = dive and atlas.oxygen < 23
+		use.call("air")
+		dive = dive and atlas.oxygen == 40
+		atlas.tick(41.0)
+		dive = dive and atlas.local_area == "" and not atlas.visits.has(1)
+		use.call("bell")
+		use.call("log")
+		use.call("surface")
+		use.call("dig")
+		var coins: int = player.count("Coins")
+		use.call("dig")
+		blocked = blocked and player.count("Coins") == coins
+		c.stamina = 1.0
+		use.call("climb")
+		blocked = blocked and not atlas.trips.has(1)
+		c.stamina = 100.0
+		c.blocking = false
+		for action in ["climb","glide","fly","descend"]:
+			if action == "descend":
+				use.call("finish")
+				use.call("finish")
+				if atlas.progress[tier] == 5 and player.count("Coins") == coins + 100 * tier and c.stamina == 40:
+					completed += 1
+			use.call(action)
+			if not atlas.trips.has(1):
+				rides = false
+				print("TEST failed ride ", tier, action)
+				break
+			var trip: Dictionary = atlas.trips[1]
+			rides = rides and not _judge_move(1, trip.to)
+			atlas.ride_frame(2.0)
+			rides = rides and player.global_position.distance_to(trip.to) > 1
+			atlas.tick(7.0)
+			rides = rides and atlas.local_trip.is_empty() and player.global_position.distance_to(trip.to) < 0.1
+	print("TEST expeditions: regions=%d puzzles=%d blocked=%s diving=%s rides=%s map=%s" % [completed, seen.size(), blocked, dive, rides, map_ok])
 
 
 func _test_island_events() -> void:
