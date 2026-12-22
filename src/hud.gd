@@ -2,6 +2,7 @@ extends CanvasLayer
 ## On-screen display: needs bars, clock, inventory, crosshair, prompts, and
 ## the crafting and building menu.
 
+const Gear := preload("res://src/equipment.gd")
 const Items := preload("res://src/items.gd")
 const StructureScript := preload("res://src/structure.gd")
 const Skills := preload("res://src/skills.gd")
@@ -38,6 +39,7 @@ var guide_range: Label
 var direction := Vector2.UP
 var reticle: Control
 var hit_time := 0.0
+var art_cooling := false
 var hit_count := 0
 var cooling := false
 var threats := {}
@@ -68,7 +70,26 @@ var skill_rows := {}
 ## Which kind of thing the list of recipes is showing.
 var craft_kind := "All"
 var craft_ready: CheckBox
+var use_chests: CheckBox
+var home_box: VBoxContainer
+var sort_quantity := false
 var craft_none: Label
+var craft_search: LineEdit
+var pack_search: LineEdit
+var pack_sort: OptionButton
+var recipe_terms := PackedStringArray()
+var journal := preload("res://src/journal.gd").new()
+var quantity: OptionButton
+var recipe_sort: OptionButton
+var queue_button: Button
+var queue_line: Label
+var favorite_button: Button
+var protect_button: Button
+var fitting: SubViewportContainer
+var mannequin
+var worn_grid: GridContainer
+var try_button: Button
+var craft_scroll: ScrollContainer
 var menu_hint: Label
 ## The chest being looked into, or -1.
 var chest_id := -1
@@ -101,6 +122,7 @@ var chat_channel := 0
 var chat_lines: Array = []
 ## The line over the pieces to build, which also says how much room is left
 ## in the wilds once the server has answered.
+var search_build: LineEdit
 var build_hint: Label
 ## When each of those was heard, in seconds, and how many lines back from
 ## the latest the box is showing (Page Up and Page Down while typing).
@@ -184,6 +206,10 @@ func _ready() -> void:
 		if player.dodge_cooldown > 0:
 			var fraction: float = player.dodge_cooldown * 1000.0 / Balance.DODGE_RECOVERY_MS
 			crosshair.draw_arc(mid, 19, -PI / 2, -PI / 2 + TAU * fraction, 36, Ui.GOOD, 2.5, true)
+		var art_left: int = player.art_ready_ms - Time.get_ticks_msec()
+		if art_left > 0:
+			var fill: float = clampf(float(art_left) / player.Techniques.COOLDOWN, 0.0, 1.0)
+			crosshair.draw_arc(mid, 15, -PI/2, -PI/2 + TAU * fill, 32, Color("a9acff"), 2.5, true)
 		if hit_time > 0.0:
 			var power := hit_time / 0.42
 			var ink := Color(Ui.ACCENT if hit_count == 3 else Ui.TEXT, minf(1.0, power * 2))
@@ -244,12 +270,14 @@ func _ready() -> void:
 	civ.player = player
 	add_child(civ)
 	civ.build()
+	journal.setup(self,pack)
 	var tutorial = TutorialScript.new()
 	tutorial.player = player
 	add_child(tutorial)
 	settings = SettingsUi.new()
 	add_child(settings)
 	settings.closed.connect(func():
+		journal.style()
 		write_help()
 		if menu_open:
 			toggle_menu())
@@ -277,6 +305,11 @@ func _update_threats(delta: float) -> void:
 func _draw_threats(mid: Vector2) -> void:
 	if menu_open or player.health <= 0:
 		return
+	if player.focus_target != null:
+		reticle.draw_arc(mid, 21, 0, TAU, 32, Color("7dffef"), 2, true)
+	if player.charge_start >= 0:
+		var fraction := clampf((Time.get_ticks_msec() - player.charge_start) / float(player.Techniques.CHARGE_MS), 0.0, 1.0)
+		reticle.draw_arc(mid, 28, -PI/2, -PI/2 + TAU*fraction, 40, Color("ffbd57") if fraction >= 1.0 else Ui.ACCENT, 4, true)
 	for animal in threats:
 		if not is_instance_valid(animal):
 			continue
@@ -288,12 +321,65 @@ func _draw_threats(mid: Vector2) -> void:
 		var left := maxf(threats[animal], 0.0)
 		var radius: float = 35.0 + 19.0 * left / animal.windup()
 		var tint := Color("ff6351") if left * 1000 <= Balance.DODGE_MS else Ui.ACCENT
+		if left * 1000 <= player.Techniques.PARRY_MS:
+			tint = Color("82ffec")
+			reticle.draw_arc(mid, radius + 5, angle - 0.35, angle + 0.35, 16, tint, 2, true)
 		reticle.draw_arc(mid, radius, angle - 0.4, angle + 0.4, 20, Ui.INK, 7, true)
 		reticle.draw_arc(mid, radius, angle - 0.4, angle + 0.4, 20, tint, 4, true)
 		var ray := Vector2.RIGHT.rotated(angle)
 		var tip_at := mid + ray * (radius + 10)
 		for side in [-1, 1]:
 			reticle.draw_line(tip_at, tip_at - ray * 6 + ray.orthogonal() * side * 5, tint, 2.5, true)
+
+
+func show_impact(data: Dictionary) -> void:
+	if data.progress > 0:
+		player.mastery[data.weapon] = data.progress
+	var label := Label3D.new()
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.fixed_size = true
+	label.pixel_size = 0.00085
+	label.font_size = 34 if data.crit or data.broken else 24
+	label.outline_size = 7
+	var tint := Color.WHITE
+	match data.tag:
+		"Fire": tint = Color("ff8f62")
+		"Lightning", "Shock": tint = Color("83dfff")
+		"Bleed", "Slipcut": tint = Color("ff727f")
+		"Undertow", "Harvest Moon": tint = Color("98efbb")
+	label.modulate = Color("ffbf53") if data.crit else (Color("76ffe1") if data.broken else tint)
+	if data.weapon in ["Longbow", "Arcane Staff"] or data.tag == "Undertow":
+		_trace_strike(data.at, label.modulate)
+	label.text = "%s%d  %s" % ["CRIT " if data.crit else "", data.amount, data.tag]
+	if data.broken:
+		label.text += "\nPOSTURE BREAK"
+	elif data.tag != "Bleed":
+		label.text += "\n%s%d%% posture" % ["M%d   " % data.mastery if data.mastery > 0 else "", data.posture]
+	player.world.add_child(label)
+	label.global_position = data.at + Vector3.UP * 0.45
+	var rise := label.create_tween().set_parallel()
+	rise.tween_property(label, "position:y", label.position.y + 1.1, 0.82).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	rise.tween_property(label, "modulate:a", 0.0, 0.4).set_delay(0.42)
+	rise.tween_property(label, "outline_modulate:a", 0.0, 0.4).set_delay(0.42)
+	rise.chain().tween_callback(label.queue_free)
+
+
+# A short tracer shows the actual server-confirmed endpoint, including a
+# lightning jump. It shares a mesh and never participates in collision.
+func _trace_strike(at: Vector3, color: Color) -> void:
+	var start: Vector3 = player.hand.global_position if not Settings.third else player.figure.hand.global_position
+	var distance := at.distance_to(start)
+	if distance < 0.1:
+		return
+	var mat := preload("res://src/materials.gd")
+	var trace := mat.add_mesh(player.world, mat.box(Vector3.ONE), mat.glowing(color, 1.6), Vector3.ZERO)
+	trace.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	trace.global_position = start.lerp(at, 0.5)
+	trace.look_at(at, Vector3.RIGHT if absf(start.direction_to(at).y) > 0.98 else Vector3.UP)
+	trace.scale = Vector3(0.025, 0.025, distance)
+	var fade := trace.create_tween()
+	fade.tween_property(trace, "scale", Vector3(0.001, 0.001, distance), 0.16)
+	fade.tween_callback(trace.queue_free)
 
 
 func confirm_hit(count: int) -> void:
@@ -343,10 +429,21 @@ func _update_guide() -> void:
 		guide_range.text = chamber.objective()
 		return
 	var here := Vector2(at.x, at.z)
+	var island = player.world.events
+	if view.tracking_day >= 0:
+		if view.tracking_day != island.stamp or island.claimed >= island.stamp or view.destination_name.is_empty():
+			view.destination_name = ""
+			view.tracking_day = -1
+		else:
+			view.destination = Vector2(island.point.x, island.point.z)
 	var automatic: bool = view.destination_name.is_empty()
 	var point: Vector2 = view.destination
 	var title: String = view.destination_name
-	if automatic:
+	var shared: Dictionary = player.world.commons.marker
+	if automatic and not shared.is_empty():
+		point = Vector2(shared.point.x,shared.point.z)
+		title = shared.name + " • " + shared.progress
+	elif automatic:
 		var site = player.world.moonfall_site()
 		if site == null or player.world.moonfall_claimed >= player.world.day or at.distance_squared_to(site.position) > MOONFALL_RANGE * MOONFALL_RANGE:
 			guide.hide()
@@ -360,7 +457,7 @@ func _update_guide() -> void:
 	if not guide.visible:
 		return
 	var metres := here.distance_to(point)
-	if not automatic and metres <= 6.0:
+	if not automatic and view.tracking_day < 0 and metres <= 6.0:
 		player.show_message("Reached %s" % view.destination_name)
 		view.destination_name = ""
 		guide.hide()
@@ -377,8 +474,10 @@ func _update_guide() -> void:
 
 
 func _process(delta: float) -> void:
+	journal.update(delta)
 	_update_threats(delta)
-	if hit_time > 0.0 or player.dodge_cooldown > 0.0 or cooling:
+	if hit_time > 0.0 or player.dodge_cooldown > 0.0 or cooling or art_cooling or player.art_ready_ms > Time.get_ticks_msec():
+		art_cooling = player.art_ready_ms > Time.get_ticks_msec()
 		hit_time = maxf(0.0, hit_time - delta)
 		cooling = player.dodge_cooldown > 0.0
 		reticle.queue_redraw()
@@ -389,7 +488,7 @@ func _process(delta: float) -> void:
 	bars["Stamina"].value = player.stamina
 	bars["Warmth"].value = player.warmth
 	_update_fishing()
-	flash.color.a = player.hurt_flash * 0.35
+	flash.color.a = player.hurt_flash * (0.0 if Settings.display["Reduced flashes"] else 0.35)
 
 	prompt_label.text = Settings.show(player.prompt)
 	prompt_label.get_meta("pill").visible = not menu_open and player.prompt != ""
@@ -407,14 +506,14 @@ func _process(delta: float) -> void:
 		line.modulate.a = 1.0 if chat_row.visible else clampf(Balance.CHAT_SHOWN_SECONDS - (now - float(line.get_meta("born"))), 0.0, 1.0)
 		line.visible = line.modulate.a > 0.0
 		newest = maxf(newest, line.modulate.a)
-	chat_back.visible = newest > 0.0 and (chat_row.visible or not menu_open)
+	chat_back.visible = newest > 0.0 and (chat_row.visible or (not menu_open and Settings.display["Chat history"]))
 	chat_back.modulate.a = newest
 	message_label.text = player.message
 	message_label.get_meta("pill").visible = player.message != ""
 
 	# The skill being trained, for a few seconds after each gain.
 	var xp_pill: Control = xp_label.get_meta("pill")
-	xp_pill.visible = player.xp_time > 0.0 and not menu_open
+	xp_pill.visible = Settings.display["XP notices"] and player.xp_time > 0.0 and not menu_open
 	if xp_pill.visible:
 		var xp: int = player.skills.get(player.xp_skill, 0)
 		var lvl: int = Skills.level(xp)
@@ -427,7 +526,7 @@ func _process(delta: float) -> void:
 	for i in quick_slots.size():
 		var item: String = Settings.quick[i]
 		quick_slots[i].put(item, player.count(item), player.condition(item), item != "" and item == player.hand_item)
-	quick_row.visible = not menu_open
+	quick_row.visible = not menu_open and Settings.display["Quick slots"]
 	meal_label.visible = player.meal != ""
 	if meal_label.visible:
 		meal_label.text = "Meal: %s  %d:%02d" % [Items.meal_words(player.meal), int(player.meal_left) / 60, int(player.meal_left) % 60]
@@ -479,6 +578,7 @@ func write_help() -> void:
 	help.text += "%s: civilization   %s: history   %s: map   %s: view   %s: sound on/off   %s: talk\n" % [k.call("civ"), k.call("history"), k.call("map"), k.call("view"), k.call("mute"), k.call("chat")]
 	help.text += "%s: what you carry   %s: friends and party   1 to 8: hold, eat, or use what is on that key\n" % [k.call("inventory"), k.call("friends")]
 	help.text += "Mouse wheel: change what you hold, or the piece being built\n"
+	help.text += "Middle mouse or %s: charge    %s: lock target    %s: weapon art    Right click before impact: parry\n" % [k.call("charge"), k.call("focus"), k.call("shoot")]
 	help.text += "Esc: this menu, or close whatever is open"
 	if menu_hint != null:
 		menu_hint.text = "%s beside another player: trade      %s: your civilization      %s: map      Better trees and ore lie further from the middle of the island." % [k.call("trade"), k.call("civ"), k.call("map")]
@@ -498,6 +598,7 @@ func _build_pause() -> void:
 	_build_you(sides)
 	var resume := Ui.primary(_wide(box, "Back to the game", toggle_menu))
 	resume.custom_minimum_size = Vector2(0.0, 44.0)
+	_wide(box, "Field journal & display", journal.open)
 	_wide(box, "Controls", func(): open_panel(help_panel))
 	_wide(box, "Settings", func():
 		open_panel(settings)
@@ -682,6 +783,10 @@ func toggle_menu() -> void:
 	else:
 		chest_panel.visible = false
 		menu_open = true
+		craft_search.text = ""
+		search_build.clear()
+		for button in build_buttons:
+			button.visible = true
 		menu.visible = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		refresh_menu()
@@ -718,11 +823,17 @@ func _input(event: InputEvent) -> void:
 
 
 func close_menu() -> void:
+	journal.close()
+	if gear_confirm:
+		gear_confirm.hide()
+		gear_menu.get_popup().hide()
 	menu_open = false
 	menu.visible = false
 	pause_panel.visible = false
 	help_panel.visible = false
 	chest_panel.visible = false
+	if home_box != null:
+		home_box.get_meta("root").hide()
 	pack_panel.visible = false
 	sign_panel.visible = false
 	note_panel.visible = false
@@ -733,6 +844,7 @@ func close_menu() -> void:
 	chest_id = -1
 	market.close()
 	social.panel.visible = false
+	social.close_commons()
 	civ.close()
 	if settings.visible:
 		settings.visible = false
@@ -772,6 +884,21 @@ func show_chest(id: int, items: Dictionary, title: String = "Chest", more: Dicti
 	_fill_chest()
 
 
+func homestead_menu(data: Array) -> void:
+	var id: int = data[0]
+	var site = player.world.structures.get(id)
+	if site == null or player.global_position.distance_to(site.position) > 6:
+		return
+	if home_box != null:
+		home_box.get_meta("root").hide()
+		home_box.get_meta("root").queue_free()
+	home_box = Ui.window(self, StructureScript.PIECES[site.kind].name, toggle_menu)
+	Ui.hint(home_box,data[1],430.0)
+	for action in data[2]:
+		Ui.small(home_box,data[2][action],player.world.request.bind("homestead",[id,action]))
+	open_panel(home_box.get_meta("root"))
+
+
 func _fill_chest() -> void:
 	var sides := [player.inventory, chest_items]
 	for side in 2:
@@ -779,7 +906,12 @@ func _fill_chest() -> void:
 		for old in column.get_children():
 			old.queue_free()
 		var any := false
-		for item in sides[side]:
+		var names: Array = sides[side].keys()
+		names.sort()
+		if sort_quantity:
+			var counts: Dictionary = sides[side]
+			names.sort_custom(func(a,b): return counts[a] > counts[b] if counts[a] != counts[b] else a < b)
+		for item in names:
 			var amount: int = sides[side][item]
 			if amount <= 0:
 				continue
@@ -799,6 +931,12 @@ func _build_chest() -> void:
 	var box := Ui.window(self, "Chest", toggle_menu)
 	chest_panel = box.get_meta("root")
 	chest_title = box.get_meta("title")
+	var sort := CheckBox.new()
+	sort.text = "Largest stacks first"
+	sort.toggled.connect(func(on: bool):
+		sort_quantity = on
+		_fill_chest())
+	box.add_child(sort)
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 26)
 	box.add_child(columns)
@@ -900,35 +1038,39 @@ func refresh_menu() -> void:
 		_fill_pack()
 	market.refresh()
 	civ.refresh()
-	var any := false
+	if not menu.visible:
+		return
+	var stations := {}
 	for i in craft_buttons.size():
 		var recipe: Dictionary = Items.RECIPES[i]
-		var item: String = recipe["item"]
-		var problem: String = player.world.craft_problem(recipe, player.inventory, player.skills, player.global_position)
+		var item := Gear.crafted(recipe.item, player.skills)
+		var problem: String = player.world.craft_problem(recipe, player.inventory, player.skills, player.global_position, stations)
 		var usable: bool = problem == ""
 		var tag := "Can make"
 		var color: Color = Ui.GOOD
-		var cost: String = Items.cost_text(recipe["cost"])
+		var cost := _cost_progress(recipe["cost"])
 		if problem == "Owned":
 			tag = "Owned"
 			color = Ui.DIM
 			# Something owned and worn can be mended for half the materials.
 			if player.condition(item) < 1.0:
-				var mend: String = player.world.repair_problem(recipe, player.inventory, player.wear, player.global_position)
+				var mend: String = player.world.repair_problem(Gear.product_recipe(recipe, player.skills), player.inventory, player.wear, player.global_position, stations)
 				usable = mend == ""
 				tag = "Owned, %d%% left" % ceili(player.condition(item) * 100.0)
 				color = Ui.WARN
-				cost = "Repair: %s%s" % [Items.cost_text(Items.repair_cost(recipe)), "" if mend == "" else "  -  " + mend]
+				cost = "Repair: %s%s" % [_cost_progress(Items.repair_cost(recipe)), "" if mend == "" else "  -  " + mend]
 		elif problem == "Not enough materials":
 			tag = "Need materials"
 			color = Ui.DIM
+			if use_chests.button_pressed and not craft_ready.button_pressed:
+				tag = "Check chests"
+				color = Ui.ACCENT
+				usable = true
 		elif problem != "":
 			tag = problem
 			color = Ui.WARN
 		Ui.write_card(craft_buttons[i], item, tag, color, [cost, recipe["info"]], usable)
-		craft_buttons[i].visible = (craft_kind == "All" or kind_of(item) == craft_kind) and (usable or not craft_ready.button_pressed)
-		any = any or craft_buttons[i].visible
-	craft_none.visible = not any
+	_filter_recipes(false)
 	for i in build_buttons.size():
 		var piece: Dictionary = StructureScript.PIECES[StructureScript.ORDER[i]]
 		var can: bool = Items.can_afford(player.inventory, piece["cost"])
@@ -942,6 +1084,59 @@ func refresh_menu() -> void:
 		skill_labels[skill].text = "%d" % Skills.level(xp)
 		skill_bars[skill].value = Skills.progress(xp) * 100.0
 		skill_rows[skill].tooltip_text = "%d xp. %s" % [xp, Skills.INFO[skill]]
+
+
+## Show what is in the pack alongside what the recipe actually consumes.
+func _cost_progress(cost: Dictionary) -> String:
+	var parts := PackedStringArray()
+	for item in cost:
+		parts.append("%d/%d %s" % [player.count(item), cost[item], item])
+	return ", ".join(parts)
+
+
+static func _search_box(parent: Control, hint: String) -> LineEdit:
+	var search := LineEdit.new()
+	search.placeholder_text = hint
+	search.clear_button_enabled = true
+	search.text_submitted.connect(func(_text: String): search.release_focus())
+	parent.add_child(search)
+	return search
+
+
+## Filtering reuses the visible menu's affordability and repair checks.
+func _filter_recipes(reset_scroll: bool = true) -> void:
+	var terms := craft_search.text.to_lower().split(" ", false)
+	var any := false
+	for i in craft_buttons.size():
+		var button := craft_buttons[i]
+		var category := craft_kind == "All" or kind_of(Items.RECIPES[i]["item"]) == craft_kind
+		var show_it := category and (not craft_ready.button_pressed or not button.disabled)
+		for term in terms:
+			if not recipe_terms[i].contains(term):
+				show_it = false
+				break
+		button.visible = show_it
+		any = any or show_it
+	craft_none.visible = not any
+	var order := range(craft_buttons.size())
+	var mode := recipe_sort.selected
+	if mode:
+		order.sort_custom(func(a,b):
+			var x: Dictionary = Items.RECIPES[a]
+			var y: Dictionary = Items.RECIPES[b]
+			if mode == 2 and x.tier != y.tier:
+				return x.tier < y.tier
+			if mode == 3:
+				var first := Gear.crafted(x.item,player.skills) in Settings.favorites
+				if first != (Gear.crafted(y.item,player.skills) in Settings.favorites):
+					return first
+			return x.item < y.item)
+	for i in order.size():
+		var card: Button = craft_buttons[order[i]]
+		if card.get_index() != i:
+			card.get_parent().move_child(card,i)
+	if reset_scroll:
+		craft_scroll.scroll_vertical = 0
 
 
 ## Which of the KINDS something made belongs to.
@@ -985,23 +1180,62 @@ func _build_menu() -> void:
 		c.button_pressed = kind == craft_kind
 		c.pressed.connect(func():
 			craft_kind = kind
-			refresh_menu())
+			_filter_recipes())
 	craft_ready = CheckBox.new()
-	craft_ready.text = "Only what I can make right now"
+	craft_ready.text = "Ready only"
 	craft_ready.focus_mode = Control.FOCUS_NONE
 	craft_ready.add_theme_font_size_override("font_size", 14)
 	craft_ready.toggled.connect(func(_on: bool): refresh_menu())
-	craft_side.add_child(craft_ready)
-	var craft := Ui.list(craft_side, Vector2(450.0, 430.0))
+	var controls := HBoxContainer.new()
+	craft_side.add_child(controls)
+	controls.add_child(craft_ready)
+	use_chests = CheckBox.new()
+	use_chests.text = "Use my chests within 7 m"
+	use_chests.add_theme_font_size_override("font_size", 14)
+	use_chests.tooltip_text = "Use carried materials first. The server checks your accessible personal chests on click."
+	use_chests.toggled.connect(func(_on: bool): refresh_menu())
+	controls.add_child(use_chests)
+	craft_search = _search_box(craft_side, "Find a recipe, ingredient or station")
+	craft_search.tooltip_text = "Try iron sword, flint or campfire. Materials show carried / required."
+	var order := HBoxContainer.new()
+	craft_side.add_child(order)
+	recipe_sort = OptionButton.new()
+	for title in ["Recipe order","Name","Tier","Favorites first"]:
+		recipe_sort.add_item(title)
+	order.add_child(recipe_sort)
+	recipe_sort.item_selected.connect(func(_id: int): _filter_recipes())
+	quantity = OptionButton.new()
+	quantity.add_item("Make now")
+	for n in range(1,11):
+		quantity.add_item("Queue × %d" % n)
+	order.add_child(quantity)
+	quantity.tooltip_text = "Choose a batch size, then click recipes. Equipment and repairs are immediate."
+	queue_button = Ui.small(order,"Queue empty",func(): player.world.request("cancel_batches"))
+	show_queue("")
+	var craft := Ui.list(craft_side, Vector2(450.0, 344.0))
+	craft_scroll = craft.get_parent()
 	for i in Items.RECIPES.size():
+		var recipe: Dictionary = Items.RECIPES[i]
+		var station: String = recipe["station"]
+		var label: String = StructureScript.PIECES[station]["name"] if station != "" else "by hand"
+		var boost: String = recipe["boost"][0] if recipe.has("boost") else ""
+		recipe_terms.append((" ".join(recipe["cost"].keys()) + " " + recipe["item"] + " " + label + " " + boost).to_lower())
 		var b := Ui.card(craft, 2, 74.0)
 		b.pressed.connect(_on_craft.bind(i))
 		craft_buttons.append(b)
-	craft_none = Ui.hint(craft, "  Nothing of this kind can be made right now.")
+	craft_none = Ui.hint(craft, "  No matches. Try another search or filter.")
+	craft_search.text_changed.connect(func(_text: String): _filter_recipes())
 
 	var build_side := Ui.column(columns, "Build", 390.0)
 	build_hint = Ui.hint(build_side, "Pick a piece, then click the ground to place it.")
-	var build := Ui.list(build_side, Vector2(390.0, 477.0))
+	search_build = _search_box(build_side, "Find a building, station or material")
+	var build := Ui.list(build_side, Vector2(390.0, 435.0))
+	search_build.text_changed.connect(func(query: String):
+		for i in build_buttons.size():
+			var piece: Dictionary = StructureScript.PIECES[StructureScript.ORDER[i]]
+			var terms: String = piece.name + " " + piece.info + " " + Items.cost_text(piece.cost)
+			build_buttons[i].visible = terms.to_lower().contains(query.strip_edges().to_lower())
+		build.get_parent().scroll_vertical = 0)
 	for kind in StructureScript.ORDER:
 		var b := Ui.card(build, 2, 74.0)
 		b.pressed.connect(_on_build.bind(kind))
@@ -1034,13 +1268,15 @@ func _build_menu() -> void:
 
 	box.add_child(Ui.rule())
 	menu_hint = Ui.hint(box, "")
+	queue_line = Ui.hint(box,"")
+	queue_line.hide()
 	write_help()
 
 
 # --- What you carry ---------------------------------------------------------
 
 ## The squares for what is in use, by the field of an item that puts it there.
-const WORN := [["Hand", "hand"], ["Armor", "armor"], ["Warmth", "insulation"], ["Shield", "block"], ["Knife", "skinning"]]
+const WORN := [["Hand", "hand"], ["Armor", "armor"], ["Warmth", "insulation"], ["Shield", "block"], ["Knife", "skinning"], ["Helm", "helmet"], ["Gloves", "gloves"], ["Boots", "boots"], ["Charm", "accessory"]]
 
 var quick_row: HBoxContainer
 var quick_slots: Array = []
@@ -1056,6 +1292,9 @@ var pack_item := ""
 var pack_name: Label
 var pack_about: Label
 var pack_use: Button
+var gear_menu: MenuButton
+var gear_confirm: ConfirmationDialog
+var gear_pending := []
 
 
 ## The row of number keys at the foot of the screen.
@@ -1400,6 +1639,7 @@ func toggle_pack() -> void:
 	if pack_panel.visible:
 		toggle_menu()
 	else:
+		pack_search.text = ""
 		open_panel(pack_panel)
 		_fill_pack()
 
@@ -1411,9 +1651,9 @@ func _build_pack() -> void:
 	columns.add_theme_constant_override("separation", 26)
 	box.add_child(columns)
 
-	var worn := Ui.column(columns, "In use", 148.0)
-	var worn_grid := GridContainer.new()
-	worn_grid.columns = 2
+	var worn := Ui.column(columns, "In use", 187.0)
+	worn_grid = GridContainer.new()
+	worn_grid.columns = 3
 	worn_grid.add_theme_constant_override("h_separation", 8)
 	worn_grid.add_theme_constant_override("v_separation", 6)
 	worn.add_child(worn_grid)
@@ -1421,7 +1661,7 @@ func _build_pack() -> void:
 		var cell := VBoxContainer.new()
 		cell.add_theme_constant_override("separation", 1)
 		worn_grid.add_child(cell)
-		var slot = SlotScript.new(70.0)
+		var slot = SlotScript.new(57.0)
 		slot.caption = "none"
 		slot.chosen.connect(func(_button: int):
 			if slot.item != "":
@@ -1429,24 +1669,60 @@ func _build_pack() -> void:
 		cell.add_child(slot)
 		Ui.hint(cell, pair[0]).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		pack_worn[pair[1]] = slot
-	Ui.hint(worn, "Of each kind, the best you carry is the one in use.", 148.0)
+	Ui.hint(worn, "Choose gear to equip it. Upgrade or salvage at a workbench.", 187.0)
 
 	var carried := Ui.column(columns, "Carried")
+	var controls := HBoxContainer.new()
+	controls.add_theme_constant_override("separation", 12)
+	carried.add_child(controls)
+	pack_search = _search_box(controls, "Find an item")
+	pack_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pack_sort = OptionButton.new()
+	for title in ["Default", "Heaviest", "Most held", "Name", "Favorites", "Protected"]:
+		pack_sort.add_item(title)
+	pack_sort.tooltip_text = "Sort by gear type, total stack weight, quantity or name"
+	controls.add_child(pack_sort)
+	pack_weight = Ui.hint(controls, "")
 	var rows := Ui.list(carried, Vector2(8.0 * 64.0 + 7.0 * 6.0 + 12.0, 286.0))
+	pack_sort.item_selected.connect(func(_index: int):
+		pack_sort.release_focus()
+		_fill_pack()
+		rows.get_parent().scroll_vertical = 0)
+	pack_search.text_changed.connect(func(_text: String):
+		_fill_pack()
+		rows.get_parent().scroll_vertical = 0)
 	pack_grid = GridContainer.new()
 	pack_grid.columns = 8
 	pack_grid.add_theme_constant_override("h_separation", 6)
 	pack_grid.add_theme_constant_override("v_separation", 6)
 	rows.add_child(pack_grid)
 	pack_none = Ui.hint(rows, "  You carry nothing yet.")
-	pack_weight = Ui.hint(carried, "")
 
 	var about := Ui.column(columns, "Chosen", 250.0)
 	pack_name = Label.new()
+	pack_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pack_name.custom_minimum_size.x = 250
 	pack_name.add_theme_font_size_override("font_size", 20)
 	pack_name.add_theme_color_override("font_color", Color.WHITE)
 	about.add_child(pack_name)
-	pack_about = Ui.hint(about, "", 250.0)
+	var actions := HBoxContainer.new()
+	about.add_child(actions)
+	favorite_button = Ui.small(actions,"Favorite",_flag.bind(Settings.favorites))
+	protect_button = Ui.small(actions,"Protect",_flag.bind(Settings.protected_items))
+	protect_button.tooltip_text = "Blocks salvage, selling, offers, courier parcels and manual transfers. Does not block use, crafting or death."
+	fitting = SubViewportContainer.new()
+	fitting.custom_minimum_size = Vector2(187,290)
+	fitting.stretch = true
+	fitting.hide()
+	worn.add_child(fitting)
+	worn.move_child(fitting,worn_grid.get_index())
+	try_button = Ui.small(worn,"Try on in 3D",toggle_fitting)
+	var details := ScrollContainer.new()
+	details.custom_minimum_size = Vector2(250, 135)
+	details.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	details.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	about.add_child(details)
+	pack_about = Ui.hint(details, "", 230.0)
 	pack_about.add_theme_constant_override("line_spacing", 5)
 	pack_use = Ui.primary(Button.new())
 	pack_use.focus_mode = Control.FOCUS_NONE
@@ -1455,6 +1731,16 @@ func _build_pack() -> void:
 		player.use_item(pack_item)
 		_fill_pack())
 	about.add_child(pack_use)
+	gear_menu = MenuButton.new()
+	gear_menu.text = "Equipment & forge ▾"
+	gear_menu.flat = false
+	gear_menu.custom_minimum_size.y = 38
+	gear_menu.get_popup().id_pressed.connect(_select_gear)
+	about.add_child(gear_menu)
+	gear_confirm = ConfirmationDialog.new()
+	gear_confirm.title = "Confirm workbench action"
+	gear_confirm.confirmed.connect(func(): player.world.request("gear", gear_pending))
+	add_child(gear_confirm)
 
 	box.add_child(Ui.rule())
 	var foot := HBoxContainer.new()
@@ -1473,6 +1759,8 @@ func _build_pack() -> void:
 
 ## Choose a thing on the screen, to read about it or put it on a key.
 func pack_pick(item: String) -> void:
+	pack_search.release_focus()
+	pack_about.get_parent().scroll_vertical = 0
 	pack_item = item
 	_fill_pack()
 
@@ -1509,13 +1797,35 @@ func _on_pack_key(button: int, index: int) -> void:
 func in_use() -> Dictionary:
 	var inv: Dictionary = player.inventory
 	return {
-		"hand": player.hand_item, "armor": Items.best_armor(inv), "insulation": Items.best_with(inv, "insulation"),
+		"hand": player.hand_item, "armor": player.outfit.get("armor", ""),
+		"insulation": Gear.warmth(inv, player.outfit.get("armor", "")),
+		"helmet": player.outfit.get("helmet", ""), "gloves": player.outfit.get("gloves", ""),
+		"boots": player.outfit.get("boots", ""), "accessory": player.outfit.get("accessory", ""),
 		"block": Items.best_with(inv, "block"), "skinning": Items.best_with(inv, "skinning", false),
 	}
 
 
 func _fill_pack() -> void:
 	var items: Array = Items.sorted(player.inventory)
+	var query := pack_search.text.strip_edges()
+	if query != "":
+		for term in query.split(" ", false):
+			items = items.filter(func(item): return item.findn(term) >= 0)
+		if not items.has(pack_item):
+			pack_item = ""
+	if pack_sort.selected >= 4:
+		var group: Array = Settings.favorites if pack_sort.selected == 4 else Settings.protected_items
+		items = items.filter(func(item): return item in group)
+		if pack_item not in items:
+			pack_item = ""
+	if pack_sort.selected == 3:
+		items.sort()
+	elif pack_sort.selected in [1, 2]:
+		var score := {}
+		for item in items:
+			score[item] = player.count(item) * (Items.weight_of(item) if pack_sort.selected == 1 else 1.0)
+		items.sort_custom(func(a, b): return a < b if score[a] == score[b] else score[a] > score[b])
+	pack_none.text = "  No items match this filter." if query != "" or pack_sort.selected >= 4 else "  You carry nothing yet."
 	if pack_item != "" and player.count(pack_item) == 0:
 		pack_item = ""
 	while pack_slots.size() < items.size():
@@ -1529,7 +1839,11 @@ func _fill_pack() -> void:
 	for i in pack_slots.size():
 		pack_slots[i].visible = i < items.size()
 		if i < items.size():
-			pack_slots[i].put(items[i], player.count(items[i]), player.condition(items[i]), items[i] == pack_item)
+			var slot = pack_slots[i]
+			slot.key = ("★" if items[i] in Settings.favorites else "") + ("P" if items[i] in Settings.protected_items else "")
+			slot.put(items[i], player.count(items[i]), player.condition(items[i]), items[i] == pack_item)
+			slot.tooltip_text = items[i] + " • " + Gear.Catalog.RARITIES[Gear.rarity(items[i])] + "\n" + comparison(items[i])
+			slot.queue_redraw()
 	pack_none.visible = items.is_empty()
 	var using: Dictionary = in_use()
 	for field in pack_worn:
@@ -1539,10 +1853,45 @@ func _fill_pack() -> void:
 		var item: String = Settings.quick[i]
 		pack_keys[i].put(item, player.count(item), player.condition(item), item != "" and item == pack_item)
 	pack_name.text = pack_item if pack_item != "" else "Nothing chosen"
-	pack_about.text = describe(pack_item) if pack_item != "" else "Click a thing to see what it is and what it does."
+	favorite_button.disabled = pack_item == ""
+	protect_button.disabled = pack_item == ""
+	favorite_button.text = "Unfavorite" if pack_item in Settings.favorites else "Favorite"
+	protect_button.text = "Unlock" if pack_item in Settings.protected_items else "Protect"
+	if fitting.visible:
+		_show_gear()
+	pack_about.text = comparison(pack_item) + describe(pack_item) if pack_item != "" else "Click a thing to see what it is and what it does."
 	var word: String = Items.use_word(pack_item)
 	pack_use.visible = word != ""
 	pack_use.text = "Put away" if word == "Hold" and player.held == pack_item else word
+
+
+	pack_name.add_theme_color_override("font_color", Gear.tint(pack_item))
+	var options := Gear.actions(pack_item)
+	gear_menu.visible = not options.is_empty()
+	var popup := gear_menu.get_popup()
+	if not popup.visible:
+		popup.clear()
+		for op in options:
+			var label: String = options[op]
+			if op == "equip":
+				label = "Remove" if player.outfit.get(Gear.slot(pack_item)) == pack_item else "Equip"
+			if op == "dye":
+				label += " · " + Gear.Catalog.COLORS[(int(player.outfit.get("dye", 0)) + 1) % 4]
+			popup.add_item(label)
+			popup.set_item_metadata(popup.item_count - 1, [pack_item, op])
+
+
+func _select_gear(id: int) -> void:
+	var popup := gear_menu.get_popup()
+	var choice: Array = popup.get_item_metadata(popup.get_item_index(id))
+	var socket: int = Items.ITEMS[choice[0]].get("socket", 0)
+	if choice[1] == "salvage" or (socket and choice[1] in ["flame", "tide"]):
+		gear_pending = choice
+		gear_confirm.dialog_text = ("Dismantle the most worn %s for %s?" % [choice[0], Items.cost_text(Gear.salvage(choice[0]))]
+			if choice[1] == "salvage" else "Destroy the %s in your most worn %s and replace it?" % [Gear.Catalog.GEMS[socket - 1], choice[0]])
+		gear_confirm.popup_centered()
+	else:
+		player.world.request("gear", choice)
 
 
 ## A few lines about one thing carried.
@@ -1550,10 +1899,30 @@ func describe(item: String) -> String:
 	var info: Dictionary = Items.ITEMS.get(item, {})
 	var lines := PackedStringArray()
 	var amount: int = player.count(item)
+	if info.has("slot") or info.has("art") or Gear.rarity(item) > 0:
+		lines.append(Gear.Catalog.RARITIES[Gear.rarity(item)])
+	if info.has("set"):
+		lines.append("Full set • " + ("10% less damage taken" if info.set == "Dawnwatch" else "10% more damage to wild creatures"))
+	if info.get("slot") in ["helmet", "gloves", "boots"]:
+		lines.append("Reduces damage by %d%%." % (info.tier + 1 + info.get("grade", 0)))
+	if item in Gear.Catalog.GEMS:
+		lines.append("At a workbench, choose a weapon with a socket to enchant it.")
+	if item == "Star Filament":
+		lines.append("Reforge a weapon or set piece with two Iron Bars at a workbench.")
+	if info.get("slot") == "accessory":
+		lines.append(info.detail)
+	if info.has("art"):
+		lines.append(["Empty socket", "Sun Ruby • +10% damage", "Tide Opal • +15 posture, +2 stamina"][info.get("socket", 0)])
+		lines.append("%d base damage" % info.damage)
 	lines.append("You carry %d, weighing %s." % [amount, String.num(Items.weight_of(item) * amount, 1)])
 	if player.condition(item) < 1.0:
 		lines.append("%d%% of its life is left." % ceili(player.condition(item) * 100.0))
-	if info.has("damage"):
+	if info.has("art"):
+		var hits: int = player.mastery.get(Items.discipline(item), 0)
+		var level: int = player.Techniques.rank(hits)
+		lines.append("%s • %s. %s" % [Settings.key_name("shoot"), info.art, info.detail])
+		lines.append("Mastery %d/10 • +%d%% damage%s" % [level, 3 * level, " • %d hits to next rank" % (5 * (level + 1) * (level + 1) - hits) if level < 10 else ""])
+	elif info.has("damage"):
 		lines.append("A blow does %d, from %s m." % [info["damage"], String.num(info.get("reach", 3.5), 1)])
 	if info.has("food"):
 		lines.append("Eating one: +%d hunger%s." % [info["food"], ", +%d thirst" % info["water"] if info.has("water") else ""])
@@ -1578,7 +1947,7 @@ func describe(item: String) -> String:
 	if info.has("skinning"):
 		lines.append("+%d hides from each body skinned." % info["skinning"])
 	for recipe in Items.RECIPES:
-		if recipe["item"] == item:
+		if recipe["item"] == item and not info.has("art") and not info.has("set"):
 			lines.append(recipe["info"])
 			break
 	if Balance.ARTS.has(item) and Items.recipe_of(item).is_empty():
@@ -1596,8 +1965,26 @@ func _column(parent: Control, heading: String) -> VBoxContainer:
 	return Ui.column(parent, heading)
 
 
+func show_queue(status: String) -> void:
+	queue_button.disabled = status.is_empty()
+	queue_button.text = "Queue empty" if status.is_empty() else "Cancel queue"
+	queue_button.tooltip_text = status
+	if queue_line != null:
+		queue_line.text = "Crafting • " + status
+		queue_line.visible = not status.is_empty()
+		menu_hint.visible = status.is_empty()
+	queue_button.visible = not status.is_empty()
+
+
 func _on_craft(index: int) -> void:
-	player.craft(index)
+	if quantity.selected > 0 and not Items.RECIPES[index].once:
+		player.world.request("enqueue",[index,quantity.selected,use_chests.button_pressed])
+		return
+	var recipe: Dictionary = Items.RECIPES[index]
+	if use_chests.button_pressed and player.world.craft_problem(recipe,player.inventory,player.skills,player.global_position) == "Not enough materials":
+		player.world.request("supply_craft",index)
+	else:
+		player.craft(index)
 	refresh_menu()
 
 
@@ -1725,3 +2112,78 @@ func _bar(parent: Control, title: String, color: Color) -> void:
 	bar.add_theme_stylebox_override("background", Ui.box(Color(0.0, 0.0, 0.0, 0.55), 4, 0.0, 0.0))
 	row.add_child(bar)
 	bars[title] = bar
+
+
+func _flag(group: Array) -> void:
+	if pack_item == "":
+		return
+	if pack_item in group:
+		group.erase(pack_item)
+	else:
+		group.append(pack_item)
+	Settings.save_file()
+	_fill_pack()
+
+
+func comparison(item: String) -> String:
+	var field := Gear.slot(item)
+	if field != "":
+		var look: Dictionary = player.outfit.duplicate()
+		var old: String = look.get(field,"Empty")
+		look[field] = item
+		var delta := 100.0 * (Gear.reduction(player.outfit) - Gear.reduction(look))
+		var group := Gear.matching(look)
+		return "%s • %s → %s\nDefense %+.1f pts%s\n" % [field.capitalize(),old,item,delta," • " + group if group != "" else ""]
+	var info: Dictionary = Items.ITEMS.get(item,{})
+	if info.has("damage"):
+		var current := Items.striking(player.inventory,player.held)
+		if current == item:
+			return "Current weapon\n"
+		return "Against %s • %+.1f damage\n" % [current if current != "" else "fists",info.damage-player.attack_damage()]
+	return ""
+
+
+# Render a separate rig only when requested. Never change equipped inventory.
+func toggle_fitting() -> void:
+	fitting.visible = not fitting.visible
+	worn_grid.visible = not fitting.visible
+	try_button.text = "Show slots" if fitting.visible else "Try on in 3D"
+	if fitting.visible:
+		_show_gear()
+
+
+func _show_gear() -> void:
+	if mannequin == null:
+		var viewport := SubViewport.new()
+		viewport.own_world_3d = true
+		viewport.msaa_3d = Viewport.MSAA_2X
+		fitting.add_child(viewport)
+		var camera := Camera3D.new()
+		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+		camera.environment = Environment.new()
+		camera.environment.background_mode = Environment.BG_COLOR
+		camera.environment.background_color = Color("0c1c31")
+		camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		camera.environment.ambient_light_color = Color("cddffe")
+		camera.environment.ambient_light_energy = 0.56
+		camera.size = 2.44
+		camera.position = Vector3(0,0.99,4)
+		viewport.add_child(camera)
+		var light := DirectionalLight3D.new()
+		light.rotation_degrees = Vector3(-32,25,0)
+		light.light_energy = 1.35
+		viewport.add_child(light)
+		mannequin = preload("res://src/remote_player.gd").new()
+		viewport.add_child(mannequin)
+		mannequin.setup(multiplayer.get_unique_id(),"",true)
+		mannequin.rotation.y = PI - 0.36
+		mannequin.set_process(false)
+	var look: Dictionary = player.outfit.duplicate()
+	var field := Gear.slot(pack_item)
+	if field != "":
+		look[field] = pack_item
+	mannequin.dress_gear(look)
+	var held: String = pack_item if Items.use_word(pack_item) == "Hold" else player.hand_item
+	if held != mannequin.shown:
+		mannequin.hold(held)
+	mannequin.get_viewport().render_target_update_mode = SubViewport.UPDATE_ONCE

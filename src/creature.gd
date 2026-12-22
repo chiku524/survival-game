@@ -74,6 +74,10 @@ var tier := 1
 var emberhide := false
 ## The moon it lives on (see realms.gd), or 0 for the island.
 var realm := 0
+var legend := -1
+var juvenile := false
+var rare_coat := false
+var coat_dye := Color.TRANSPARENT
 ## Position in the world's creature list; identical on every connected game.
 var index := -1
 ## True on a client: position comes from the server.
@@ -93,6 +97,8 @@ var far := false
 var think_time := 0.0
 ## The body is only made once somebody could see it.
 var dressed := false
+var pose_elapsed := 0.0
+static var last_distant_frame := -1
 var look_wait := 0.0
 
 var health := 30.0
@@ -104,6 +110,13 @@ var bite_timer := 0.0
 ## Seconds left of drawing back before a strike, and of flinching from a blow.
 var wind := 0.0
 var reel := 0.0
+var posture := 0.0
+var stagger_left := 0.0
+var fracture := 0.0
+var bleed_left := 0
+var bleed_wait := 0.0
+var bleed_peer := 0
+var bleed_key := ""
 var respawn_timer := 0.0
 var body_timer := 0.0
 ## Seconds left of being on edge after getting hurt.
@@ -191,8 +204,9 @@ func _ready() -> void:
 	voice_timer = rng.randf_range(5.0, 70.0)
 	health = max_health()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = BODY_RADIUS[kind]
-	capsule.height = BODY_HEIGHT[kind]
+	var body_scale := 0.72 if juvenile else 1.0
+	capsule.radius = BODY_RADIUS[kind] * body_scale
+	capsule.height = BODY_HEIGHT[kind] * body_scale
 	shape = CollisionShape3D.new()
 	shape.shape = capsule
 	shape.position.y = capsule.height * 0.5
@@ -205,13 +219,13 @@ func _ready() -> void:
 	# stands on it: buildings, trees, and other animals.
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	if puppet:
-		# Not there until the server first mentions it.
-		lost = true
-		visible = false
-		shape.disabled = true
+		_lose_target()
 
+
+## Wild creatures never need an ownership label.
+func _make_label() -> void:
 	label = Label3D.new()
-	label.position.y = BODY_HEIGHT[kind] + 0.9
+	label.position.y = shape.position.y * 2.0 + 0.9
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.pixel_size = 0.004
 	label.font_size = 44
@@ -219,6 +233,19 @@ func _ready() -> void:
 	label.modulate = Color(0.75, 1.0, 0.75)
 	label.visible = false
 	add_child(label)
+
+
+## A snapshot can contain a whole herd. Load nearby threats, pets and
+## bosses immediately, then build one distant model per rendered frame.
+func _dress_visible() -> void:
+	if dressed or gait == Gait.GONE:
+		return
+	if not is_tame() and not kind in GREAT and global_position.distance_squared_to(world.player.global_position) > 45.0 * 45.0:
+		var frame := Engine.get_process_frames()
+		if frame == last_distant_frame:
+			return
+		last_distant_frame = frame
+	_dress()
 
 
 ## Make the body, the first time somebody is near enough to see it.
@@ -232,6 +259,11 @@ func _dress() -> void:
 		glow_color = MYTH_GLOW[kind].lerp(Realms.GLOW[realm], 0.8)
 	glow_power = MYTH_POWER[kind] * (1.0 + 0.15 * (tier - 1))
 	glow_bands = MYTH_BANDS[kind]
+	if rare_coat:
+		glow_color = Color("8ffff1")
+		glow_power = 2.5
+		glow_bands = -8.0
+		coat_dye = Color("bbf0ffce")
 	_build_kind()
 	_mythic()
 	BeastArt.new("head_%d" % kind).crown(self)
@@ -282,7 +314,21 @@ func _build_kind() -> void:
 			_build_drake()
 
 
+func guardian() -> bool:
+	return legend >= 0 and legend < 6
+
+
+func diet() -> Array:
+	return FOOD[kind]
+
+
+func meals_needed() -> int:
+	return maxi(2, FEEDS_TO_TAME[kind] - int(juvenile))
+
+
 func creature_name() -> String:
+	if juvenile or rare_coat:
+		return ("Opaline " if rare_coat else "") + ("Young " if juvenile else "") + NAME[kind].to_lower()
 	if emberhide:
 		return "Emberhide bear"
 	if realm > 0 and not kind in GREAT:
@@ -309,7 +355,7 @@ func drops() -> Dictionary:
 
 
 func _size() -> Vector3:
-	return Vector3.ONE * (1.0 if kind in GREAT else 1.0 + 0.08 * (tier - 1)) * KIND_SCALE[kind]
+	return Vector3.ONE * (0.72 if juvenile else 1.0) * (1.0 if kind in GREAT else 1.0 + 0.08 * (tier - 1)) * KIND_SCALE[kind]
 
 
 ## How close it must be to strike: further for a bigger body.
@@ -333,7 +379,7 @@ func facing(point: Vector3) -> bool:
 ## Server: what is left of a blow struck at a great beast from `from`, and a
 ## note of who struck it.
 func turned(from: Variant, damage: float, who: String) -> float:
-	if from != null and facing(from):
+	if fracture <= 0.0 and from != null and facing(from):
 		damage *= Balance.GREAT_FRONT
 	harm[who] = harm.get(who, 0.0) + minf(damage, health)
 	return damage
@@ -363,7 +409,7 @@ func is_tame() -> bool:
 
 
 func eats(item: String) -> bool:
-	return item in FOOD[kind]
+	return item in diet()
 
 
 ## Applied on every game when the server says who owns this animal.
@@ -372,9 +418,19 @@ func set_owner_state(new_owner: int, new_staying: bool, owner_name: String) -> v
 		# Where it was told to stay is where it goes back to.
 		stay_at = global_position
 	owner_id = new_owner
+	if world.is_host:
+		if new_owner == 0:
+			world.tame_animals.erase(index)
+		else:
+			world.tame_animals[index] = self
+	if world.dedicated and new_owner > 0:
+		set_physics_process(true)
 	staying = new_staying
-	label.visible = new_owner != 0
-	label.text = "%s's %s%s" % [owner_name, NAME[kind].to_lower(), "  (staying)" if new_staying else ""]
+	if new_owner != 0 and label == null:
+		_make_label()
+	if label != null:
+		label.visible = new_owner != 0
+		label.text = "%s's %s%s" % [owner_name, NAME[kind].to_lower(), "  (staying)" if new_staying else ""]
 	if new_owner == 0:
 		feeds = 0
 		owner_key = ""
@@ -414,13 +470,21 @@ func feed() -> String:
 func take_damage(amount: float) -> bool:
 	if gait >= Gait.DEAD:
 		return false
+	if world.dedicated:
+		set_physics_process(true)
 	health -= amount
+	if juvenile and not is_tame():
+		rouse_group(8.0)
 	alert = 8.0
 	reel = Balance.CREATURE_REEL
 	_pop()
 	_cry()
 	if health <= 0.0:
 		health = 0.0
+		posture = 0.0
+		stagger_left = 0.0
+		fracture = 0.0
+		bleed_left = 0
 		gait = Gait.DEAD
 		respawn_timer = Balance.GREAT_RESPAWN if kind in GREAT else RESPAWN_SECONDS
 		body_timer = BODY_SECONDS
@@ -430,13 +494,23 @@ func take_damage(amount: float) -> bool:
 	return false
 
 
+## A dormant client copy needs no physics callbacks. Network snapshots reach
+## set_target directly, even while interpolation is asleep.
+func _lose_target() -> void:
+	pose_elapsed = 0.0
+	lost = true
+	visible = false
+	shape.disabled = true
+	set_physics_process(false)
+
+
 ## Client: take the latest state from the server.
 func set_target(pos: Vector3, yaw: float, new_gait: int, new_health: float) -> void:
 	seen_ms = Time.get_ticks_msec()
-	_dress()
 	if lost:
 		# Back in view: put it where it is now, as it is now.
 		lost = false
+		set_physics_process(true)
 		global_position = pos
 		rotation.y = yaw
 		health = new_health
@@ -470,13 +544,14 @@ func _physics_process(delta: float) -> void:
 			return
 		if Time.get_ticks_msec() - seen_ms > world.STALE_MS:
 			# Too far from this game's player for the server to mention it.
-			lost = true
-			visible = false
-			shape.disabled = true
+			_lose_target()
 			return
 		global_position = global_position.lerp(target_pos, minf(10.0 * delta, 1.0))
 		rotation.y = lerp_angle(rotation.y, target_yaw, 10.0 * delta)
-		_animate(delta)
+		if not dressed:
+			_dress_visible()
+		if dressed:
+			_pose_visible(delta)
 		return
 	if awake or gait >= Gait.DEAD or owner_id > 0:
 		_simulate(delta)
@@ -484,6 +559,8 @@ func _physics_process(delta: float) -> void:
 		# With nobody anywhere near, it is soon whole again.
 		health = max_health()
 		harm.clear()
+	if world.dedicated and not awake and gait < Gait.DEAD and owner_id <= 0:
+		set_physics_process(false)
 	# A server with nobody at it has nobody to see legs move or hear a growl.
 	if world.dedicated:
 		return
@@ -492,14 +569,62 @@ func _physics_process(delta: float) -> void:
 	if look_wait <= 0.0:
 		look_wait = 0.5
 		model.visible = global_position.distance_to(world.player.global_position) < world.CREATURE_VIEW
-		if model.visible:
-			_dress()
+	if model.visible and not dressed:
+		_dress_visible()
 	if model.visible and dressed:
-		_animate(delta)
+		_pose_visible(delta)
+
+
+func _pose_visible(delta: float) -> void:
+	# Stagger distant joints, without slowing AI, movement or voice cues.
+	pose_elapsed += delta
+	if not kind in GREAT and gait < Gait.REAR and global_position.distance_squared_to(world.player.global_position) > 45.0 * 45.0:
+		if (Engine.get_physics_frames() + index) % 3 != 0:
+			_voice(delta)
+			return
+	_animate(pose_elapsed, delta)
+	pose_elapsed = 0.0
+
+
+func pressure(force: float) -> bool:
+	if force <= 0 or stagger_left > 0.0 or not is_alive() or is_tame():
+		return false
+	posture += force / (1.5 if kind in GREAT else 1.0)
+	if posture < 100.0:
+		return false
+	posture = 0.0
+	stagger_left = 0.7 if kind in GREAT else 1.15
+	wind = 0.0
+	gait = Gait.IDLE
+	velocity = Vector3.ZERO
+	bite_timer = maxf(bite_timer, 0.55)
+	return true
+
+
+func bleed(peer: int, key: String) -> void:
+	bleed_peer = peer
+	bleed_key = key
+	bleed_left = 3
+	bleed_wait = 0.6
 
 
 func _simulate(delta: float) -> void:
 	if gait < Gait.DEAD:
+		posture = maxf(0.0, posture - 6.0 * delta)
+		fracture = maxf(0.0, fracture - delta)
+		if bleed_left:
+			bleed_wait -= delta
+			if is_tame() or world.peer_key.get(bleed_peer) != bleed_key:
+				bleed_left = 0
+			elif bleed_wait <= 0.0:
+				bleed_wait += 0.6
+				bleed_left -= 1
+				world._hit_creature(bleed_peer, world._char(bleed_peer), self, 7.0, 0.0, "Bleed")
+				if not is_alive():
+					return
+		if stagger_left > 0.0:
+			stagger_left = maxf(0.0, stagger_left - delta)
+			return
 		think_time += delta
 		if far and (Engine.get_physics_frames() + index) % 3 != 0:
 			return
@@ -562,13 +687,15 @@ func leader():
 ## Where it keeps to: its leader, for one of a herd, or else its ground or den.
 func ground() -> Vector3:
 	var first = leader()
-	if kind in HERD and first != self:
+	if (kind in HERD or juvenile) and first != self:
 		return first.global_position
 	return lair
 
 
 ## How far from there it will wander. Most animals go where they like.
 func roam() -> float:
+	if juvenile:
+		return 6.0
 	if kind in HERD:
 		return Balance.HERD_RANGE if leader() == self else Balance.HERD_SPREAD
 	if kind == Kind.WOLF:
@@ -597,7 +724,7 @@ func rouse_group(seconds: float) -> void:
 ## Server: where one comes back. One of a herd or a pack, or a bear, comes
 ## back where it belongs if nobody is there to see it.
 func _return_point() -> Vector3:
-	if kind in GREAT:
+	if kind in GREAT or legend >= 0:
 		return lair
 	if group.size() > 1 or kind == Kind.BEAR:
 		var at: Vector3 = ground()
@@ -642,6 +769,8 @@ func _think(delta: float) -> void:
 		var startled: bool = dist < sight and near["speed"] > QUIET_SPEED
 		fleeing = dist > 0.01 and (startled or (alert > 0.0 and dist < 30.0))
 	else:
+		if world.events.blood and world.terrain.realm_at(global_position.x, global_position.z) == 0:
+			sight *= 1.7
 		if kind == Kind.WOLF and world.is_night():
 			sight *= 1.6
 		if alert > 0.0:
@@ -935,8 +1064,8 @@ func _voice(delta: float) -> void:
 				Sounds.play_at(self, global_position, "howl", -8.0, 1.0, 170.0, 0.12)
 
 
-func _animate(delta: float) -> void:
-	_voice(delta)
+func _animate(delta: float, voice_delta: float = delta) -> void:
+	_voice(voice_delta)
 	var stride: float = 0.0
 	var offsets: Array = WALK_FEET if kind != Kind.DRAKE else TROT_FEET
 	if gait == Gait.WALK:
@@ -948,11 +1077,14 @@ func _animate(delta: float) -> void:
 		offsets = GALLOP_FEET if kind != Kind.DRAKE else TROT_FEET
 	for i in legs.size():
 		var offset: float = offsets[i] * TAU
-		legs[i].rotation.x = lerp_angle(legs[i].rotation.x, sin(phase + offset) * stride, 12.0 * delta)
+		# Forelegs catch the landing while the rear hocks push off.
+		var drive := sin(phase + offset)
+		var extension := 1.0 + 0.19 * running * drive * (1.0 if i < 2 else -1.0)
+		legs[i].rotation.x = lerp_angle(legs[i].rotation.x, drive * stride * extension, 1.0 - exp(-12.0 * delta))
 		# The lower leg folds back as the leg swings forward, and further
 		# at a gallop, where each foot is snatched up off the ground.
 		var fold: float = 1.5 if gait != Gait.RUN else 2.0
-		knees[i].rotation.x = lerp_angle(knees[i].rotation.x, -maxf(cos(phase + offset), 0.0) * stride * fold, 12.0 * delta)
+		knees[i].rotation.x = lerp_angle(knees[i].rotation.x, -maxf(cos(phase + offset), 0.0) * stride * fold, 1.0 - exp(-12.0 * delta))
 	if gait >= Gait.DEAD:
 		return
 	# A bear at its den in den time, standing still, is asleep: it lies
@@ -970,6 +1102,7 @@ func _animate(delta: float) -> void:
 	# front legs. Galloping, it bounds once a stride, rocking nose-down as
 	# the front feet land and nose-up as the hind feet drive it on.
 	var bob: float = absf(sin(phase)) * 0.035 * moving * (1.0 - running) + (0.5 + 0.5 * sin(phase - 0.4)) * 0.07 * running
+	model.rotation.z = lerpf(model.rotation.z, 0.038 * sin(phase) * moving * (1.0-running), 1.0-exp(-8.0*delta))
 	model.position.y = bob - down * 0.5 * model.scale.y
 	if kind == Kind.DRAKE:
 		# No gallop: the body swings from side to side with each pair of legs.
@@ -1021,7 +1154,8 @@ func _show_state() -> void:
 		visible = true
 	elif gait == Gait.DEAD:
 		visible = true
-		label.visible = false
+		if label != null:
+			label.visible = false
 		collapse = create_tween()
 		collapse.tween_property(model, "rotation:z", PI * 0.5, 0.35)
 	else:
@@ -1146,6 +1280,8 @@ func _skin(key: String, rings: Array, parent: Node3D, pos: Vector3 = Vector3.ZER
 		body_rings = rings
 	elif key.ends_with("_head") and head_rings.is_empty():
 		head_rings = rings
+	if coat == FUR and coat_dye.a > 0:
+		mi.set_instance_shader_parameter("coat_dye", coat_dye)
 	if glow_power > 0.0 and coat == FUR:
 		mi.set_instance_shader_parameter("glow_color", glow_color)
 		mi.set_instance_shader_parameter("glow", glow_power)
@@ -1216,6 +1352,7 @@ func _add_legs(key: String, coat: Color, sock: Color, foot: Color, hip_y: float,
 			[Vector3(0.0, 0.03, 0.0), thick * 0.7 * mid, thick * 0.82 * mid, coat],
 			[Vector3(0.0, -lower * 0.25, -kz * 0.3), thick * 0.55 * stout, thick * 0.66 * stout, coat],
 			[Vector3(0.0, -lower * 0.6, -kz * 0.6), thick * 0.44 * stout, thick * 0.52 * stout, sock],
+			[Vector3(0.0, -lower * 0.75, -kz * 0.84), thick * 0.39 * stout, thick * 0.47 * stout, sock],
 			# The fetlock or wrist: a small knot above the foot.
 			[Vector3(0.0, ankle + 0.02, -kz - 0.005), thick * 0.5 * stout, thick * 0.6 * stout, sock],
 			[Vector3(0.0, ankle - 0.005, -kz - 0.015), thick * 0.46 * stout, thick * 0.56 * stout, sock],
@@ -1396,7 +1533,7 @@ func _build_deer(key: String = "deer", coat: Color = Color(0.5, 0.33, 0.2), back
 			_ring(1.34, -0.7, 0.085, 0.1, coat if lantern else mane, mane),
 		], model)
 	# Every other deer is a stag.
-	if all_antlered or index % 2 == 0:
+	if not juvenile and (all_antlered or index % 2 == 0):
 		var bone := Color(0.72, 0.64, 0.5) if not lantern else Color(0.84, 0.86, 0.82)
 		var tines: Array = [[0.08, -1.3, 0.2], [0.22, -0.9, 0.2], [0.38, -0.5, 0.16]]
 		# A lanternstag's antlers rise tall and close like a lyre, and every

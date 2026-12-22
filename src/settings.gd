@@ -13,16 +13,25 @@ const ACTIONS := [
 	["map", "Map", KEY_N], ["mute", "Sound on or off", KEY_M], ["view", "First or third person", KEY_V], ["chat", "Talk", KEY_ENTER],
 	["friends", "Friends and party", KEY_O], ["history", "History and standing", KEY_Y],
 	["dodge", "Dodge a wild attack", KEY_Z],
+	["journal", "Field journal", KEY_K],
+	["charge", "Hold for heavy attack", KEY_J], ["focus", "Lock wild target", KEY_L],
 ]
 ## The letters written in prompts, and the action each stands for.
 const PROMPT_KEYS := {"E": "use", "X": "take_apart", "T": "trade", "R": "turn", "B": "mend", "Q": "shoot", "F": "eat", "H": "bandage", "C": "civ", "N": "map"}
 
+const DISPLAY := {"Minimap":true,"Quick slots":true,"Chat history":true,"XP notices":true,"Large prompts":false,"High contrast":false,"Reduced flashes":false,"Invert look":false,"Gamepad":true}
+static var display := DISPLAY.duplicate()
+static var favorites: Array = []
+static var protected_items: Array = []
+static var badges: Array = []
+static var pad := -1
 static var sensitivity := 1.0
 static var volume := 1.0
 ## How loud the music is, apart from everything else. 0 is none.
 static var music := 0.6
 static var fov := 75.0
 static var fullscreen := false
+static var reduce_gpu_load := false
 static var tutorial := true
 ## Seen from behind the shoulder instead of through the eyes.
 static var third := false
@@ -37,11 +46,13 @@ static var frozen := false
 
 
 static func defaults() -> void:
+	display = DISPLAY.duplicate()
 	sensitivity = 1.0
 	volume = 1.0
 	music = 0.6
 	fov = 75.0
 	fullscreen = false
+	reduce_gpu_load = false
 	keys = {}
 	for action in ACTIONS:
 		keys[action[0]] = action[2]
@@ -58,20 +69,27 @@ static func load_file() -> void:
 	volume = clampf(config.get_value("play", "volume", 1.0), 0.0, 1.0)
 	music = clampf(config.get_value("play", "music", 0.6), 0.0, 1.0)
 	fov = clampf(config.get_value("play", "fov", 75.0), 60.0, 100.0)
+	reduce_gpu_load = config.get_value("play", "reduce_gpu_load", false)
 	fullscreen = config.get_value("play", "fullscreen", false)
 	tutorial = config.get_value("play", "tutorial", true)
 	third = config.get_value("play", "third", false)
 	recent = config.get_value("play", "recent", [])
 	last_name = str(config.get_value("play", "last_name", ""))
+	for setting in DISPLAY:
+		display[setting] = bool(config.get_value("display",setting,DISPLAY[setting]))
+	favorites = config.get_value("pack","favorites",[])
+	protected_items = config.get_value("pack","locks",[])
+	badges = config.get_value("journal","badges",[])
 	var saved = config.get_value("play", "quick", [])
 	if typeof(saved) == TYPE_ARRAY:
 		for i in mini(saved.size(), quick.size()):
 			quick[i] = saved[i] if typeof(saved[i]) == TYPE_STRING else ""
 	for action in ACTIONS:
 		keys[action[0]] = int(config.get_value("keys", action[0], action[2]))
-	# Respect an existing binding to Z on upgrades.
-	if not config.has_section_key("keys", "dodge") and action_for(KEY_Z) != "dodge":
-		keys["dodge"] = 0
+	# An older save may already use one of the new default keys.
+	for action in ["dodge", "charge", "focus", "journal"]:
+		if not config.has_section_key("keys", action) and action_for(keys[action]) != action:
+			keys[action] = 0
 
 
 static func save_file() -> void:
@@ -82,6 +100,7 @@ static func save_file() -> void:
 	config.set_value("play", "volume", volume)
 	config.set_value("play", "music", music)
 	config.set_value("play", "fov", fov)
+	config.set_value("play", "reduce_gpu_load", reduce_gpu_load)
 	config.set_value("play", "fullscreen", fullscreen)
 	config.set_value("play", "tutorial", tutorial)
 	config.set_value("play", "third", third)
@@ -90,6 +109,11 @@ static func save_file() -> void:
 	config.set_value("play", "quick", quick)
 	for action in keys:
 		config.set_value("keys", action, keys[action])
+	for setting in DISPLAY:
+		config.set_value("display",setting,display[setting])
+	config.set_value("pack","favorites",favorites)
+	config.set_value("pack","locks",protected_items)
+	config.set_value("journal","badges",badges)
 	config.save(PATH)
 
 
@@ -125,6 +149,11 @@ static func key(action: String) -> int:
 
 
 static func down(action: String) -> bool:
+	if pad >= 0 and display.Gamepad and not frozen:
+		if action == "jump" and Input.is_joy_button_pressed(pad,JOY_BUTTON_A):
+			return true
+		if action == "sprint" and Input.is_joy_button_pressed(pad,JOY_BUTTON_LEFT_STICK):
+			return true
 	return Input.is_physical_key_pressed(key(action))
 
 
@@ -174,3 +203,22 @@ static func remember(address: String) -> void:
 	recent.push_front(address)
 	recent = recent.slice(0, 5)
 	save_file()
+
+
+static func stick(device: int, x: JoyAxis, y: JoyAxis) -> Vector2:
+	var v := Vector2(Input.get_joy_axis(device,x),Input.get_joy_axis(device,y))
+	return v.normalized() * clampf((v.length()-0.21)/0.79,0.0,1.0)
+
+
+static func pad_key(button: int) -> int:
+	match button:
+		JOY_BUTTON_START: return KEY_ESCAPE
+		JOY_BUTTON_X: return key("use")
+		JOY_BUTTON_Y: return key("inventory")
+		JOY_BUTTON_B: return key("dodge")
+		JOY_BUTTON_RIGHT_STICK: return key("focus")
+		JOY_BUTTON_DPAD_UP: return key("map")
+		JOY_BUTTON_DPAD_RIGHT: return key("journal")
+		JOY_BUTTON_DPAD_LEFT: return key("friends")
+		JOY_BUTTON_DPAD_DOWN: return key("menu")
+	return 0

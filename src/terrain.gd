@@ -10,6 +10,7 @@ extends StaticBody3D
 ## is made a piece at a time as they come near and dropped when they have
 ## gone; one coarse sheet stands in for everything further off.
 
+const Settings := preload("res://src/settings.gd")
 const Mat := preload("res://src/materials.gd")
 const Realms := preload("res://src/realms.gd")
 
@@ -55,16 +56,25 @@ var woods := FastNoiseLite.new()
 var follow: Node3D
 ## Pieces of ground made so far, by where they are: the mesh and its shape.
 var ground := {}
+var ground_order: Array[Vector2i] = []
+var grass_order: Array[Vector2i] = []
 var soil: ShaderMaterial
 var piece_indices := PackedInt32Array()
 ## Grass chunks made so far, by grid cell. Empty cells are kept as null.
 var grass_cells := {}
 ## Asked of each blade: true where no grass is to grow, as in a town.
 var bare := Callable()
+var paving_near := Callable()
 var tuft: ArrayMesh
+var mid_tuft: ArrayMesh
 var far_tuft: ArrayMesh
 # A completed neighbourhood stays loaded until its centre changes.
 var ground_ready := false
+var standing_cell := Vector2i.MAX
+## Shared with the world's resource and character builders. The closest
+## ground and resource tile always progress, even on slow frames.
+var stream_deadline := 0
+const STREAM_US := 6000
 var ground_centre := Vector2i.ZERO
 var grass_ready := false
 var grass_centre := Vector2i.ZERO
@@ -136,6 +146,10 @@ func region_value(x: float, z: float) -> float:
 	var r: int = realm_at(x, z)
 	if r > 0:
 		return Realms.region_of(r) + 0.5
+	return _island_region(x, z)
+
+
+func _island_region(x: float, z: float) -> float:
 	var far: float = Vector2(x, z).distance_to(start_point()) / (SIZE * 0.6)
 	far += wobble.get_noise_2d(x, z) * 0.03
 	return 1.0 + clampf(far, 0.0, 0.999) * REGIONS
@@ -162,7 +176,7 @@ func height_at(x: float, z: float) -> float:
 	if r > 0:
 		return _moon_height(r, x - Realms.CENTER[r].x, z - Realms.CENTER[r].y)
 	# The land gets hillier region by region.
-	var rise: float = region_value(x, z) - 1.0
+	var rise: float = _island_region(x, z) - 1.0
 	var h: float = noise.get_noise_2d(x, z) * (10.0 + 1.5 * rise) + 3.0 + 0.5 * rise
 	h += detail.get_noise_2d(x, z) * 0.9
 	var d: float = Vector2(x, z).length() / (SIZE * 0.5)
@@ -205,7 +219,7 @@ func _moon_height(r: int, lx: float, lz: float, reach: float = Realms.RADIUS, pl
 ## The height of the ground as it is drawn: straight between its points,
 ## STEP apart, as the triangles of a piece lie. Things laid flat on the ground,
 ## like paving, follow this so that they neither float nor sink.
-func ground_at(x: float, z: float) -> float:
+func ground_at(x: float, z: float, cells: Variant = null) -> float:
 	var gx: float = (x + SIZE * 0.5) / STEP
 	var gz: float = (z + SIZE * 0.5) / STEP
 	var cx: float = floorf(gx)
@@ -214,13 +228,21 @@ func ground_at(x: float, z: float) -> float:
 	var v: float = gz - cz
 	var x0: float = cx * STEP - SIZE * 0.5
 	var z0: float = cz * STEP - SIZE * 0.5
-	var b: float = height_at(x0 + STEP, z0)
-	var c: float = height_at(x0, z0 + STEP)
+	# Thousands of paving vertices share each square. Keep only the
+	# unrounded corner heights, for the lifetime of this town's build.
+	var corners: Array = []
+	if cells != null:
+		var key := Vector2i(int(cx), int(cz))
+		if not cells.has(key):
+			cells[key] = [height_at(x0, z0), height_at(x0 + STEP, z0), height_at(x0, z0 + STEP), height_at(x0 + STEP, z0 + STEP)]
+		corners = cells[key]
+	var b: float = corners[1] if cells != null else height_at(x0 + STEP, z0)
+	var c: float = corners[2] if cells != null else height_at(x0, z0 + STEP)
 	# Each square is cut from its top right to its bottom left corner.
 	if u + v <= 1.0:
-		var a: float = height_at(x0, z0)
+		var a: float = corners[0] if cells != null else height_at(x0, z0)
 		return a + (b - a) * u + (c - a) * v
-	var d: float = height_at(x0 + STEP, z0 + STEP)
+	var d: float = corners[3] if cells != null else height_at(x0 + STEP, z0 + STEP)
 	return d + (c - d) * (1.0 - u) + (b - d) * (1.0 - v)
 
 
@@ -302,6 +324,8 @@ func first_ground(from: Vector3, to: Vector3) -> Vector3:
 
 ## Make what can be seen. A server with nobody at it never calls this.
 func build() -> void:
+	ground_order = _nearest_first(GROUND_REACH)
+	grass_order = _nearest_first(ceili((GRASS_VIEW_DISTANCE + 12.0) / GRASS_CELL))
 	soil = Mat.shader("res://shaders/terrain.gdshader")
 	soil.set_shader_parameter("normal_a", Mat.normal_texture(1))
 	soil.set_shader_parameter("normal_b", Mat.normal_texture(2))
@@ -316,6 +340,7 @@ func build() -> void:
 		_build_far(Realms.CENTER[r], Realms.RADIUS, FAR_STEP * 0.6)
 		_build_water(r)
 	tuft = _tuft_mesh()
+	mid_tuft = _tuft_mesh(false, true)
 	far_tuft = _tuft_mesh(true)
 	blossom = _blossom_mesh()
 	grass_mat = Mat.shader("res://shaders/grass.gdshader")
@@ -329,14 +354,24 @@ func _build_far(middle: Vector2, half: float, step: float) -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var count: int = int(half * 2.0 / step)
 	var near: float = step * 0.5
+	# Adjacent 3x3 footprints share a border. Reuse the last row and
+	# column, retaining the exact minimum without a full height map.
+	var edge := PackedFloat64Array()
+	edge.resize(2 * count + 3)
+	edge.fill(INF)
 	for zi in count + 1:
+		var z: float = middle.y - half + zi * step
+		var previous := INF
 		for xi in count + 1:
 			var x: float = middle.x - half + xi * step
-			var z: float = middle.y - half + zi * step
-			var low: float = INF
-			for dz in range(-1, 2):
-				for dx in range(-1, 2):
-					low = minf(low, height_at(x + dx * near, z + dz * near))
+			var low: float = previous
+			for dx in range(-1 if xi == 0 else 0, 2):
+				var at: int = xi * 2 + dx + 1
+				var sample_x: float = x + dx * near
+				var top: float = height_at(sample_x, z - near) if zi == 0 else edge[at]
+				edge[at] = height_at(sample_x, z + near)
+				previous = minf(top, minf(height_at(sample_x, z), edge[at]))
+				low = minf(low, previous)
 			st.set_color(Color(region_value(x, z) / 10.0, 0.0, 0.0))
 			st.add_vertex(Vector3(x, low - FAR_SINK, z))
 	for zi in count:
@@ -400,7 +435,15 @@ func _build_piece(cell: Vector2i) -> void:
 	drawn.material_override = soil
 	add_child(drawn)
 	var shape := CollisionShape3D.new()
-	shape.shape = mesh.create_trimesh_shape()
+	# The CPU already has the exact triangles. Asking the renderer for
+	# them again can block streaming until D3D12 finishes an upload.
+	var faces := PackedVector3Array()
+	faces.resize(piece_indices.size())
+	for i in piece_indices.size():
+		faces[i] = points[piece_indices[i]]
+	var collision := ConcavePolygonShape3D.new()
+	collision.set_faces(faces)
+	shape.shape = collision
 	add_child(shape)
 	ground[cell] = [drawn, shape]
 
@@ -412,6 +455,10 @@ func stand_on(at: Vector3) -> void:
 	if soil == null:
 		return
 	var here: Vector2i = piece_at(at.x, at.z)
+	# Tidy retains at least the inner 3x3 around the player.
+	if here == standing_cell:
+		return
+	standing_cell = here
 	for dz in range(-1, 2):
 		for dx in range(-1, 2):
 			var cell: Vector2i = here + Vector2i(dx, dz)
@@ -454,8 +501,16 @@ func _build_planet(r: int) -> void:
 	_build_water(r)
 
 
-## Ground and grass are made as the player comes near and dropped when they
-## have gone: one piece of ground and two chunks of grass each frame.
+## Start timing before the world builds resources. Terrain runs next
+## and can postpone grass until the more important work is done.
+func begin_stream_frame() -> void:
+	stream_deadline = Time.get_ticks_usec() + STREAM_US
+
+
+func stream_busy() -> bool:
+	return stream_deadline > 0 and Time.get_ticks_usec() >= stream_deadline
+
+
 func _process(delta: float) -> void:
 	if soil == null or follow == null:
 		return
@@ -476,22 +531,30 @@ func _process(delta: float) -> void:
 				for part in ground[cell]:
 					part.queue_free()
 				ground.erase(cell)
+				standing_cell = Vector2i.MAX
 	_update_meadow(delta, tidy)
 
 
+## Bucket once by squared distance, preserving row order for ties.
+static func _nearest_first(reach: int) -> Array[Vector2i]:
+	var rings := {}
+	for dz in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var offset := Vector2i(dx, dz)
+			rings.get_or_add(offset.length_squared(), []).append(offset)
+	var order: Array[Vector2i] = []
+	for d in 2 * reach * reach + 1:
+		if rings.has(d):
+			order.append_array(rings[d])
+	return order
+
+
 func _fill_ground(middle: Vector2i) -> bool:
-	var next := Vector2i.ZERO
-	var next_d: int = 1 << 30
-	for dz in range(-GROUND_REACH, GROUND_REACH + 1):
-		for dx in range(-GROUND_REACH, GROUND_REACH + 1):
-			var d: int = dx * dx + dz * dz
-			var cell: Vector2i = middle + Vector2i(dx, dz)
-			if d < next_d and not ground.has(cell) and piece_number(cell) >= 0:
-				next_d = d
-				next = cell
-	if next_d != 1 << 30:
-		_build_piece(next)
-		return false
+	for offset in ground_order:
+		var cell := middle + offset
+		if not ground.has(cell) and piece_number(cell) >= 0:
+			_build_piece(cell)
+			return false
 	return true
 
 
@@ -506,21 +569,24 @@ func _update_meadow(delta: float, tidy: bool) -> void:
 	if grass_centre != here:
 		grass_centre = here
 		grass_ready = false
-	for n in 2:
-		if grass_ready:
-			break
-		var best := Vector2i.ZERO
-		var best_d: int = 1 << 30
-		for dz in range(-reach, reach + 1):
-			for dx in range(-reach, reach + 1):
-				var d: int = dx * dx + dz * dz
-				if d < best_d and not grass_cells.has(here + Vector2i(dx, dz)):
-					best_d = d
-					best = here + Vector2i(dx, dz)
-		if best_d == 1 << 30:
-			grass_ready = true
-			break
-		grass_cells[best] = _build_grass_cell(best)
+	if not grass_ready:
+		var built := 0
+		# Yield to terrain and nearby resources when they took this
+		# frame's budget, but guarantee progress every third frame.
+		var limit := 2
+		if stream_busy():
+			limit = 1 if Engine.get_process_frames() % 3 == 0 else 0
+		for offset in grass_order:
+			if built >= limit:
+				break
+			var cell := here + offset
+			if grass_cells.has(cell):
+				continue
+			grass_cells[cell] = _build_grass_cell(cell)
+			built += 1
+			if stream_busy():
+				limit = built
+		grass_ready = built < limit
 
 	# Instances are distributed randomly within a cell. Draw a shorter
 	# prefix in the distance, keeping the same seed as we approach.
@@ -533,20 +599,33 @@ func _update_meadow(delta: float, tidy: bool) -> void:
 			var offset: Vector3 = chunk.position - camera.global_position
 			var mm: MultiMesh = chunk.multimesh
 			var distance := Vector2(offset.x, offset.z).length()
-			# Keep a six metre overlap so the mesh stays stable near the boundary.
-			if distance > 62.0 and mm.mesh == tuft:
-				mm.mesh = far_tuft
-			elif distance < 56.0 and mm.mesh == far_tuft:
-				mm.mesh = tuft
-			var visible_count := _grass_count(mm.instance_count, distance)
-			if mm.visible_instance_count != visible_count:
-				mm.visible_instance_count = visible_count
+			_grass_detail(mm, distance)
 	if tidy:
 		for cell in grass_cells.keys():
 			if absi(cell.x - here.x) > reach + 2 or absi(cell.y - here.y) > reach + 2:
 				if grass_cells[cell] != null:
 					grass_cells[cell].queue_free()
 				grass_cells.erase(cell)
+
+
+## Keep the same roots, height and colour as detail falls away. Overlap
+## the ranges so small camera movements do not keep swapping the meshes.
+func _grass_detail(mm: MultiMesh, distance: float) -> void:
+	var next: Mesh = mm.mesh
+	if distance > 62.0 or (next == far_tuft and distance >= 56.0):
+		next = far_tuft
+	elif distance > 39.0 or (next != tuft and distance >= 33.0):
+		next = mid_tuft
+	else:
+		next = tuft
+	if mm.mesh != next:
+		mm.mesh = next
+	var visible_count := _grass_count(mm.instance_count, distance)
+	if Settings.reduce_gpu_load:
+		# Keep the nearest blades. Trim only the distant random prefix.
+		visible_count = ceili(visible_count * lerpf(1.0, 0.45, smoothstep(24.0, 64.0, distance)))
+	if mm.visible_instance_count != visible_count:
+		mm.visible_instance_count = visible_count
 
 
 static func _grass_count(total: int, distance: float) -> int:
@@ -566,6 +645,8 @@ func _build_grass_cell(cell: Vector2i) -> MultiMeshInstance3D:
 	rng.seed = (cell.x * 73856093) ^ (cell.y * 19349663) ^ 99
 	var xforms: Array[Transform3D] = []
 	var colors := PackedColorArray()
+	var check_paving: bool = bare.is_valid() and (not paving_near.is_valid() or paving_near.call(origin))
+	var share: float = Realms.GRASS_SHARE[Realms.look(realm)]
 	for i in GRASS_PER_CELL:
 		var x: float = origin.x + rng.randf_range(-0.5, 0.5) * GRASS_CELL
 		var z: float = origin.z + rng.randf_range(-0.5, 0.5) * GRASS_CELL
@@ -573,21 +654,22 @@ func _build_grass_cell(cell: Vector2i) -> MultiMeshInstance3D:
 		if h < 1.2 or h > 11.0:
 			continue
 		# Thin out towards the beach, the rocky hilltops, and the frozen north.
-		var region: int = region_at(x, z)
+		var shade_region := region_value(x, z)
+		var region := int(shade_region)
 		var density: float = smoothstep(1.2, 2.2, h) * (1.0 - smoothstep(8.5, 11.0, h))
 		if region == REGIONS:
 			density *= 0.35
-		density *= Realms.GRASS_SHARE[Realms.look(realm)]
+		density *= share
 		if rng.randf() > density:
 			continue
 		var s: float = rng.randf_range(0.7, 1.5)
 		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s))
 		var tint: Color = GRASS_FRESH[region].lerp(GRASS_DRY[region], rng.randf() * rng.randf())
-		if bare.is_valid() and bare.call(x, z):
+		if check_paving and bare.call(x, z):
 			continue
 		xforms.append(Transform3D(basis, Vector3(x - origin.x, h, z - origin.z)))
 		# The alpha carries the region, for the colour the tips glow.
-		tint.a = region_value(x, z) / 10.0
+		tint.a = shade_region / 10.0
 		colors.append(tint)
 	if xforms.is_empty():
 		return null
@@ -600,6 +682,10 @@ func _build_grass_cell(cell: Vector2i) -> MultiMeshInstance3D:
 	for i in xforms.size():
 		mm.set_instance_transform(i, xforms[i])
 		mm.set_instance_color(i, colors[i])
+	var camera := get_viewport().get_camera_3d()
+	if camera != null:
+		var relative := origin - camera.global_position
+		_grass_detail(mm, Vector2(relative.x, relative.z).length())
 	var chunk := MultiMeshInstance3D.new()
 	chunk.multimesh = mm
 	chunk.material_override = grass_mat
@@ -608,7 +694,7 @@ func _build_grass_cell(cell: Vector2i) -> MultiMeshInstance3D:
 	chunk.visibility_range_end = GRASS_VIEW_DISTANCE
 	chunk.visibility_range_end_margin = 8.0
 	add_child(chunk)
-	_build_glow_plants(cell, origin, chunk)
+	_build_glow_plants(cell, origin, chunk, check_paving)
 	if realm == 0:
 		_bloom(chunk, xforms, colors)
 	return chunk
@@ -685,7 +771,7 @@ func _blossom_mesh() -> ArrayMesh:
 ## drifts and rings, with a rare great one among them. They hang on the
 ## chunk, so they come and go with it. They have their own random numbers
 ## and are only looked at: nothing is gathered from them.
-func _build_glow_plants(cell: Vector2i, origin: Vector3, chunk: Node3D) -> void:
+func _build_glow_plants(cell: Vector2i, origin: Vector3, chunk: Node3D, check_paving: bool) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = (cell.x * 83492791) ^ (cell.y * 2971215073) ^ 4177
 	var region: int = region_at(origin.x, origin.z)
@@ -708,7 +794,7 @@ func _build_glow_plants(cell: Vector2i, origin: Vector3, chunk: Node3D) -> void:
 		thick *= 0.55 + 0.9 * smoothstep(-0.1, 0.35, detail.get_noise_2d(x * 0.7 + 90.0, z * 0.7))
 		if roll > thick:
 			continue
-		if bare.is_valid() and bare.call(x, z):
+		if check_paving and bare.call(x, z):
 			continue
 		xforms.append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3(s, s, s)), Vector3(x - origin.x, h, z - origin.z)))
 		# Mostly the region's colour; some lean towards a neighbour of it.
@@ -739,7 +825,7 @@ func _build_glow_plants(cell: Vector2i, origin: Vector3, chunk: Node3D) -> void:
 ## One tuft: a handful of narrow blades that curve outwards as they rise,
 ## each a little different in shade, as real grass is, with a few dead ones
 ## among them.
-func _tuft_mesh(distant: bool = false) -> ArrayMesh:
+func _tuft_mesh(distant: bool = false, medium: bool = false) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
@@ -769,7 +855,7 @@ func _tuft_mesh(distant: bool = false) -> ArrayMesh:
 		var p3: Vector3 = mid + crown
 		# Which shade this blade is: most are green, some dry, a few dead.
 		var shade: float = rng.randf()
-		if distant:
+		if distant or (medium and not broad):
 			# The same roots, tips and colours, without the middle bend.
 			_blade_vertex(st, base - side * 1.32, 1.0, shade)
 			_blade_vertex(st, base + side * 1.32, 1.0, shade)

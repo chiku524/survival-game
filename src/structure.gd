@@ -13,9 +13,9 @@ const WALL_HEIGHT := 2.8
 const SKIRT := 1.5
 ## The pieces that shut a place in. They are on a layer of their own as well,
 ## so that the server can ask whether a player stepped through one.
-const ENCLOSING := ["floor", "wall", "doorway", "roof", "townhall", "outpost", "window", "stonewall", "stonedoorway", "door", "irondoor", "stairs", "rampart", "gate"]
+const ENCLOSING := ["flagstone", "plaster", "ridge", "floor", "wall", "doorway", "roof", "townhall", "outpost", "window", "stonewall", "stonedoorway", "door", "irondoor", "stairs", "rampart", "gate"]
 ## Everything that stands on the edge of a square, and so shares its place.
-const WALLS := ["wall", "doorway", "window", "stonewall", "stonedoorway"]
+const WALLS := ["plaster", "wall", "doorway", "window", "stonewall", "stonedoorway"]
 const DOORWAYS := ["doorway", "stonedoorway"]
 ## What hangs in a doorway.
 const DOORS := ["door", "irondoor"]
@@ -24,7 +24,7 @@ const STOREY := 3.0
 ## How many floors up a house may go above its first.
 const MAX_STOREY := 1
 ## Pieces that weather slowly.
-const LASTING := ["stonewall", "stonedoorway", "irondoor"]
+const LASTING := ["flagstone", "ridge", "stonewall", "stonedoorway", "irondoor"]
 ## What a wooden piece becomes when it is rebuilt where it stands.
 const REBUILT := {"wall": "stonewall", "doorway": "stonedoorway", "door": "irondoor"}
 ## How far the foot of a flight of stairs runs on below its floor.
@@ -32,22 +32,37 @@ const FOOT := 1.6
 
 ## The works a civilization raises together, and the sites they begin as.
 ## A site is staked out by an officer and filled by members until it is done.
-const WORKS := ["rampart", "gate", "forge"]
-const SITES := ["rampartsite", "gatesite", "forgesite"]
+const WORKS := ["guildhall", "rampart", "gate", "forge"]
+const SITES := ["rampartsite", "gatesite", "forgesite", "guildsite"]
 ## Works that stand in a line, so that a new one goes on the end of the last.
 const LINED := ["rampart", "gate", "rampartsite", "gatesite"]
 ## What a civilization keeps up itself, and so does not weather.
-const KEPT := ["townhall", "outpost", "rampart", "gate", "forge", "rampartsite", "gatesite", "forgesite"]
+const KEPT := ["guildhall", "townhall", "outpost", "rampart", "gate", "forge", "rampartsite", "gatesite", "forgesite", "guildsite"]
 ## How long, how high, and how thick each work is.
-const WORK_SIZE := {"rampart": Vector3(6.0, 4.2, 1.0), "gate": Vector3(6.0, 5.0, 1.2), "forge": Vector3(5.0, 3.6, 4.0)}
+const WORK_SIZE := {"guildhall": Vector3(5.4, 4.0, 4.4), "rampart": Vector3(6.0, 4.2, 1.0), "gate": Vector3(6.0, 5.0, 1.2), "forge": Vector3(5.0, 3.6, 4.0)}
 ## How far a rampart reaches below its foot, to cover sloping ground.
 const WORK_SKIRT := 2.0
 
 ## Siege engines stand on wheels, and are moved after they are built.
 const ENGINES := ["ram", "catapult"]
 
-const ORDER := ["floor", "wall", "window", "doorway", "door", "stairs", "roof", "stonewall", "stonedoorway", "irondoor", "campfire", "bed", "workbench", "furnace", "rack", "plot", "chest", "table", "sign", "townhall", "outpost", "rampartsite", "gatesite", "forgesite", "ram", "catapult", "skiff"]
+const ORDER := ["floor", "wall", "window", "doorway", "door", "stairs", "roof", "stonewall", "stonedoorway", "irondoor", "campfire", "bed", "workbench", "furnace", "rack", "plot", "chest", "table", "sign", "townhall", "outpost", "rampartsite", "gatesite", "forgesite", "guildsite", "ram", "catapult", "skiff", "flagstone", "plaster", "ridge", "benchseat", "lantern", "kitchen", "workshop", "smithy", "cistern", "glasshouse", "warren", "lodge", "stall"]
 const PIECES := {
+	"guildsite": {"name":"Guild Hall Site","work":"guildhall","cost":{"Wood":6},"grid":false,"info":"Officers stake one on claimed land. Members contribute with E."},
+	"guildhall": {"name":"Guild Hall","health":2600,"grid":false,"cost":{"Wood":80,"Stone":50,"Copper Bar":6},"info":"Shared civilization storage"},
+	"flagstone": {"health": 620, "name": "Flagstone Foundation", "cost": {"Stone": 6}, "grid": true, "info": "Interlocks with timber floors on the same grid"},
+	"plaster": {"health": 400, "name": "Reed Court Wall", "cost": {"Wood": 3, "Fiber": 3}, "grid": true, "info": "White plaster and red timber framing"},
+	"ridge": {"health": 490, "name": "Moon Tile Roof", "cost": {"Stone": 4, "Wood": 2}, "grid": true, "info": "Indigo tiles and gilt ridge caps. R rotates"},
+	"benchseat": {"name": "Cushioned Settle", "cost": {"Wood": 4, "Fiber": 3}, "grid": false, "info": "A padded seat for shared meals. Counts as a table"},
+	"lantern": {"name": "Moon Lantern", "cost": {"Wood": 1, "Copper Bar": 1}, "grid": false, "info": "A standing lamp for halls and gardens"},
+	"kitchen": {"name": "Hearth Kitchen", "cost": {"Stone": 8, "Wood": 6}, "grid": false, "info": "Meal station. E to batch cook meat and squash"},
+	"workshop": {"name": "Joinery Workshop", "cost": {"Wood": 12, "Stone": 4}, "grid": false, "info": "Workbench and drying rack in one"},
+	"smithy": {"name": "Village Smithy", "cost": {"Stone": 15, "Copper Bar": 2}, "grid": false, "info": "Furnace and workbench in one"},
+	"cistern": {"name": "Irrigation Cistern", "cost": {"Stone": 8, "Wood": 3}, "grid": false, "info": "E to water all plots within 7 m with one filled waterskin"},
+	"glasshouse": {"name": "Glasshouse", "cost": {"Wood": 10, "Stone": 4, "Copper Bar": 1}, "grid": false, "info": "Plots beneath the roof grow 50% faster"},
+	"warren": {"name": "Hare Warren", "cost": {"Wood": 8, "Fiber": 5}, "grid": false, "info": "E to settle a breeding pair and raise litters"},
+	"lodge": {"name": "Hearth Lodge", "cost": {"Wood": 16, "Stone": 8, "Fiber": 5}, "grid": false, "info": "E to invite a villager or open the settlement watch"},
+	"stall": {"name": "Market Awning", "cost": {"Wood": 10, "Fiber": 6}, "grid": false, "info": "E to set prices, stock goods or buy from the owner"},
 	"floor": {"health": 300, "name": "Floor", "cost": {"Wood": 4}, "grid": true, "info": "A level wooden floor on posts"},
 	"wall": {"health": 400, "name": "Wall", "cost": {"Wood": 4}, "grid": true, "info": "Snaps to the nearest edge of a floor square"},
 	"doorway": {"health": 350, "name": "Doorway", "cost": {"Wood": 3}, "grid": true, "info": "A wall with an opening to walk through"},
@@ -80,6 +95,10 @@ const PIECES := {
 	"forge": {"health": 2500, "name": "Great Forge", "cost": {"Stone": 150, "Hardwood": 20, "Copper Bar": 20, "Iron Bar": 20}, "grid": false, "info": "A furnace and a workbench in one"},
 }
 
+const HOMES := ["kitchen","workshop","smithy","cistern","glasshouse","warren","lodge","stall"]
+var home := {}
+var residents: Node3D
+var ward: Label3D
 var id := -1
 var kind := ""
 var owner_id := 0
@@ -109,6 +128,7 @@ var light: OmniLight3D
 ## A campfire: whether it is burning. A storm puts out one in the open.
 var lit := true
 var smoke: CPUParticles3D
+var sparks: CPUParticles3D
 var crackle: AudioStreamPlayer3D
 var flicker := 0.0
 ## A garden plot: whether something is planted, how far it has grown (0 to
@@ -172,13 +192,21 @@ func setup(k: String, ghost_material: Material = null) -> void:
 	# While a site is being placed it is shown as the work it will become,
 	# so that a wall can be lined up before anything is staked.
 	var built_as: String = PIECES[kind]["work"] if ghost != null and kind in SITES else kind
+	if kind == "flagstone":
+		wood = _m(Mat.masonry(Color("8c909f")))
+	if kind == "plaster":
+		wood = _m(Mat.make(Color("f4e1bc")))
+		beam = _m(Mat.timber(Color("923e32")))
+		for x in [-1.4,0.0,1.4]:
+			_box(Vector3(0.14,wall_h,0.27),Vector3(x,wall_y,0),beam,false)
+		_box(Vector3(GRID,0.14,0.28),Vector3(0,0.73,0),beam,false)
 	match built_as:
-		"floor":
+		"flagstone", "floor":
 			_box(Vector3(GRID, 0.25, GRID), Vector3(0.0, -0.125, 0.0), wood)
 			for x in [-1.0, 1.0]:
 				for z in [-1.0, 1.0]:
 					_box(Vector3(0.24, 3.0, 0.24), Vector3(x * 1.36, -1.6, z * 1.36), beam, false)
-		"wall":
+		"plaster", "wall":
 			_box(Vector3(GRID, wall_h, 0.2), Vector3(0.0, wall_y, 0.0), wood)
 			_box(Vector3(GRID + 0.1, 0.18, 0.3), Vector3(0.0, WALL_HEIGHT - 0.09, 0.0), beam, false)
 		"doorway":
@@ -245,12 +273,16 @@ func setup(k: String, ghost_material: Material = null) -> void:
 				ramp.rotation.x = slope
 				ramp.position = Vector3(0.0, STOREY * 0.5 - 0.1, 0.2) + Vector3(0.0, -sin(slope), cos(slope)) * FOOT * 0.5
 				add_child(ramp)
-		"roof":
+		"ridge", "roof":
 			# The ridge runs along Z; the overhang is on the two sloping sides.
 			var prism := PrismMesh.new()
 			prism.size = Vector3(GRID + 0.5, 1.3, GRID)
 			var at := Vector3(0.0, WALL_HEIGHT + 0.65, 0.0)
-			Mat.add_mesh(self, prism, _m(Mat.thatch()), at)
+			Mat.add_mesh(self, prism, _m(Mat.slates(Color("405689"))) if kind == "ridge" else _m(Mat.thatch()), at)
+			if kind == "ridge":
+				_box(Vector3(0.17,0.14,GRID),at + Vector3.UP * 0.63,_m(Mat.make(Color("dc9d43"))),false)
+				for side in [-1,1]:
+					_box(Vector3(0.15,0.21,GRID),Vector3(side*1.69,WALL_HEIGHT,0),beam,false)
 			if ghost == null:
 				var shape := CollisionShape3D.new()
 				shape.shape = prism.create_convex_shape()
@@ -261,6 +293,8 @@ func setup(k: String, ghost_material: Material = null) -> void:
 				cover.size = prism.size
 				cover.position = at
 				add_child(cover)
+		"benchseat","lantern","kitchen","workshop","smithy","warren","glasshouse","cistern","lodge","stall":
+			_furnish(wood, beam)
 		"campfire":
 			_build_campfire()
 		"bed":
@@ -368,7 +402,7 @@ func setup(k: String, ghost_material: Material = null) -> void:
 				name_label.font_size = 56
 				name_label.outline_size = 14
 				add_child(name_label)
-		"rampartsite", "gatesite", "forgesite":
+		"rampartsite", "gatesite", "forgesite", "guildsite":
 			_build_site(beam)
 		"rampart":
 			var size: Vector3 = WORK_SIZE[built_as]
@@ -409,6 +443,24 @@ func setup(k: String, ghost_material: Material = null) -> void:
 				leaf_shape.shape = slab
 				leaf_shape.position = Vector3(0.0, 1.7, 0.0)
 				add_child(leaf_shape)
+		"guildhall":
+			var base := _m(Mat.masonry())
+			var roof := _m(Mat.slates(Color("315377")))
+			var trim := _m(Mat.make(Color("e0b756")))
+			_box(Vector3(5.4,0.22+SKIRT,4.4),Vector3(0,0.11-SKIRT/2,0),base)
+			_box(Vector3(4.96,2.75,0.21),Vector3(0,1.55,-2.0),wood)
+			for side in [-1,1]:
+				for z in [-1.96,1.85]:
+					_box(Vector3(0.32,3.1,0.32),Vector3(side*2.42,1.62,z),beam)
+					_box(Vector3(0.42,0.22,0.42),Vector3(side*2.42,2.81,z),trim,false)
+				_box(Vector3(0.2,1.12,3.8),Vector3(side*2.43,0.66,0),base)
+				_box(Vector3(3.17,0.22,4.95),Vector3(side*1.46,3.55,0),roof,false).rotation.z = -side*0.32
+				_box(Vector3(1.27,0.73,0.84),Vector3(side*1.47,0.58,-1.21),beam)
+				_box(Vector3(1.34,0.14,0.90),Vector3(side*1.47,0.94,-1.21),trim,false)
+			_box(Vector3(0.24,0.22,5.1),Vector3(0,4.05,0),trim,false)
+			_box(Vector3(2.55,0.93,0.88),Vector3(0,0.66,0.26),wood)
+			_box(Vector3(2.72,0.1,0.98),Vector3(0,1.15,0.26),beam,false)
+			_flag(Vector3(-2.44,3.16,1.9),2.2)
 		"forge":
 			var size: Vector3 = WORK_SIZE[built_as]
 			var rock: Material = _m(Mat.masonry(Color(0.44, 0.43, 0.42)))
@@ -775,7 +827,7 @@ func _make_marks() -> void:
 			size.y = minf(size.y, 0.4)
 		elif kind in WALLS:
 			at = Vector3(rng.randf_range(-1.1, 1.1), rng.randf_range(0.3, 2.4), 0.0)
-		elif kind == "floor":
+		elif kind in ["floor","flagstone"]:
 			size = Vector3(size.x, 0.03, size.y)
 			at = Vector3(rng.randf_range(-1.1, 1.1), 0.0, rng.randf_range(-1.1, 1.1))
 		else:
@@ -793,6 +845,8 @@ static func level_for(kind: String) -> int:
 ## The place a kind of piece takes on the grid: pieces of one group cannot
 ## share a spot.
 static func slot_group(kind: String) -> String:
+	if kind == "ridge":
+		return "r"
 	if kind in WALLS:
 		return "w"
 	if kind in DOORS:
@@ -801,8 +855,8 @@ static func slot_group(kind: String) -> String:
 
 
 func _ready() -> void:
-	# Only a burning campfire needs updating every frame.
-	set_process(flame != null)
+	# Unoccupied buildings need no per-frame update.
+	set_process(flame != null or residents != null)
 
 
 ## A star skiff: a long hull on four legs, a mast with a sail of light,
@@ -907,6 +961,10 @@ func whose() -> String:
 
 
 func prompt_text() -> String:
+	if ward != null:
+		return "[E] Repel the shade with 1 Wood"
+	if kind in HOMES:
+		return "[E] " + PIECES[kind].name + "\n" + PIECES[kind].info
 	match kind:
 		"campfire":
 			return "[E] Cook meat" if lit else "[E] Relight the fire (1 wood)"
@@ -926,12 +984,14 @@ func prompt_text() -> String:
 			return "Tanning rack: stand here and press Tab to tan hides"
 		"townhall":
 			return "[E] Civilization"
-		"rampartsite", "gatesite", "forgesite":
+		"rampartsite", "gatesite", "forgesite", "guildsite":
 			return "%s%s, %d%% raised: it needs %s\n[E] Add what you carry of that" % [PIECES[kind]["name"], whose(), floori(work_done() * 100.0), needs_text()]
 		"gate":
 			return "Gate%s\n%s" % [whose(), "[E] Shut the gate" if open else "[E] Open the gate"]
 		"rampart":
 			return "Rampart%s" % whose()
+		"guildhall":
+			return "[E] Shared guild stores" + whose()
 		"forge":
 			return "Great forge%s: stand here and press Tab to smelt ore and to craft metal tools" % whose()
 		"ram", "catapult":
@@ -960,11 +1020,31 @@ func set_lit(on: bool) -> void:
 	flame.visible = on
 	light.visible = on
 	smoke.emitting = on
+	sparks.emitting = on
 	crackle.stream_paused = not on
 	set_process(on)
 
 
 func _process(delta: float) -> void:
+	if residents != null:
+		var camera := get_viewport().get_camera_3d()
+		if camera == null or camera.global_position.distance_squared_to(global_position) > 18*18:
+			return
+		flicker += delta
+		if kind == "lodge":
+			var host = residents.get_child(0)
+			if host.compact_id != 0:
+				host.detail()
+			host.walk(0.0,delta)
+			var to := to_local(camera.global_position)
+			var turn := clampf(atan2(to.x,to.z),-0.65,0.65) if to.z > 0 else 0.0
+			host.rotation.y = lerp_angle(host.rotation.y, PI + turn, 1.0-exp(-delta*4))
+		elif kind == "warren":
+			for bunny in residents.get_children():
+				var phase := flicker * 2.4 + bunny.get_index() * 1.7
+				bunny.position.y = 0.33 + 0.055 * pow(maxf(0,sin(phase)),8)
+				bunny.rotation.y = 0.54 * sin(phase*0.36)
+		return
 	if kind in ENGINES:
 		position = position.lerp(goal, minf(12.0 * delta, 1.0))
 		rotation.y = lerp_angle(rotation.y, goal_yaw, minf(12.0 * delta, 1.0))
@@ -1030,6 +1110,21 @@ func _build_campfire() -> void:
 	smoke.scale_amount_max = 1.5
 	smoke.color_ramp = fade
 	add_child(smoke)
+	sparks = CPUParticles3D.new()
+	sparks.mesh = Mat.sphere()
+	sparks.material_override = Mat.glowing(Color("ff9539"), 2.6)
+	sparks.amount = 9
+	sparks.lifetime = 1.75
+	sparks.direction = Vector3.UP
+	sparks.spread = 23.0
+	sparks.initial_velocity_min = 0.55
+	sparks.initial_velocity_max = 1.2
+	sparks.gravity = Vector3(0.19,0.12,0)
+	sparks.scale_amount_min = 0.012
+	sparks.scale_amount_max = 0.031
+	sparks.visibility_range_end = 30.0
+	sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flame.add_child(sparks)
 
 	crackle = Sounds.loop_at(self, "fire", -5.0, 28.0)
 	crackle.position.y = 0.4
@@ -1047,3 +1142,139 @@ func _build_campfire() -> void:
 	shape.shape = cyl
 	shape.position.y = 0.2
 	add_child(shape)
+
+
+func _furnish(wood: Material, beam: Material) -> void:
+	var tile := _m(Mat.slates(Color("38567b")))
+	var stone := _m(Mat.masonry())
+	var silk := _m(Mat.make(Color("b64246")))
+	var gold := _m(Mat.make(Color("e7b956")))
+	var light_mat := _m(Mat.glowing(Color("ffbd62"),1.6))
+	match kind:
+		"benchseat":
+			_box(Vector3(1.75,0.38,0.65),Vector3(0,0.19,0),beam)
+			_box(Vector3(1.76,0.15,0.66),Vector3(0,0.45,0),silk)
+			_box(Vector3(1.75,0.7,0.12),Vector3(0,0.7,-0.31),wood)
+			for x in [-0.8,0.8]:
+				_box(Vector3(0.13,0.26,0.66), Vector3(x,0.6,0),gold,false)
+		"lantern":
+			_box(Vector3(0.36,0.22,0.36),Vector3(0,0.11,0),stone)
+			_box(Vector3(0.1,1.5,0.1),Vector3(0,0.85,0),beam)
+			_box(Vector3(0.35,0.51,0.35),Vector3(0,1.78,0),light_mat)
+			for y in [1.51,2.05]:
+				_box(Vector3(0.49,0.09,0.49),Vector3(0,y,0),tile,false)
+			if ghost == null:
+				var glow := OmniLight3D.new()
+				glow.position.y = 1.78
+				glow.omni_range = 4.0
+				glow.light_color = Color("ffc277")
+				glow.distance_fade_enabled = true
+				add_child(glow)
+		"glasshouse":
+			var glass := _m(Mat.make(Color("82cbd1")))
+			if ghost == null:
+				glass = glass.duplicate()
+				glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				glass.albedo_color.a = 0.27
+			for s in [-1,1]:
+				for z in [-2.3,0,2.3]:
+					_box(Vector3(0.14,2.5,0.14),Vector3(s*2.3,1.25,z),beam)
+					_box(Vector3(2.5,0.13,0.12),Vector3(1.15*s,2.92,z),beam,false).rotation.z = -s*0.36
+				_box(Vector3(2.49,0.07,4.72),Vector3(s*1.15,2.92,0),glass,false).rotation.z = -s*0.36
+				_box(Vector3(0.09,2.45,4.6),Vector3(s*2.3,1.23,0),glass,false)
+				_box(Vector3(0.18,0.34,4.72),Vector3(s*2.3,0.17,0),stone)
+			_box(Vector3(0.16,0.15,4.8),Vector3(0,3.35,0),gold,false)
+		"warren","cistern":
+			var pond := kind == "cistern"
+			_box(Vector3(1.8,0.32,1.55),Vector3(0,0.16,0),stone if pond else wood)
+			for s in [-1,1]:
+				_box(Vector3(0.12,0.64,1.66),Vector3(s*0.86,0.39,0),stone if pond else beam)
+				_box(Vector3(1.72,0.45,0.12),Vector3(0,0.31,s*0.77),stone if pond else beam)
+			if pond:
+				_box(Vector3(1.6,0.13,1.42),Vector3(0,0.41,0),_m(Mat.make(Color("419db0"))),false)
+				_box(Vector3(0.13,0.92,0.16),Vector3(0,0.77,-0.66),gold,false)
+				_box(Vector3(0.14,0.12,0.57),Vector3(0,1.2,-0.46),gold,false)
+			else:
+				for s in [-1,1]:
+					_box(Vector3(0.095,0.62,0.11),Vector3(s*0.85,0.79,-0.64),beam,false)
+				_box(Vector3(1.89,0.12,0.54),Vector3(0,1.09,-0.65),_m(Mat.thatch()),false)
+		_:
+			var masonry := kind in ["kitchen","smithy"]
+			var roof_height := 2.77 if kind == "lodge" else 2.34
+			_box(Vector3(2.1,0.84,0.97),Vector3(0,0.42,0),stone if masonry else wood)
+			_box(Vector3(2.22,0.13,1.08),Vector3(0,0.87,0),beam)
+			for s in [-1,1]:
+				_box(Vector3(0.13,roof_height,0.14),Vector3(s,roof_height/2,-0.4),beam)
+				_box(Vector3(0.15,0.29,0.16),Vector3(s,1.93,-0.38),light_mat,false)
+			for stripe in 7:
+				var cover := tile
+				if kind == "stall":
+					cover = silk if stripe%2 else gold
+				var x := (stripe-3)*0.36
+				if kind == "lodge":
+					cover = _m(Mat.thatch())
+				_box(Vector3(0.36,0.14,1.6),Vector3(x,roof_height,0),cover,false).rotation.x = 0.15
+				if kind == "stall":
+					_box(Vector3(0.35,0.22 if stripe%2 else 0.3,0.075),Vector3(x,2.13,0.75),cover,false)
+			if kind == "lodge":
+				_box(Vector3(2.58,0.14,0.14),Vector3(0,2.61,0.78),beam,false)
+				var crest := _m(Mat.make(Color("297b75")))
+				for s in [-1,1]:
+					_box(Vector3(0.33,0.72,0.055),Vector3(s*1.0,2.23,0.76),crest,false)
+					_box(Vector3(0.16,0.16,0.05),Vector3(s*1.0,2.18,0.8),gold,false).rotation.z = PI/4
+					_box(Vector3(0.28,0.3,0.28),Vector3(s*0.79,1.08,0.21),wood,false)
+					for a in [-1,1]:
+						Mat.add_mesh(self,Mat.sphere(),crest,Vector3(s*0.79+a*0.063,1.31,0.21),Vector3(0.14,0.38,0.12),Vector3(0,0,-0.7*a))
+				_box(Vector3(0.51,0.042,0.29),Vector3(0,0.96,0.32),gold,false)
+			if kind == "workshop":
+				_box(Vector3(1.84,0.7,0.12),Vector3(0,1.68,-0.47),wood,false)
+				for i in 4:
+					_box(Vector3(0.063,0.46,0.09),Vector3(0.36*i-0.54,1.67,-0.34),gold,false)
+					_box(Vector3(0.23,0.13,0.12),Vector3(0.36*i-0.54,1.83,-0.34),tile,false)
+			if masonry:
+				_box(Vector3(0.48,1.88,0.55),Vector3(-0.62,1.83,-0.19),stone)
+				_box(Vector3(0.36,0.33,0.12),Vector3(-0.62,1.11,0.09),light_mat,false)
+			if kind == "smithy":
+				_box(Vector3(0.36,0.36,0.3),Vector3(0.36,1.09,0),tile,false)
+				_box(Vector3(0.74,0.14,0.33),Vector3(0.36,1.33,0),tile,false)
+			elif kind == "kitchen":
+				Mat.add_mesh(self,Mat.sphere(),tile,Vector3(0.4,1.03,0),Vector3(0.47,0.36,0.47))
+			elif kind == "workshop":
+				for i in 3:
+					_box(Vector3(1.3,0.09,0.24),Vector3(0.12,0.99+i*0.1,0),wood,false)
+			elif kind == "stall":
+				for side in [-1,1]:
+					_box(Vector3(0.76,0.18,0.58),Vector3(0.47*side,1.01,0),beam,false)
+					for i in 5:
+						var fruit := Vector3(0.47*side+0.21*(i%3-1),1.14+0.12*floorf(i/3.0),0.12 if i<3 else -0.06)
+						Mat.add_mesh(self,Mat.sphere(),silk if side<0 else gold,fruit,Vector3.ONE*0.217)
+
+
+# Only public appearance crosses the network, never the owner's key or inventory.
+func inhabitants(count: int, job: int) -> void:
+	if residents != null:
+		residents.queue_free()
+		residents = null
+	set_process(count > 0)
+	if count <= 0:
+		return
+	residents = Node3D.new()
+	add_child(residents)
+	if kind == "lodge":
+		var keeper = preload("res://src/remote_player.gd").new()
+		residents.add_child(keeper)
+		keeper.setup([2011,2003,2026][job], "", true, false, true)
+		keeper.position = Vector3(0,0,-0.27)
+		keeper.rotation.y = PI
+	elif kind == "warren":
+		for i in mini(count,6):
+			var rabbit := Node3D.new()
+			residents.add_child(rabbit)
+			rabbit.position = Vector3((i%3-1)*0.49,0.32,-0.05 if i<3 else 0.41)
+			rabbit.scale = Vector3.ONE * (1.0 if i<2 else 0.74)
+			var fur := Mat.make(Color("d9bc9d") if i%2 else Color("fff2e5"))
+			Mat.add_mesh(rabbit,Mat.sphere(),fur,Vector3(0,0.17,0),Vector3(0.32,0.34,0.43))
+			Mat.add_mesh(rabbit,Mat.sphere(),fur,Vector3(0,0.33,0.14),Vector3.ONE*0.28)
+			for s in [-1,1]:
+				Mat.add_mesh(rabbit,Mat.sphere(),fur,Vector3(s*0.063,0.51,0.11),Vector3(0.079,0.25,0.071))
+				Mat.add_mesh(rabbit,Mat.sphere(),Mat.make(Color("302036")),Vector3(s*0.074,0.35,0.25),Vector3.ONE*0.034)

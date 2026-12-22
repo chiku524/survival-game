@@ -13,6 +13,7 @@ var waiting := ""
 var sliders := {}
 var readouts := {}
 var full_box: CheckBox
+var gpu_box: CheckBox
 var guide_box: CheckBox
 var note: Label
 ## What is behind the window; the start menu makes it solid.
@@ -42,6 +43,12 @@ func _ready() -> void:
 	full_box.focus_mode = Control.FOCUS_NONE
 	full_box.toggled.connect(func(on: bool): Settings.fullscreen = on; _changed())
 	left.add_child(full_box)
+	gpu_box = CheckBox.new()
+	gpu_box.text = "Reduce GPU load (60 FPS cap)"
+	gpu_box.tooltip_text = "Render the 3D world at up to 80% resolution with simpler lighting and shadows. Menus stay sharp."
+	gpu_box.focus_mode = Control.FOCUS_NONE
+	gpu_box.toggled.connect(func(on: bool): Settings.reduce_gpu_load = on)
+	left.add_child(gpu_box)
 	guide_box = CheckBox.new()
 	guide_box.text = "Show the first steps guide"
 	guide_box.focus_mode = Control.FOCUS_NONE
@@ -94,6 +101,7 @@ func refresh() -> void:
 		sliders[id].set_value_no_signal(Settings.value(id))
 		_read(id)
 	full_box.set_pressed_no_signal(Settings.fullscreen)
+	gpu_box.set_pressed_no_signal(Settings.reduce_gpu_load)
 	guide_box.set_pressed_no_signal(Settings.tutorial)
 	for action in key_buttons:
 		var b: Button = key_buttons[action]

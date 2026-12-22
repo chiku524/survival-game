@@ -7,13 +7,14 @@ enum { BAND, LOW, HIGH }
 
 ## Finished sounds by name.
 static var cache := {}
+static var silent := false
 
 
 # --- Playing ----------------------------------------------------------------
 
 ## A sound heard at the same volume wherever it happens (the player's own).
 static func play(host: Node, sound: String, volume_db: float = 0.0, pitch: float = 1.0, vary: float = 0.06) -> void:
-	if not host.is_inside_tree():
+	if silent or not host.is_inside_tree():
 		return
 	build()
 	var p := AudioStreamPlayer.new()
@@ -27,7 +28,7 @@ static func play(host: Node, sound: String, volume_db: float = 0.0, pitch: float
 
 ## A sound at a place in the world, fading out by `reach` metres.
 static func play_at(host: Node, pos: Vector3, sound: String, volume_db: float = 0.0, pitch: float = 1.0, reach: float = 45.0, vary: float = 0.08) -> void:
-	if not host.is_inside_tree():
+	if silent or not host.is_inside_tree():
 		return
 	var ear: Camera3D = host.get_viewport().get_camera_3d()
 	if ear != null and ear.global_position.distance_to(pos) > reach:
@@ -58,8 +59,12 @@ static func loop(host: Node, sound: String, volume_db: float) -> AudioStreamPlay
 
 ## A repeating sound that comes from `host`, such as a fire.
 static func loop_at(host: Node3D, sound: String, volume_db: float, reach: float) -> AudioStreamPlayer3D:
-	build()
 	var p := AudioStreamPlayer3D.new()
+	if silent:
+		# Campfire state still positions and pauses this node.
+		host.add_child(p)
+		return p
+	build()
 	p.stream = cache[sound]
 	p.volume_db = volume_db
 	p.max_distance = reach

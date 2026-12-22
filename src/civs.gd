@@ -334,6 +334,9 @@ func work_problem(peer: int, c: Dictionary, kind: String, at: Vector3) -> String
 		"gate":
 			if count_of(id, ["gate", "gatesite"]) >= Balance.GATES_PER_LEVEL * level:
 				return "Your civilization needs a higher level for more than %d gates" % (Balance.GATES_PER_LEVEL * level)
+		"guildhall":
+			if count_of(id, ["guildhall", "guildsite"]) >= 1:
+				return "Your civilization already has a guild hall or site"
 		"forge":
 			if level < Balance.FORGE_LEVEL:
 				return "A great forge needs a civilization of level %d" % Balance.FORGE_LEVEL
@@ -378,6 +381,10 @@ func disband(id: int, reason: String, hall_at: Vector3, has_hall: bool) -> void:
 			if node.kind == "townhall":
 				hall_at = node.position
 				has_hall = true
+			if node.kind == "guildhall" and not node.items.is_empty():
+				world._drop_bag(node.position + Vector3(0,0.4,2.6),node.items,"Stores of " + civ.name,world.BAG_SECONDS,node.wear)
+				node.items = {}
+				node.wear = {}
 			node.civ = 0
 	# Whatever was in the treasury is left where the hall stood.
 	if civ["coins"] > 0 and has_hall:

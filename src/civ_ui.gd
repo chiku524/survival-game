@@ -444,13 +444,23 @@ class MapView extends Control:
 	# A destination is only a local point, independent of saved markers.
 	var destination := Vector2.ZERO
 	var destination_name := ""
+	var tracking_day := -1
 
 	func guide_to(point: Vector2) -> void:
 		var world = ui.player.world
 		destination = (part_at(point) - Vector2(0.5, 0.5)) * ui.player.terrain.SIZE
 		destination_name = "Waypoint"
+		tracking_day = -1
+		var island = world.events
+		var event_distance := spot(island.point.x, island.point.z).distance_to(point) if island.active() else INF
 		# Only snap to things already shown on the map, even under fog.
 		var candidates: Array = world.marks.duplicate()
+		for path in world.atlas.routes:
+			var objective: Vector3 = path.points[world.atlas.target(path)]
+			candidates.append([world.atlas.map_name(path), objective.x, objective.z])
+		for beast in world.myths.beasts:
+			if beast.realm == 0:
+				candidates.append([beast.creature_name(), beast.lair.x, beast.lair.z])
 		if world.wake_bed:
 			candidates.append(["Your bed", world.wake.x, world.wake.z])
 		var own_bag: String = "%s's bag" % world.player_names.get(ui.player.multiplayer.get_unique_id(), "")
@@ -469,6 +479,10 @@ class MapView extends Control:
 				best = distance
 				destination = Vector2(entry[1], entry[2])
 				destination_name = entry[0]
+		if event_distance < 12 and (event_distance < best or destination_name == "Waypoint"):
+			tracking_day = island.stamp
+			destination = Vector2(island.point.x, island.point.z)
+			destination_name = island.NAMES[island.kind]
 		ui.mark_box.release_focus()
 
 	func bearing(from: Vector2, yaw: float) -> Vector2:
@@ -606,6 +620,12 @@ class MapView extends Control:
 			_paint_fog()
 		draw_texture_rect(fog, whole, false)
 
+		var goal: Dictionary = ui.player.world.commons.marker
+		if not goal.is_empty():
+			var rally := spot(goal.point.x,goal.point.z)
+			draw_circle(rally,9.0,Color("123048"))
+			draw_arc(rally,7.0,0,TAU,24,Color("52ffed"),2.0)
+			_label(rally + Vector2(10,-9),goal.name + " • " + goal.progress,Color("52ffed"))
 		if destination_name != "":
 			var target := spot(destination.x, destination.y)
 			var origin: Vector3 = ui.player.global_position
@@ -674,6 +694,33 @@ class MapView extends Control:
 			draw_line(at, at + Vector2(0.0, -13.0), MARK, 2.0)
 			draw_colored_polygon(PackedVector2Array([at + Vector2(0.0, -13.5), at + Vector2(9.0, -10.0), at + Vector2(0.0, -6.5)]), MARK)
 			_label(at + Vector2(8.0, 5.0), mark[0], MARK)
+
+		for path in world.atlas.routes:
+			var objective: Vector3 = path.points[world.atlas.target(path)]
+			var pin := spot(objective.x, objective.z)
+			var done: bool = world.atlas.progress.get(path.tier, 0) >= 5
+			var ink := Ui.GOOD if done else Color("ffdd89")
+			draw_rect(Rect2(pin - Vector2(5,5), Vector2(10,10)), Color.BLACK)
+			draw_rect(Rect2(pin - Vector2(4,4), Vector2(8,8)), ink)
+			if zoom >= 2 or pin.distance_to(get_local_mouse_position()) < 16:
+				_label(pin + Vector2(7,16), world.atlas.map_name(path), ink)
+		for beast in world.myths.beasts:
+			if beast.realm != 0:
+				continue
+			var den := spot(beast.lair.x, beast.lair.z)
+			var tint := Color(beast.COLORS[beast.legend])
+			draw_circle(den, 5, Color.BLACK)
+			draw_circle(den, 3.5, tint)
+			_label(den + Vector2(6, -5), beast.creature_name(), tint)
+		var island = world.events
+		if island.active():
+			var beacon := spot(island.point.x, island.point.z)
+			draw_circle(beacon, 9, Color.BLACK)
+			draw_arc(beacon, 8, 0, TAU, 28, Ui.ACCENT, 2.5, true)
+			draw_circle(beacon, 3, Ui.ACCENT)
+			_label(Vector2(12, size.y - 36), island.NAMES[island.kind] + "   ·   " + island.hint(), Ui.ACCENT, 15)
+			if island.blood:
+				_label(Vector2(12, size.y - 58), "Blood Moon   ·   Hunt aggressive creatures for Star Filament", Color("ff8581"), 15)
 
 		# Give a regional clue without revealing an undiscovered hollow.
 		var site = world.moonfall_site()

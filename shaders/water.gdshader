@@ -1,4 +1,6 @@
 shader_type spatial;
+global uniform vec4 field_walker;
+global uniform vec4 field_friend;
 // Water: ripples that bend the view of the bed below, colour that deepens
 // with depth, a mirror-like sheen at shallow angles, and foam at the shore.
 
@@ -27,6 +29,15 @@ float water_behind(vec2 uv, float surface_z, mat4 inv_projection) {
 	float depth = texture(depth_tex, uv).r;
 	vec4 behind = inv_projection * vec4(uv * 2.0 - 1.0, depth, 1.0);
 	return surface_z - behind.z / behind.w;
+}
+
+float wake(vec3 at, vec4 walker, float clock, float noise_value) {
+	vec3 d = at - walker.xyz;
+	float radius = length(d.xz);
+	float ring = fract(radius * 1.47 - clock * 1.15 + noise_value * 0.22);
+	return (1.0 - smoothstep(0.025,0.14,abs(ring - 0.5)))
+		* (1.0 - smoothstep(0.35,2.5,radius)) * walker.w
+		* smoothstep(-0.18,0.08,d.y) * (1.0 - smoothstep(1.6,2.0,d.y));
 }
 
 void fragment() {
@@ -81,6 +92,10 @@ void fragment() {
 	// Drawn as clean white bands, as foam is painted in an anime.
 	float foam = (1.0 - smoothstep(0.14 + lap * 0.16, 0.18 + lap * 0.16, thickness)) * smoothstep(0.42, 0.48, churn + lap * 0.25) * smoothstep(0.38, 0.44, lace) * 0.9;
 
+	if (dist < 32.0) {
+		float rings = max(wake(wpos, field_walker, TIME, lace), wake(wpos, field_friend, TIME, lace));
+		foam = max(foam, rings * smoothstep(0.22, 0.54, churn) * (1.0 - fire));
+	}
 	// The water's own colour is lit like anything else; the bed seen through
 	// it was lit already, so it is passed on as it is.
 	float cover = clamp(t + foam, 0.0, 1.0) * smoothstep(0.0, 0.05, thickness);

@@ -22,6 +22,12 @@ varying vec3 lpos;
 
 void vertex() {
 	lpos = VERTEX;
+	// Keep the crown, brows and beard pinned. Lower locks lag behind.
+	float lock_weight = (1.0 - smoothstep(1.57, 1.83, lpos.y))
+		* smoothstep(1.18, 1.42, lpos.y) * (1.0 - step(0.12, COLOR.a))
+		* smoothstep(-0.04, 0.09, lpos.z + abs(lpos.x) * 0.48);
+	float sway = TIME * 2.3 + lpos.y * 6.0 + MODEL_MATRIX[3].x * 0.27;
+	VERTEX.xz += vec2(sin(sway), 0.55 * cos(1.6 * sway)) * lock_weight * 0.022;
 }
 
 // Close to 1 where the painted alpha is `code`, falling to 0 a third away.

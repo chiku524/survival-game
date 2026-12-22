@@ -17,6 +17,8 @@ var port := 0
 var count := 0
 ## Start everyone in the first town, the hardest case for the server.
 var together := false
+## Exercise normal server-assigned spawns without --crowd-start.
+var assigned := false
 ## Leave after this long, or stay for good at 0.
 var seconds := 0.0
 ## What every stand-in answers a world that keeps accounts with.
@@ -33,6 +35,7 @@ var heard_before := 0
 func _ready() -> void:
 	# Heights only; the island itself is never built.
 	land = TerrainScript.new()
+	add_child(land)
 	print("CROWD: %d stand-ins joining %s" % [count, address])
 
 
@@ -75,6 +78,7 @@ func _make() -> void:
 	bot.number = bots.size() + 1
 	bot.land = land
 	bot.together = together
+	bot.assigned = assigned
 	bot.password = password
 	main.add_child(bot)
 	api.connected_to_server.connect(bot.begin)
@@ -86,10 +90,12 @@ func _make() -> void:
 func _report() -> void:
 	var joined := 0
 	var heard := 0
+	var minimum := 0
 	for bot in bots:
 		if bot.joined:
+			minimum = bot.needs_received if joined == 0 else mini(minimum, bot.needs_received)
 			joined += 1
 		heard += bot.heard
 	var each: float = float(heard - heard_before) / REPORT_SECONDS / maxf(joined, 1.0)
 	heard_before = heard
-	print("CROWD: joined=%d of %d  each hears of %.0f others a second  at %d frames a second" % [joined, count, each, Engine.get_frames_per_second()])
+	print("CROWD: joined=%d of %d  each hears of %.0f others a second  at %d frames a second  needs_min=%d" % [joined, count, each, Engine.get_frames_per_second(), minimum])

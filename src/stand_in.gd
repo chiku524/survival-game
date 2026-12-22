@@ -15,6 +15,7 @@ var number := 0
 var land
 ## True to start in the first town, as newcomers do; otherwise anywhere.
 var together := false
+var assigned := false
 var joined := false
 var here := Vector3.ZERO
 var facing := 0.0
@@ -27,6 +28,7 @@ var act_wait := 4.0
 var dice := RandomNumberGenerator.new()
 ## Messages about other players and animals that reached this stand-in.
 var heard := 0
+var needs_received := 0
 ## The name to join under, or "" for "Stand-in" and its number.
 var called := ""
 ## Set once the server has let this stand-in in, and what it was carrying.
@@ -58,7 +60,7 @@ func begin() -> void:
 	dice.seed = number * 7919 + 1
 	var town: Vector2 = land.start_point() + TOWNS[0][1]
 	here = _on_land(town.x + dice.randf_range(-6.0, 6.0), town.y + 9.0 + dice.randf_range(-6.0, 6.0))
-	if not together:
+	if not together and not assigned:
 		# As a real crowd would begin: around the towns of the first region,
 		# some in the streets and some a few minutes' walk out.
 		var first: Array = TOWNS.filter(func(entry): return entry[2] == 1)
@@ -72,7 +74,6 @@ func begin() -> void:
 	goal = here
 	local_name = called if called != "" else "Stand-in %d" % number
 	_join_server("stand-in-%04d" % number)
-	joined = true
 
 
 func _process(delta: float) -> void:
@@ -129,13 +130,14 @@ func _new_goal() -> void:
 # real one would run and look for an island that was never built.
 
 func cl_world_state(state: Dictionary) -> void:
-	if state.has("event"):
+	if state.has("queue_status") or state.has("commons") or state.has("homestead") or state.has("home_menu") or state.has("atlas") or state.has("journey") or state.has("myth_zone") or state.has("island") or state.has("event") or state.has("outfit") or state.has("impact"):
 		return
 	var you: Dictionary = state["you"]
 	inside = true
+	joined = true
 	carried = you["inventory"]
-	if you["has_pos"]:
-		here = you["pos"]
+	if you["has_pos"] or assigned:
+		here = you["pos"] if you["has_pos"] else you["spawn"]
 		goal = here
 
 
@@ -154,11 +156,16 @@ func cl_respawn(to: Vector3, _reason: String) -> void:
 	goal = here
 
 
-func cl_players(ids: PackedInt32Array, _data: PackedFloat32Array) -> void:
+func cl_players(ids: PackedInt32Array, data: PackedFloat32Array) -> void:
+	# Catch unused slots in a partial packet and mismatched position arrays.
+	assert(ids.size() > 0 and ids.size() <= PLAYERS_PER_MESSAGE)
+	assert(data.size() == ids.size() * 4 and not ids.has(0))
 	heard += ids.size()
 
 
 func cl_creatures(data: PackedFloat32Array) -> void:
+	assert(data.size() > 0 and data.size() % CREATURE_FLOATS == 0)
+	assert(data.size() <= CREATURES_PER_MESSAGE * CREATURE_FLOATS)
 	heard += data.size() / CREATURE_FLOATS
 
 
@@ -348,6 +355,7 @@ func cl_trade_end(_text: String) -> void:
 
 
 func cl_needs(_health: float, _hunger: float, _thirst: float, _warmth: float, _sheltered: bool, stamina: float) -> void:
+	needs_received += 1
 	wind = stamina
 
 

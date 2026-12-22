@@ -345,7 +345,7 @@ func houses(key: String, c: Dictionary) -> Array:
 					group.append(other)
 			i += 1
 		group.sort()
-		if group.size() >= DEED_LEAST and group.any(func(id): return world.structures[id].kind == "floor"):
+		if group.size() >= DEED_LEAST and group.any(func(id): return world.structures[id].kind in ["floor","flagstone"]):
 			found.append(group)
 	return found
 

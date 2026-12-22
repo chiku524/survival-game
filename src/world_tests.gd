@@ -320,7 +320,7 @@ func _test_taming() -> void:
 	await get_tree().create_timer(0.4).timeout
 	var wolf = null
 	for c in creatures:
-		if c.kind == CreatureScript.Kind.WOLF and c.is_alive():
+		if c.kind == CreatureScript.Kind.WOLF and c.legend < 0 and c.is_alive():
 			if wolf == null or c.global_position.distance_to(player.global_position) < wolf.global_position.distance_to(player.global_position):
 				wolf = c
 	player.global_position = wolf.global_position + Vector3(1.6, 0.4, 0.0)
@@ -331,6 +331,7 @@ func _test_taming() -> void:
 		player.global_position = wolf.global_position + Vector3(1.6, 0.4, 0.0)
 		request_feed(wolf.index)
 		await get_tree().create_timer(CreatureScript.CHEW_SECONDS + 0.3).timeout
+	print("TEST pet index: %s" % (tame_animals.get(wolf.index) == wolf))
 	print("TEST tame: owner=%d me=%d label='%s' health=%.0f meat_left=%d" % [wolf.owner_id, multiplayer.get_unique_id(), wolf.label.text, player.health, player.inventory["Raw Meat"]])
 
 	# Walk off; it should come along. The rest of its pack is still wild and
@@ -502,8 +503,31 @@ func _test_market(shot_path: String) -> void:
 	damage_player(multiplayer.get_unique_id(), 20.0, "Wolf")
 	await get_tree().create_timer(0.3).timeout
 	print("TEST outside: in_town='%s' health_change=%.0f" % [player.town, player.health - before])
+	_test_regional_trade()
 	save_world()
 	get_tree().quit()
+
+
+func _sync_test(stage: String) -> void:
+	# Join notices and region prompts can replace each other in one frame.
+	# Synchronize the two test peers independently of those temporary labels.
+	var api := multiplayer as SceneMultiplayer
+	var ready := {}
+	var sync := func(id: int, packet: PackedByteArray):
+		if packet == stage.to_ascii_buffer():
+			ready[id] = true
+	api.peer_packet.connect(sync)
+	if is_host:
+		var other: int = remote_players.keys()[0]
+		while not ready.has(other):
+			await get_tree().process_frame
+		await get_tree().create_timer(0.8).timeout
+		api.send_bytes(stage.to_ascii_buffer(),other)
+	else:
+		while not ready.has(1):
+			api.send_bytes(stage.to_ascii_buffer(),1)
+			await get_tree().create_timer(0.08).timeout
+	api.peer_packet.disconnect(sync)
 
 
 ## `--test-party`, with two players: they become friends, form a party, share
@@ -512,13 +536,7 @@ func _test_market(shot_path: String) -> void:
 func _test_party(shot_path: String) -> void:
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
-	# Both keep time from the same moment, which the host names.
-	if is_host:
-		await get_tree().create_timer(1.0).timeout
-		_notice(remote_players.keys()[0], "begin")
-	else:
-		while player.message != "begin":
-			await get_tree().process_frame
+	await _sync_test("party")
 	var began: int = Time.get_ticks_msec()
 	var until := func(t: float) -> void:
 		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
@@ -644,7 +662,39 @@ func _test_party(shot_path: String) -> void:
 			round.append(hud.chat_channel)
 		print("TEST after: listed '%s'; hunts '%s'; the button goes %s" % [listed, player.message, round])
 		print("TEST hunts shown: '%s' shown=%s" % [hud.hunt_label.text.replace("\n", " / "), hud.hunt_label.visible])
-	await get_tree().create_timer(1.2 if is_host else 0.2).timeout
+	hud.close_menu()
+	await _sync_test("commons")
+	request("commons",["match",0])
+	if is_host:
+		request("commons",["send",them,"Meet at the vault"])
+	await get_tree().create_timer(1.0).timeout
+	var matched: bool = not commons.marker.is_empty() and commons.marker.get("point") == vaults[0].hollow.position
+	if is_host:
+		var me = _char(1)
+		var ally = _char(other)
+		var inbox: Array = ally.get("inbox",[])
+		var mailed: bool = inbox.size() == 1 and inbox[0][2] == "Meet at the vault" and not me.has("inbox")
+		var team: int = social.party_of.get(peer_key[1],0)
+		commons.completed(1,0)
+		var shared: bool = commons.marker.get("progress") == "1/2"
+		commons.completed(other,0)
+		shared = shared and commons.marker.is_empty() and not commons.goals.has(team)
+		var before_me: int = me.inventory.get("Lumen Crystal",0)
+		var before_them: int = ally.inventory.get("Lumen Crystal",0)
+		commons.boss([1,other])
+		var loot: bool = me.inventory.get("Lumen Crystal",0) == before_me+1 and ally.inventory.get("Lumen Crystal",0) == before_them+1
+		print("TEST commons: match=%s mail=%s goal=%s loot=%s" % [matched,mailed,shared,loot])
+		await get_tree().create_timer(4.0).timeout
+	else:
+		request("commons",["tab",1])
+		await get_tree().create_timer(0.5).timeout
+		print("TEST post panel: %s" % (hud.social.commons_panel != null and hud.social.commons_panel.visible and hud.social.paper != null))
+		request("test_set",{"Fiber":6})
+		request("enqueue",[_recipe("Bandage"),2,false])
+		await get_tree().create_timer(0.4).timeout
+		var visible: bool = hud.queue_line.visible and hud.queue_line.text.contains("Bandage")
+		await get_tree().create_timer(1.7).timeout
+		print("TEST remote queue: %s" % (visible and not hud.queue_line.visible and player.count("Bandage") == 2 and player.count("Fiber") == 0))
 	get_tree().quit()
 
 
@@ -1103,6 +1153,7 @@ func _test_civ(shot_path: String) -> void:
 		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-map.png"))
 	hud.toggle_menu()
 
+	_test_guild(site)
 	request("test_day", 6)
 	await get_tree().create_timer(0.5).timeout
 	print("TEST upkeep paid: coins=%d unpaid=%d message='%s'" % [hud.civ.state["coins"], hud.civ.state["unpaid"], player.message])
@@ -1771,7 +1822,34 @@ func _test_town(shot_path: String) -> void:
 	var crowded := 0
 	var people: Array = []
 	var named := true
+	var matching := true
+	var paving := not _paving_near(Vector3(100000, 0, 100000))
 	for town in towns:
+		for offset in [Vector3.ZERO, Vector3.RIGHT * 31.0, Vector3.BACK * 31.0, Vector3.FORWARD * 31.0, Vector3.LEFT * 31.0]:
+			var tile_centre := _cell(town.position + offset, TerrainScript.GRASS_CELL)
+			var centre := Vector3(tile_centre.x + 0.5, 0, tile_centre.y + 0.5) * TerrainScript.GRASS_CELL
+			paving = paving and _paving_near(centre)
+		# The dedicated path keeps every collision and villager identity.
+		var mirror := TownScript.new()
+		mirror.position = town.position
+		mirror.setup(town.town_name, terrain, true)
+		matching = matching and mirror.folk.size() == town.folk.size() and mirror.solid.get_child_count() == town.solid.get_child_count()
+		for i in mini(mirror.folk.size(), town.folk.size()):
+			var person = mirror.folk[i]
+			matching = matching and person.title == town.folk[i].title and person.position == town.folk[i].position and person.figure == null
+		for i in mini(mirror.solid.get_child_count(), town.solid.get_child_count()):
+			var a = mirror.solid.get_child(i)
+			var b = town.solid.get_child(i)
+			matching = matching and a.transform == b.transform and a.shape.size == b.shape.size
+		for kind in ["board", "smith", "carter", "bank", "exchange"]:
+			matching = matching and mirror.service(kind).position == town.service(kind).position
+		mirror.free()
+		var cells := {}
+		for x in range(-16, 17):
+			for z in range(-16, 17):
+				var px: float = town.position.x + x * 0.23
+				var pz: float = town.position.z + z * 0.27
+				paving = paving and terrain.ground_at(px, pz, cells) == terrain.ground_at(px, pz)
 		var mid: Vector3 = town.position
 		for i in 8:
 			# Between the gateways, a walker is stopped.
@@ -1819,6 +1897,7 @@ func _test_town(shot_path: String) -> void:
 		people.append(town.folk.size())
 		if names.size() != town.folk.size():
 			named = false
+	print("TEST town parity: dedicated=%s paving=%s" % [matching, paving])
 	print("TEST walls: %d towns; stopped at the wall %d of %d times; gateways clear %d of %d; places to stand that are taken %d" % [towns.size(), walls, towns.size() * 8, gates, towns.size() * 4, crowded])
 	print("TEST people: in each town %s; all named apart and with something to say=%s" % [people, named])
 
@@ -2064,6 +2143,7 @@ func _test_talk(shot_path: String) -> void:
 func _test_works(shot_path: String) -> void:
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
+	await _sync_test("works")
 	var began: int = Time.get_ticks_msec()
 	var until := func(t: float) -> void:
 		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
@@ -2262,12 +2342,21 @@ func _test_works(shot_path: String) -> void:
 func _test_civs(shot_path: String) -> void:
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
+	# A host creates the remote avatar before the client has built its
+	# vaults. Start the timed course only once the client's kit arrived.
+	var other: int = remote_players.keys()[0]
+	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 300})
+	if is_host:
+		while _char(other)["inventory"].get("Wood", 0) != 200:
+			await get_tree().process_frame
+		_notice(other, "begin")
+	else:
+		while player.message != "begin":
+			await get_tree().process_frame
 	var began: int = Time.get_ticks_msec()
 	var until := func(t: float) -> void:
 		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
-	var other: int = remote_players.keys()[0]
 	await until.call(1.0)
-	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 300})
 	var site: Vector3 = _test_site(towns[0].position, 100.0)
 	_test_go(site + Vector3(0.0 if is_host else 3.0, 0.0, 7.0))
 	await until.call(2.5)
@@ -2374,31 +2463,41 @@ func _test_seen(shot_path: String) -> void:
 		player.global_position += Vector3(3.0, 0.0, 0.0)
 		player.global_position.y = terrain.height_at(player.global_position.x, player.global_position.z) + 0.6
 	request("test_set", {"Iron Sword": 1, "Torch": 1, "Stone Axe": 1})
-	await get_tree().create_timer(1.5).timeout
-	# Nothing was chosen yet, so each shows the best thing carried.
-	var unchosen: String = theirs.shown
 	var want: String = "Iron Sword" if is_host else "Torch"
-	while player.held != want:
+	await _wait_until(func(): return player.count(want) > 0, 10.0)
+	var unchosen: String = theirs.shown
+	for i in Items.holdable(player.inventory).size() + 1:
+		if player.held == want:
+			break
 		player.cycle_held(1)
-	await get_tree().create_timer(1.0).timeout
-	for i in 3:
-		player._swing()
-		await get_tree().create_timer(0.5).timeout
-	await get_tree().create_timer(1.0).timeout
+	# The torch signals that the client is ready. Each side records
+	# the other's three swings before the next phase can begin.
+	if is_host:
+		await _wait_until(func(): return theirs.shown == "Torch", 12.0)
+		for i in 3:
+			player._swing()
+			await get_tree().create_timer(0.5).timeout
+	await _wait_until(func(): return theirs.swings >= 3, 15.0)
 	player.look_at_point(theirs.global_position + Vector3(0.0, 1.3, 0.0))
 	await get_tree().create_timer(0.5).timeout
 	print("TEST seen: before='%s' unchosen='%s' now='%s' lit=%s swings=%d apart=%.1f" % [empty, unchosen, theirs.shown, theirs.glow != null, theirs.swings, theirs.global_position.distance_to(player.global_position)])
 	if shot_path != "":
 		get_viewport().get_texture().get_image().save_png(shot_path)
-	# Emptying the pack empties the hand that others see. Not at once: the
-	# other game may be a moment behind and still has to look.
-	await get_tree().create_timer(1.2).timeout
+	if not is_host:
+		for i in 3:
+			player._swing()
+			await get_tree().create_timer(0.5).timeout
+		# The host drops its sword after seeing the third swing.
+		await _wait_until(func(): return theirs.shown == "", 10.0)
 	request("test_set", {})
-	await get_tree().create_timer(1.5).timeout
+	await _wait_until(func(): return theirs.shown == "" and player.count(want) == 0, 10.0)
 	print("TEST seen after losing it: now='%s' lit=%s" % [theirs.shown, theirs.glow != null])
 	if is_host:
 		# Let the client finish before the game it is in goes away.
 		await get_tree().create_timer(3.0).timeout
+	else:
+		# Keep this avatar available while the host inspects its hand.
+		await get_tree().create_timer(1.0).timeout
 	get_tree().quit()
 
 
@@ -2438,13 +2537,22 @@ func _test_pieces() -> void:
 		while remote_players.is_empty():
 			await get_tree().create_timer(0.2).timeout
 	else:
-		# Stock updates depend on admission, not seeing the host's avatar.
+		# A client may spend many frames waiting for an authoritative spawn.
+		var waiting := not received_spawn
 		await admitted
+		print("TEST spawn: gated=%s ready=%s corrections=%d" % [waiting, received_spawn, corrections])
 	await get_tree().create_timer(2.0).timeout
 	var near_tree: Dictionary = field.nearest(towns[0].position, ResourceScript.Kind.TREE, 1)
 	var far_tree: Dictionary = field.nearest(towns[1].position, ResourceScript.Kind.TREE, 1)
 	var start: Vector3 = player.global_position
 	if is_host:
+		var visitor: int = remote_players.keys()[0]
+		var counter := next_structure_id
+		next_structure_id += 1
+		cl_structure_add.rpc(counter,"stall",player_position(visitor) + Vector3.RIGHT * 2.5,0.0,1)
+		structures[counter].owner_key = peer_key[1]
+		structures[counter].home = {"item":"Stone","price":3,"stock":1}
+		_grant(visitor,"Coins",3)
 		await _test_swing(far_tree, 2)
 		await _test_swing(near_tree, 1)
 		player.global_position = start
@@ -2468,6 +2576,20 @@ func _test_pieces() -> void:
 		player.global_position = start
 		await get_tree().create_timer(4.0).timeout
 		print("TEST back: far_made=%s near_made=%s pieces=%d" % [nodes.has(far_tree["id"]), nodes.has(near_tree["id"]), grown.size()])
+		var stall = structures.values().filter(func(n): return n.kind == "stall")[0]
+		var stone: int = player.count("Stone")
+		var balance: int = player.count("Coins")
+		request("homestead",[stall.id,"open"])
+		await get_tree().create_timer(0.5).timeout
+		var menu: bool = hud.home_box != null and hud.menu_open
+		request("homestead",[stall.id,"withdraw"])
+		request("homestead",[stall.id,"buy Stone 3"])
+		request("homestead",[stall.id,"buy Stone 3"])
+		await get_tree().create_timer(0.7).timeout
+		print("TEST remote stall: menu=%s bought=%s" % [menu,player.count("Stone") == stone+1 and player.count("Coins") == balance-3])
+		var main = get_parent()
+		var result: Dictionary = await main.check_count("127.0.0.1:%d" % main.test_port)
+		print("TEST online count: %s" % (result.get("players") == 2 and result.get("max",0) >= 2 and result.get("version") == NET_VERSION))
 	get_tree().quit()
 
 
@@ -2492,6 +2614,14 @@ func _test_saving(stage: int) -> void:
 		get_tree().quit()
 		return
 	if stage == 2:
+		var counters := structures.values().filter(func(s): return s.kind == "stall")
+		print("TEST economy restored: %s" % (commons.ledger.get("scores",{}).get(peer_key[1],{}).get("total") == 6 and _char(1).get("inbox",[]).size() == 1 and _char(1).get("cargo",{}).get("item") == "Wood"))
+		print("TEST stall restored: %s" % (counters.size() == 1 and counters[0].home == {"item":"Wood","stock":3,"price":5,"coins":17} and counters[0].owner_key == peer_key[1]))
+		print("TEST atlas restored: %s" % (atlas.progress.get(2) == 4 and atlas.progress.get(5) == 5))
+		print("TEST guardian restored: %s" % (myths.beasts[0].stage() == 2 and myths.beasts[0].health == 800.0 and myths.beasts[6].owner_id == 1))
+		print("TEST event restored: %s" % (events.kind == events.RUINS and events.progress == 2 and events.claimed == day - 1))
+		print("TEST gear restored: %s" % (player.outfit.get("boots") == "Nightglass Boots" and player.outfit.get("dye") == 2 and player.count("Tide Fine Greatsword") == 1 and Wear.in_use(player.wear, "Tide Fine Greatsword", 100) == 37))
+		print("TEST mastery restored: %s" % (player.mastery.get("Longbow") == 20 and player.mastery.get("Glaive") == 5))
 		var note: Dictionary = FileAccess.open(note_path, FileAccess.READ).get_var()
 		var chest = structures.values().filter(func(piece): return piece.kind == "chest")
 		for piece in structures.values():
@@ -2536,6 +2666,14 @@ func _test_saving(stage: int) -> void:
 			request("sign", [piece.id, "Seeds"])
 	plots.values()[0].growth = 0.5
 	plots.values()[0].wet = 100.0
+	_add_structure(next_structure_id,"stall",camp + Vector3(0,0,3),0,1)
+	structures[next_structure_id].owner_key = peer_key[1]
+	structures[next_structure_id].home = {"item":"Wood","stock":3,"price":5,"coins":17}
+	commons.award(1,"route",6)
+	_char(1).inbox = [[1,"Mira","At the guild hall",day]]
+	_char(1).mail_number = 1
+	_char(1).cargo = {"start":0,"end":1,"day":day,"item":"Wood","pay":24}
+	next_structure_id += 1
 	request_place("floor", camp + Vector3(6.0, 0.3, 0.0), 0.0)
 	# A civilization's works, put up here without one: a site part filled
 	# and a gate left open.
@@ -2550,6 +2688,23 @@ func _test_saving(stage: int) -> void:
 	await get_tree().create_timer(0.5).timeout
 	var chest = structures.values().filter(func(piece): return piece.kind == "chest")[0]
 	chest.items = {"Stone": 5}
+	_char(1)["mastery"] = {"Longbow": 20, "Glaive": 5}
+	var wearer: Dictionary = _char(1)
+	wearer.inventory["Tide Fine Greatsword"] = 1
+	wearer.inventory["Nightglass Boots"] = 1
+	wearer["equipment"] = {"boots": "Nightglass Boots"}
+	wearer["dye"] = 2
+	day = 3
+	events.step(self, 0.2)
+	events.contribute(self, 2)
+	wearer["island_claim"] = day - 1
+	wearer["atlas"] = {2:4, 5:5}
+	myths.beasts[0].health = 800.0
+	myths.beasts[6].owner_key = peer_key[1]
+	myths.beasts[6].set_owner_state(1, true, wearer.name)
+	saving.soon("animals")
+	Wear.set_in_use(wearer.wear, "Tide Fine Greatsword", 37)
+	saving.soon(saving.char_part(peer_key[1]))
 	saving.flush()
 	var first: int = saving.parts_written
 	# Nothing has happened since: nothing is written.
@@ -2573,7 +2728,7 @@ func _test_saving(stage: int) -> void:
 	# Copies are named by the second they are made in, so the one made on the
 	# spot below has to fall in a later second.
 	await get_tree().create_timer(1.2).timeout
-	var in_turn: String = "%d of %d files" % [DirAccess.get_files_at(saving._backup_folder().path_join(DirAccess.get_directories_at(saving._backup_folder())[0])).size(), DirAccess.get_files_at(saving.folder).size()] if saving.backups_made == 1 and saving.copying.is_empty() else "not made"
+	var in_turn: String = "%d of %d files" % [saving._files(saving._backup_folder().path_join(DirAccess.get_directories_at(saving._backup_folder())[0])).size(), DirAccess.get_files_at(saving.folder).size()] if saving.backups_made == 1 and saving.copying.is_empty() else "not made"
 	# And one made on the spot.
 	saving.backup_now()
 	print("TEST saved: parts=%d files=%d written_again_at_once=%d after_one_cut=%s backup_in_turn=%s backups=%d" % [first, DirAccess.get_files_at(saving.folder).size(), idle, after_cut, in_turn, DirAccess.get_directories_at(saving._backup_folder()).size()])
@@ -2584,11 +2739,137 @@ func _test_saving(stage: int) -> void:
 	get_tree().quit()
 
 
+var pipeline_counters := {}
+var draw_start_ms := 0
+var measuring := RID()
+var peak_cpu_ms := 0.0
+var peak_gpu_ms := 0.0
+var peak_calls := 0
+var peak_primitives := 0
+var long_draws := 0
+var stalled_ms := 0
+var draw_end_ms := 0
+var world_end_ms := 0
+
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	world_end_ms = Time.get_ticks_msec()
+
+
+func _before_draw() -> void:
+	draw_start_ms = Time.get_ticks_msec()
+
+
+func _after_draw() -> void:
+	draw_end_ms = Time.get_ticks_msec()
+	# GPU timestamps can arrive several frames late. Keep window peaks,
+	# rather than attributing a delayed value to a particular frame.
+	peak_cpu_ms = maxf(peak_cpu_ms, RenderingServer.viewport_get_measured_render_time_cpu(measuring))
+	peak_gpu_ms = maxf(peak_gpu_ms, RenderingServer.viewport_get_measured_render_time_gpu(measuring))
+	peak_calls = maxi(peak_calls, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+	peak_primitives = maxi(peak_primitives, int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
+	if draw_start_ms > 0 and draw_end_ms - draw_start_ms >= 100:
+		long_draws += 1
+		stalled_ms += draw_end_ms - draw_start_ms
+
+
+## Loopback benchmark only. Use ordinary movement, stamina and swing requests.
+func exercise_player() -> void:
+	for counter in ClassDB.class_get_integer_constant_list("Performance"):
+		if "PIPELINE_COMPILATIONS" in counter:
+			var monitor := ClassDB.class_get_integer_constant("Performance", counter)
+			pipeline_counters[monitor] = counter.get_slice("COMPILATIONS_", 1)
+	print("TEST reduced_gpu=%s fps_cap=%d scale=%.2f" % [reduced_rendering, Engine.max_fps, get_viewport().scaling_3d_scale])
+	measuring = get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(measuring, true)
+	RenderingServer.frame_pre_draw.connect(_before_draw)
+	RenderingServer.frame_post_draw.connect(_after_draw)
+	var worst := 0
+	var breakdown := ""
+	var start := Time.get_ticks_msec()
+	var last := start
+	var path := 0.0
+	var settled := false
+	var hits := 0
+	var intervals := PackedInt32Array()
+	var before: Vector3 = player.global_position
+	while is_inside_tree():
+		var elapsed := last - start
+		var leg := (elapsed / 2000) % 4
+		player.driven = {"move": [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT][leg], "sprint": (elapsed / 8000) % 2 == 0}
+		if elapsed >= (hits + 1) * 1500 and player.swing_timer <= 0.0:
+			player._swing()
+			hits += 1
+		var counts := PackedInt64Array()
+		for monitor in pipeline_counters:
+			counts.append(int(Performance.get_monitor(monitor)))
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+		var now := Time.get_ticks_msec()
+		intervals.append(now - last)
+		if now - last > worst:
+			worst = now - last
+			if last <= world_end_ms and world_end_ms <= draw_start_ms and draw_start_ms <= draw_end_ms and draw_end_ms <= now:
+				breakdown = "elapsed=%d world=%d nodes=%d draw=%d next=%d" % [now - start, world_end_ms - last, draw_start_ms - world_end_ms, draw_end_ms - draw_start_ms, now - draw_end_ms]
+			else:
+				breakdown = "no complete draw"
+			breakdown += " end_ms=%d" % roundi(Time.get_unix_time_from_system() * 1000.0)
+			var idx := 0
+			for monitor in pipeline_counters:
+				breakdown += " %s=%d" % [pipeline_counters[monitor], int(Performance.get_monitor(monitor)) - counts[idx]]
+				idx += 1
+
+		last = now
+		var here: Vector3 = player.global_position
+		path += Vector2(here.x - before.x, here.z - before.z).length()
+		before = here
+		if now - start >= 20000:
+			player.driven = {}
+			intervals.sort()
+			print("TEST %s metres=%d swings=%d frames=%d p99_ms=%d max_ms=%d" % ["settled" if settled else "active", int(path), hits, intervals.size(), intervals[ceili(intervals.size() * 0.99) - 1], intervals[-1]])
+			print("TEST longest interval in ms: ", breakdown)
+			print("TEST render cpu_ms=%.2f gpu_ms=%.2f calls=%d primitives=%d draws_at_least_100ms=%d stalled_ms=%d video_mib=%.1f" % [peak_cpu_ms, peak_gpu_ms, peak_calls, peak_primitives, long_draws, stalled_ms, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
+			peak_cpu_ms = 0.0
+			peak_gpu_ms = 0.0
+			peak_calls = 0
+			peak_primitives = 0
+			long_draws = 0
+			stalled_ms = 0
+			worst = 0
+			if settled:
+				RenderingServer.frame_pre_draw.disconnect(_before_draw)
+				RenderingServer.frame_post_draw.disconnect(_after_draw)
+				RenderingServer.viewport_set_measure_render_time(measuring, false)
+				return
+			settled = true
+			intervals.clear()
+			hits = 0
+			path = 0.0
+			start = now
+
+
 ## `--test-moves` is run by a host and a client together. The host builds a
 ## wall; the client walks honestly, then tries to walk through the wall, to go
 ## three times as fast as anyone can, and to rise into the air, and is put
 ## back each time. Then it falls nine metres and the server takes the cost.
 func _test_moves() -> void:
+	if not is_host:
+		var actor := RemotePlayerScript.new()
+		actor.setup(17, "Traveller", false, false, true)
+		add_child(actor)
+		actor.hold("Torch")
+		actor.set_target(Vector3(11, 4, 12), 0.4)
+		actor.swing()
+		actor.walk(4.0, 0.016)
+		var body := actor.body
+		var torch := actor.tool
+		var compact := actor.head == null and actor.legs.size() == 2
+		actor.detail()
+		actor.walk(4.0, 0.016)
+		print("TEST crowd detail: %s" % (compact and actor.head != null and actor.body == body and actor.tool == torch and torch.get_parent() == actor.hand and actor.swing_time > 0.0 and actor.position == Vector3(11, 4, 12)))
+		actor.free()
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
 	await get_tree().create_timer(2.0).timeout
@@ -2715,6 +2996,25 @@ func _test_moves() -> void:
 	player.driven = {}
 	await get_tree().create_timer(0.8).timeout
 	print("TEST hill: slope=%.2f went down %d m, put_back=%d" % [hill[2], int(down), corrections - before])
+	# Simulate the long hike, then enable normal validation at the door.
+	var trail: Dictionary = atlas.routes[0]
+	request("test_strict", false)
+	await get_tree().create_timer(0.4).timeout
+	for action in ["chart","falls"]:
+		player.global_position = trail.points[action] + Vector3.UP * 0.4
+		player.velocity = Vector3.ZERO
+		await get_tree().create_timer(0.9).timeout
+		request("expedition", [1,action])
+	await _wait_until(func(): return atlas.local_area == "cave", 3)
+	request("test_strict", true)
+	await get_tree().create_timer(0.5).timeout
+	before = corrections
+	player.rotation.y = 0
+	player.driven = {"move":Vector2.UP, "jump":false, "sprint":false}
+	await get_tree().create_timer(0.8).timeout
+	player.driven = {}
+	var room = vault_at(player.global_position)
+	print("TEST remote grotto: entered=%s chart=%s stable=%s" % [room == trail.rooms.cave, atlas.progress.get(1) == 1, corrections == before])
 	get_tree().quit()
 
 
@@ -3335,12 +3635,48 @@ func _test_animals() -> void:
 		var count := 0
 		# The island's own: the moons' animals are looked at in --test-skiff.
 		for c in creatures:
-			if c.kind == kind and c.realm == 0:
+			if c.legend < 0 and c.kind == kind and c.realm == 0:
 				count += 1
 				if not c.tier in homes or terrain.region_at(c.global_position.x, c.global_position.z) != c.tier:
 					astray += 1
 		parts.append("%s=%d" % [CreatureScript.NAME[kind].to_lower(), count])
-	print("TEST regions: %s astray=%d of %d animals" % [" ".join(parts), astray, creatures.filter(func(c): return c.realm == 0).size()])
+	print("TEST regions: %s astray=%d of %d animals" % [" ".join(parts), astray, creatures.filter(func(c): return c.legend < 0 and c.realm == 0).size()])
+
+	# A client-side animal starts dormant, sleeps after stale data, then
+	# snaps directly to its next reported position without a frame of travel.
+	var copy := CreatureScript.new()
+	copy.world = self
+	copy.terrain = terrain
+	copy.puppet = true
+	copy.kind = CreatureScript.Kind.DEER
+	add_child(copy)
+	var dormant := copy.lost and not copy.is_physics_processing()
+	copy.set_target(player.global_position, 0.0, CreatureScript.Gait.IDLE, 10.0)
+	var live := copy.is_physics_processing() and copy.visible
+	copy.seen_ms -= STALE_MS + 1
+	copy._physics_process(0.016)
+	var asleep := copy.lost and not copy.visible and not copy.is_physics_processing()
+	var back: Vector3 = player.global_position + Vector3.RIGHT * 3.0
+	copy.set_target(back, 1.0, CreatureScript.Gait.IDLE, 10.0)
+	var resumed := copy.is_physics_processing() and copy.global_position.is_equal_approx(back)
+	print("TEST dormancy: initial=%s live=%s stale=%s resumed=%s" % [dormant, live, asleep, resumed])
+	# Force an off-phase frame, then step into range. Deferred walking
+	# must catch up once and the stale-data path must clear it.
+	copy._dress()
+	copy.index = 1 - int(Engine.get_physics_frames() % 3) + 3
+	copy.global_position = back + Vector3.RIGHT * 80.0
+	copy.gait = CreatureScript.Gait.WALK
+	var phase_before := copy.phase
+	copy._pose_visible(0.016)
+	var deferred := copy.phase == phase_before and copy.pose_elapsed > 0.0
+	copy.global_position = back
+	copy._pose_visible(0.016)
+	var caught_up := is_equal_approx(copy.phase - phase_before, 0.032 * 6.5) and copy.pose_elapsed == 0.0
+	copy.global_position = back + Vector3.RIGHT * 80.0
+	copy._pose_visible(0.016)
+	copy._lose_target()
+	print("TEST distant poses: deferred=%s caught_up=%s reset=%s" % [deferred, caught_up, copy.pose_elapsed == 0.0])
+	copy.queue_free()
 
 	var ram = _test_lone(CreatureScript.Kind.RAM)
 	# This is about one ram: the rest of its herd is sent off out of the way.
@@ -3400,23 +3736,52 @@ func _test_animals() -> void:
 	get_tree().quit()
 
 
+# UI notices can be replaced while the joining client loads. Wait for an
+# explicit ready message, then start both clocks on the same reliable event.
+var sparring_ready := false
+var sparring_start := false
+
+
+func _do(peer: int, action: String, arg: Variant) -> void:
+	if allow_tests and action == "test_sparring" and peer_key.has(peer):
+		sparring_ready = true
+		return
+	super._do(peer, action, arg)
+
+
+func _apply_field_event(kind: String, value: int) -> void:
+	if kind == "sparring":
+		sparring_start = true
+		return
+	super._apply_field_event(kind, value)
+
+
+func _combat_barrier() -> void:
+	while remote_players.is_empty():
+		await get_tree().process_frame
+	if is_host:
+		while not sparring_ready:
+			await get_tree().process_frame
+		sparring_ready = false
+		field_event(remote_players.keys()[0], "sparring", 1)
+	else:
+		sparring_start = false
+		request("test_sparring")
+		while not sparring_start:
+			await get_tree().process_frame
+
+
 ## `--test-windup` is run by a host and a client together. The host's axe is
 ## drawn back before it lands, and the client sees that before it is hurt.
 ## Stepping away while it is drawn back, the client is not hit. Struck with a
 ## sword while drawing the axe back, the host's blow never comes.
 func _test_windup() -> void:
-	while remote_players.is_empty():
-		await get_tree().create_timer(0.2).timeout
-	if is_host:
-		await get_tree().create_timer(1.0).timeout
-		_notice(remote_players.keys()[0], "begin")
-	else:
-		while player.message != "begin":
-			await get_tree().process_frame
+	await _combat_barrier()
 	var began: int = Time.get_ticks_msec()
 	var clock := func() -> float: return (Time.get_ticks_msec() - began) / 1000.0
 	var until := func(t: float) -> void:
-		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
+		while clock.call() < t:
+			await get_tree().process_frame
 	var other: int = remote_players.keys()[0]
 	request("test_set", {"Copper Sword": 1, "Copper Axe": 1})
 	request("test_born")
@@ -3467,6 +3832,7 @@ func _test_windup() -> void:
 
 	# The client's sword lands while the host's axe is still drawn back.
 	await until.call(8.5)
+	await _combat_barrier()
 	var mine: float = player.health
 	if is_host:
 		mark = _char(other)["health"]
@@ -3830,12 +4196,221 @@ func _test_beasts() -> void:
 			stronger = animal.tier >= 2 and is_equal_approx(bite_power, animal.bite() * 1.25)
 			animal.owner_id = 0
 			var purse: int = player.count("Coins")
+			var threads: int = player.count("Star Filament")
+			var before_day := day
+			var before_hour := time_of_day
+			day = 2
+			time_of_day = 21.0
+			events.step(self, 0.2)
 			_hit_creature(1, hunter, animal, animal.health + 1.0)
+			day = 3
+			time_of_day = 2.0
+			events.step(self, 0.2)
+			print("TEST Blood Moon hunt: %s" % (player.count("Star Filament") == threads + 1 and events.blood and not events.hunt_reward(hunter)))
+			day = before_day
+			time_of_day = before_hour
+			events.step(self, 0.2)
 			prize = player.count("Coins") == purse + 5 * animal.tier
 			break
 	print("TEST Emberhide: trail=%s wild=%s prize=%s" % [trail_found, stronger, prize])
 	print("TEST evasion: tired=%s dodged=%s expired=%s combo=%s reset=%s" % [tired, evaded, expired, combo, changed and timeout])
+	_test_disciplines(foe, hunter)
+	_test_myths(hunter)
+	await get_tree().create_timer(1.0).timeout
 	get_tree().quit()
+
+
+func _test_myths(hunter: Dictionary) -> void:
+	request("test_set", {"Glowcap": 4, "Cobalt Bar": 12, "Fiber": 24})
+	request("test_xp", {"Crafting": Skills.xp_for(30)})
+	var checked := 0
+	var tactics := true
+	var habitats := true
+	var storm := myths.beasts[1] as Node
+	weather = W_CLEAR
+	storm._simulate(0.1)
+	var hidden: bool = not storm.is_alive()
+	weather = W_STORM
+	storm._simulate(0.1)
+	hidden = hidden and storm.is_alive() and storm.descent > 0
+	var fox = myths.beasts[6]
+	var sylvaris = myths.beasts[0]
+	player.global_position = sylvaris.lair + Vector3.UP
+	hunter.health = 100.0
+	hunter.blocking = false
+	combat.dodges.erase(1)
+	myths.cast(self, sylvaris, sylvaris.lair, 3.0, 1.0, 12)
+	myths.step(self, 0.5)
+	tactics = tactics and hunter.health == 100.0
+	myths.step(self, 0.6)
+	tactics = tactics and hunter.health < 100.0
+	var after: float = hunter.health
+	combat.dodges[1] = Time.get_ticks_msec()
+	myths.cast(self, sylvaris, sylvaris.lair, 3.0, 1.0, 12)
+	myths.step(self, 1.1)
+	tactics = tactics and hunter.health == after
+	for animal in myths.beasts:
+		animal._dress()
+		animal._animate(0.01)
+		habitats = habitats and not animal.puppet and animal.dressed
+		if not animal.guardian():
+			continue
+		if animal.legend == animal.TIDE:
+			habitats = habitats and animal.lair.y < terrain.water_level
+		if animal.legend == animal.DRAGON:
+			habitats = habitats and animal.realm == 2
+		var ok: bool = animal.diet().is_empty() and animal.plates.get_child_count() == 2
+		for rank in range(1, 4):
+			animal.health = animal.max_health() * (1.0 - (rank - 1) * 0.35)
+			animal._animate(0.02)
+			ok = ok and animal.stage() == rank and animal.plates.get_child(0).visible == (rank == 1) and animal.plates.get_child(1).visible == (rank < 3)
+			var hit: float = animal.armored_hit(100, 10, peer_key[1])
+			ok = ok and is_equal_approx(hit, [0.0, 55.0, 78.0, 100.0][rank]) and animal.armored_hit(100, 80, peer_key[1]) == 100
+			myths.zones.clear()
+			animal.cast(animal.lair + Vector3.RIGHT * 2)
+			tactics = tactics and myths.zones.size() == rank
+		myths.zones.clear()
+		_hit_creature(1, hunter, animal, 5000.0)
+		if ok and player.count(Items.Catalog.SPOILS[animal.legend]) == 1 and animal.respawn_timer == Balance.GREAT_RESPAWN:
+			checked += 1
+	var family := false
+	var rare := false
+	for animal in creatures:
+		if animal.juvenile and animal.group.size() > 1 and animal.meals_needed() < CreatureScript.FEEDS_TO_TAME[animal.kind] and animal.shape.shape.height < CreatureScript.BODY_HEIGHT[animal.kind]:
+			family = true
+		if animal.rare_coat:
+			animal._dress()
+			rare = animal.glow_power > 2.0
+	player.global_position = fox.global_position + Vector3.RIGHT
+	_sort_players()
+	fox._think(0.1)
+	var guide: bool = fox.velocity.dot(fox.treasure - fox.global_position) > 0
+	for n in 3:
+		fox.chew_timer = 0
+		request_feed(fox.index)
+	guide = guide and fox.owner_id == 1 and player.count("Glowcap") == 1 and myths.clue(self, player.global_position).begins_with("Nymbra")
+	_add_structure(987655, "workbench", player.global_position, 0.0, 1)
+	var crafted := 0
+	for charm in Items.Catalog.CHARMS:
+		request("craft", _recipe(charm))
+		request("gear", [charm, "equip"])
+		if Gear.worn(hunter, "accessory") == charm:
+			crafted += 1
+	print("TEST myths: bosses=%d charms=%d zones=%s storm=%s habitats=%s guide=%s family=%s rare=%s" % [checked, crafted, tactics, hidden, habitats, guide, family, rare])
+
+
+func _test_disciplines(foe, hunter: Dictionary) -> void:
+	var arts = combat.techniques
+	combat.clear_actions(1)
+	foe.health = 10000.0
+	foe.gait = CreatureScript.Gait.IDLE
+	foe.posture = 0.0
+	foe.stagger_left = 0.0
+	hunter.health = 100.0
+	hunter.stamina = 100.0
+	hunter.next_swing = 0
+	hunter.blocking = false
+	var centre: Vector3 = foe.shape.global_position
+	player.look_at(Vector3(centre.x, player.global_position.y, centre.z))
+	request("block", true)
+	damage_player(1, 15.0, "Beast", foe.global_position, foe.index)
+	var parried: bool = hunter.health == 100 and combat.take_counter(1, foe.index)
+	request("block", false)
+	player.rotate_y(PI)
+	arts.guard_ready.clear()
+	request("block", true)
+	damage_player(1, 15.0, "Beast", foe.global_position, foe.index)
+	var rear: bool = hunter.health < 100.0
+	request("block", false)
+	player.rotate_y(PI)
+	var count := 0
+	var reject := true
+	for item in Items.BASE_ITEMS:
+		if not Items.ITEMS[item].has("art"):
+			continue
+		request("test_set", {item: 1, "Arrow": 2})
+		player.hold(item)
+		hunter.next_swing = 0
+		hunter.stamina = 100.0
+		arts.recovery.clear()
+		var old: float = foe.health
+		request("technique", [foe.index, "heavy", centre])
+		request("technique", [foe.index, "art", Vector3.INF])
+		reject = reject and foe.health == old and hunter.stamina == 100.0
+		request("technique", [foe.index, "art", centre])
+		var after: float = foe.health
+		hunter.next_swing = 0
+		request("technique", [foe.index, "art", centre])
+		reject = reject and foe.health == after
+		if old > after and hunter.get("mastery", {}).get(item, 0) == 1 and (item != "Longbow" or hunter.inventory.Arrow == 1):
+			count += 1
+		else:
+			print("TEST missed art ", item, " held=", hunter.held, " target=", centre, " at=", player.global_position)
+	var broken: bool = foe.stagger_left > 0.0
+	foe.stagger_left = 0.0
+	hunter.stamina = 100.0
+	hunter.next_swing = 0
+	request("charge")
+	arts.charges[1].start -= 900
+	var hp: float = foe.health
+	request("technique", [foe.index, "heavy", centre])
+	var charged: bool = foe.health < hp and not arts.charges.has(1)
+	# A full charge can complete a light, light, heavy combo even when
+	# the charge used up the last of the chain window.
+	var combo: bool = hud.hit_count == 2
+	hunter.next_swing = 0
+	request("charge")
+	arts.charges[1].start -= 900
+	combat.chains[1].until = Time.get_ticks_msec() - 300
+	request("technique", [foe.index, "heavy", centre])
+	combo = combo and hud.hit_count == 3 and not combat.chains.has(1)
+	var wet_before := rain_amount
+	var wet_damage := 0.0
+	var dry_damage := 0.0
+	request("test_set", {"Arcane Staff": 1})
+	player.hold("Arcane Staff")
+	for wet in [false, true]:
+		rain_amount = 1.0 if wet else 0.0
+		hunter.next_swing = 0
+		hunter.stamina = 100.0
+		foe.stagger_left = 0.0
+		foe.posture = 0.0
+		hp = foe.health
+		request("technique", [foe.index, "light", centre])
+		if wet:
+			wet_damage = hp - foe.health
+		else:
+			dry_damage = hp - foe.health
+	rain_amount = wet_before
+	var elemental := wet_damage > dry_damage and dry_damage > 0.0
+	var start_health: float = hunter.health
+	var legendary := true
+	rain_amount = 0.0
+	for weapon in ["Tide Master Heartfire", "Raincaller"]:
+		request("test_set", {weapon: 1})
+		player.hold(weapon)
+		arts.recovery.clear()
+		foe.posture = 99.0
+		foe.stagger_left = 0.0
+		hunter.next_swing = 0
+		hunter.stamina = 100.0
+		hunter.health = 60.0
+		hp = foe.health
+		request("technique", [foe.index, "art", centre])
+		legendary = legendary and foe.health < hp and (hunter.health == 68.0 if weapon != "Raincaller" else hunter.mastery.get("Arcane Staff", 0) == 4)
+	rain_amount = wet_before
+	hunter.health = start_health
+	print("TEST legendary: %s" % legendary)
+	request("test_set", {"Longbow": 1})
+	player.hold("Longbow")
+	hunter.stamina = 100.0
+	hunter.next_swing = 0
+	hp = foe.health
+	request("technique", [foe.index, "light", centre])
+	reject = reject and foe.health == hp and hunter.stamina == 100.0 and hunter.mastery.Longbow == 1
+	var ranks: bool = arts.rank(4) == 0 and arts.rank(5) == 1 and arts.rank(500) == 10 and arts.rank(900) == 10
+	print("TEST disciplines: combo=%s elemental=%s ranks=%s" % [combo, elemental, ranks])
+	print("TEST disciplines: arts=%d rejected=%s parry=%s rear=%s break=%s charged=%s" % [count, reject, parried, rear, broken, charged])
 
 
 ## A place `far` metres from `from` with dry ground all the way between: an
@@ -3958,19 +4533,11 @@ func _test_torch() -> void:
 ## axe is harder on a raised guard, a spear reaches where a sword does not,
 ## and a thrown spear lands, lies there, and can be taken back.
 func _test_weapons() -> void:
-	while remote_players.is_empty():
-		await get_tree().create_timer(0.2).timeout
-	# Both keep time from the same moment, which the host names: each seeing
-	# the other is up to a second apart.
-	if is_host:
-		await get_tree().create_timer(1.0).timeout
-		_notice(remote_players.keys()[0], "begin")
-	else:
-		while player.message != "begin":
-			await get_tree().process_frame
+	await _combat_barrier()
 	var began: int = Time.get_ticks_msec()
 	var until := func(t: float) -> void:
-		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
+		while Time.get_ticks_msec() - began < t * 1000.0:
+			await get_tree().process_frame
 	var other: int = remote_players.keys()[0]
 	await until.call(1.0)
 	request("test_set", {"Copper Sword": 1, "Copper Spear": 1, "Copper Axe": 1} if is_host else {"Wooden Shield": 1, "Star Armor": 1})
@@ -3978,20 +4545,39 @@ func _test_weapons() -> void:
 	var wild: Vector3 = _test_site(towns[0].position, 100.0) + Vector3(0.0, 0.0, 12.0)
 	_test_go(wild + Vector3(-1.2 if is_host else 1.2, 0.0, 0.0))
 	# Five tries at each, faster than an axe or a spear allows.
+	if is_host:
+		day = 3
+		events.step(self, 0.2)
 	var at := 3.0
 	for weapon in ["Copper Sword", "Copper Axe"]:
 		await until.call(at)
 		if is_host:
 			request("hold", weapon)
-			await get_tree().create_timer(0.2).timeout
+			# Weapon cooldowns use wall time. A scaled scene timer can drift
+			# far enough under load for the axe to allow an extra strike.
+			# When a late frame crosses two scheduled times, keep the next
+			# sword input out of the 150 ms cooldown. Still send five tries.
+			var previous_try := 0
 			for i in 5:
+				await until.call(at + 0.2 + 0.3 * i)
+				while weapon == "Copper Sword" and Time.get_ticks_msec() - previous_try < 220:
+					await get_tree().process_frame
+				previous_try = Time.get_ticks_msec()
 				request("hit", other)
-				await get_tree().create_timer(0.3).timeout
 		await until.call(at + 3.0)
 		if is_host:
 			print("TEST flurry with %s: uses=%s of %d stamina=%.0f" % [weapon, player.wear.get(weapon), Items.max_uses(weapon), player.stamina])
 		at += 5.0
+	await until.call(11.0)
+	if is_host:
+		events.contribute(self, 1)
+		myths.cast(self, myths.beasts[0], player.global_position + Vector3.RIGHT * 10, 2.0, 0.75, 0.0)
 	await until.call(13.0)
+	if not is_host:
+		print("TEST myth warning: %s" % (myths.warnings_seen > 0 and myths.zones.is_empty()))
+		print("TEST shared event: %s" % (events.kind == events.RUINS and events.progress == 1))
+	if is_host:
+		print("TEST remote gear: %s" % (remote_players[other].outfit.get("armor") == "Star Armor"))
 	if not is_host:
 		print("TEST flurries: health=%.0f" % player.health)
 		player.look_at_point(remote_players[other].global_position + Vector3(0.0, 1.5, 0.0))
@@ -4005,10 +4591,11 @@ func _test_weapons() -> void:
 		if is_host:
 			request("hold", weapon)
 		await until.call(at + 0.5)
+		await _combat_barrier()
 		if is_host:
 			print("TEST guard seen before %s: %s" % [weapon, remote_players[other].guard_time > 0.0])
 			request("hit", other)
-		await until.call(at + 1.3)
+		await get_tree().create_timer(0.8).timeout
 		if not is_host:
 			print("TEST guard against %s: health_change=%.1f breath_change=%.0f shield_uses=%s message='%s'" % [weapon, player.health - health, player.stamina - breath, player.wear.get("Wooden Shield"), player.message])
 		at += 2.0
@@ -4025,10 +4612,11 @@ func _test_weapons() -> void:
 		if is_host:
 			request("hold", weapon)
 		await until.call(at + 0.5)
+		await _combat_barrier()
 		if is_host:
 			print("TEST guard seen after it dropped, before %s: %s" % [weapon, remote_players[other].guard_time > 0.0])
 			request("hit", other)
-		await until.call(at + 1.3)
+		await get_tree().create_timer(0.8).timeout
 		if not is_host:
 			print("TEST at five and a half metres with %s: health_change=%.0f" % [weapon, player.health - health])
 		at += 2.0
@@ -4038,9 +4626,15 @@ func _test_weapons() -> void:
 	await until.call(23.6)
 	var before: float = player.health
 	await until.call(24.2)
+	await _combat_barrier()
 	if is_host:
 		request("throw", CombatScript.aim(player.global_position + Vector3(0.0, 1.55, 0.0), remote_players[other].global_position + Vector3(0.0, 1.0, 0.0), Balance.SPEAR_SPEED))
-	await until.call(25.0)
+	# Inspect the throw after impact on both machines, before looting it.
+	if is_host:
+		await _wait_until(func(): return not bags.is_empty(), 3.0)
+	else:
+		await _wait_until(func(): return player.health < before - 2.0, 3.0)
+	await _combat_barrier()
 	if is_host:
 		print("TEST thrown: spears=%d bags=%d stamina=%.0f" % [player.count("Copper Spear"), bags.size(), player.stamina])
 		if not bags.is_empty():
@@ -4072,6 +4666,7 @@ func _test_weapons() -> void:
 			fell = Vector2(bags[id].position.x - player.global_position.x, bags[id].position.z - player.global_position.z).length()
 		print("TEST thrown level: fell=%.1f m off, spears=%d" % [fell, player.count("Copper Spear")])
 	await until.call(30.5)
+	await _combat_barrier()
 	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
 	get_tree().quit()
 
@@ -4462,6 +5057,15 @@ func _test_hold(shot_path: String) -> void:
 	var far_count := TerrainScript._grass_count(1000, 90.0)
 	print("TEST grass detail: full=%s graded=%s distant=%s" % [near_count == 1000, near_count > mid_count and mid_count > far_count, far_count in [220, 221]])
 	var grass: ArrayMesh = terrain._tuft_mesh()
+	var meadow := MultiMesh.new()
+	meadow.transform_format = MultiMesh.TRANSFORM_3D
+	meadow.mesh = terrain.tuft
+	meadow.instance_count = 1
+	var stable_detail := true
+	for step in [[20, terrain.tuft], [40, terrain.mid_tuft], [36, terrain.mid_tuft], [63, terrain.far_tuft], [57, terrain.far_tuft], [55, terrain.mid_tuft], [32, terrain.tuft]]:
+		terrain._grass_detail(meadow, step[0])
+		stable_detail = stable_detail and meadow.mesh == step[1]
+	print("TEST meadow transitions: stable=%s middle_triangles=%d" % [stable_detail, terrain.mid_tuft.surface_get_array_index_len(0) / 3])
 	print("TEST walking: bounded=%s attached=%s settled=%s tuft=%d/%d" % [bounded, attached, settled, grass.surface_get_array_len(0), grass.surface_get_array_index_len(0)])
 	await get_tree().create_timer(2.0).timeout
 	player.cycle_held(1)
@@ -4513,6 +5117,46 @@ func _test_hold(shot_path: String) -> void:
 ## whether the server put it back. It does not count as a test on the
 ## server, so it is checked like any player.
 func _test_speed() -> void:
+	# Same cell, different winners. Exclude a closer underground player,
+	# include a neighbour, preserve tie order and invalidate on the next step.
+	near_cells.clear()
+	wildlife_candidates.clear()
+	near_cells[Vector2i(-1, 0)] = [[-2, Vector3(-1, 0, 2), 2.0, false]]
+	near_cells[Vector2i.ZERO] = [[-3, Vector3(1, 0, 2), 0.0, true], [-4, Vector3(3, 0, 2), 3.0, false]]
+	var first := nearest_player(Vector3(1, 0, 2))
+	var second := nearest_player(Vector3(4, 0, 2))
+	var search_ok: bool = first.id == -2 and second.id == -4 and second.speed == 3.0
+	_sort_players()
+	search_ok = search_ok and nearest_player(Vector3(1, 0, 2)).id >= 0
+	print("TEST wildlife search: exact=%s" % search_ok)
+	# Compare every distant island vertex with the original nine samples.
+	var points: PackedVector3Array = terrain.get_child(0).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var exact := points.size() == 129 * 129
+	for p in points:
+		var low := INF
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				low = minf(low, terrain.height_at(p.x + dx * 10.0, p.z + dz * 10.0))
+		if absf(p.y - (low - terrain.FAR_SINK)) > 0.0001:
+			exact = false
+			break
+	print("TEST terrain: exact=%s" % exact)
+	# Verify both windings and coordinates on the tile under the player.
+	terrain.stand_on(player.global_position)
+	var tile: Array = terrain.ground[terrain.piece_at(player.global_position.x, player.global_position.z)]
+	var faces: PackedVector3Array = tile[1].shape.get_faces()
+	var arrays: Array = tile[0].mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	# Godot's previous trimesh conversion rounds vertex positions.
+	var old: PackedVector3Array = tile[0].mesh.create_trimesh_shape().get_faces()
+	var matches := faces.size() == indices.size() and old.size() == faces.size() and not faces.is_empty()
+	if matches:
+		for i in faces.size():
+			if faces[i] != verts[indices[i]] or faces[i].distance_to(old[i]) > 0.0001:
+				matches = false
+				break
+	print("TEST ground collision: identical=%s" % matches)
 	await get_tree().create_timer(3.0).timeout
 	var start: Vector3 = player.global_position
 	for i in 10:
@@ -4548,6 +5192,28 @@ func _test_settings(shot_path: String) -> void:
 	print("TEST help: %s" % hud.help.text.split("\n")[2])
 	hud.open_panel(hud.settings)
 	hud.settings.open()
+	hud.settings.gpu_box.button_pressed = true
+	await get_tree().create_timer(0.2).timeout
+	var grass_sample := MultiMesh.new()
+	grass_sample.transform_format = MultiMesh.TRANSFORM_3D
+	grass_sample.mesh = terrain.tuft
+	grass_sample.instance_count = 1000
+	terrain._grass_detail(grass_sample, 10.0)
+	var grass_ok := grass_sample.visible_instance_count == 1000
+	terrain._grass_detail(grass_sample, 70.0)
+	grass_ok = grass_ok and grass_sample.visible_instance_count < TerrainScript._grass_count(1000, 70.0)
+	var lighter := Engine.max_fps > 0 and Engine.max_fps <= 60 and not env.ssil_enabled and not env.volumetric_fog_enabled
+	lighter = lighter and not env.ssao_enabled and is_zero_approx(sun.light_angular_distance)
+	lighter = lighter and get_viewport().msaa_3d == Viewport.MSAA_DISABLED and is_equal_approx(get_viewport().scaling_3d_scale, minf(original_scale, 0.8))
+	hud.settings.gpu_box.button_pressed = false
+	await get_tree().create_timer(0.2).timeout
+	terrain._grass_detail(grass_sample, 70.0)
+	grass_ok = grass_ok and grass_sample.visible_instance_count == TerrainScript._grass_count(1000, 70.0)
+	print("TEST grass settings: restored=%s" % grass_ok)
+	var restored := Engine.max_fps == original_fps and env.ssil_enabled and env.volumetric_fog_enabled
+	restored = restored and env.ssao_enabled and is_equal_approx(sun.light_angular_distance, 0.62)
+	restored = restored and get_viewport().msaa_3d == original_msaa and is_equal_approx(get_viewport().scaling_3d_scale, original_scale)
+	print("TEST render settings: lighter=%s restored=%s" % [lighter, restored])
 	hud.settings.sliders["fov"].value = 90.0
 	hud.settings.sliders["sensitivity"].value = 1.5
 	await get_tree().create_timer(0.5).timeout
@@ -4638,7 +5304,10 @@ func _test_death(shot_path: String = "") -> void:
 
 	var fell_at: Vector3 = player.global_position
 	struck[1] = [fell_at + Vector3(4.0, 0.0, 0.0), Time.get_ticks_msec()]
+	request("enqueue",[_recipe("Bandage"),2,false])
+	var waiting: bool = batches.has(1)
 	request("test_die")
+	print("TEST death clears queue: %s" % (waiting and batches.is_empty() and not hud.queue_line.visible))
 	await get_tree().create_timer(0.3).timeout
 	if shot_path != "":
 		# Back to look at the body from a few steps off.
@@ -4799,6 +5468,60 @@ func _test_pack(shot_path: String) -> void:
 	var kit := {"Wood": 40, "Stone": 12, "Copper Ore": 6, "Iron Bar": 3, "Fiber": 9, "Hide": 4, "Leather": 2, "Coins": 150, "Berries": 8, "Stew": 2, "Cooked Meat": 3, "Raw Meat": 2, "Raw Trout": 1, "Cooked Pike": 1, "Bandage": 2, "Salve": 1, "Full Waterskin": 1, "Copper Sword": 1, "Spear": 1, "Stone Axe": 1, "Iron Pickaxe": 1, "Bow": 1, "Arrow": 20, "Torch": 1, "Iron Armor": 1, "Fur Coat": 1, "Wooden Shield": 1, "Leather Pack": 1, "Knife": 1, "Fishing Rod": 1, "Great Tusk": 1}
 	request("test_set", kit)
 	await get_tree().create_timer(0.4).timeout
+	# Check the cell lookup against the original nine-cell wake rule.
+	_wake_creatures()
+	var home := _cell(player.global_position, CREATURE_VIEW)
+	var exact := true
+	for animal in creatures:
+		var offset := (_cell(animal.global_position, CREATURE_VIEW) - home).abs()
+		if animal.awake != (offset.x <= 1 and offset.y <= 1):
+			exact = false
+	print("TEST wake: exact=%s" % exact)
+	# Report timings for comparison, without enforcing a machine-specific limit.
+	var started := Time.get_ticks_usec()
+	for i in 80:
+		_wake_creatures()
+	var herd_us := (Time.get_ticks_usec() - started) / 80
+	hud.toggle_menu()
+	started = Time.get_ticks_usec()
+	for i in 40:
+		hud.refresh_menu()
+	var menu_us := (Time.get_ticks_usec() - started) / 40
+	var find_recipe := func(query: String) -> Array:
+		hud.craft_search.text = query
+		hud.craft_search.text_changed.emit(query)
+		var matches := []
+		for i in hud.craft_buttons.size():
+			if hud.craft_buttons[i].visible:
+				matches.append(Items.RECIPES[i]["item"])
+		return matches
+	var results: Array = find_recipe.call("  FLINT   sword  ")
+	var found: bool = results == ["Flintwake Sword"]
+	var card: Button = hud.craft_buttons[_recipe("Flintwake Sword")]
+	var counts: bool = card.tooltip_text.contains("0/3 Flint") and card.disabled
+	if shot_path != "":
+		await get_tree().create_timer(0.35).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-find.png"))
+	hud.craft_ready.button_pressed = true
+	var filtered: bool = hud.craft_none.visible and not card.visible
+	hud.craft_ready.button_pressed = false
+	var station: bool = find_recipe.call("campfire jam") == ["Bramble Jam"]
+	var restored: bool = find_recipe.call("").size() == Items.RECIPES.size()
+	player.wear["Stone Axe"] = 1
+	hud.refresh_menu()
+	hud.craft_ready.button_pressed = true
+	# Both Axe and Pickaxe match. Repairing only the axe must leave the pick.
+	var axes: Array = find_recipe.call("stone axe")
+	var axe_card: Button = hud.craft_buttons[_recipe("Stone Axe")]
+	var repair: bool = axes == ["Stone Axe", "Stone Pickaxe"] and axe_card.tooltip_text.contains("Repair: 40/2 Wood")
+	player.wear.erase("Stone Axe")
+	hud.refresh_menu()
+	var owned: bool = not axe_card.visible and hud.craft_buttons[_recipe("Stone Pickaxe")].visible
+	hud.craft_ready.button_pressed = false
+	print("TEST repair filter: worn=%s owned=%s" % [repair, owned])
+	print("TEST find: recipe=%s cost=%s ready=%s station=%s reset=%s" % [found, counts, filtered, station, restored])
+	hud.toggle_menu()
+	print("TEST timing: herd_us=%d menu_us=%d creatures=%d" % [herd_us, menu_us, creatures.size()])
 	print("TEST keys filled: %s" % [Settings.quick])
 	# A key holds what is on it, and pressed again puts it away.
 	player.use_quick(2)
@@ -4810,8 +5533,39 @@ func _test_pack(shot_path: String) -> void:
 	print("TEST key 3: held='%s' shows '%s', pressed again held='%s' shows '%s'" % [first, shown, player.held, player.hand_item])
 	# Food goes on a key from the screen; wood cannot.
 	hud.toggle_pack()
+	hud.pack_search.text = "  sWoRd "
+	hud.pack_search.text_changed.emit(hud.pack_search.text)
+	var sword_only: bool = hud.pack_slots[0].item == "Copper Sword" and not hud.pack_slots[1].visible
+	hud.pack_search.text = "unobtainium"
+	hud.pack_search.text_changed.emit(hud.pack_search.text)
+	var empty: bool = hud.pack_none.visible and not hud.pack_slots[0].visible
+	hud.pack_search.text = ""
+	hud.pack_search.text_changed.emit("")
+	print("TEST pack search: sword=%s empty=%s restored=%s" % [sword_only, empty, hud.pack_slots[1].visible])
 	hud.pack_pick("Berries")
+	var ordered := true
+	for mode in [1, 2, 3, 0]:
+		hud.pack_sort.select(mode)
+		hud.pack_sort.item_selected.emit(mode)
+		var last := INF
+		var previous := ""
+		for slot in hud.pack_slots:
+			if not slot.visible:
+				continue
+			var value: float = player.count(slot.item)
+			if mode == 1:
+				value *= Items.weight_of(slot.item)
+			if (mode in [1, 2] and value > last) or (mode == 3 and slot.item < previous):
+				ordered = false
+			previous = slot.item
+			last = value
+		ordered = ordered and hud.pack_item == "Berries"
 	hud.pack_key(6)
+	hud.pack_search.text = "sword  COP"
+	hud.pack_search.text_changed.emit(hud.pack_search.text)
+	print("TEST sort: order=%s terms=%s" % [ordered, hud.pack_slots[0].item == "Copper Sword" and hud.pack_slots[0].visible and not hud.pack_slots[1].visible])
+	hud.pack_search.clear()
+	hud._fill_pack()
 	hud.pack_pick("Wood")
 	hud.pack_key(7)
 	print("TEST put on keys: key7='%s' key8='%s' message='%s'" % [Settings.quick[6], Settings.quick[7], player.message])
@@ -4881,7 +5635,82 @@ func _test_pack(shot_path: String) -> void:
 	request("test_set", kit)
 	await get_tree().create_timer(0.4).timeout
 	print("TEST replaced: key1 was '%s', now '%s'; held='%s'" % [faded, Settings.quick[0], player.held])
+	_test_equipment()
+	_test_poses()
+	await _test_journal(shot_path)
 	get_tree().quit()
+
+
+func _test_poses() -> void:
+	var actor = RemotePlayerScript.new()
+	add_child(actor)
+	actor.setup(17, "", true)
+	actor.dress_gear({"dye":2})
+	var dyed: bool = actor.cloak.get_instance_shader_parameter("cloth_dye").is_equal_approx(Color("258f92"))
+	actor.dress_gear({})
+	dyed = dyed and actor.cloak.get_instance_shader_parameter("cloth_dye").is_equal_approx(actor.original_dye)
+	actor.slope = 0.55
+	for i in 30:
+		actor.walk(0.0, 0.016)
+	var planted: bool = actor.legs[1].position.y - actor.legs[0].position.y > 0.08
+	actor.motion = "swim"
+	for i in 30:
+		actor.walk(0.0, 0.016)
+	var swim: bool = actor.swim_weight > 0.98 and actor.arms[1].rotation.z > 0.25
+	actor.motion = "climb"
+	for i in 30:
+		actor.walk(0.0, 0.016)
+	var climb: bool = actor.swim_weight < 0.02 and actor.arms[0].rotation.x > 1.3
+	actor.motion = ""
+	actor.hold("Stone Pickaxe")
+	actor.swing()
+	actor.walk(0.0, 0.05)
+	var tools: bool = actor.equipment_pose == "pick" and actor.arms[1].rotation.x > 2.0
+	actor.hold("Stone Axe")
+	actor.swing()
+	actor.walk(0.0, 0.05)
+	tools = tools and actor.arms[1].rotation.y < -0.3
+	print("TEST poses: dye=%s planted=%s swim=%s climb=%s tools=%s" % [dyed, planted, swim, climb, tools])
+	actor.queue_free()
+
+
+func _test_equipment() -> void:
+	var c: Dictionary = _char(1)
+	var kit := {"Iron Armor": 1, "Hide Armor": 1, "Greatsword": 2, "Star Filament": 1,
+		"Sun Ruby": 1, "Iron Bar": 2, "Choir Locket": 1, "Dawnwatch Armor": 1,
+		"Dawnwatch Boots": 1, "Dawnwatch Gloves": 1, "Leather": 2, "Fiber": 2, "Copper Bar": 2}
+	request("test_set", kit)
+	var old: bool = player.outfit.get("armor") == "Iron Armor"
+	request("gear", ["Hide Armor", "equip"])
+	old = old and player.outfit.get("armor") == "Hide Armor"
+	request("gear", ["Hide Armor", "equip"])
+	old = old and not player.outfit.has("armor")
+	request("gear", ["Hide Armor", "auto"])
+	old = old and player.outfit.get("armor") == "Iron Armor"
+	Gear.act(self, 1, c, Vector3(90000, 0, 0), ["Greatsword", "flame"])
+	var guarded: bool = player.count("Sun Ruby") == 1
+	_add_structure(987654, "workbench", player.global_position, 0.0, 1)
+	request("test_xp", {"Crafting": Skills.xp_for(5)})
+	request("craft", _recipe("Dawnwatch Helmet"))
+	for item in ["Dawnwatch Armor", "Dawnwatch Helmet", "Dawnwatch Boots", "Dawnwatch Gloves", "Choir Locket"]:
+		request("gear", [item, "equip"])
+	request("gear", ["Dawnwatch Helmet", "dye"])
+	var slots: bool = Gear.matching(player.outfit) == "Dawnwatch" and Gear.reduction(player.outfit) < 0.45 and player.outfit.get("dye") == 1 and player.outfit.get("accessory") == "Choir Locket" and player.figure.armor_parts.size() > 0
+	Wear.set_worn(c.wear, "Greatsword", [17, 42])
+	request("gear", ["Greatsword", "flame"])
+	request("gear", ["Flame Greatsword", "reforge"])
+	var made := "Flame Fine Greatsword"
+	var forged: bool = player.count(made) == 1 and player.count("Greatsword") == 1 and Wear.in_use(c.wear, made, 100) == 17 and Wear.in_use(c.wear, "Greatsword", 100) == 42 and player.count("Iron Bar") == 0
+	request("gear", [made, "reforge"])
+	guarded = guarded and player.count(made) == 1 and player.count("Sun Ruby") == 0
+	hud.toggle_pack()
+	hud.pack_pick(made)
+	var menu: bool = hud.gear_menu.visible and hud.gear_menu.get_popup().item_count >= 3
+	hud.toggle_pack()
+	request("gear", [made, "salvage"])
+	var recovered: bool = player.count(made) == 0 and player.count("Sun Ruby") == 1 and player.count("Greatsword") == 1
+	var quality := Gear.crafted("Greatsword", {"Crafting": 99999999}) == "Master Greatsword" and Items.discipline("Tide Master Raincaller") == "Arcane Staff"
+	print("TEST equipment: old=%s slots=%s guarded=%s forged=%s menu=%s salvage=%s quality=%s" % [old, slots, guarded, forged, menu, recovered, quality])
 
 
 ## `--test-farm`: seeds from bushes, a plot planted, watered, rained on, and
@@ -4951,6 +5780,9 @@ func _test_farm(shot_path: String) -> void:
 	player._eat()
 	await get_tree().create_timer(0.3).timeout
 	print("TEST eaten: squash=%d" % player.count("Squash"))
+	_test_settlement(tended)
+	if shot_path != "":
+		await _settlement_view(tended.position,shot_path)
 	get_tree().quit()
 
 
@@ -5702,7 +6534,192 @@ func _test_chart(shot_path: String) -> void:
 	var rotated: bool = moonfall_site() != hollow and moonfall_site().moonfall and not hollow.moonfall
 	print("TEST Moonfall: locked=%s distance=%s once=%s rotated=%s" % [locked, far_denied, once, rotated])
 	await _test_vaults(shot_path)
+	_test_island_events()
+	_test_expeditions()
 	get_tree().quit()
+
+
+func _test_expeditions() -> void:
+	var c: Dictionary = _char(1)
+	request("test_set", {"Stone Pickaxe":1})
+	var completed := 0
+	var blocked := true
+	var dive := true
+	var rides := true
+	var map_ok := true
+	var seen := {}
+	var view = hud.civ.map_view
+	for path in atlas.routes:
+		var tier: int = path.tier
+		var use := func(key: String):
+			player.global_position = path.points[key] + Vector3.BACK * 1.5
+			atlas.tick(0.21)
+			request("expedition", [tier, key])
+		var mark: Vector3 = path.points.chart
+		view.guide_to(view.spot(mark.x, mark.z))
+		map_ok = map_ok and view.destination_name == atlas.map_name(path)
+		blocked = blocked and not _judge_move(1, path.rooms.cave.position) and not _judge_move(1, path.rooms.nest.position)
+		use.call("falls")
+		blocked = blocked and not atlas.visits.has(1)
+		use.call("chart")
+		request("expedition", [tier, "falls"])
+		blocked = blocked and not atlas.visits.has(1)
+		use.call("falls")
+		if atlas.local_area != "cave":
+			print("TEST failed grotto ", tier, path.points)
+			continue
+		use.call("altar")
+		blocked = blocked and atlas.progress[tier] == 1 and not atlas.visits[1].area == "wreck"
+		var goal: int = atlas.TARGET[tier]
+		seen[goal] = true
+		for lever in ["left","right","middle"]:
+			var bit: int = {"left":1,"right":2,"middle":4}[lever]
+			if (atlas.lamps ^ goal) & bit:
+				use.call(lever)
+		use.call("altar")
+		use.call("exit")
+		use.call("bell")
+		if atlas.local_area != "wreck":
+			print("TEST failed dive ", tier, atlas.progress)
+			continue
+		atlas.tick(18.0)
+		dive = dive and atlas.oxygen < 23
+		use.call("air")
+		dive = dive and atlas.oxygen == 40
+		atlas.tick(41.0)
+		dive = dive and atlas.local_area == "" and not atlas.visits.has(1)
+		use.call("bell")
+		use.call("log")
+		use.call("surface")
+		use.call("dig")
+		var coins: int = player.count("Coins")
+		use.call("dig")
+		blocked = blocked and player.count("Coins") == coins
+		c.stamina = 1.0
+		use.call("climb")
+		blocked = blocked and not atlas.trips.has(1)
+		c.stamina = 100.0
+		c.blocking = false
+		for action in ["climb","glide","fly","descend"]:
+			if action == "descend":
+				use.call("finish")
+				use.call("finish")
+				if atlas.progress[tier] == 5 and player.count("Coins") == coins + 100 * tier and c.stamina == 40:
+					completed += 1
+			use.call(action)
+			if not atlas.trips.has(1):
+				rides = false
+				print("TEST failed ride ", tier, action)
+				break
+			var trip: Dictionary = atlas.trips[1]
+			rides = rides and not _judge_move(1, trip.to)
+			atlas.ride_frame(2.0)
+			rides = rides and player.global_position.distance_to(trip.to) > 1
+			atlas.tick(7.0)
+			rides = rides and atlas.local_trip.is_empty() and player.global_position.distance_to(trip.to) < 0.1
+	print("TEST expeditions: regions=%d puzzles=%d blocked=%s diving=%s rides=%s map=%s" % [completed, seen.size(), blocked, dive, rides, map_ok])
+
+
+func _test_island_events() -> void:
+	var c: Dictionary = _char(1)
+	var checked := 0
+	var guards := true
+	var route := true
+	var pulse := true
+	var view = hud.civ.map_view
+	for i in events.NAMES.size():
+		day = 8 + i
+		time_of_day = 6.1
+		events.step(self, 0.2)
+		request("test_set", {"Coins": 100, "Fiber": 6, "Star Sword": 1})
+		c.health = 100.0
+		c.stamina = 100.0
+		c.next_swing = 0
+		c.blocking = false
+		c.held = "Star Sword"
+		var cmd := events.action()
+		events.use(self, 1, c, events.point + Vector3.RIGHT * 50, cmd)
+		guards = guards and events.progress == 0 and events.claimed < day
+		view.guide_to(view.spot(events.point.x, events.point.z))
+		route = route and view.tracking_day == day and events.point.y > terrain.water_level
+		player.global_position = events.point
+		events.step(self, 0.01)
+		request("island", [day - 1, 0, events.offer()])
+		request("island", [day, null, "bad"])
+		guards = guards and events.progress == 0 and events.claimed < day
+		match i:
+			events.STARS:
+				request("island", cmd)
+				guards = guards and events.claimed < day
+				request("test_set", {"Stone Pickaxe": 1})
+				player._interact()
+				guards = guards and player.count("Star Ore") == 3 and player.condition("Stone Pickaxe") < 1.0
+			events.CARAVAN, events.HERD:
+				route = route and terrain.region_at(events.origin.x, events.origin.z) != terrain.region_at(events.end.x, events.end.z)
+				if i == events.CARAVAN:
+					player._primary()
+					guards = guards and player.count("Coins") == 100
+					time_of_day = 12.1
+					events.step(self, 0.2)
+					player.global_position = events.point
+					request("island", cmd)
+					guards = guards and player.count("Coins") == 100
+					request("island", events.action())
+					guards = guards and player.count("Coins") == 100 - events.PRICE[events.offer()]
+				else:
+					for frame in 12:
+						events.step(self, 0.01)
+					route = route and events.display.herd.size() == 12
+					for t in [6.1, 6.1, 7.4, 8.7]:
+						time_of_day = t
+						events.step(self, 0.2)
+						player.global_position = events.point
+						request("island", events.action())
+						if t == 6.1:
+							guards = guards and c.migration.count == 1
+			events.RUINS, events.FOREST:
+				for n in 3:
+					player.global_position = events.point
+					request("island", events.action())
+					request("island", cmd)
+					guards = guards and events.progress == n + 1
+				if i == events.FOREST:
+					guards = guards and player.count("Fiber") == 0
+			events.PIRATES, events.ECLIPSE:
+				combat.dodges.erase(1)
+				time_of_day = 6.25
+				events.step(self, 0.2)
+				pulse = pulse and events.warning
+				time_of_day = 6.31
+				events.step(self, 0.2)
+				pulse = pulse and c.health < 100.0
+				c.next_swing = 0
+				player.swing_timer = 0.0
+				player._primary()
+				var first := events.progress
+				request("island", events.action())
+				guards = guards and first > 0 and events.progress == first
+				for swing in 22:
+					if not events.fight():
+						break
+					c.next_swing = 0
+					c.stamina = 100.0
+					request("island", events.action())
+		var inv: Dictionary = c.inventory.duplicate()
+		request("island", events.action())
+		if events.claimed == day and c.inventory == inv:
+			checked += 1
+	day = 18
+	time_of_day = 20.0
+	events.step(self, 0.2)
+	var red := events.blood
+	day += 1
+	time_of_day = 2.0
+	events.step(self, 0.2)
+	red = red and events.blood
+	time_of_day = 6.0
+	events.step(self, 0.2)
+	print("TEST island: events=%d guards=%s route=%s shockwave=%s blood=%s" % [checked, guards, route, pulse, red and not events.blood])
 
 
 func _test_vaults(shot_path: String) -> void:
@@ -5832,12 +6849,17 @@ func _test_vaults(shot_path: String) -> void:
 			distant = distant and hp == t["hp"]
 		var won: bool = t["hp"] <= 0 and player.count(item) == 1 and c.get("vault_day_" + str(i)) == day
 		var caps: int = player.count("Glowcap")
+		var relic := "Choir Locket" if i == 0 else "Ashen Seal"
+		var gem := "Tide Opal" if i == 0 else "Sun Ruby"
+		var threads: int = player.count("Star Filament")
+		won = won and threads > 0 and player.count(gem) == 1 and player.count(relic) == 1
 		for repeat_day in [day, day + 1]:
 			day = repeat_day
 			t["hp"] = 1.0
 			c["next_swing"] = 0
 			c["stamina"] = 100.0
 			request("vault", [i, "strike"])
+		won = won and player.count(gem) == 2 and player.count(relic) == 1 and player.count("Star Filament") == threads + 1
 		won = won and player.count(item) == 1 and player.count("Glowcap") == caps + i + 1 and Items.mend_price(item, 1) > 0
 		request("hold", item)
 		await get_tree().process_frame
@@ -5851,6 +6873,24 @@ func _test_vaults(shot_path: String) -> void:
 ## `--test-gather`: what grows or lies in one region only, and what it is
 ## good for.
 func _test_gather(shot_path: String) -> void:
+	var clusters_ok := ResourceScript._berry_bunch().surface_get_array_index_len(0) > 0
+	for variety in ["", "Mushrooms", "Glowcap", "Rimeberry", "Fireroot", "Cinderbloom", "Moorflax", "Frostbloom"]:
+		var plant := ResourceScript.new()
+		var local_rng := RandomNumberGenerator.new()
+		local_rng.seed = 811
+		plant.setup(ResourceScript.Kind.BUSH, local_rng, 4.0, 1, variety)
+		plant.cull_beyond(RESOURCE_VIEW_DISTANCE)
+		var groups := 2 if variety in ["Mushrooms", "Glowcap"] else 1
+		clusters_ok = clusters_ok and plant.berries.get_child_count() == groups
+		for cluster in plant.berries.get_children():
+			clusters_ok = clusters_ok and cluster is MultiMeshInstance3D and cluster.multimesh.instance_count == 12 and cluster.visibility_range_end == RESOURCE_VIEW_DISTANCE
+			clusters_ok = clusters_ok and cluster.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		plant.set_stock(0, false)
+		clusters_ok = clusters_ok and not plant.berries.visible
+		plant.set_stock(1, false)
+		clusters_ok = clusters_ok and plant.berries.visible
+		plant.free()
+	print("TEST crop clusters: %s" % clusters_ok)
 	await get_tree().create_timer(2.0).timeout
 	# Every third piece of the map: what is where.
 	var where := {}
@@ -6397,3 +7437,264 @@ func _test_house(shot_path: String) -> void:
 	hud.toggle_menu()
 	print("TEST history window: open=%s told=%s; shut=%s; the key is %s" % [shown, told, not hud.civ.annals_panel.visible, OS.get_keycode_string(Settings.ACTIONS.filter(func(a): return a[0] == "history")[0][2])])
 	get_tree().quit()
+
+
+func _settlement_view(at: Vector3, shot: String) -> void:
+	# A separate inspection camera leaves the player's position alone.
+	var camera := Camera3D.new()
+	add_child(camera)
+	camera.position = at + Vector3(1.6,4.1,10)
+	camera.fov = 53
+	camera.look_at(at+Vector3.UP,Vector3.UP)
+	camera.current = true
+	var homes_at := {"warren":Vector3(0.54,0,2.7),"stall":Vector3(-3,0,0.5),"lodge":Vector3(0,0,0.5),
+		"lantern":Vector3(1.55,0,1),"kitchen":Vector3(3.15,0,0.5),"cistern":Vector3(3.12,0,2.65),
+		"glasshouse":Vector3(-2.9,0,-3.6),"smithy":Vector3(2.0,0,-3),"benchseat":Vector3(-4.1,0,2.6)}
+	for node in structures.values():
+		if homes_at.has(node.kind):
+			node.position = at + homes_at[node.kind]
+			node.position.y = terrain.height_at(node.position.x,node.position.z)
+		elif node.kind != "plot":
+			node.hide()
+	hud.hide()
+	await get_tree().create_timer(0.45).timeout
+	get_viewport().get_texture().get_image().save_png(shot.replace(".png","-homes.png"))
+
+
+func _test_settlement(plot) -> void:
+	var at: Vector3 = plot.position
+	player.global_position = at + Vector3.UP
+	var town := {}
+	var pieces := ["flagstone","plaster","ridge","lantern","benchseat","bed","chest"] + StructureScript.HOMES
+	for i in pieces.size():
+		var kind: String = pieces[i]
+		var pos := at + Vector3.RIGHT.rotated(Vector3.UP, i * TAU / pieces.size()) * 3
+		_add_structure(next_structure_id,kind,at if kind == "glasshouse" else pos,0,1)
+		var node = structures[next_structure_id]
+		node.owner_key = peer_key[1]
+		town[kind] = node
+		next_structure_id += 1
+	hud.toggle_menu()
+	var find = hud.search_build
+	find.text = "flagstone"
+	find.text_changed.emit(find.text)
+	var grid: bool = hud.build_buttons.filter(func(b): return b.visible).size() == 1 and _slot_key("floor",at) == _slot_key("flagstone",at) and _slot_key("plaster",at) == _slot_key("wall",at) and _slot_key("ridge",at) == _slot_key("roof",at)
+	hud.close_menu()
+	var rock: Dictionary = field.nearest(at,ResourceScript.Kind.ROCK)
+	grid = grid and site_problem("warren",rock.pos,0) == "Leave room for the boulder"
+	var stations := near_structure("workbench",at,5) and near_structure("rack",at,5) and near_structure("furnace",at,5) and near_structure("campfire",at,5) and near_structure("table",at,5)
+	request("test_set", {"Wood":1,"Coins":100,"Squash":5,"Raw Meat":5,"Full Waterskin":1})
+	var c = _char(1)
+	var box = town.chest
+	box.items = {"Fiber":2,"Wood":2}
+	request("supply_craft",0)
+	var supply: bool = box.items.Wood == 2 and c.inventory.Wood == 1
+	box.items.Stone = 2
+	box.owner_key = "foreign"
+	request("supply_craft",0)
+	supply = supply and box.items.Wood == 2
+	box.owner_key = peer_key[1]
+	request("supply_craft",0)
+	supply = supply and box.items.Wood == 0 and box.items.Fiber == 0 and player.count("Stone Axe") == 1
+	plot.wet = 0
+	plot.planted = true
+	plot.growth = 0
+	request("homestead",[town.cistern.id,"water"])
+	_grow_crops(10)
+	var crops: bool = plot.wet > 0 and is_equal_approx(plot.growth,15.0/Balance.CROP_SECONDS) and player.count("Waterskin") == 1
+	homes.canopy(town.glasshouse,false)
+	crops = crops and not homes.sheltered(at)
+	homes.canopy(town.glasshouse,true)
+	request("homestead",[town.kitchen.id,"cook"])
+	stations = stations and player.count("Cooked Meat") == 5
+	var pen = town.warren
+	request("homestead",[pen.id,"pair"])
+	request("homestead",[pen.id,"breed"])
+	request("homestead",[pen.id,"litter"])
+	var breeding: bool = pen.home.get("count",0) == 2 and pen.home.has("due")
+	pen.home.due = day
+	request("homestead",[pen.id,"litter"])
+	request("homestead",[pen.id,"harvest"])
+	breeding = breeding and pen.home.get("count",0) == 3 and player.count("Leather") == 1
+	var inn = town.lodge
+	request("homestead",[inn.id,"invite9"])
+	var refused: bool = inn.home.is_empty()
+	request("homestead",[inn.id,"invite0"])
+	request("homestead",[inn.id,"garden"])
+	var resident: bool = refused and homes.free_bed(town.smithy) == -1 and inn.residents != null and player.count("Squash") == 3
+	inn.home.harvest = day-1
+	for i in 2:
+		request("homestead",[inn.id,"garden"])
+	resident = resident and player.count("Squash") == 5
+	_grant(1,"Wood",6)
+	var stall = town.stall
+	request("homestead",[stall.id,"stock"])
+	request("homestead",[stall.id,"price"])
+	var coins: int = player.count("Coins")
+	stall.owner_key = "foreign"
+	request("homestead",[stall.id,"withdraw"])
+	request("homestead",[stall.id,"buy Wood 1"])
+	var shop: bool = stall.home.get("stock",0) == 1 and player.count("Coins") == coins
+	for i in 2:
+		request("homestead",[stall.id,"buy Wood 3"])
+	shop = shop and player.count("Coins") == coins-3 and stall.home.get("coins",0) == 3
+	stall.owner_key = peer_key[1]
+	request("homestead",[stall.id,"collect"])
+	shop = shop and player.count("Coins") == coins and stall.home.get("coins",0) == 0
+	request("homestead",[inn.id,"watch"])
+	for i in 3:
+		if not homes.raids.is_empty():
+			request("homestead",[homes.raids.keys()[0],"open"])
+	request("homestead",[inn.id,"watch"])
+	var watch: bool = homes.raids.is_empty() and player.count("Coins") == coins+25
+	inn.home.watch = day-1
+	request("homestead",[inn.id,"watch"])
+	homes.tick(76)
+	watch = watch and homes.raids.is_empty() and player.count("Coins") == coins+25
+	print("TEST homestead: grid=%s stations=%s supply=%s crops=%s breeding=%s resident=%s shop=%s watch=%s" % [grid,stations,supply,crops,breeding,resident,shop,watch])
+	hud.close_menu()
+
+
+func _test_regional_trade() -> void:
+	var c = _char(1)
+	request("test_set",{"Coins":100,"Wood":12,"Fiber":12,"Leather":12,"Stone":12,"Squash":12})
+	player.global_position = towns[0].position
+	commons.refresh()
+	var stock: Array = commons.stock_at(0)
+	var price := commons.price(0,0,true)
+	var before: int = stock[0]
+	request("commons",["buy",0,0,price-1,day])
+	var prices: bool = stock[0] == before
+	player.global_position += Vector3.UP * 45
+	request("commons",["buy",0,0,price,day])
+	prices = prices and stock[0] == before
+	player.global_position = towns[0].position
+	request("commons",["buy",0,0,price,day])
+	prices = prices and stock[0] == before-1 and c.inventory.Coins == 100-price
+	request("commons",["sell",0,0,commons.price(0,0,false),day])
+	prices = prices and stock[0] == before and c.inventory.Coins < 100
+	var saved := [events.stamp,events.kind,events.origin,events.point]
+	events.stamp = 1
+	events.kind = events.CARAVAN
+	events.origin = player.global_position + Vector3.RIGHT
+	events.point = events.origin
+	var caravan := towns.size()
+	var supply := commons.stock_at(caravan)
+	var initial: int = supply[0]
+	request("commons",["buy",caravan,0,commons.price(caravan,0,true),day])
+	prices = prices and supply[0] == initial-1 and stock[0] == before
+	events.stamp = saved[0]
+	events.kind = saved[1]
+	events.origin = saved[2]
+	events.point = saved[3]
+	var job := commons.offer(0)
+	var start: int = c.inventory.Coins
+	request("commons",["accept",0,job.end,job.item,day])
+	request("commons",["deliver"])
+	var contract: bool = c.has("cargo") and c.inventory.Coins == start
+	player.global_position = towns[job.end].position
+	request("commons",["deliver"])
+	request("commons",["deliver"])
+	contract = contract and not c.has("cargo") and c.inventory.Coins == start+job.pay
+	request("commons",["tab",3])
+	var standings: bool = commons.standings().size() == 1 and commons.standings()[0][1] == 6
+	commons.ledger.season -= 1
+	commons.refresh()
+	standings = standings and commons.standings().is_empty()
+	print("TEST economy: prices=%s contract=%s standings=%s" % [prices,contract,standings])
+	hud.close_menu()
+
+
+func _test_guild(site: Vector3) -> void:
+	var c = _char(1)
+	var where := site + Vector3(9,0,4)
+	player.global_position = where + Vector3(0,0.6,3)
+	var old: Dictionary = c.inventory.duplicate()
+	var points: int = civ.civs[c.civ].points
+	request("test_set",{"Wood":86,"Stone":50,"Copper Bar":6})
+	var id := next_structure_id
+	request_place("guildsite",where,0)
+	request("work_give",id)
+	var hall = structures.get(id+1)
+	var made: bool = hall != null and hall.kind == "guildhall" and hall.civ == c.civ
+	if made:
+		_grant(1,"Fiber",2)
+		request("chest_put",[hall.id,"Fiber",2])
+		var guild: int = c.civ
+		c.civ = 0
+		request("chest_take",[hall.id,"Fiber",2])
+		made = hall.items.get("Fiber",0) == 2
+		c.civ = guild
+		request("chest_take",[hall.id,"Fiber",2])
+		made = made and player.count("Fiber") == 2
+		cl_structure_remove.rpc(hall.id)
+	print("TEST guild: %s" % made)
+	civ.civs[c.civ].points = points
+	request("test_set",old)
+	hud.close_menu()
+
+
+func _test_journal(shot_path: String) -> void:
+	request("test_set",{"Fiber":7,"Hide Armor":1,"Iron Armor":1})
+	hud.close_menu()
+	hud.toggle_pack()
+	hud.pack_pick("Hide Armor")
+	hud.toggle_fitting()
+	hud.favorite_button.pressed.emit()
+	hud.protect_button.pressed.emit()
+	request("gear",["Hide Armor","salvage"])
+	var inventory_ok: bool = player.message.contains("Unlock") and hud.mannequin.outfit.get("armor") == "Hide Armor" and player.outfit.get("armor") != "Hide Armor" and hud.pack_about.text.contains("Defense")
+	if shot_path != "":
+		await get_tree().create_timer(0.4).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png","-preview.png"))
+	hud.pack_sort.select(4)
+	hud._fill_pack()
+	inventory_ok = inventory_ok and hud.pack_slots[0].item == "Hide Armor" and not hud.pack_slots[1].visible
+	hud.close_menu()
+	hud.toggle_menu()
+	hud.recipe_sort.select(1)
+	hud._filter_recipes()
+	var sorted_ok := true
+	for i in range(1,Items.RECIPES.size()):
+		var name: String = Items.RECIPES[i].item
+		for j in range(i):
+			if name < Items.RECIPES[j].item and hud.craft_buttons[i].get_index() > hud.craft_buttons[j].get_index():
+				sorted_ok = false
+	var index := _recipe("Bandage")
+	request("enqueue",[index,11,false])
+	var queue_ok := batches.is_empty()
+	hud.quantity.select(3)
+	hud._on_craft(index)
+	queue_ok = queue_ok and hud.queue_button.tooltip_text.contains("Bandage")
+	_step_batches(1)
+	_step_batches(1)
+	_step_batches(1)
+	queue_ok = queue_ok and player.count("Bandage") == 2 and player.count("Fiber") == 1 and batches.is_empty()
+	request("enqueue",[index,1,false])
+	hud.queue_button.pressed.emit()
+	queue_ok = queue_ok and batches.is_empty()
+	var book = hud.journal
+	book.open()
+	var pages: bool = book.panel.visible and not book.entries.is_empty()
+	book.show_page(1)
+	pages = pages and book.entries.size() > 1
+	book.show_page(2)
+	pages = pages and book.entries.size() >= 23
+	if shot_path != "":
+		await get_tree().create_timer(0.3).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png","-journal.png"))
+	book.show_page(3)
+	book.search.text = "Fiber"
+	book.render(0)
+	pages = pages and book.rows.get_child_count() >= 3
+	wake_bed = true
+	book.show_page(4)
+	pages = pages and "Homeward" in Settings.badges
+	book.show_page(5)
+	book.rows.get_child(1).button_pressed = false
+	book.timer = 0
+	book.track("Test town",towns[0].position)
+	book.update(0.2)
+	var display: bool = not Settings.display.Minimap and not book.radar.visible and hud.civ.map_view.destination_name == "Test town"
+	display = display and Settings.pad_key(JOY_BUTTON_DPAD_RIGHT) == Settings.key("journal") and Settings.pad_key(JOY_BUTTON_X) == Settings.key("use")
+	print("TEST field book: pack=%s sorted=%s queue=%s pages=%s display=%s" % [inventory_ok,sorted_ok,queue_ok,pages,display])

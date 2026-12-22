@@ -122,7 +122,7 @@ func clear() -> void:
 
 ## Stop drawing this once it is too far away to matter.
 func cull_beyond(distance: float) -> void:
-	for mesh in visual.find_children("*", "MeshInstance3D", true, false):
+	for mesh in visual.find_children("*", "GeometryInstance3D", true, false):
 		mesh.visibility_range_end = distance
 		mesh.visibility_range_end_margin = 12.0
 
@@ -364,6 +364,11 @@ func _build_bush(rng: RandomNumberGenerator) -> void:
 	if special == "Mushrooms" or special == "Glowcap":
 		# A low tuft with the caps standing round it.
 		whole.scale = Vector3(0.5, 0.3, 0.5)
+	# Each plant repeats the same mesh and material twelve times. Keep
+	# the placement RNG unchanged, and hide the whole crop on harvest.
+	var crop: Mesh
+	var spots: Array[Transform3D] = []
+	var stems: Array[Transform3D] = []
 	for i in 12:
 		var a: float = rng.randf() * TAU
 		var up: float = rng.randf_range(0.1, 0.85)
@@ -373,23 +378,45 @@ func _build_bush(rng: RandomNumberGenerator) -> void:
 				var out: float = 0.35 + up * 0.75
 				var tall: float = 0.1 + (i % 3) * 0.07
 				var stem := Vector3(cos(a) * out, 0, sin(a) * out)
-				Mat.add_mesh(berries, Mat.limb(), Mat.make(Color("eadcc2")), stem + Vector3.UP * tall * 0.5, Vector3(0.047, tall, 0.047))
-				var cap := Mat.loft("velvet_cap", [
+				stems.append(Transform3D(Basis.from_scale(Vector3(0.047, tall, 0.047)), stem + Vector3.UP * tall * 0.5))
+				crop = Mat.loft("velvet_cap", [
 					[Vector3.DOWN * 0.025, 0.035, 0.035, Color.WHITE],
 					[Vector3.ZERO, 0.117, 0.117, Color.WHITE],
 					[Vector3.UP * 0.059, 0.081, 0.081, Color.WHITE],
 					[Vector3.UP * 0.086, 0.005, 0.005, Color.WHITE],
 				], 10)
-				Mat.add_mesh(berries, cap, red, stem + Vector3.UP * tall, Vector3.ONE, Vector3(up * 0.26, a, 0))
+				spots.append(Transform3D(Basis.from_euler(Vector3(up * 0.26, a, 0)), stem + Vector3.UP * tall))
 			"Fireroot", "Cinderbloom", "Moorflax", "Frostbloom":
 				var flame := special in ["Fireroot", "Cinderbloom"]
 				var at := Vector3(cos(a) * r, 0.53 + up * 0.61, sin(a) * r)
-				Mat.add_mesh(berries, _blossom(flame), red, at, Vector3.ONE, Vector3(0, -a, up * 0.55 - 0.72))
+				crop = _blossom(flame)
+				spots.append(Transform3D(Basis.from_euler(Vector3(0, -a, up * 0.55 - 0.72)), at))
 			"Rimeberry":
-				Mat.add_mesh(berries, _berry_bunch(), red, Vector3(cos(a) * r, 0.5 + up * 0.6, sin(a) * r), Vector3.ONE * 1.65, Vector3(0, a, 0))
+				crop = _berry_bunch()
+				spots.append(Transform3D(Basis(Vector3.UP, a).scaled(Vector3.ONE * 1.65), Vector3(cos(a) * r, 0.5 + up * 0.6, sin(a) * r)))
 			_:
 				# A bunch of small berries on short stalks, turned each its own way.
-				Mat.add_mesh(berries, _berry_bunch(), red, Vector3(cos(a) * r, 0.45 + up * 0.58, sin(a) * r), Vector3.ONE, Vector3(0.0, a * 3.0, 0.0))
+				crop = _berry_bunch()
+				spots.append(Transform3D(Basis(Vector3.UP, a * 3.0), Vector3(cos(a) * r, 0.45 + up * 0.58, sin(a) * r)))
+	_crop_mesh(crop, red, spots)
+	if not stems.is_empty():
+		_crop_mesh(Mat.limb(), Mat.make(Color("eadcc2")), stems)
+
+
+func _crop_mesh(mesh: Mesh, material: Material, spots: Array[Transform3D]) -> void:
+	var instances := MultiMesh.new()
+	instances.transform_format = MultiMesh.TRANSFORM_3D
+	instances.mesh = mesh
+	instances.instance_count = spots.size()
+	for i in spots.size():
+		instances.set_instance_transform(i, spots[i])
+	var cluster := MultiMeshInstance3D.new()
+	cluster.multimesh = instances
+	cluster.material_override = material
+	# The bush already casts a shadow. Its centimetre-scale fruit does
+	# not need to run through every overlapping sun shadow cascade.
+	cluster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	berries.add_child(cluster)
 
 
 ## Build a single shared mesh per bloom. Upright spikes for the warm
@@ -397,19 +424,21 @@ func _build_bush(rng: RandomNumberGenerator) -> void:
 static func _blossom(flame: bool) -> ArrayMesh:
 	var key := "field_flower_%s" % flame
 	if not Mat._cache.has(key):
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var petal := Mat.loft("field_petal", [
-			[Vector3.ZERO, 0.015, 0.012, Color.WHITE],
-			[Vector3(0.078, 0.024, 0), 0.043, 0.017, Color.WHITE],
-			[Vector3(0.145, 0.065, 0), 0.001, 0.002, Color.WHITE],
-		], 5, false)
+		var flower := Mat.LoftBatch.new()
 		for i in 6:
 			var turn := Basis(Vector3.UP, i * TAU / 6.0)
 			if flame:
 				turn = turn * Basis(Vector3.BACK, 0.76 + 0.24 * (i % 2))
-			st.append_from(petal, 0, Transform3D(turn, Vector3.ZERO))
-		Mat._cache[key] = st.commit()
+			var first := flower.verts.size()
+			flower.add([
+				[Vector3.ZERO, 0.015, 0.012, Color.WHITE],
+				[Vector3(0.078, 0.024, 0), 0.043, 0.017, Color.WHITE],
+				[Vector3(0.145, 0.065, 0), 0.001, 0.002, Color.WHITE],
+			], 5, false)
+			for j in range(first, flower.verts.size()):
+				flower.verts[j] = turn * flower.verts[j]
+				flower.normals[j] = turn * flower.normals[j]
+		Mat._cache[key] = flower.commit()
 	return Mat._cache[key]
 
 
@@ -417,16 +446,41 @@ static func _blossom(flame: bool) -> ArrayMesh:
 static func _berry_bunch() -> ArrayMesh:
 	if Mat._cache.has("berry_bunch"):
 		return Mat._cache["berry_bunch"]
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Assemble from CPU arrays once. At distance each berry keeps its
+	# centre and radius but only needs eight triangles for the silhouette.
 	var ball := SphereMesh.new()
 	ball.radius = 1.0
 	ball.height = 2.0
 	ball.radial_segments = 8
 	ball.rings = 5
+	var source := ball.get_mesh_arrays()
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	var distant := PackedInt32Array()
 	var spots: Array = [Vector3(0.0, 0.0, 0.0), Vector3(0.04, -0.02, 0.01), Vector3(-0.03, -0.025, 0.03), Vector3(0.01, -0.05, -0.035), Vector3(-0.035, 0.01, -0.02), Vector3(0.03, 0.025, -0.02)]
 	for i in spots.size():
 		var size: float = [0.026, 0.024, 0.022, 0.02, 0.023, 0.018][i]
-		st.append_from(ball, 0, Transform3D(Basis().scaled(Vector3.ONE * size), spots[i]))
-	Mat._cache["berry_bunch"] = st.commit()
+		var base := points.size()
+		for p in source[Mesh.ARRAY_VERTEX]:
+			points.append(spots[i] + p * size)
+		normals.append_array(source[Mesh.ARRAY_NORMAL])
+		for index in source[Mesh.ARRAY_INDEX]:
+			indices.append(base + index)
+		base = points.size()
+		for axis in [Vector3.UP, Vector3.DOWN, Vector3.RIGHT, Vector3.BACK, Vector3.LEFT, Vector3.FORWARD]:
+			points.append(spots[i] + axis * size)
+			normals.append(axis)
+		for j in 4:
+			var a := base + 2 + j
+			var b := base + 2 + (j + 1) % 4
+			distant.append_array([base, a, b, base + 1, b, a])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var bunch := ArrayMesh.new()
+	bunch.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {0.014: distant})
+	Mat._cache["berry_bunch"] = bunch
 	return Mat._cache["berry_bunch"]

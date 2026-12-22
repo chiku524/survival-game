@@ -105,6 +105,7 @@ func passing(peer: int, coming: bool) -> void:
 		party_of.erase(key)
 		invites.erase(key)
 	parties.erase(id)
+	world.commons.goals.erase(id)
 
 
 # --- Friends ------------------------------------------------------------------
@@ -215,6 +216,10 @@ func join(peer: int, c: Dictionary) -> void:
 		return
 	parties[id].append(me)
 	party_of[me] = id
+	world.commons.queue.erase(peer)
+	world.commons.queue.erase(peer_of(from))
+	if world.commons.goals.has(id):
+		world.commons.sync_goal(id)
 	tell(id, "%s has joined the party" % c["name"])
 
 
@@ -238,6 +243,9 @@ func leave(peer: int, c: Dictionary) -> void:
 	var led: bool = parties[id][0] == me
 	parties[id].erase(me)
 	party_of.erase(me)
+	if world.commons.goals.has(id):
+		world.commons.send(peer,{"marker":{}})
+		world.commons.sync_goal(id)
 	world._notice(peer, "You have left the party")
 	tell(id, "%s has left the party" % c["name"])
 	if not _over(id) and led:
@@ -251,6 +259,9 @@ func _over(id: int) -> bool:
 	tell(id, "The party is over")
 	for key in parties[id]:
 		party_of.erase(key)
+	if world.commons.goals.has(id):
+		world.commons.goals.erase(id)
+		world.commons.sync_goal(id)
 	parties.erase(id)
 	return true
 
@@ -276,6 +287,10 @@ func put_out(peer: int, c: Dictionary, wanted: String) -> void:
 		return
 	parties[id].erase(gone)
 	party_of.erase(gone)
+	if world.commons.goals.has(id):
+		if peer_of(gone):
+			world.commons.send(peer_of(gone),{"marker":{}})
+		world.commons.sync_goal(id)
 	if peer_of(gone) != 0:
 		world._notice(peer_of(gone), "%s has put you out of the party" % c["name"])
 		show(peer_of(gone), false)

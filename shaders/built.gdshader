@@ -50,7 +50,11 @@ void fragment() {
 		float fine = texture(noise_tex, vec2(uv.x * 1.3, uv.y * 31.0 + id)).r;
 		col = tint * mix(0.72, 1.18, id) * mix(0.65, 1.25, grain) * mix(0.85, 1.1, fine);
 		col *= mix(1.0, 0.25, gap);
-		height = grain * 0.004 + fine * 0.002 - gap * 0.012;
+		// Pairs of dark pegs and a worn highlight at each plank end.
+		vec2 peg = vec2((min(fx, 1.0-fx) - 0.038)*1.7, (abs(fy-0.5)-0.23)*0.21);
+		float pin = (1.0-smoothstep(0.008,0.015,length(peg))) * (1.0-smoothstep(5.0,14.0,length(VERTEX)));
+		col = mix(col,vec3(0.064,0.046,0.032),pin);
+		height = grain * 0.004 + fine * 0.002 - gap * 0.012 + pin * 0.002;
 	} else if (kind == 1) {
 		float row = floor(uv.y / 0.3);
 		float shift = mod(row, 2.0) * 0.28 + hash(vec2(row, 1.0)) * 0.12;
@@ -147,6 +151,14 @@ void fragment() {
 		float fine = texture(noise_tex, vec2(uv.x * 31.0, uv.y * 1.3)).r;
 		col = tint * mix(0.65, 1.25, grain) * mix(0.85, 1.1, fine);
 		height = grain * 0.004 + fine * 0.002;
+	}
+	if (kind == 1 || kind == 5 || kind == 4) {
+		vec2 runoff = masonry_pos.xz + vec2(0.41,0.73) * masonry_pos.y;
+		float damp = texture(noise_tex, runoff * 0.27).r;
+		float fleck = texture(noise_tex, runoff * 3.6).r;
+		float moss = smoothstep(0.66,0.84,damp + fleck * 0.22 - height * 6.0);
+		col = mix(col, vec3(0.094,0.163,0.059) * (0.55 + fleck), moss * 0.73);
+		height += moss * 0.004;
 	}
 	ALBEDO = col;
 	ROUGHNESS = rough;

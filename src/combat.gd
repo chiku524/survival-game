@@ -3,6 +3,7 @@ extends RefCounted
 ## cost stamina, blocking, arrows, and breaking buildings in a war.
 
 const Balance := preload("res://src/balance.gd")
+const Gear := preload("res://src/equipment.gd")
 const Items := preload("res://src/items.gd")
 const Skills := preload("res://src/skills.gd")
 const Wear := preload("res://src/wear.gd")
@@ -37,9 +38,11 @@ var blows: Array = []
 var dodges := {}
 var chains := {}
 var counters := {}
+var techniques := preload("res://src/techniques.gd").new()
 
 
 func clear_actions(peer: int) -> void:
+	techniques.clear(peer)
 	dodges.erase(peer)
 	counters.erase(peer)
 	chains.erase(peer)
@@ -70,6 +73,8 @@ func wild_hit(peer: int, damage: float, text: String, from: Variant, attacker: i
 			world._notice(peer, "Perfect dodge! Counter the %s" % world.creatures[attacker].creature_name().to_lower())
 		elif not counters.has(peer):
 			world._notice(peer, "Dodged!")
+		return
+	if techniques.parry(self, peer, attacker, from):
 		return
 	counters.erase(peer)
 	chains.erase(peer)
@@ -132,6 +137,7 @@ func ready(peer: int, c: Dictionary, cost: float, seconds: float) -> bool:
 	if c["stamina"] < cost:
 		world._notice(peer, "You are out of breath")
 		return false
+	techniques.charges.erase(peer)
 	c["stamina"] -= cost
 	c["next_swing"] = now + int(seconds * 1000.0)
 	return true
@@ -155,7 +161,8 @@ func hurt(id: int, amount: float, text: String, from: Variant, breaking: bool = 
 		return
 	if from is Vector3:
 		world.struck[id] = [from, Time.get_ticks_msec()]
-	amount *= Items.protection(c["inventory"], "armor")
+	var equipped := Gear.outfit(c)
+	amount *= Gear.reduction(equipped)
 	var blocked := false
 	if c["blocking"] and from != null:
 		var yaw: float = _yaw(id)
@@ -175,9 +182,12 @@ func hurt(id: int, amount: float, text: String, from: Variant, breaking: bool = 
 			c["blocking"] = false
 			world._notice(id, "Your guard is broken")
 	c["health"] -= amount
-	var armor: String = Items.best_armor(c["inventory"])
-	if armor != "":
-		world._wear(id, armor)
+	var damaged := false
+	for slot in ["armor", "helmet", "gloves", "boots"]:
+		if equipped.has(slot):
+			world._wear(id, equipped[slot])
+			damaged = true
+	if damaged:
 		world._push_inventory(id)
 	# A blow that lands clean staggers: no striking back for a moment.
 	stagger = stagger and not blocked
@@ -452,7 +462,7 @@ func batter(peer: int, c: Dictionary, node, damage: float) -> void:
 	# It comes down, and whatever was in it is there for the taking.
 	var gone: Array = [node.kind, node.civ, node.position]
 	if Items.weight(node.items) > 0.0:
-		world._drop_bag(node.position + Vector3(0.0, 0.3, 0.0), node.items, "Spoils", world.BAG_SECONDS)
+		world._drop_bag(node.position + Vector3(0.0, 0.3, 0.0), node.items, "Spoils", world.BAG_SECONDS,node.wear)
 	world.cl_structure_remove.rpc(node.id)
 	if gone[0] == "townhall" and world.civ.civs.has(gone[1]):
 		world.civ.conquered(gone[1], c["civ"], gone[2])

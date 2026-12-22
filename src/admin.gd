@@ -21,6 +21,9 @@ var silenced := {}
 ## letters. Kept with the world. There is no list to begin with.
 var unsaid: Array = []
 var log_path := ""
+var log_file: FileAccess
+var log_second := -1
+var log_stamp := ""
 ## Signs players have reported, oldest first: [sign id, who reported it by
 ## key, their name, the words then on it, why]. Not saved: the log has them.
 var reports: Array = []
@@ -34,6 +37,7 @@ var put_backs := {}
 # --- The log ------------------------------------------------------------------
 
 func open_log(path: String) -> void:
+	log_file = null
 	log_path = path
 	# A long log is set aside and a new one begun.
 	if FileAccess.file_exists(path) and FileAccess.get_file_as_bytes(path).size() > LOG_MOST_BYTES:
@@ -109,12 +113,20 @@ func note(text: String) -> void:
 		print(text)
 	if log_path == "":
 		return
-	var file := FileAccess.open(log_path, FileAccess.READ_WRITE if FileAccess.file_exists(log_path) else FileAccess.WRITE)
-	if file == null:
-		return
-	file.seek_end()
-	file.store_line("%s  %s" % [Time.get_datetime_string_from_system(false, true), text])
-	file.close()
+	# Keep one handle per world. New accounts log twice during admission.
+	if log_file == null:
+		log_file = FileAccess.open(log_path, FileAccess.READ_WRITE if FileAccess.file_exists(log_path) else FileAccess.WRITE)
+		if log_file == null:
+			return
+		log_file.seek_end()
+	var second := int(Time.get_unix_time_from_system())
+	if second != log_second:
+		log_second = second
+		log_stamp = Time.get_datetime_string_from_system(false, true)
+	log_file.store_line("%s  %s" % [log_stamp, text])
+	log_file.flush()
+	if log_file.get_error() != OK:
+		log_file = null
 
 
 ## The address a player is joining from, or "" for the host's own player.

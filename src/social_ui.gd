@@ -20,6 +20,7 @@ var again := 0.0
 func build() -> void:
 	var box: VBoxContainer = Ui.window(hud, "Friends and party", hud.toggle_menu)
 	panel = box.get_meta("root")
+	Ui.small(box,"Commons  •  Dungeons, mail, trade and standings",ask.bind(["tab",0]))
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 26)
 	box.add_child(columns)
@@ -110,3 +111,129 @@ func refresh() -> void:
 		Ui.hint(party_list, "  You are in no party.")
 	leave_button.visible = not party.is_empty()
 	party_note.text = "Up to %d can be in a party. Those of it within %d m of each other share: each has %d%% of the experience another earns, at no cost to whoever earned it, in every skill but %s. A kill by one counts towards the hunts the others have taken at a notice board. /p speaks to the party. Anyone here can be invited, friend or not. A party lasts until its members leave it or the server is stopped." % [Balance.PARTY_MOST, roundi(Balance.PARTY_REACH), roundi(Balance.PARTY_SHARE * 100.0), "Crafting, Cooking, and Building"]
+
+
+
+var commons_panel: Control
+var viewing_party := false
+
+
+func refresh_party() -> void:
+	if viewing_party and is_instance_valid(commons_panel) and commons_panel.visible:
+		ask(["tab",0])
+
+var page: VBoxContainer
+var paper: LineEdit
+var address: LineEdit
+
+
+func close_commons() -> void:
+	if commons_panel != null:
+		commons_panel.hide()
+
+
+func ask(args: Array) -> void:
+	player.world.request("commons",args)
+
+
+func _write() -> void:
+	ask(["send",address.text,paper.text])
+
+
+func _route(index: int) -> void:
+	var town = player.world.towns[index]
+	var view = hud.civ.map_view
+	view.tracking_day = -1
+	view.destination = Vector2(town.position.x,town.position.z)
+	view.destination_name = "Delivery • " + town.town_name
+	hud.toggle_menu()
+
+
+func display(data: Dictionary) -> void:
+	viewing_party = data.tab == 0
+	var desk = player.world.commons
+	if commons_panel == null:
+		var box := Ui.window(hud,"Commons",hud.toggle_menu)
+		commons_panel = box.get_meta("root")
+		var tabs := HBoxContainer.new()
+		box.add_child(tabs)
+		for i in desk.TABS.size():
+			Ui.small(tabs,desk.TABS[i],ask.bind(["tab",i])).custom_minimum_size.x = 136
+		Ui.small(tabs,"Friends",player.world.request.bind("social_open"))
+		page = Ui.list(box,Vector2(750,385))
+	var receiver := address.text if is_instance_valid(address) else ""
+	var draft := paper.text if is_instance_valid(paper) else ""
+	for child in page.get_children():
+		page.remove_child(child)
+		child.queue_free()
+	page.get_parent().scroll_vertical = 0
+	if data.note != "":
+		Ui.heading(page,data.note)
+	match data.tab:
+		0:
+			Ui.heading(page,"%d online  •  Public dungeon parties" % data.online)
+			if data.party:
+				Ui.hint(page,"Your party has %d members. Use N for the shared goal. Personal waypoints take priority." % data.party,700)
+				if data.lead:
+					for i in player.world.vaults.size():
+						Ui.small(page,"Clear " + player.world.vaults[i].title,ask.bind(["vault",i]))
+					Ui.small(page,"Rally the party here",ask.bind(["rally"]))
+					Ui.small(page,"Clear shared goal",ask.bind(["clear"]))
+			else:
+				Ui.hint(page,"Choose a vault to pair with another explorer on this server. Travel to the marked entrance, search the strongbox and clear the guardian. Each explorer keeps their own puzzle and loot.",700)
+				for i in player.world.vaults.size():
+					var line := Ui.row(page,player.world.vaults[i].title)
+					if data.waiting == i:
+						Ui.small(line,"Cancel search",ask.bind(["cancel"]))
+					else:
+						Ui.small(line,"Find partner",ask.bind(["match",i]))
+			Ui.hint(page,"Officers can stake a Guild Hall Site on claimed land. Bring materials and press E to contribute. The completed hall stores goods for all members.",700)
+		1:
+			var form := HBoxContainer.new()
+			page.add_child(form)
+			address = LineEdit.new()
+			address.placeholder_text = "Player or friend"
+			address.max_length = 40
+			address.custom_minimum_size.x = 178
+			address.text = receiver
+			form.add_child(address)
+			paper = LineEdit.new()
+			paper.max_length = 160
+			paper.placeholder_text = "Write a letter"
+			paper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			paper.text = "" if data.note == "Letter posted" else draft
+			form.add_child(paper)
+			Ui.small(form,"Post",_write)
+			Ui.heading(page,"Incoming letters • %d / 20" % data.inbox.size())
+			Ui.hint(page,"Send to someone online or a friend who is away. Letters stay in this world.",700)
+			for entry in data.inbox:
+				Ui.small(Ui.row(page,entry[1],"Day %d" % entry[3]),"Discard",ask.bind(["discard",entry[0]]))
+				Ui.hint(page,entry[2],685)
+		2:
+			if data.has("cargo"):
+				var target: int = data.cargo.end
+				var line := Ui.row(page,"Parcel to " + desk.market_name(target),"%d Coins" % data.cargo.pay)
+				if data.place == target:
+					Ui.small(line,"Deliver",ask.bind(["deliver"]))
+				else:
+					Ui.small(line,"Guide me",_route.bind(target))
+			elif data.has("offer"):
+				var job: Dictionary = data.offer
+				var line := Ui.row(page,"Take 3 %s to %s" % [job.item,desk.market_name(job.end)],"%d Coins" % job.pay)
+				Ui.small(line,"Seal parcel",ask.bind(["accept",data.place,job.end,job.item,data.day]))
+			if data.place < 0:
+				Ui.hint(page,"Visit a town centre or the travelling caravan to buy and sell. Pick up one delivery a day at a town.",700)
+			else:
+				Ui.heading(page,data.market + "  •  Prices in Coins")
+				for g in data.quotes.size():
+					var row: Array = data.quotes[g]
+					var line := Ui.row(page,row[0],"%d here • %d carried" % [row[1],player.count(row[0])])
+					Ui.small(line,"Buy • %d" % row[2],ask.bind(["buy",data.place,g,row[2],data.day])).disabled = row[1] == 0
+					Ui.small(line,"Sell • %d" % row[3],ask.bind(["sell",data.place,g,row[3],data.day])).disabled = row[1] >= 32 or player.count(row[0]) == 0
+			Ui.small(page,"Refresh trade",ask.bind(["tab",2]))
+		3:
+			Ui.heading(page,"%s • Your renown %d" % [data.season,data.points])
+			Ui.hint(page,"World top ten • contribute to public works, defeat great and mythical bosses or complete deliveries. Renown resets each season.",700)
+			for row in data.rows:
+				Ui.row(page,"%s   •   %d" % [row[0],row[1]],"Building %d   Hunting %d   Deliveries %d" % [row[2],row[3],row[4]])
+	hud.open_panel(commons_panel)

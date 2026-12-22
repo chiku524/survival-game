@@ -1,4 +1,5 @@
 shader_type spatial;
+global uniform vec3 leaf_cycle;
 render_mode cull_disabled;
 // Tree and bush leaves: cards of cut-out leaves or needles, coloured per
 // tree, swaying, lit as one rounded crown, with light glowing through.
@@ -65,6 +66,11 @@ void fragment() {
 		// The outermost leaves take a wash of the tree's own light.
 		float outer = smoothstep(0.6, 1.0, COLOR.r);
 		col = mix(col, glow * leaf.rgb * 0.55, outer * 0.23 * glow_power);
+		// Preserve the region's underlying palette as the canopy turns.
+		col *= vec3(1.0) + leaf_cycle.x * vec3(0.13,0.19,0.04);
+		vec3 amber = mix(vec3(0.46,0.058,0.022), vec3(0.89,0.42,0.048), n);
+		col = mix(col, amber * leaf.rgb, leaf_cycle.y * (0.48 + outer * 0.38));
+		col = mix(col, vec3(0.54,0.63,0.68) * leaf.rgb, leaf_cycle.z * outer * 0.72);
 		ALBEDO = col * mix(vec3(0.68, 0.96, 1.54), vec3(1.28, 1.16, 0.85), outer);
 		ALBEDO *= passing_shade(noise_tex, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz, TIME);
 		ALPHA = alpha;

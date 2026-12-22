@@ -5,7 +5,7 @@ shader_type spatial;
 // their rounded tops.
 
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
-uniform vec3 ember = vec3(1.0, 0.35, 0.08);
+instance uniform vec3 ember = vec3(1.0, 0.35, 0.08);
 
 
 #define TOON_RIM 0.45

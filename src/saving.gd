@@ -46,6 +46,10 @@ var queue: Array = []
 var soon_parts: Array = []
 ## Files of a backup still to copy: [from, to].
 var copying: Array = []
+var checksums := {}
+var blocked := false
+## Reuse decoded parts during a normal load.
+var decoded := {}
 ## Which characters are in which part.
 var by_part := {}
 var built_now := {}
@@ -128,8 +132,9 @@ func step(delta: float) -> void:
 	backup_wait -= delta
 	if not copying.is_empty():
 		for n in mini(COPIES_A_STEP, copying.size()):
-			var pair: Array = copying.pop_back()
-			DirAccess.copy_absolute(pair[0], pair[1])
+			_copy_part()
+			if copying.is_empty():
+				break
 		return
 	if not soon_parts.is_empty():
 		_write(soon_parts.pop_front())
@@ -148,8 +153,7 @@ func flush() -> void:
 	if folder == "":
 		return
 	while not copying.is_empty():
-		var pair: Array = copying.pop_back()
-		DirAccess.copy_absolute(pair[0], pair[1])
+		_copy_part()
 	_begin_round()
 	soon_parts.clear()
 	while not queue.is_empty():
@@ -199,7 +203,7 @@ func _make(part: String) -> Variant:
 		for bag in world.bags.values():
 			dropped.append([bag.position, bag.items, bag.label, bag.time_left])
 		return {
-			"version": VERSION, "day": world.day, "time": world.time_of_day, "age": world.age, "real": world.real_days, "cal": world.cal_hours(),
+			"version": VERSION, "commons": world.commons.ledger.duplicate(true), "island": world.events.snapshot(), "day": world.day, "time": world.time_of_day, "age": world.age, "real": world.real_days, "cal": world.cal_hours(),
 			"raining": world.raining, "weather": world.weather, "weather_timer": world.weather_timer,
 			"next_structure_id": world.next_structure_id, "bags": dropped,
 			"coin_flow": world.coin_flow, "offers": world.offers, "next_offer_id": world.next_offer_id, "last_price": world.last_price, "price_log": world.price_log,
@@ -227,7 +231,9 @@ func _make(part: String) -> Variant:
 		for node in built_now.get(area, []):
 			if is_instance_valid(node) and world.structures.get(node.id) == node:
 				var entry: Array = [node.id, node.kind, node.position, node.rotation.y, node.owner_key, node.items, node.wear, node.civ, node.health]
-				if node.kind in ["door", "irondoor", "gate", "chest"]:
+				if node.kind in node.HOMES:
+					entry.append(node.home.duplicate())
+				elif node.kind in ["door", "irondoor", "gate", "chest"]:
 					entry.append([node.open, node.locked])
 				elif not node.needs.is_empty():
 					entry.append([node.needs])
@@ -274,10 +280,12 @@ func _write(part: String) -> void:
 		push_warning("Could not save %s to %s" % [part, folder])
 		return
 	file.store_buffer(bytes)
+	file.flush()
+	var success := file.get_error() == OK and file.get_length() == bytes.size()
 	file.close()
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(path)
-	DirAccess.rename_absolute(path + ".tmp", path)
+	if not success or DirAccess.rename_absolute(path + ".tmp", path) != OK:
+		push_warning("Could not replace saved part %s. Will retry." % part)
+		return
 	seen[part] = mark
 	parts_written += 1
 	wrote.append(part)
@@ -309,20 +317,54 @@ func _begin_backup() -> void:
 	var files: Array = _files(folder)
 	if files.is_empty():
 		return
-	var to: String = _backup_folder().path_join(Time.get_datetime_string_from_system().replace(":", "-"))
-	DirAccess.make_dir_recursive_absolute(to)
+	var stamp := Time.get_datetime_string_from_system().replace(":", "-")
+	var to := _backup_folder().path_join(stamp)
+	var serial := 0
+	while DirAccess.dir_exists_absolute(to):
+		serial += 1
+		to = _backup_folder().path_join("%s-%04d" % [stamp, serial])
+	if DirAccess.make_dir_recursive_absolute(to) != OK:
+		push_warning("Could not create backup " + to)
+		return
+	checksums.clear()
 	for file in files:
 		copying.append([folder.path_join(file), to.path_join(file)])
+
+
+func _copy_part() -> void:
+	var pair: Array = copying.pop_back()
+	var target: String = pair[1]
+	var digest := FileAccess.get_sha256(pair[0])
+	if digest.is_empty() or DirAccess.copy_absolute(pair[0], target) != OK or FileAccess.get_sha256(target) != digest:
+		copying.clear()
+		push_warning("Incomplete backup at " + target)
+		return
+	checksums[target.get_file()] = digest
+	if not copying.is_empty():
+		return
+	# Publish the manifest last. An interrupted copy is never a candidate.
+	var path := target.get_base_dir().path_join("snapshot.json")
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return
+	file.store_string(JSON.stringify(checksums))
+	file.close()
+	if FileAccess.get_file_as_string(path) != JSON.stringify(checksums):
+		return
 	backups_made += 1
 	_thin_backups()
 
 
-## A copy made on the spot, before the world is loaded or erased.
-func backup_now() -> void:
+func backup_now() -> bool:
+	while not copying.is_empty():
+		_copy_part()
+	if _files(folder).is_empty():
+		return true
+	var before := backups_made
 	_begin_backup()
 	while not copying.is_empty():
-		var pair: Array = copying.pop_back()
-		DirAccess.copy_absolute(pair[0], pair[1])
+		_copy_part()
+	return backups_made > before
 
 
 ## Keep the newest few copies.
@@ -330,7 +372,10 @@ func _thin_backups() -> void:
 	var dir := DirAccess.open(_backup_folder())
 	if dir == null:
 		return
-	var kept: Array = Array(dir.get_directories())
+	var kept: Array = []
+	for name in dir.get_directories():
+		if FileAccess.file_exists(_backup_folder().path_join(name).path_join("snapshot.json")):
+			kept.append(name)
 	kept.sort()
 	while kept.size() > KEEP_BACKUPS:
 		_erase_folder(_backup_folder().path_join(kept.pop_front()))
@@ -352,10 +397,32 @@ func _erase_folder(path: String) -> void:
 func open(path: String, start_again: bool) -> void:
 	old_file = path
 	folder = path + ".d"
+	if DirAccess.dir_exists_absolute(folder + ".restoring"):
+		_block("Interrupted restore. Inspect " + folder + ".restoring")
+		return
 	if DirAccess.dir_exists_absolute(folder):
-		backup_now()
 		if start_again:
+			if not backup_now():
+				_block("Could not back up the world before resetting")
+				return
 			_erase_folder(folder)
+		elif not _files(folder).is_empty():
+			var problem := _problem(folder)
+			if problem == "unreadable":
+				_block("Could not open a save file")
+				return
+			if problem == "newer":
+				newer = true
+				_block("The saved world was made by a newer version of this game")
+				return
+			if problem != "":
+				decoded.clear()
+				seen.clear()
+				if not _recover():
+					_block("Cannot read " + problem + ". No safe automatic restore")
+					return
+			else:
+				backup_now()
 	if start_again and FileAccess.file_exists(old_file):
 		DirAccess.rename_absolute(old_file, old_file + ".old")
 	DirAccess.make_dir_recursive_absolute(folder)
@@ -363,7 +430,106 @@ func open(path: String, start_again: bool) -> void:
 	round_wait = 3.0
 
 
+func _block(reason: String) -> void:
+	blocked = true
+	print("Save blocked: %s. Leaving files untouched. Path: %s" % [reason, folder])
+	folder = ""
+
+
+## Partial first saves can contain only accounts or characters.
+func _problem(root: String) -> String:
+	var files := _files(root)
+	if "world.dat" in files:
+		files.erase("world.dat")
+		files.push_front("world.dat")
+	elif "animals.dat" in files:
+		return "world.dat"
+	for name in files:
+		var data := FileAccess.get_file_as_bytes(root.path_join(name))
+		if FileAccess.get_open_error() != OK:
+			return "unreadable"
+		if data.size() < 4:
+			return name
+		var part: Variant = bytes_to_var(data)
+		if name == "animals.dat" or name.begins_with("built-"):
+			if not part is Array:
+				return name
+			for entry in part:
+				if not entry is Array or entry.size() < (7 if name == "animals.dat" else 9):
+					return name
+		elif not part is Dictionary:
+			return name
+		elif name == "world.dat":
+			if typeof(part.get("version")) != TYPE_INT:
+				return name
+			if part.version > VERSION:
+				return "newer"
+			if not part.has_all(["day", "time", "raining", "weather_timer", "next_structure_id"]):
+				return name
+		if root == folder:
+			var key: String = name.trim_suffix(".dat")
+			decoded[key] = part
+			seen[key] = [hash(data), data.size()]
+	return ""
+
+
+func _verified(root: String) -> Dictionary:
+	var path := root.path_join("snapshot.json")
+	if not FileAccess.file_exists(path):
+		return {}
+	var manifest: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var files := _files(root)
+	if not manifest is Dictionary or files.size() != manifest.size() or not "world.dat" in files or not "animals.dat" in files:
+		return {}
+	for name in files:
+		var digest := FileAccess.get_sha256(root.path_join(name))
+		if digest.is_empty() or manifest.get(name) != digest:
+			return {}
+		# A restore must never reinstate an old password or remove an account.
+		if name.begins_with("names-") and FileAccess.get_sha256(folder.path_join(name)) != digest:
+			return {}
+	for name in _files(folder):
+		if name.begins_with("names-") and not manifest.has(name):
+			return {}
+	return manifest if _problem(root) == "" else {}
+
+
+func _recover() -> bool:
+	if not DirAccess.dir_exists_absolute(_backup_folder()):
+		return false
+	var names := DirAccess.get_directories_at(_backup_folder())
+	names.sort()
+	names.reverse()
+	for name in names:
+		var source := _backup_folder().path_join(name)
+		var manifest := _verified(source)
+		if manifest.is_empty():
+			continue
+		var stage := folder + ".restoring"
+		if DirAccess.make_dir_absolute(stage) != OK:
+			return false
+		for file in manifest:
+			var target := stage.path_join(file)
+			if DirAccess.copy_absolute(source.path_join(file), target) != OK or FileAccess.get_sha256(target) != manifest[file]:
+				_erase_folder(stage)
+				return false
+		var original := folder + ".damaged-" + Time.get_datetime_string_from_system().replace(":", "-")
+		if DirAccess.dir_exists_absolute(original) or DirAccess.rename_absolute(folder, original) != OK:
+			_erase_folder(stage)
+			return false
+		if DirAccess.rename_absolute(stage, folder) != OK:
+			DirAccess.rename_absolute(original, folder)
+			return false
+		print("Recovered saved world from %s. Original kept at %s" % [source, original])
+		return true
+	return false
+
+
 func _read(part: String) -> Variant:
+	if decoded.has(part):
+		var value: Variant = decoded[part]
+		decoded.erase(part)
+		return value
 	var path: String = folder.path_join(part + ".dat")
 	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
 	if bytes.is_empty():
@@ -462,6 +628,8 @@ func _apply(head: Dictionary, characters: Dictionary, built: Array, stocks: Dict
 	if head.is_empty():
 		return
 	world.day = head["day"]
+	world.commons.ledger = head.get("commons",{})
+	world.events.restore(head.get("island", []))
 	world.time_of_day = head["time"]
 	world.age = head.get("age", 0.0)
 	world.weather = head.get("weather", world.W_RAIN if head["raining"] else world.W_CLEAR)
@@ -477,7 +645,10 @@ func _apply(head: Dictionary, characters: Dictionary, built: Array, stocks: Dict
 		node.health = entry[8]
 		# A world saved before pieces weathered: they are sound today.
 		node.since = entry[10] if entry.size() > 10 else world.cal_day()
-		if entry.size() > 9 and entry[9] != null and node.kind in world.StructureScript.SITES:
+		if node.kind in node.HOMES and entry.size() > 9 and entry[9] is Dictionary:
+			node.home = entry[9]
+			world.homes.show(node.id, world.homes.appearance(node))
+		elif entry.size() > 9 and entry[9] != null and node.kind in world.StructureScript.SITES:
 			node.needs = entry[9][0]
 			node.show_work()
 		elif entry.size() > 9 and entry[9] != null and node.kind in ["door", "irondoor", "gate", "chest"]:

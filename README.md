@@ -51,11 +51,11 @@ How the game got here is in the first [roadmap](docs/ROADMAP.md): saving, skills
 
 ## Surviving
 
-Press **Tab** for the craft and build menu.
+Press **Tab** for the craft and build menu. Search by item, ingredient or station. For example, `flint sword` finds the Flintwake Sword and `campfire jam` finds Bramble Jam. A cost of `2/3 Flint` means you have two of the three needed. The ready filter includes items you can repair. Press **I** to search your pack by item name. Search words can be in any order. Use the dropdown to put the heaviest stacks or largest quantities first, sort alphabetically, or return to the default gear order. Sorting keeps your selected item and quick keys. Enter leaves the text field, and reopening either panel clears its search.
 
 ![Craft and build menu](docs/crafting.png)
 
-- **What you carry:** press **I** for a screen of everything you carry, each thing a small picture with how many there are and how worn it is. On its left are five squares for what is in use: the thing in your hand, your armor, what keeps you warm, your shield, and your knife. Nothing is put on or taken off: of each kind, the best you carry is the one in use, as before. Click a thing to read what it does; right-click it to hold, eat, or use it.
+- **What you carry:** press **I** for a screen of everything you carry, each thing a small picture with how many there are and how worn it is. The nine squares on the left show your held item, five equipped pieces, warmth, shield and knife. Select a piece and open **Equipment & forge** to change your outfit. Click a thing to read what it does; right-click it to hold, eat, or use it.
 
   ![Everything carried, what is in use, and the number keys](docs/inventory.png)
 
@@ -161,7 +161,7 @@ By the banner in every town stands a notice board. **E** reads it. Each town pos
 
 ![The friends and party window](docs/party.png)
 
-**O** opens the window for both. Everything in it can also be typed where you talk.
+**O** opens the window for both. The original friend and party commands also work in chat. Choose **Commons** for dungeon parties, mail, regional trade and standings.
 
 - **Friends:** write the name of a player who is here and press **Befriend**, or type `/friend NAME`. They are asked, and you are friends when they agree. Friends are shown on each other's map in green wherever they are, and the window says where each one is: the town or region, how far, and which way. A friend is kept, on this world, until one of you removes the other (`/unfriend NAME`). You may have 50.
 - **A party** is up to five players who are out together. Anyone here can be asked, friend or not: **Invite** beside a friend, or `/party NAME`; they answer in the window or with `/join`. `/leave` leaves it. Whoever began it leads, and can put somebody out with `/putout NAME`. A party is shown on the map in gold, and listed at the top left with how far and which way each is.
@@ -227,6 +227,141 @@ Three things are too big for one backpack. An officer or the leader stakes one o
 - **Taking one down** is for officers. A finished work gives back half of what went into it, as other buildings do; a site gives back half of what had been brought.
 - A stone load is about 53, so a rampart is three full loads for one player, or one each for three.
 
+### The Living World • Phase 2 combat
+
+In the wild, **left click** for a quick attack. Hold **middle mouse** or **J** for at least 0.2 seconds and release for a heavy strike. A full gold ring at 0.85 seconds means the strike is charged. Release within four seconds. Mix light and heavy hits against the same creature with the same weapon. A heavy third hit gains a larger finishing bonus. Damage numbers show the actual damage after defenses.
+
+Aim at a wild creature and press **L** to lock on. Press it again to release. Free aim is best for high shots. Watch the incoming attack arc. When a second mint arc appears, face the blow and raise **right mouse** for a perfect parry. The server checks the first 190 ms of your guard and spends six stamina on a successful parry. Release guard to counter the same creature. Repeated taps cannot renew the timing window for 0.9 seconds.
+
+Pressure builds with hits and parries and fades between blows. At 100% posture, a beast loses its windup and staggers. New weapon hits and heavy strikes during the opening are critical. Great beasts resist posture damage and recover sooner.
+
+Craft the following weapons at a workbench and equip one with the wheel or a quick slot. **Q** activates its art against wildlife. The seven arts share a six-second cooldown. They respect town protection and cannot target another player or a tame animal. Existing PvP rules still govern normal player attacks.
+
+| Weapon | Art | How to use it |
+|---|---|---|
+| Dual Daggers | Slipcut | Evade briefly and cause three bleeding ticks. A third ordinary hit also causes bleeding. |
+| Greatsword | Skyfall | Break posture with one overhead strike, even against a great beast. |
+| Warhammer | Fault Line | Fracture armor for six seconds and shock nearby enemies. Follow up for 20% extra damage. |
+| Glaive | Harvest Moon | Sweep the forward arc and interrupt a pack. |
+| Longbow | Hawkeye | Aim high on a creature for a critical hit. Each shot takes one arrow and reaches up to 48 metres. |
+| Arcane Staff | Stormglass | Cast fire at up to 26 metres. Rain or a target standing in water turns the spell into lightning that can jump to nearby beasts. |
+| Chainblade | Undertow | Pull an ordinary enemy up to five metres toward you from within eleven metres. Great beasts hold their ground. |
+
+Each new class earns its own mastery from successful primary hits on wild creatures. Rank 1 takes five hits and rank 10 takes 500. Each rank adds 3% damage. Inspect a weapon in your pack to see progress. Old characters begin with zero mastery and keep their existing inventory.
+
+### The Living World • Phase 3 equipment, crafting and loot
+
+Open **I**, select gear and choose **Equipment & forge**. Equip a helmet, chest piece, gloves, boots and one accessory. Existing saves keep their inventory and wear. The strongest chest piece is worn automatically until you select or remove one. Choose **Auto-select armor** to restore that behavior. Cycle the trim through Ivory, Ruby, Lagoon and Iris. Other players see your outfit and held weapon.
+
+- **Dawnwatch** uses copper and leather. Four pieces together reduce incoming damage by another 10%.
+- **Nightglass** uses cobalt and leather. Four pieces together add 10% damage against wild creatures.
+- **Heartfire** heals 8 health when Phoenix Cut breaks posture. **Raincaller** calls chain lightning even in dry weather. These weapons share mastery with Greatsword and Arcane Staff respectively.
+- **Vault loot** includes a Star Filament and a gem on each daily victory. The first reward for each vault also includes a charm. Wear the Choir Locket to recover 4 stamina on a parry or the Ashen Seal for 6% more damage against wild creatures. Hunt Emberhides for Sun Rubies and great beasts for Tide Opals and Star Filament.
+
+At a workbench, **Tab** previews the quality of the seven discipline weapons, the two legendary weapons and both armor sets. Add four times the recipe's material tier to your Crafting level. A score of 30 makes Fine gear and 58 makes Master gear. Each grade adds 6% base weapon damage, reduces chest damage taken by 4% of its original factor or adds one percentage point of protection on another armor piece.
+
+Use **Equipment & forge** near the bench to work on the most worn copy. Reforge one grade for two Iron Bars and one Star Filament. Enchant a discipline or legendary weapon with a Sun Ruby for 10% extra technique damage or a Tide Opal for 15 extra posture pressure and 2 stamina back on hit. Replacing a gem destroys it. Reforging and enchanting preserve wear. Select the resulting weapon to hold it. Salvaging eligible gear recovers some materials and the socketed gem. Review the return before confirming.
+
+Rarity runs from Common (white), Uncommon (green), Rare (blue), Epic (purple) and Legendary (gold) to Mythical (red) and Celestial (iridescent). The item description explains its effects.
+
+### The Living World • Phase 4 island events
+
+Look under the clock for the current event. Press **N** and **Shift-click** the gold ring to track it, including moving targets. **Shift-right-click** clears the guide. Face the beacon and press **E** to interact. Use **left click** for the two combat encounters. Events rotate at midnight on the island clock. Each lasts one game day (eight minutes at normal speed), even on servers using real days for wars.
+
+| Day of cycle | Event | What to do |
+| --- | --- | --- |
+| 1 | Falling Stars | Bring a pickaxe to a glowing impact site. Mine three Star Ore and one Aurorite. |
+| 2 | Wandering Caravan | Follow the merchant across a regional boundary. The bundle and price change every six game hours. Buy once per day. |
+| 3 | Ancient Awakening | Follow the beacon around a ruin and light three seals in sequence for two Lumen Crystals. |
+| 4 | Great Migration | Follow the twelve deer and elk. Record three sightings, letting the herd move at least 20 metres between each. |
+| 5 | Corrupted Forest | Bring two Fiber to each of three infected roots. Cleanse the grove for Glowcaps and Star Filament. |
+| 6 | Pirate Landing | Fight three raiders in succession at a coastal wreck for coins and a Sun Ruby. |
+| 7 | Celestial Eclipse | Defeat Nacre, the Hollow Sun, to restore daylight and recover Star Filament, a Tide Opal and Aurorite. |
+
+The seals, roots, raiders and eclipse boss share progress across players. Anyone who reaches a completed site can claim the reward once before midnight. A red ring warns of an incoming shockwave. Dodge or move more than six metres from the beacon. Mining, trade and sightings are personal. These events leave Moonfall and its rewards intact.
+
+**Blood Moon** runs independently every fourth night, starting on day two. Island predators see farther. Each character earns a bonus Star Filament on their first wild predator kill of the night. Midnight does not reset this bonus.
+
+### The Living World • Phase 5 mythical hunts
+
+Open **N** and **Shift-click** a colored lair marker to set a guide. The markers show home territory even when a guardian has fallen. Aetherwing lives on the Glimmer Moon. Once you land, the compass hint under the clock points toward its lair.
+
+Six new guardians fight in three phases. During the armored phase, ordinary attacks deal 55% damage. Below 66% health the outer plates break and ordinary hits deal 78%. Below 33% health the last plates fall away. Powerful attacks with at least 60 posture pressure and hits against fractured armor bypass the protection. Each phase adds another attack zone and shortens the time between volleys. Watch the inner ring expand. Leave the circle or dodge before it reaches the edge.
+
+| Guardian | Habitat and attack | Exclusive material | Crafted accessory |
+| --- | --- | --- | --- |
+| Sylvaris | A flowering elk near a woodland camp. Briars spread sideways. | Bloomheart | Spring Reliquary restores 4 health on a wild kill. |
+| Vaelthra | A storm serpent descends near a ruin during thunderstorms. Lightning advances in a line. | Storm Pearl | Tempest Knot restores 3 stamina per weapon technique hit. |
+| Cindermaw | An armored beast near a Red Hills camp. It leaves a molten trail as it closes in. | Furnace Scale | Coalheart adds 12% damage against wildlife. |
+| Thalorion | An aquatic guardian patrols submerged pillars near a wreck. Riptides sweep across the shallows. | Abyssal Shell | Deepwater Ward reduces damage from blows by 9%. |
+| Aetherwing | A Glimmer Moon dragon surrounds its target with lunar strikes. | Moon Prism | Lunar Astrolabe adds 18% wildlife damage on moons and 5% elsewhere. |
+| Gravemoss | A wandering stone giant carries a small grove on its back. Rockslides spread toward it. | Living Granite | Grove Sentinel reduces blows by 6% and adds 5% wildlife damage. |
+
+The hunter who lands the final blow and each connected hunter who dealt at least 5% of the guardian's maximum health receive one material each. Bring it to a workbench with two Cobalt Bars and four Fiber at Crafting level 25. Guardians return after 30 minutes of active world time. Vaelthra also requires a storm.
+
+**Nymbra** is a luminous fox. Approach within 11 metres and follow it to a hidden strongbox. Feed it three Glowcaps to bond, or two at Taming level 20. When your bonded fox is following within 15 metres, it points out the nearest unsearched cache within 160 metres. Tell it to stay to silence the hint.
+
+Some herds and packs include smaller **Young** animals. They stay close to their family, alert relatives when hit and usually need one fewer feeding. Rare **Opaline** animals have pale coats with luminous markings. These traits are stable per spawn and do not change existing pet ownership.
+
+### Regional expeditions
+
+Open **N** and hover over a gold square to read the next objective. **Shift-click** it for a bearing, then use **E** at the marker. Start at an abandoned settlement and bring a pickaxe. Each of the five island regions has a different story and sluice pattern. The settlements, waterfalls and caches follow the world's existing landmarks, so you can explore them on an existing save.
+
+1. Read the settlement chart and follow the next gold square behind the waterfall. Explore the side tunnels and watch the streams change as you turn the sluices. The west wheel toggles channels 1 and 2, the east wheel toggles 2 and 3, and the temple wheel toggles 3. Match the pattern on the HUD and read the altar. Each visitor controls their own puzzle.
+2. Leave through the south passage. Dive from the coastal bell with **40 seconds of air**. Use **Jump** to rise and **Sneak** to dive. Refill at the air bell, swim up to the wreck deck for the captain's bearings and return to the surface. Running out of air returns you to shore.
+3. Dig at the marked cache for local materials, coins and the flight route. At the settlement, climb the cliff (30 stamina), glide to the first floating island (12) and ride a sky ray to the shrine (18). Each leg follows a fixed route. Use the return marker to descend.
+4. Claim the shrine for coins, Star Filament and Lumen Crystal. Completed charts turn green. Each character keeps their progress and can claim each cache and shrine once. Rejoining during an expedition returns you to safe ground.
+
+### The Living World • Phase 8 building and settlements
+
+Press **Tab** and use the search field under Build to find a piece by name, material or purpose. Flagstone Foundations, Reed Court Walls and Moon Tile Roofs share the original 3 m floor, wall and roof slots. Mix them with timber pieces and turn a ridge with **R**. Moon Lanterns light rooms and a Cushioned Settle gives the table meal bonus.
+
+- **Crafting.** A Hearth Kitchen counts as a campfire for recipes. Press **E** there to roast up to five portions of meat or bake up to five squash. The Joinery Workshop combines a workbench and drying rack. A Village Smithy combines a workbench and furnace.
+- **Storage.** Chest and bank listings sort by name or largest stack. In the craft menu turn off **Ready only**, then enable **Use my chests within 7 m**. Click **Check chests** to try a recipe that needs more materials. The server uses your bag first and checks only personal chests you can open. Shared chests belonging to others, bank funds, repairs, optional boosts and equipment with durability stay out of the automatic draw. If supplies run short nothing is taken.
+- **Gardens.** Press **E** at an Irrigation Cistern with one Full Waterskin to refill plots within 7 m for a day. You keep the empty skin. Centre a Glasshouse over plots to speed growth by 50%. The glasshouse does not supply water.
+- **Hares.** A breeding pair costs 30 Coins at a Hare Warren. Feed two Squash and return the next game day to welcome up to two young. A pen holds six. Harvest a spare hare for two Raw Meat and one Leather. The original pair stays in the pen.
+- **Residents.** Build a Hearth Lodge and a personal bed within 8 m. Use **E** at the lodge to spend 25 Coins and three Cooked Meat inviting one resident. Each needs a separate bed. Starting the next game day collect daily goods at the lodge. Mira supplies two Squash and two Seeds, Corin brings four Wood and two Fiber, and Tavi delivers three Stone and one Copper Ore.
+- **Shops.** Use **E** at a Market Awning to cycle through nine goods and six prices from 1 to 50 Coins. Stock up to 100 units of one good. Visitors buy one unit at the displayed price even while the owner is offline. Return to collect the proceeds or withdraw unsold stock. Empty the stall before dismantling it.
+- **Settlement watch.** Once per game day the owner of a staffed lodge can start a 75-second watch with three other homestead stations of their own within 24 m. Look for the purple shade and press **E** at its station with one Wood. Defend three stations in succession. Each connected helper earns 25 Coins and a Glowcap once per game day. A timeout costs the opportunity for that day and leaves buildings intact. A restart ends an active watch.
+
+### The Living World • Multiplayer and economy
+
+Press **O** and choose **Commons**. These activities use ordinary items and Coins. No wallet is required.
+
+- **Party** pairs two explorers looking for the same vault on this server. Travel to the cyan marker on **N** together. Each player searches the strongbox and clears their own puzzle and guardian. The goal tracks both completions. Existing party leaders can choose a vault or call a rally on the island. Come within 8 m to count towards the rally. Personal compass waypoints take priority.
+- **Post** sends a short letter to an online player or an existing friend, including offline friends. Inboxes hold 20 letters of up to 160 characters. Discard old letters to make room.
+- **Trade** near a town centre (26 m) or the Wandering Caravan (7 m). Each market has its own supply of Wood, Stone, Fiber, Squash and Leather. Buying depletes stock and selling replenishes it. Scarce goods fetch more. Stock resets daily. Refresh trade if a price changes.
+- **Seal parcel** commits three of your goods to a delivery. Choose **Guide me** for directions and **Deliver** at the destination for Coins and six renown. You can finish one contract per game day. Parcels and mail survive a restart.
+- **Season** lists the world's ten leading contributors. Earn renown for materials contributed to community works, deliveries and great or mythical boss victories. When at least two players qualify for a boss kill, each receives a bonus Lumen Crystal and Star Filament. The standings start over each season.
+
+A civilization is also its members' guild. An officer can stake one **Guild Hall Site** on claimed land for 6 Wood. Members press **E** to contribute 80 Wood, 50 Stone and 6 Copper Bars between them. Use **E** at the finished hall for shared stores with four times a chest's capacity. Every member can deposit and withdraw.
+
+On the start menu, **Check online** queries the entered game address, or the Main server if blank. It asks for the player count, capacity and game version over the game UDP port without logging in. A full, unreachable or older server may give no answer. This works independently of the HTTP world directory, which still needs its own public endpoint to list other internet worlds.
+
+### The Living World • Phase 10 interface and quality of life
+
+**I — Pack.** Choose **Try on in 3D** to preview an item on a separate character model. Select another piece to compare it with what you actually wear. The preview never equips anything. Defense changes are percentage points of damage prevented. Weapon comparisons show the change in damage per blow. Matching items already stack automatically and each tool keeps its wear.
+
+Use **Favorite** or **Protect**, then select **Favorites** or **Protected** in the sort list to see just those items. A lock applies to every copy of the item by name on this PC. It catches accidental salvage, town and regional sales, sell offers, courier parcels, direct trade offers and manual chest deposits. You can still use, upgrade, craft with or lose the item. This is a local convenience, separate from ownership rules.
+
+**Tab — Crafting.** Search by product, ingredient or station. Combine categories and **Ready only** with name, tier or favorites-first sorting. Choose **Make now** or **Queue × 1–10** before clicking a recipe. The number counts recipe runs. For example, two runs of the arrow recipe normally make ten arrows. Repairs and single-ownership recipes still run immediately. The server accepts up to five queued batches, checks your location, skills and materials for each run, and only spends supplies as it crafts. The queue continues with the window closed and stops on failure, death or disconnect. **Cancel queue** clears pending work.
+
+**K — Field journal.** Also available from the pause menu. Search quests, saved waypoints, 23 bestiary entries and the resource index. Choose **Track** to guide the compass and minimap. Use **N** to name and place markers, or Shift-right-click to clear navigation. The north-up minimap shows towns in gold, custom markers in pink and party members in cyan. Rings indicate tracked goals. Six achievements record milestones locally across worlds. Favorites, locks and display settings also follow this PC.
+
+**K → Display** toggles the minimap, quick slots, chat history, XP notices, larger prompts, high-contrast prompts, reduced damage flashes, inverted vertical look and gamepad input. Rebind the journal shortcut in Settings.
+
+| Gamepad | Action |
+| --- | --- |
+| Left stick, click | Move, sprint while held |
+| Right stick, click | Look, lock target |
+| A / B / X / Y | Jump / dodge / interact / inventory |
+| Left / right bumper | Block / attack |
+| D-pad up / right / down / left | Map / journal / crafting / party |
+| Start | Pause |
+| In menus | Left stick moves the pointer, A clicks, right stick scrolls and B backs out of gameplay panels |
+
+Keep a keyboard and mouse handy for text entry, specialized actions and dialogs.
+
 ### Fighting and war
 
 Every blow is decided by the server, which knows where everyone is, what they carry, and whether they may fight at all.
@@ -274,7 +409,7 @@ Every blow is decided by the server, which knows where everyone is, what they ca
   **Throwing a spear:** Q throws the spear in your hand. It is much slower than an arrow and drops a metre in the first 10 m, so it is for close marks unless you throw high. It lands a quarter harder than a thrust, takes three uses out of the spear, and then lies where it fell for five minutes; walk to it and press E to take it back. Anyone else can take it too. If you also carry a bow and arrows, Q looses an arrow unless you chose the spear with the mouse wheel.
 
   **An axe against a guard:** a blocked axe blow lets twice as much through as any other, costs the one blocking three times the breath, and wears their shield three times as fast.
-- **Armor:** copper, iron, cobalt and star armor take 50%, 58%, 66% and 74% off blows and bites, against 40% for hide and 45% for leather. Only the best piece you carry counts, and of the armors hide and leather are the warmest. A wooden shield (8 wood, 2 leather, 4 fiber) makes a raised guard stop 85% of a blow instead of 70%.
+- **Armor:** copper, iron, cobalt and star armor take 50%, 58%, 66% and 74% off blows and bites, against 40% for hide and 45% for leather. Chest armor starts on automatic selection. Hide and leather are the warmest chest pieces. A wooden shield (8 wood, 2 leather, 4 fiber) makes a raised guard stop 85% of a blow instead of 70%.
 - **Against players** weapons do 60% of what they do to animals. A player killed by another drops a bag like anyone else.
 
 Where you may fight another player:
@@ -687,6 +822,10 @@ To export by hand, install Godot's export templates (Editor, Manage Export Templ
 .\test.cmd items,war
 ```
 
+The runners select loopback ports for the test game and its list of worlds so you can keep hosting on the regular ports. On Windows the two-player tests wait for the host to load before starting the client.
+
+Run `python tools/check_shutdown.py PATH_TO_GODOT` to test scheduled shutdown without touching a real save. It keeps stdin open, asks the server to stop by file, reloads its temporary world, then checks a second stop. Use the regular Windows executable for this test.
+
 The second form runs only the tests named. One of the tests, `crowd`, joins a server as 25 stand-in players. What each test must print is listed at the top of `tools/test.ps1`.
 
 On Linux or macOS, `tools/test.py` does the same, reading the same list from `tools/test.ps1`. Set `GODOT` to where Godot is if it is not on the path as `godot`. Without a screen, run it under `xvfb-run` with software OpenGL, as the GitHub workflow does; that is about three times slower, so `--limit-scale 4` gives each test longer:
@@ -699,9 +838,17 @@ GODOT=~/godot/godot TEST_RENDERING_DRIVER=opengl3 xvfb-run -a python3 tools/test
 
 Every push and pull request runs a quick set of nine tests on GitHub (`.github/workflows/tests.yml`). The whole suite runs each night, or from the Actions tab with "Run workflow".
 
+## Character and landscape detail
+
+A gear dye also colours the travel cloak. Clearing the dye restores the character's original cloth colour. In third person the traveller settles into a walk, adjusts foot height across a slope and bends on landing. Swimming and the expedition climb use alternating strokes. Gathering uses a cross-body chop for trees, an overhead strike for stone and a short reach for bushes. These poses leave tool selection, stamina and server hit timing unchanged.
+
+Island vegetation changes with the season. Look for spring pollen, copper autumn leaves, pale winter crowns and fireflies at dusk. Grass parts around you and the nearest visible traveller within 22 metres, and moving through the shallows leaves rings in the foam. Dawn has a peach haze and sunset a deeper coral glow. Reduced GPU load disables falling leaves along with volumetric mist.
+
 ## Settings and first steps
 
 ![The settings screen](docs/settings.png)
+
+If frames hitch when sharing the PC with a busy server or another graphics application, try **Reduce GPU load (60 FPS cap)** in Settings. It caps gameplay at 60 frames per second and renders the 3D world at up to 80% of each screen dimension (1280 × 720 in the usual 1600 × 900 window). It thins distant grass, simplifies sun shadows and disables multisample anti-aliasing, screen-space ambient occlusion, indirect screen-space lighting and volumetric mist. Regular fog, screen-space anti-aliasing, and full-resolution menus and HUD remain. The world may look softer. If another application is using most of the GPU, the game can still hitch. Turn it off to restore the usual effects and frame limit.
 
 **Settings** is on the start menu, and in the game at the bottom of the Tab menu. It has mouse speed, sound level, field of view, full screen, and every key. To change a key, click it and press the one you want; if another action had that key, the two swap. Prompts and the list of keys in the corner follow your choices. The settings are kept in `settings.cfg` beside the saved world.
 
@@ -724,7 +871,9 @@ The save is a folder of small files, each a part of the world: one for the day, 
 
 Once a minute the server goes round every part, one each step, and writes a part only if it differs from what is already on disk. Nobody waits while the whole world is written, a quiet corner of the map costs nothing, and a server with thousands of characters writes only those who are playing. A character who leaves is written at once. With 200 stand-in players a round wrote about 170 files and 130 KB.
 
-- **Backups:** a copy of the whole folder is made each time the world is loaded, before it is erased for a new one, and every two hours while it runs. The newest six are kept, in `world.sav.backups` beside the save. To go back to one, stop the game and copy its files over those in `world.sav.d`.
+- **Backups:** a copy of the whole folder is made each time the world is loaded, before it is erased for a new one, and every two hours while it runs. The newest six completed snapshots are kept in `world.sav.backups` beside the save. Each new snapshot ends with a `snapshot.json` file listing the SHA-256 checksum of every copied part. Older backups without a manifest remain available for manual recovery.
+- **Automatic recovery.** On startup, if an existing part fails decoding or basic shape checks, or the world header is missing while animal data exists, the game checks completed snapshots newest first. It verifies the file list, checksums and save version, and requires identical account files. It stages a full copy and keeps the damaged folder at `world.sav.d.damaged-DATE`. Progress and world settings since the snapshot may be lost. Check the startup log for the snapshot and original paths.
+- **If recovery stops.** A newer save, unreadable file, interrupted restore (`world.sav.d.restoring`) or lack of a safe matching backup blocks loading. Stop the server runner before manual recovery. Preserve all folders, inspect the log, and restore a complete matching set of `.dat` files to a fresh `world.sav.d` directory. Check accounts and world state before restarting the runner. Never mix parts from separate snapshots.
 - **Updates:** the save carries a version number. A newer game reads an older save; an older game that meets a newer save leaves it alone and saves nothing.
 - **What can go wrong:** each file is written whole or not at all, but a server that is cut off (not stopped) in the middle of a round can leave two files a minute apart. If two players traded in that minute, one side of the trade may be kept and not the other.
 
@@ -752,7 +901,7 @@ A game started from the command line (`--solo`, `--host`) keeps no accounts unle
 
 ## Multiplayer
 
-This build uses network version 40. Use matching clients and servers for combat feedback, Moonfall rewards and underground vaults.
+This build uses network version 50. Use matching clients and servers for crafting queues, the Commons, guild halls, settlements, regional expeditions, mythical creatures, island events, equipment, crafted variants, combat feedback, Moonfall rewards and underground vaults.
 
 One player hosts and the others join.
 
@@ -799,6 +948,28 @@ Each game tells only the server where its player is. The server tells each game 
 The island is cut into pieces 64 m square. Each game makes the ground, trees, rocks, and bushes of the pieces around its own player (ground to about 320 m, the rest to 250 m) and clears them away behind; one coarse sheet stands in for the land further off. Where everything grows is worked out from each piece's number, so no game has to be told. The server keeps no tree or rock at all, only what is left of each one that has been cut, and tells a game about those in the pieces near its player. A swing or an arrow is told to the games within 120 m. Buildings and bags are still told to everyone.
 
 ### Trying a crowd
+
+On Windows, run `python tools/check_shared_pc.py Godot_v4.7.2-stable_win64.exe` to measure hosting and playing on one PC. Use the full path if Godot is outside PATH. The test uses a temporary loopback world, 99 walking stand-ins and one D3D12 client walking, sprinting and swinging. It reports two consecutive 20-second intervals starting at admission. Each must include at least 10 metres of movement and eight swings. The last three server samples must show all 100 connections. Close other benchmarks first. Append `--reduced-gpu` to exercise the lower GPU setting without changing saved preferences.
+
+Before starting the server, the benchmark samples the busiest process on a single GPU engine using Windows performance counters, when available. This one sample identifies potential background load. It does not measure total GPU utilization.
+
+Each interval prints a `TEST render` line with peak viewport CPU and GPU render times in milliseconds, peak frame draw calls and primitives, the count and total duration of draws lasting at least 100 ms, and Godot’s video memory estimate in MiB at the end of the interval. These peaks can come from different frames. GPU timings arrive late, and the elapsed time between pre-draw and post-draw can include waits. Compare repeated runs under similar system load.
+
+The longest client interval and each dedicated server `LONGEST` line include `end_ms` in Unix milliseconds. Compare the intervals using their end times and lengths. The server splits `remaining_us` into work until the previous deferred callback (`tail_us`), the gap until the next physics or process signal (`between_us`), time from the first physics signal to the process signal outside the measured world physics callback (`other_physics_us`), and time from the process signal to the server tick (`before_tick_us`). These are wall-clock intervals. Frame pacing, engine work and time waiting to be scheduled can all contribute.
+
+With `--stats`, compare `BOOT ready_ms` and `first_frame_ms` from engine startup. The difference includes the work before the first world update. The engine's first delta can be capped. Each `FRAMES` line shows the 99th percentile and longest wall time between updates in microseconds. Compare these with peak server update time (`tick_us`) and its save and resource subscription work (`save_us` and `watch_us`). These peaks may occur in different frames. The server update excludes engine processing, physics and time waiting for the next frame. The peak nearby broadcast time is `send_us`. The world's own physics callback is timed separately as `physics_us`. The benchmark reports server intervals overlapping D3D12 startup, including partial intervals on either end.
+
+For the slowest interval in each sample, `LONGEST` reports the world update and the sum of its physics callbacks in that same interval. The remainder includes other nodes, engine work and waiting. The shared-PC test includes the server report covering the end of play. It checks the least-served stand-in for at least 100 survival updates over the run. The normal rate is five per second per player, spread across six groups on dedicated servers.
+
+The client prints a breakdown of the longest frame in each walk. The draw interval spans Godot’s pre-draw and post-draw signals and can include waiting. Pipeline counters show compilations recorded during that frame. A timing spike on its own does not establish a cause.
+
+Clients use the original terrain vertices to build collision shapes. Near ground and resources always progress. After 6 ms of streaming work, the client can defer additional resources, distant character details and grass until later frames. Dedicated servers spread player updates across three groups and creature updates across four, keeping the same target rate for each recipient.
+
+Dedicated servers process one admission at a time in arrival order. The next frame runs the save step before another admission can begin. This keeps snapshot construction and saving new accounts on separate frames. Shutdown still flushes pending saves. Disconnected players leave the queue. A joining game waits for its character position before reporting movement, then the server checks movement as usual.
+
+With `--stats`, the `JOIN` line shows the peak number waiting, the longest batch of admissions and the longest frame containing that work (both in microseconds) over each reporting interval. Correction counts by reason accumulate since startup. Compare the first full sample with later samples to distinguish join spikes from persistent movement issues.
+
+On Windows, run `test.cmd crowd -Stress -Keep` to simulate 100 players for 40 seconds on a temporary loopback server. Add `-Together` to start everyone in the first town, or `-AssignedSpawn` to exercise ordinary server spawn positions and first-step checks. A connection counts only after the player receives the world snapshot. The stress test requires traffic, at least one 55-60 FPS server sample at capacity, and all 100 players connected for the last three client samples. Inspect `crowd-host.out` for slow frames during the join surge. These tests do not measure internet latency or the public tunnel. Run `test.cmd pieces,moves -HeadlessMoves` for the spawn, resource sync and movement checks without drawing two worlds.
 
 `crowd.cmd` finds out how many players a server can hold without gathering them. It starts a server with nobody at it and one more program that joins as a hundred stand-in players, who walk about and swing their arms, then prints what the server said.
 
@@ -1045,37 +1216,38 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--view-gate` | With `--screenshot`, show the starting town's north gate in third person |
 | `--region=N` | With `--screenshot`: stand in region 1 to 5 |
 | `--look=deer` | With `--screenshot`: stand beside the first deer, boar, wolf, or any other kind (`--look=emberdrake`), which holds still for it. Add `--walking` to see it stride |
-| `--test-market` | Self-test: the safe zone, selling to the town, offers, and the bank; an unused axe can be offered and a worn one cannot; and of two axes only the worn one breaks |
+| `--test-market` | Checks remote and stale quotes, caravan stock, delivery payouts and season rollover. Self-test: the safe zone, selling to the town, offers, and the bank; an unused axe can be offered and a worn one cannot; and of two axes only the worn one breaks |
 | `--test-trade` | Self-test for a host and a client together: an exchange deal, which both then see in the day's prices, and a hand-to-hand trade |
 | `--test-works` | Self-test with two players: works cannot be staked out off the civilization's land or by a member who is no officer; an officer stakes out a rampart, one player brings part of what it needs and the other the rest, and it stands; a gate aimed near its end joins the line, and one aimed on top of it is refused; the gate blocks the way when shut and not when open; a great forge is refused at level 1, raised at level 2, and smelts two bars without coal; a fourth unfinished site is refused; a site taken apart gives back half of what was brought; and someone who has left the civilization can neither open the gate nor add to a site |
 | `--test-ranks` | Self-test with two players: an invitation is gone after four days and joining on it is refused; a second one is taken up; the leader keeps a chest for officers and a member can neither open it nor open it up, nor take coins; made an officer, the same player opens it and takes 50 coins in a day and no more; the leader takes all but the next upkeep, and coins given back raise the level only past what was taken |
 | `--test-siege` | Self-test with two players: a ram is refused to a player with no civilization; one builds a ram and a catapult and the other cannot take the ram's shafts; with no war the ram stops at the edge of the other's land; once there is a war it is wheeled up to their hall and two blows take 300 from it; a stone thrown from 44 m takes 120 more, costs 6 stone, and a second throw at once is refused; the defender takes an axe to the ram; and the catapult taken apart gives materials back |
-| `--test-party` | Self-test with two players: a name nobody has is refused; one asks the other to be a friend, who sees it in the window and agrees, and each is then told where the other is; one asks the other into a party, who joins; experience earned by one is shared at 30% in Hunting and not at all in Crafting or when too little, and a kill counts towards the other's hunt; with the two 120 m apart neither is shared, and each sees the other on the map as friend and party; words to the party are heard; leaving ends the party, after which the party cannot be spoken to; and removing a friend removes it for both and from the map |
+| `--test-party` | Checks remote crafting queue progress, matching, mail, vault progress and individual cooperative rewards. Self-test with two players: a name nobody has is refused; one asks the other to be a friend, who sees it in the window and agrees, and each is then told where the other is; one asks the other into a party, who joins; experience earned by one is shared at 30% in Hunting and not at all in Crafting or when too little, and a kill counts towards the other's hunt; with the two 120 m apart neither is shared, and each sees the other on the map as friend and party; words to the party are heard; leaving ends the party, after which the party cannot be spoken to; and removing a friend removes it for both and from the map |
 | `--test-prices` | Self-test: nothing has sold at first; sales are made over six days and the window's days, words, chart, and rising and falling marks are read back; picking another thing shows its own days; days older than 14 are forgotten while the last price is kept; nothing is told from across the square or about coins; and what is kept survives being saved |
-| `--test-civ` | Self-test: founding a civilization, giving, an outpost, upkeep, and taking the hall down |
+| `--test-civ` | Checks guild construction and membership restrictions on shared storage. Self-test: founding a civilization, giving, an outpost, upkeep, and taking the hall down |
 | `--max-players=N` | With `--host` or `--server`: how many can play, from 2 to 500 (100 on a server and 32 hosted from the menu if not given) |
-| `--stop-file=PATH` | With `--server`: save and stop when this file appears |
+| `--stop-file=PATH` | Managed server mode. Save and exit when this file appears. Omit this option for interactive console commands. |
+| `--test-port=N` | Local multiplayer tests only. Use a private UDP port on loopback and suppress host announcements. |
 | `--main=ADDRESS` | The main world, shown first on the start menu, as `HOST` or `HOST:PORT` |
 | `--stats` | With `--host` or `--server`: print every five seconds how hard the server is working, and how many times it has put a player back |
-| `--crowd=N` | With `--join=ADDRESS`: join as N stand-in players and no real one. `--crowd-seconds=S` leaves after S seconds; `--crowd-together` starts them all in the first town. `crowd.cmd` does all of it |
+| `--crowd=N` | With `--join=ADDRESS`: join as N stand-in players and no real one. `--crowd-seconds=S` leaves after S seconds; `--crowd-together` starts them all in the first town. Use `--crowd-assigned` for normal server spawns without `--crowd-start`. `crowd.cmd` does all of it |
 | `--test-far` | Self-test for a host and a client together: going out of view of each other and of animals, and coming back |
-| `--test-pieces` | Self-test for a host and a client together: trees are made and cleared as a player moves, and one cut by one player is cut for the other, also when they arrive later |
+| `--test-pieces` | Checks server population before joining. Checks a remote stall purchase and repeated requests. Self-test for a host and a client together: trees are made and cleared as a player moves, and one cut by one player is cut for the other, also when they arrive later |
 | `--test-settings` | Self-test: the first steps guide, changing keys, and the settings screen |
 | `--test-lan` | Self-test: sit at the menu for five seconds and report the games heard on the network |
 | `--test-speed` | Self-test for a client of a server that is not taking test requests: claim to jump 70 m and see whether the server puts you back |
-| `--test-moves` | Self-test for a host and a client together: the client walks, runs, jumps, and stands on a floor honestly and is left alone; it tries to walk through a wall, go three times too fast, and rise into the air, and is put back; and it falls nine metres and is hurt |
-| `--test-saving` | Self-test: only the parts of the world that changed are written, and backups are made. Run again with `--test-saving-again` on the same `--save` to see that the world comes back as it was left |
+| `--test-moves` | Self-test for a host and a client together: the client walks, runs, jumps, and stands on a floor honestly and is left alone; it tries to walk through a wall, go three times too fast, and rise into the air, and is put back; and it falls nine metres and is hurt. It also follows a chart into a grotto and walks there under movement validation |
+| `--test-saving` | Checks letters, cargo and the Commons ledger. Checks restoration of stall ownership, stock, price and proceeds. Self-test: only the parts of the world that changed are written, and backups are made. Run again with `--test-saving-again` on the same `--save` to verify the world and regional chart progress are restored |
 | `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
 | `--test-weapons` | Self-test with two players: a sword swings faster than an axe, an axe is harder on a guard, a spear reaches further and can be thrown and taken back, a raised guard is seen, and clean blows stagger |
 | `--test-house` | Self-test: a stone wall, a window, and a stone doorway go on a floor; a door fits only in a doorway and only one to a doorway; a floor is laid above the room, but not with nothing under it and not over the stairs; a wall and roof go up there; the player walks up the stairs; the door opens, shuts, and locks, and stays shut to anyone else; the doorway cannot be taken out from round its door; a new builder is refused stone until Building 8; a practised one gets three of a wall's four wood back; a sign takes 24 letters from its builder and nothing from a stranger; and a wall weathers over ten days, is mended for 1 wood, and a door forty days old is mended and then rebuilt in iron still locked |
 | `--test-meals` | Self-test: cooked meat fills 40 and at a table 50, and a stew eaten there lasts 375 seconds; the four dishes are cooked only at a fire, the eat key leaves them alone, stew halves the cold, baked squash brings breath back faster, a hearty roast helps your breath too, and the help wears off and ends on dying |
-| `--test-farm` | Self-test: a bush gives a seed at the third picking, and a plot is planted, grows slowly dry and faster watered or rained on, and is harvested |
-| `--test-pack` | Self-test: tools go on the number keys by themselves, a key holds and puts away, a key eats or uses the very thing on it, and the screen of what is carried shows every thing and what is in use |
+| `--test-farm` | Checks settlement building search, grid compatibility, stations, storage payment, glasshouse growth, watering, breeding, residents, stalls and defense. Self-test: a bush gives a seed at the third picking, and a plot is planted, grows slowly dry and faster watered or rained on, and is harvested |
+| `--test-pack` | Checks 3D previews, protection, favorites, recipe sorting, queue limits and cancellation, journal pages, display options, gamepad bindings, cloak dyes, slope placement, swimming, climbing and tool poses. Self-test: tools go on the number keys by themselves, a key holds and puts away, a key eats or uses the very thing on it, and the screen of what is carried shows every thing and what is in use |
 | `--test-windup` | Self-test for two games: dodge acceptance, client feedback and round-trip vault travel and per-player gates. An axe blow is seen drawn back before it lands, stepping away in that time avoids it, and a sword landing first stops it |
 | `--test-warpets` | Self-test for two games: a tame boar leaves the other player alone and cannot be hurt until their civilizations are at war; then it attacks them and they kill it |
 | `--test-hunt` | Self-test for two games: one player alone, in front of Old Tusk, loses ground to its mending; with a second striking from behind it dies, and both have a tusk |
-| `--test-beasts` | Self-test: dodge stamina, cooldown and expiry, melee finishers and chain resets. Each great beast is in its own region away from the towns, Old Tusk strikes, turns three quarters of a blow from in front and none from behind, mends, and leaves a tusk that a knife is made of |
+| `--test-beasts` | Self-test: six guardian fights, warning zones, armor breaks, Nymbra, mythical charms, juvenile and rare coats, dodge stamina, cooldown and expiry, melee finishers and chain resets. Each great beast is in its own region away from the towns, Old Tusk strikes, turns three quarters of a blow from in front and none from behind, mends, and leaves a tusk that a knife is made of |
 | `--test-animals` | Self-test: the animals of the regions are all in their own regions, a ram ignores a player who keeps away and butts one who does not, a bear's blow is slow to come, a snowcat hunts at noon, a hare dies to one blow |
 | `--test-night` | Self-test: a shadowcat hunts in the dark, cannot be fed, is gone at first light, and is back after dark |
 | `--test-torch` | Self-test: a wolf leaves a lit torch alone, the torch burns out, and then the wolf attacks |
@@ -1104,7 +1276,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-kinds` | Self-test: deer, rams, and elk are in herds and wolves in packs, each sharing its ground; a deer carried off thirty metres walks back to its herd; running at one deer makes the herd bolt; a bear is awake by day and asleep at its den by night and in winter, leaves alone a player standing beside it in the dark, and goes for them at noon; wolves range further by night; and every lot of tracks points nearer home |
 | `--test-weather` | Self-test: the seasons fall on the right days and move the snow; rain, storm, snow, and blizzard each cost the warmth they should, in the meadows and the red hills, in spring and winter; nights are colder in winter and milder in summer; a storm puts out a fire in the open and not one under a floor; a dead fire is not a fire, cannot be lit in the storm or without wood, and is lit with one piece; and fog halves what animals see |
 | `--test-raft` | Self-test: a raft needs a workbench and is made; the same stretch of deep water is swum, and then crossed with a raft and 80 stone at about twice the speed, standing above the water, without losing warmth, and without a step the server's check would refuse; and ashore it is only a load |
-| `--test-chart` | Self-test: vault travel, gates, seals, bell timing, linked braziers, shockwaves, first and repeat rewards, Moonfall eligibility, range, duplicate claims and daily rotation, guiding to a bag and a town, turning, clearing and arriving. The map starts with the country round the start seen and a far spot not; going there uncovers it for the game and the server alike; markers are named, trimmed to twenty letters, limited to twelve, refused off the island, and taken off; a bed built is marked as where you wake; and the bag left by dying is counted as yours |
+| `--test-chart` | Self-test covering five expedition routes, sluices, dive recovery, sky travel, reward limits, map targeting, island events, daily claims, moving guides, vault travel, gates, seals, bell timing, linked braziers, shockwaves, first and repeat rewards, Moonfall eligibility, range, duplicate claims and daily rotation, guiding to a bag and a town, turning, clearing and arriving. The map starts with the country round the start seen and a far spot not; going there uncovers it for the game and the server alike; markers are named, trimmed to twenty letters, limited to twelve, refused off the island, and taken off; a bed built is marked as where you wake; and the bag left by dying is counted as yours |
 | `--test-gather` | Self-test: each region's own plant and mineral is found in that region and nowhere else; each is picked or mined bare handed and a pickaxe doubles a mineral; coal gives two bars for one, a flint ten arrows for five; the five new things are made; a poultice mends 90 and fireroot stew warms for ten minutes; and every item has a picture |
 | `--test-wilds` | Self-test: a chest in the wilds opens for its builder and their civilization and for nobody else, who cannot take it apart either; and with room for two more pieces a third is refused until one is taken apart |
 | `--test-skills` | Self-test: check that better trees and ore are locked, then smelt a bar and make a copper axe |

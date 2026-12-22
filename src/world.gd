@@ -29,6 +29,7 @@ const Wear := preload("res://src/wear.gd")
 const CreatureScript := preload("res://src/creature.gd")
 const HudScript := preload("res://src/hud.gd")
 const StructureScript := preload("res://src/structure.gd")
+const Gear := preload("res://src/equipment.gd")
 const Items := preload("res://src/items.gd")
 const Skills := preload("res://src/skills.gd")
 const BagScript := preload("res://src/bag.gd")
@@ -67,6 +68,10 @@ const PLAYER_SYNC_INTERVAL := 0.066
 ## in every FAR_EVERY.
 const NEAR_VIEW := 70.0
 const FAR_EVERY := 4
+## More batches than two smooth out the cost of a crowded spawn. Leave
+## enough room below 60 Hz for the send timers to absorb frame jitter.
+const PLAYER_BATCHES := 3
+const CREATURE_BATCHES := 4
 const PLAYERS_PER_MESSAGE := 40
 ## Members of a civilization are told where the others are this often,
 ## however far apart, for the map.
@@ -77,6 +82,9 @@ const STALE_MS := 1200
 const WAKE_INTERVAL := 0.25
 const TIME_SYNC_INTERVAL := 5.0
 const NEEDS_SYNC_INTERVAL := 0.2
+## A dedicated world checks town discovery and sends needs for one
+## group every two physics steps, while survival still ticks every step.
+const NEEDS_GROUPS := 6
 ## The most a player out of breath can keep up: a little over what sprinting
 ## in the bursts their breath allows comes to.
 const WINDED_SPEED := 6.2
@@ -139,12 +147,15 @@ var host_address := ""
 
 var time_of_day := 8.0
 var day := 1
+var events := preload("res://src/island_events.gd").new()
 var moonfall_claimed := -1
 var moonfall_shown := -1
 var moonfall_hollows: Array = []
 var vaults: Array = []
+const Expedition := preload("res://src/expedition.gd")
+var atlas := Expedition.new()
 # New gear and dishes can appear in inventories and exchange offers.
-const NET_VERSION := 42
+const NET_VERSION := 50
 var peer_versions := {}
 ## The day the weathering on show was reckoned for.
 var weather_day := -1
@@ -164,6 +175,7 @@ var stocks := {}
 var nodes := {}
 var grown := {}
 var grow_tidy := 0.0
+var filled_center := Vector2i.MAX
 ## Server: which pieces each game is told about, the games told about each
 ## piece, and the piece each player was in when that was last worked out.
 var watching := {}
@@ -172,15 +184,20 @@ var watch_at := {}
 var watch_timer := 0.0
 ## Server: players and animals sorted into squares, and where fires burn.
 var near_cells := {}
+var wildlife_candidates := {}
 var herd_cells := {}
 var fires := {}
 ## The towns new characters begin in, as places in `towns`.
 var starters: Array = []
+var myths := preload("res://src/myth_hunt.gd").new()
 var creatures: Array = []
+## Includes pets waiting for offline owners. Updated on restore and ownership changes.
+var tame_animals := {}
 ## Other players' avatars, by network id.
 var remote_players := {}
 ## What each player has in their hand, by network id, for everyone to see.
 var shown := {}
+var outfits := {}
 var player_names := {}
 ## Server only: seconds until each used-up resource comes back, by resource id.
 var regrow := {}
@@ -197,6 +214,10 @@ const HAZE := 0.00165
 const MIST := 0.0015
 var moon: DirectionalLight3D
 var env: Environment
+var reduced_rendering := false
+var original_fps := 0
+var original_msaa: Viewport.MSAA
+var original_scale := 1.0
 var sky_mat: ProceduralSkyMaterial
 var cloud_mat: ShaderMaterial
 var rng := RandomNumberGenerator.new()
@@ -205,6 +226,8 @@ var live_rng := RandomNumberGenerator.new()
 var creature_timer := 0.0
 var player_timer := 0.0
 var player_ticks := 0
+var player_batch := 0
+var creature_batch := 0
 var wake_timer := 0.0
 var creature_ticks := 0
 var friend_timer := 0.0
@@ -219,6 +242,8 @@ var friend_sent := {}
 var social
 ## The exchange, bank boxes, chests, and trades, on the server (market.gd).
 var market
+var commons := preload("res://src/commons.gd").new()
+var homes := preload("res://src/settlement.gd").new()
 ## Star skiffs and the moons they fly to (voyage.gd).
 var voyage
 var clouds_node: MeshInstance3D
@@ -278,6 +303,29 @@ var testing := false
 var allow_tests := false
 ## Motes of light adrift round the player, and what they are drawn with.
 var motes: GPUParticles3D
+var leaf_fall: GPUParticles3D
+const NO_WALKER := Vector4(0,-1000,0,0)
+
+func _field_contacts() -> void:
+	var local := NO_WALKER
+	var friend := NO_WALKER
+	if player != null:
+		var at: Vector3 = player.global_position
+		local = Vector4(at.x, at.y, at.z, clampf(Vector2(player.velocity.x, player.velocity.z).length() / 3.0, 0.0, 1.0))
+		var nearest := 22.0 * 22.0
+		for id in remote_players:
+			var other = remote_players[id]
+			if not other.visible or not other.has_target:
+				continue
+			var there: Vector3 = other.global_position
+			var d := at.distance_squared_to(there)
+			if d < nearest:
+				nearest = d
+				friend = Vector4(there.x, there.y, there.z, clampf(other.speed / 3.0, 0.0, 1.0))
+	RenderingServer.global_shader_parameter_set("field_walker", local)
+	RenderingServer.global_shader_parameter_set("field_friend", friend)
+
+
 var mote_mat: StandardMaterial3D
 ## Command line: stand in this region for a screenshot.
 var look_region := 0
@@ -301,12 +349,37 @@ var war_hours: Array = Balance.WAR_HOURS
 ## Hours to add to this PC's clock to have the server's. On the server,
 ## what a test has moved the clock on by.
 var clock_shift := 0.0
+var zone_second := -1
+var zone_seconds := 0.0
 var regrow_wait := 1.0
 ## Server: names and passwords, when the world keeps them (see accounts.gd).
 var accounts
 var accounts_on := false
 ## Server: games that have asked to join and not yet shown who they are.
 var pending := {}
+## At most one admission per connected peer, in arrival order.
+var joining_peers := {}
+var deferred_save_time := 0.0
+var received_spawn := false
+var peak_join_us := 0
+var peak_watch_us := 0
+var peak_tick_us := 0
+var peak_send_us := 0
+var peak_physics_us := 0
+var physics_in_frame := 0
+var physics_steps := 0
+var longest_frame_us := 0
+var longest_work := ""
+var frame_tail_us := 0
+var first_step_us := 0
+var process_begin_us := 0
+var peak_save_us := 0
+var peak_waiting := 0
+var join_frame_us := 0
+var last_frame_us := 0
+var frame_samples := PackedInt64Array()
+var stats_boot_us := 0
+var join_frame_pending := false
 ## Server: the question put to each player who has asked to change their
 ## password, until they answer it.
 var repass := {}
@@ -325,6 +398,7 @@ signal turned_away(reason: String)
 ## The server has let this game in.
 signal admitted
 var needs_timer := 0.0
+var needs_group := -1
 ## A private random id kept on this PC, so the server knows whose character
 ## is whose from one session to the next.
 var my_key := ""
@@ -351,6 +425,8 @@ var towns: Array = []
 var places: Array = []
 var place_near := ""
 var place_timer := 0.0
+var clock_wait := 0.0
+var sky_wait := 0.0
 ## This game: the player's own markers on the map, each [name, x, z]; where
 ## they wake and whether that is a bed; and which of the island they have
 ## seen (see chart.gd), with a count that goes up whenever more is.
@@ -407,6 +483,7 @@ var stats_worst := 0.0
 
 
 func _ready() -> void:
+	stats_boot_us = Time.get_ticks_usec()
 	rng.seed = 42
 	live_rng.randomize()
 	var shot_path := ""
@@ -659,7 +736,8 @@ func _ready() -> void:
 		elif arg == "--stats":
 			stats = true
 
-	_build_sky()
+	if not dedicated:
+		_build_sky()
 
 	terrain = TerrainScript.new()
 	add_child(terrain)
@@ -669,6 +747,8 @@ func _ready() -> void:
 
 	# Everything placed with `rng` must happen in the same order in every game.
 	_build_towns()
+	atlas.world = self
+	add_child(atlas)
 	_build_places()
 	if multiplayer.is_server():
 		_build_vaults()
@@ -681,6 +761,8 @@ func _ready() -> void:
 	social.world = self
 	market = MarketScript.new()
 	market.world = self
+	homes.world = self
+	commons.world = self
 	combat = CombatScript.new()
 	combat.world = self
 	accounts = AccountsScript.new()
@@ -757,28 +839,32 @@ func _ready() -> void:
 			creature.lair = first.lair if first != null else home
 			creature.group = first.group if first != null else []
 			creature.group.append(creature)
+			if together > 1:
+				creature.juvenile = first != null and i % together == together - 1 and (i / together) % 3 == 1
+				creature.rare_coat = (i * 7 + kind) % 37 == 21
 			if kind in CreatureScript.GREAT:
 				_build_lair(home)
 			elif first == null and (kind == CreatureScript.Kind.WOLF or kind == CreatureScript.Kind.BEAR):
 				_build_den(home, kind)
 			if first == null and (together > 1 or kind == CreatureScript.Kind.BEAR):
 				_lay_tracks(kind, home, creatures.size(), creature.emberhide)
+			creature.position = to_local(home)
 			add_child(creature)
-			creature.global_position = home
-			creature.target_pos = creature.global_position
 			creatures.append(creature)
 	_moon_creatures()
+	myths.populate(self)
 
 	hud = HudScript.new()
 	hud.player = player
 	player.hud = hud
 	add_child(hud)
-	_build_rain()
-	_build_snow()
-	_update_sky()
-	ambience = AmbienceScript.new()
-	ambience.world = self
-	add_child(ambience)
+	if not dedicated:
+		_build_rain()
+		_build_snow()
+		_update_sky()
+		ambience = AmbienceScript.new()
+		ambience.world = self
+		add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.peer_connected.connect(_on_peer_connected)
@@ -813,8 +899,13 @@ func _ready() -> void:
 			var found: String = saving.load_world()
 			if found != "":
 				print(found)
-			if saving.newer and dedicated:
-				get_tree().quit(1)
+			if saving.blocked:
+				process_mode = Node.PROCESS_MODE_DISABLED
+				if dedicated:
+					get_tree().quit(1)
+				else:
+					turned_away.emit.call_deferred("Cannot safely load this save. Check the game log and backups.")
+				return
 		if time_arg >= 0.0:
 			time_of_day = time_arg
 		if weather_arg > 0:
@@ -824,10 +915,17 @@ func _ready() -> void:
 		if dedicated:
 			# Nobody plays on this game; keep its player out of the world.
 			Engine.max_fps = 60
+			if stats:
+				get_tree().physics_frame.connect(_mark_first_step)
+				get_tree().process_frame.connect(_mark_process)
 			hud.set_process(false)
-			ambience.set_process(false)
+			# Start before the first physics step with an empty player grid.
+			# Otherwise every wild creature simulates while the world loads.
+			_wake_creatures()
 			player.set_physics_process(false)
 			player.global_position = Vector3(0.0, 500.0, 0.0)
+			if stats:
+				print("BOOT ready_ms=%d world_ms=%d nodes=%d" % [Time.get_ticks_msec(), (Time.get_ticks_usec() - stats_boot_us) / 1000, get_tree().get_node_count()])
 			print("Server ready on %s. The world is saved as it runs, a part at a time. %s" % [host_address, "It keeps accounts: every name needs a password." if accounts_on else "It keeps no accounts."])
 		elif accounts_on and _local_account() == "":
 			# Turned away: the start screen is shown again, with why.
@@ -839,6 +937,10 @@ func _ready() -> void:
 			admitted.emit.call_deferred()
 			player.global_position = mine["pos"] if mine["has_pos"] else mine["spawn"]
 			player.set_inventory(mine["inventory"], {}, Wear.shown(mine["wear"]))
+			_sync_outfit(1, mine)
+			player.mastery = mine.get("mastery", {})
+			atlas.progress = mine.get("atlas", {}).duplicate()
+			events.claimed = mine.get("island_claim", -1)
 			moonfall_claimed = mine.get("moonfall_day", -1)
 			_set_found(mine["found"], mine["known"])
 			_set_map(mine["marks"], mine["spawn"], mine["bed"])
@@ -854,7 +956,13 @@ func _ready() -> void:
 
 ## Hours by this PC's clock, where it is.
 func _real_hours() -> float:
-	return (Time.get_unix_time_from_system() + Time.get_time_zone_from_system()["bias"] * 60.0) / 3600.0
+	# Weather and upkeep share this offset. Look up the OS time zone
+	# once per wall second, including after a clock or daylight change.
+	var now := Time.get_unix_time_from_system()
+	if int(now) != zone_second:
+		zone_second = int(now)
+		zone_seconds = Time.get_time_zone_from_system()["bias"] * 60.0
+	return (now + zone_seconds) / 3600.0
 
 
 ## The time, in hours, on the calendar that wars and upkeep go by.
@@ -884,56 +992,132 @@ func _process(delta: float) -> void:
 	if time_of_day >= 24.0:
 		time_of_day -= 24.0
 		day += 1
+	events.step(self, delta)
 	rain_amount = move_toward(rain_amount, 1.0 if raining else 0.0, delta / 12.0)
 	storm_amount = move_toward(storm_amount, 1.0 if weather == W_STORM else 0.0, delta / 10.0)
 	fog_amount = move_toward(fog_amount, 1.0 if weather == W_FOG else 0.0, delta / 20.0)
 	# A new day, or pieces newly here: show how weathered each one is.
-	if weather_day != cal_day() and not dedicated:
+	if not dedicated and weather_day != cal_day():
 		weather_day = cal_day()
 		for node in structures.values():
 			node.show_wear(weather_day)
 	# A server with nobody at it has no sky, rain, or display to keep up.
 	if not dedicated:
+		if Settings.reduce_gpu_load != reduced_rendering:
+			_set_render_load(Settings.reduce_gpu_load)
+		var lit := flash > 0.0
 		_show_weather(delta)
-		_update_sky()
+		# Keep particles and lightning tied to frames. The day advances
+		# slowly enough to update sky radiance and sun shadows at 20 Hz.
+		sky_wait -= delta
+		if sky_wait <= 0.0 or lit or flash > 0.0:
+			_update_sky()
+			sky_wait = 0.05
 		if player != null:
 			voyage.keep_stone(terrain.realm_at(player.global_position.x, player.global_position.z))
-		var land: Dictionary = claim_at(player.global_position)
-		var place: String = terrain.place_name(player.global_position.x, player.global_position.z)
 		if moonfall_shown != day:
 			_refresh_moonfall()
 		_near_places(delta)
-		if player.town != "":
-			place = player.town + " (safe)"
-		elif place_near != "":
-			place = place_near
-		elif not land.is_empty():
-			place = "Land of %s" % land["name"]
-		var below = vault_at(player.global_position)
-		if below != null:
-			place = below.title
-		var where: String = "%s   facing %s" % [place, player.heading()]
-		hud.set_clock(day, time_of_day, (where + "\n" + status_line()).strip_edges(), Balance.SEASONS[season()])
+		# Place names and clock text need no per-frame geometry queries.
+		clock_wait -= delta
+		if clock_wait <= 0.0:
+			clock_wait = 0.1
+			_refresh_clock()
+		terrain.begin_stream_frame()
 		_grow_pieces(delta)
 
 	if is_host:
+		var tick_start := Time.get_ticks_usec() if stats else 0
 		_server_tick(delta)
 		for vault in vaults:
 			vault.tick(delta)
 		if stats:
-			_count_stats(delta)
+			var tick_us := Time.get_ticks_usec() - tick_start
+			peak_tick_us = maxi(peak_tick_us, tick_us)
+			_count_stats(delta, tick_us)
 	else:
 		# Players the server has stopped mentioning have gone out of view.
 		var now: int = Time.get_ticks_msec()
+		var closest: Node3D
+		var best := 48.0 * 48.0
 		for id in remote_players:
-			if remote_players[id].has_target and now - remote_players[id].seen_ms > STALE_MS:
-				remote_players[id].lose()
+			var avatar = remote_players[id]
+			if not avatar.has_target:
+				continue
+			if now - avatar.seen_ms > STALE_MS:
+				avatar.lose()
+			elif avatar.compact_id != 0:
+				var distance: float = player.global_position.distance_squared_to(avatar.target_pos)
+				if distance < best:
+					best = distance
+					closest = avatar
+		if closest != null and (best < 12.0 * 12.0 or not terrain.stream_busy() or Engine.get_process_frames() % 3 == 1):
+			closest.detail()
+
+
+func _refresh_clock() -> void:
+	var land: Dictionary = claim_at(player.global_position)
+	var place: String = terrain.place_name(player.global_position.x, player.global_position.z)
+	if player.town != "":
+		place = player.town + " (safe)"
+	elif place_near != "":
+		place = place_near
+	elif not land.is_empty():
+		place = "Land of %s" % land["name"]
+	var below = vault_at(player.global_position)
+	if below != null:
+		place = below.title
+	var where: String = "%s   facing %s" % [place, player.heading()]
+	var status := status_line()
+	var clue := myths.clue(self, player.global_position)
+	if not clue.is_empty():
+		where += "\n" + clue
+	if events.active():
+		status = ("Blood Moon  •  " if events.blood else "") + events.NAMES[events.kind] + "  [N]" + ("\n" + status if status != "" else "")
+	hud.set_clock(day, time_of_day, (where + "\n" + status).strip_edges(), Balance.SEASONS[season()])
+
+
+# Bound the unaccounted time on a dedicated server. The interval between
+# deferred work and the first step includes frame pacing and OS scheduling.
+func _mark_frame_tail() -> void:
+	frame_tail_us = Time.get_ticks_usec()
+
+
+func _mark_first_step() -> void:
+	if first_step_us == 0:
+		first_step_us = Time.get_ticks_usec()
+
+
+func _mark_process() -> void:
+	process_begin_us = Time.get_ticks_usec()
 
 
 ## Print how hard the server is working: how many frames it manages (fewer
 ## than sixty means it cannot keep up), the longest one, and how much is
 ## sent and received.
-func _count_stats(delta: float) -> void:
+func _count_stats(delta: float, tick_us: int) -> void:
+	# A wall-clock frame with admission work, separate from cold startup.
+	var now := Time.get_ticks_usec()
+	if last_frame_us == 0:
+		print("BOOT first_frame_ms=%d first_delta_ms=%d" % [Time.get_ticks_msec(), int(delta * 1000.0)])
+	else:
+		var gap := now - last_frame_us
+		frame_samples.append(gap)
+		if gap > longest_frame_us:
+			longest_frame_us = gap
+			longest_work = "tick_us=%d physics_us=%d steps=%d remaining_us=%d" % [tick_us, physics_in_frame, physics_steps, gap - tick_us - physics_in_frame]
+			if dedicated and last_frame_us <= frame_tail_us and frame_tail_us <= process_begin_us:
+				var step := first_step_us if first_step_us > 0 else process_begin_us
+				longest_work += " tail_us=%d between_us=%d other_physics_us=%d before_tick_us=%d end_ms=%d" % [frame_tail_us - last_frame_us, step - frame_tail_us, process_begin_us - step - physics_in_frame, now - process_begin_us - tick_us, roundi(Time.get_unix_time_from_system() * 1000.0)]
+	if dedicated:
+		first_step_us = 0
+		_mark_frame_tail.call_deferred()
+	physics_in_frame = 0
+	physics_steps = 0
+	if join_frame_pending and last_frame_us != 0:
+		join_frame_us = maxi(join_frame_us, now - last_frame_us)
+	last_frame_us = now
+	join_frame_pending = false
 	stats_frames += 1
 	stats_worst = maxf(stats_worst, delta)
 	stats_wait -= delta
@@ -950,20 +1134,43 @@ func _count_stats(delta: float) -> void:
 		if animal.awake:
 			up += 1
 	print("STATS players=%d frames=%d a second, worst %d ms; animals awake %d of %d; sent %d KB a second, received %d; players put back %d; saved %d KB in %d parts" % [peer_key.size(), stats_frames / 5, int(stats_worst * 1000.0), up, creatures.size(), int(sent), int(received), refused["speed"] + refused["ground"] + refused["air"] + refused["wall"], saving.bytes_written / 1024, saving.parts_written])
+	print("JOIN peak_queue=%d peak_work_us=%d peak_frame_us=%d corrections=%s" % [peak_waiting, peak_join_us, join_frame_us, refused])
+	if not frame_samples.is_empty():
+		frame_samples.sort()
+		print("FRAMES p99_us=%d max_us=%d players=%d watch_us=%d tick_us=%d save_us=%d send_us=%d physics_us=%d" % [frame_samples[ceili(frame_samples.size() * 0.99) - 1], frame_samples[-1], peer_key.size(), peak_watch_us, peak_tick_us, peak_save_us, peak_send_us, peak_physics_us])
+		print("LONGEST ", longest_work)
+		longest_frame_us = 0
+		peak_send_us = 0
+		peak_physics_us = 0
+		peak_tick_us = 0
+		peak_save_us = 0
+		peak_watch_us = 0
+		frame_samples.clear()
+	join_frame_us = 0
+	peak_waiting = 0
+	peak_join_us = 0
 	stats_wait = 5.0
 	stats_frames = 0
 	stats_worst = 0.0
 
 
 func _physics_process(delta: float) -> void:
+	atlas.tick(delta)
+	var began := Time.get_ticks_usec() if stats else 0
 	_fly_shots(delta)
 	if is_host:
 		combat.step(delta)
+		myths.step(self, delta)
 		_tell_guards(delta)
 		_sort_players()
 		_tick_characters(delta)
 		_tick_fishing(delta)
 		_tick_engines()
+		if stats:
+			var spent := Time.get_ticks_usec() - began
+			physics_in_frame += spent
+			physics_steps += 1
+			peak_physics_us = maxi(peak_physics_us, spent)
 
 
 func _notification(what: int) -> void:
@@ -973,6 +1180,10 @@ func _notification(what: int) -> void:
 
 
 func _exit_tree() -> void:
+	if reduced_rendering:
+		Engine.max_fps = original_fps
+		get_viewport().msaa_3d = original_msaa
+		get_viewport().scaling_3d_scale = original_scale
 	save_world()
 
 
@@ -998,36 +1209,53 @@ func is_night() -> bool:
 ## anyone more than about sixty metres off is nobody, as far as an animal
 ## deciding what to do is concerned.
 func nearest_player(from: Vector3) -> Dictionary:
-	var best := {"id": 0, "pos": from, "speed": 0.0}
+	var closest: Array
 	var best_dist: float = INF
 	var home: Vector2i = _cell(from, NEAR_CELL)
-	for dz in range(-1, 2):
-		for dx in range(-1, 2):
-			for entry in near_cells.get(home + Vector2i(dx, dz), []):
-				# Wildlife pursues in the horizontal plane. A vault has a roof.
-				if entry[3]:
-					continue
-				var d: float = from.distance_squared_to(entry[1])
-				if d < best_dist:
-					best_dist = d
-					best = {"id": entry[0], "pos": entry[1], "speed": entry[2]}
-	return best
+	# Share the candidate list, never the winner. Keep the original
+	# traversal order so equidistant players break ties as before.
+	if not wildlife_candidates.has(home):
+		var candidates := []
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				var cell := home + Vector2i(dx, dz)
+				if near_cells.has(cell):
+					for entry in near_cells[cell]:
+						if not entry[3]: # A vault has a roof.
+							candidates.append(entry)
+		wildlife_candidates[home] = candidates
+	for entry in wildlife_candidates[home]:
+		var d: float = from.distance_squared_to(entry[1])
+		if d < best_dist:
+			best_dist = d
+			closest = entry
+	if best_dist == INF:
+		return {"id": 0, "pos": from, "speed": 0.0}
+	return {"id": closest[0], "pos": closest[1], "speed": closest[2]}
 
 
 ## Server: sort everyone into squares, once each step, for the many things
 ## that ask who is near a place.
 func _sort_players() -> void:
-	near_cells = {}
+	wildlife_candidates.clear()
+	near_cells.clear()
 	if not dedicated:
 		near_cells[_cell(player.global_position, NEAR_CELL)] = [[multiplayer.get_unique_id(), player.global_position, Vector2(player.velocity.x, player.velocity.z).length(), vault_at(player.global_position) != null]]
 	for id in remote_players:
 		var avatar = remote_players[id]
 		if not avatar.has_target:
 			continue
-		var cell: Vector2i = _cell(avatar.global_position, NEAR_CELL)
+		var pos: Vector3 = avatar.global_position
+		var cell: Vector2i = _cell(pos, NEAR_CELL)
 		if not near_cells.has(cell):
 			near_cells[cell] = []
-		near_cells[cell].append([id, avatar.global_position, avatar.speed, vault_at(avatar.global_position) != null])
+		# The previous grid was discarded above. Reuse the four fields
+		# instead of allocating another array per peer per physics step.
+		var entry: Array = avatar.nearby_entry
+		entry[1] = pos
+		entry[2] = avatar.speed
+		entry[3] = vault_at(pos) != null
+		near_cells[cell].append(entry)
 
 
 ## Server: the players within `reach` of a place, as network ids.
@@ -1054,13 +1282,11 @@ func player_position(id: int) -> Variant:
 
 ## True if this network id is the player sitting at this game.
 func _is_local(id: int) -> bool:
-	return id == multiplayer.get_unique_id() and not dedicated
+	return not dedicated and id == multiplayer.get_unique_id()
 
 
-## The closest wild boar or wolf within `radius`, for tame animals to fight.
-func nearest_threat(from: Vector3, radius: float) -> Variant:
-	var best = null
-	var best_dist: float = radius
+## Candidates only. Callers check exact range and eligibility.
+func nearby_herds(from: Vector3, radius: float) -> Array:
 	var among: Array = creatures
 	if radius <= CREATURE_VIEW and not herd_cells.is_empty():
 		# Only the animals in the squares around the place need looking at.
@@ -1069,9 +1295,16 @@ func nearest_threat(from: Vector3, radius: float) -> Variant:
 		for dz in range(-1, 2):
 			for dx in range(-1, 2):
 				among.append_array(herd_cells.get(home + Vector2i(dx, dz), []))
-	for c in among:
+	return among
+
+
+## The closest wild boar or wolf within `radius`, for tame animals to fight.
+func nearest_threat(from: Vector3, radius: float) -> Variant:
+	var best = null
+	var best_dist: float = radius
+	for c in nearby_herds(from, radius):
 		# A tame animal will not go near a great beast.
-		if c.kind in CreatureScript.PREY or c.kind in CreatureScript.GREAT or c.is_tame() or not c.is_alive():
+		if c.legend >= 0 or c.kind in CreatureScript.PREY or c.kind in CreatureScript.GREAT or c.is_tame() or not c.is_alive():
 			continue
 		var d: float = c.global_position.distance_to(from)
 		if d < best_dist:
@@ -1283,7 +1516,7 @@ func near_structure(kind: String, point: Vector3, radius: float) -> bool:
 	# A great forge is a furnace and a workbench both.
 	var forge: bool = kind in ["furnace", "workbench"]
 	for node in structures.values():
-		if (node.kind == kind or (forge and node.kind == "forge")) and node.position.distance_to(point) < radius:
+		if (node.kind == kind or (forge and node.kind == "forge") or kind in homes.STATIONS.get(node.kind,[])) and node.position.distance_to(point) < radius:
 			return true
 	return false
 
@@ -1360,6 +1593,25 @@ func relation_text(a: int, b: int) -> String:
 ## `mine` (0 for none), or "". Used for the placement preview and by the
 ## server.
 func site_problem(kind: String, pos: Vector3, mine: int) -> String:
+	if kind in StructureScript.HOMES:
+		# Check the small footprint on both the preview and the host. Resource
+		# locations are seeded, including temporarily depleted trees and rocks.
+		var radius := 3.2 if kind == "glasshouse" else 1.15
+		var reach := radius + 1.2
+		var lo: Vector2i = terrain.piece_at(pos.x-reach,pos.z-reach)
+		var hi: Vector2i = terrain.piece_at(pos.x+reach,pos.z+reach)
+		for x in range(lo.x,hi.x+1):
+			for z in range(lo.y,hi.y+1):
+				var index: int = terrain.piece_number(Vector2i(x,z))
+				if index < 0:
+					continue
+				for plant in field.in_piece(index):
+					if plant.kind == ResourceScript.Kind.BUSH:
+						continue
+					var offset: Vector3 = plant.pos-pos
+					var rock: bool = plant.kind == ResourceScript.Kind.ROCK
+					if absf(offset.y) < (1.5 if rock else 3.0) and Vector2(offset.x,offset.z).length() < radius + (1.2 if rock else 0.45):
+						return "Leave room for the boulder" if rock else "Leave room for the tree"
 	if town_at(pos, 3.0) != "":
 		return "Nothing can be built in a town"
 	for town in towns:
@@ -1500,6 +1752,7 @@ func _build_vaults() -> void:
 			add_child(vault)
 			vault.setup(self, site, vaults.size())
 			vaults.append(vault)
+	atlas.setup(self)
 
 
 ## One hollow per game day. The order is identical on every peer.
@@ -1513,7 +1766,7 @@ func vault_at(at: Vector3):
 	for vault in vaults:
 		if vault.contains(at):
 			return vault
-	return null
+	return atlas.room_at(at)
 
 
 func _refresh_moonfall() -> void:
@@ -1768,11 +2021,22 @@ func _build_towns() -> void:
 		var town = TownScript.new()
 		add_child(town)
 		town.position = Vector3(best.x, terrain.height_at(best.x, best.y), best.y)
-		town.setup(entry[0], terrain)
+		town.setup(entry[0], terrain, dedicated)
 		if entry[2] == 1:
 			starters.append(towns.size())
 		towns.append(town)
 	terrain.bare = trodden
+	terrain.paving_near = _paving_near
+
+
+## Skip individual paving tests when the entire cell misses every town.
+func _paving_near(origin: Vector3) -> bool:
+	var reach := 40.0 + TerrainScript.GRASS_CELL * 0.5
+	for town in towns:
+		var centre: Vector3 = town.position
+		if absf(origin.x - centre.x) <= reach and absf(origin.z - centre.z) <= reach:
+			return true
+	return false
 
 
 ## True where a town has worn the grass away.
@@ -1784,13 +2048,23 @@ func trodden(x: float, z: float) -> bool:
 	return false
 
 
+## The menu shares a short-lived result for each station in one refresh.
+## Requests always supply just the authoritative position and recheck it.
+func _station_near(kind: String, at: Vector3, stations: Variant) -> bool:
+	if stations == null:
+		return near_structure(kind, at, 6.0)
+	if not stations.has(kind):
+		stations[kind] = near_structure(kind, at, 6.0)
+	return stations[kind]
+
+
 ## Why something owned cannot be mended right now, or "" if it can.
-func repair_problem(recipe: Dictionary, inventory: Dictionary, wear: Dictionary, at: Vector3) -> String:
+func repair_problem(recipe: Dictionary, inventory: Dictionary, wear: Dictionary, at: Vector3, stations: Variant = null) -> String:
 	var item: String = recipe["item"]
 	var most: int = Items.max_uses(item)
 	if most == 0 or not Items.has(inventory, item) or int(wear.get(item, most)) >= most:
 		return "Not worn"
-	if recipe["station"] != "" and not near_structure(recipe["station"], at, 6.0):
+	if recipe["station"] != "" and not _station_near(recipe["station"], at, stations):
 		return "Needs a %s close by" % StructureScript.PIECES[recipe["station"]]["name"].to_lower()
 	if not Items.can_afford(inventory, Items.repair_cost(recipe)):
 		return "Not enough materials"
@@ -1808,14 +2082,14 @@ func rouse_pack(wolf) -> void:
 
 ## Why this recipe cannot be made right now, or "" if it can. Used by the
 ## menu to grey things out and by the server to decide.
-func craft_problem(recipe: Dictionary, inventory: Dictionary, skills: Dictionary, at: Vector3) -> String:
-	if recipe["once"] and Items.has(inventory, recipe["item"]):
+func craft_problem(recipe: Dictionary, inventory: Dictionary, skills: Dictionary, at: Vector3, stations: Variant = null) -> String:
+	if recipe["once"] and Items.has(inventory, Gear.crafted(recipe["item"], skills)):
 		return "Owned"
 	# Anyone can smelt; it is making tools from the bars that takes skill.
 	var need: int = Skills.CRAFT_LEVEL[recipe["tier"]] if recipe["once"] else 1
 	if Skills.level_of(skills, "Crafting") < need:
 		return "Needs Crafting level %d" % need
-	if recipe["station"] != "" and not near_structure(recipe["station"], at, 6.0):
+	if recipe["station"] != "" and not _station_near(recipe["station"], at, stations):
 		return "Needs a %s close by" % StructureScript.PIECES[recipe["station"]]["name"].to_lower()
 	if not Items.can_afford(inventory, recipe["cost"]):
 		return "Not enough materials"
@@ -1823,7 +2097,7 @@ func craft_problem(recipe: Dictionary, inventory: Dictionary, skills: Dictionary
 
 
 func send_player_state(pos: Vector3, yaw: float) -> void:
-	if not is_host:
+	if not is_host and received_spawn:
 		srv_move.rpc_id(1, pos, yaw)
 
 
@@ -1858,6 +2132,31 @@ func request_feed(index: int) -> void:
 ## Ask the server to do something for this player: "craft", "cook", "eat",
 ## "drink", "bandage", "bed", "cast", and so on. See `_do`.
 func request(action: String, arg: Variant = null) -> void:
+	# Local safety catch for voluntary sales, transfers and dismantling.
+	if not Settings.protected_items.is_empty() and arg is Array and arg.size() >= 2:
+		var item := ""
+		match action:
+			"town_sell":
+				item = arg[0]
+			"chest_put":
+				item = arg[1]
+			"offer":
+				if arg[0] == "sell":
+					item = arg[1]
+			"trade_add":
+				if arg[1] > 0:
+					item = arg[0]
+			"gear":
+				if arg[1] == "salvage":
+					item = arg[0]
+			"commons":
+				if arg[0] == "sell" and arg.size() == 5 and arg[2] is int and arg[2] >= 0 and arg[2] < commons.GOODS.size():
+					item = commons.GOODS[arg[2]]
+				elif arg[0] == "accept" and arg.size() == 5:
+					item = arg[3]
+		if item in Settings.protected_items:
+			player.show_message("Unlock %s in your pack first" % item,3.0)
+			return
 	if is_host:
 		_do(1, action, arg)
 	else:
@@ -2125,7 +2424,7 @@ func snap_piece(kind: String, point: Vector3, forward: Vector3, has_hit: bool, n
 				yaw = PI * 0.5
 			else:
 				pos.z += g * 0.5 * (1.0 if dz >= 0.0 else -1.0)
-		elif kind == "roof":
+		elif kind in ["roof","ridge"]:
 			yaw = (turns % 2) * PI * 0.5
 		elif kind == "stairs":
 			yaw = turns * PI * 0.5
@@ -2133,7 +2432,7 @@ func snap_piece(kind: String, point: Vector3, forward: Vector3, has_hit: bool, n
 		# the storey above.
 		var base: float = build_level(pos)
 		var up: float = point.y - base if has_hit else 0.0
-		var storey: int = 1 if up > {"floor": 2.0, "roof": 3.6}.get(kind, 2.6) else 0
+		var storey: int = 1 if up > {"floor": 2.0, "flagstone": 2.0, "roof": 3.6, "ridge": 3.6}.get(kind, 2.6) else 0
 		# Standing upstairs and aiming out past the edge still builds up there.
 		if not has_hit and player.global_position.y - base > 2.0:
 			storey = 1
@@ -2166,7 +2465,7 @@ func fit_problem(kind: String, pos: Vector3, yaw: float) -> String:
 	var upper: bool = absf(pos.y - build_level(pos)) > 1.0
 	if not upper:
 		return ""
-	if kind == "floor":
+	if kind in ["floor","flagstone"]:
 		if occupied.has(_slot_key("stairs", below)):
 			return "The stairs come up here"
 		for side in [Vector3(g * 0.5, 0.0, 0.0), Vector3(-g * 0.5, 0.0, 0.0), Vector3(0.0, 0.0, g * 0.5), Vector3(0.0, 0.0, -g * 0.5)]:
@@ -2250,6 +2549,8 @@ func _add_structure(id: int, kind: String, pos: Vector3, yaw: float, owner_id: i
 		fires[id] = pos
 	if kind == "plot":
 		plots[id] = node
+	if kind == "glasshouse":
+		homes.canopy(node,true)
 	if StructureScript.PIECES[kind]["grid"]:
 		occupied[_slot_key(kind, pos)] = id
 
@@ -2268,7 +2569,7 @@ func srv_join(player_name: String, key: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
-	if peer_key.has(id):
+	if peer_key.has(id) or joining_peers.has(id):
 		return
 	if peer_versions.get(id, 0) != NET_VERSION:
 		_turn_away(id, "This world needs a different game version. Update your game to join.")
@@ -2282,7 +2583,7 @@ func srv_join(player_name: String, key: String) -> void:
 		_turn_away(id, barred)
 		return
 	if not accounts_on:
-		_admit(id, clean, key)
+		_schedule_join(id, _admit.bind(id, clean, key.substr(0, 64)))
 		return
 	# A world that keeps accounts: the name must be shown to be theirs.
 	var problem: String = AccountsScript.name_problem(clean)
@@ -2438,6 +2739,28 @@ func _change_own_password(old: String, new: String) -> void:
 	player.show_message("Your password is changed. Type the new one on the start screen next time")
 
 
+## Never build an entire wave of characters in the network poll. Keep
+## account checks and mutation together so queued logins see earlier joins.
+func _schedule_join(id: int, finish: Callable) -> void:
+	if not dedicated:
+		finish.call()
+		return
+	joining_peers[id] = finish
+	peak_waiting = maxi(peak_waiting, joining_peers.size())
+
+
+func _drain_joins() -> void:
+	join_frame_pending = true
+	var start := Time.get_ticks_usec()
+	# One snapshot per frame bounds the work even when many arrive together.
+	var id: int = joining_peers.keys()[0]
+	var finish: Callable = joining_peers[id]
+	joining_peers.erase(id)
+	if id in multiplayer.get_peers() and not peer_key.has(id):
+		finish.call()
+	peak_join_us = maxi(peak_join_us, Time.get_ticks_usec() - start)
+
+
 ## A free name and what to keep of a password for it.
 @rpc("any_peer", "call_remote", "reliable")
 func srv_register(salt: PackedByteArray, stirs: int, stored: PackedByteArray) -> void:
@@ -2446,6 +2769,13 @@ func srv_register(salt: PackedByteArray, stirs: int, stored: PackedByteArray) ->
 		return
 	var asked: Dictionary = pending[id]
 	pending.erase(id)
+	if salt.size() != 16 or stored.size() != 32:
+		_turn_away(id, "Invalid registration data")
+		return
+	_schedule_join(id, _finish_register.bind(id, asked, salt, stirs, stored))
+
+
+func _finish_register(id: int, asked: Dictionary, salt: PackedByteArray, stirs: int, stored: PackedByteArray) -> void:
 	# A character played from this PC before the world kept accounts goes
 	# with the first name made from that PC.
 	var key: String = "account:" + asked["name"].to_lower()
@@ -2471,6 +2801,10 @@ func srv_login(reply: PackedByteArray) -> void:
 		return
 	var asked: Dictionary = pending[id]
 	pending.erase(id)
+	_schedule_join(id, _finish_login.bind(id, asked, reply if reply.size() == 32 else PackedByteArray()))
+
+
+func _finish_login(id: int, asked: Dictionary, reply: PackedByteArray) -> void:
 	var account: Dictionary = accounts.find(asked["name"])
 	if account.is_empty() or accounts.shut(asked["name"]) or not accounts.right(asked["name"], asked["once"], reply):
 		accounts.miss(asked["name"])
@@ -2485,6 +2819,7 @@ func srv_login(reply: PackedByteArray) -> void:
 
 ## Server: tell a game why it cannot come in, and close the door behind it.
 func _turn_away(id: int, reason: String) -> void:
+	joining_peers.erase(id)
 	pending.erase(id)
 	cl_turned_away.rpc_id(id, reason)
 	await get_tree().create_timer(1.5).timeout
@@ -2740,7 +3075,10 @@ func _turned_away(reason: String) -> void:
 
 ## Server: a player is who they say. Give them their character and the world.
 func _admit(id: int, clean: String, key: String) -> void:
-	var c: Dictionary = _enter(id, clean, key)
+	# Keep the loading timeout until the first position arrives. A long
+	# island build may still have unacknowledged packets in flight.
+	var tamed: Array = []
+	var c: Dictionary = _enter(id, clean, key, tamed)
 	# From here on the server has its own word on where this player is.
 	if c["has_pos"] or not loose_start:
 		moves[id] = _fresh_move(c["pos"] if c["has_pos"] else c["spawn"])
@@ -2748,15 +3086,16 @@ func _admit(id: int, clean: String, key: String) -> void:
 	var built: Array = []
 	for node in structures.values():
 		built.append([node.id, node.kind, node.position, node.rotation.y, node.owner_id, node.health, node.since, node.lit])
-	var tamed: Array = []
-	for animal in creatures:
-		if animal.is_tame():
-			tamed.append([animal.index, animal.owner_id, animal.staying, _owner_name(animal.owner_key)])
+		if node.kind in StructureScript.HOMES:
+			built.back().append(homes.appearance(node))
 	var dropped: Array = []
 	for bag in bags.values():
 		dropped.append([bag.id, bag.position, bag.label])
-	var you := {"moonfall_day": c.get("moonfall_day", -1), "inventory": c["inventory"], "wear": Wear.shown(c["wear"]), "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "marks": c["marks"], "bed": c["bed"], "chart": c["chart"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
-	cl_world_state.rpc_id(id, {"protocol": NET_VERSION, "day": day, "time": time_of_day, "names": player_names, "shown": shown, "built": built, "tamed": tamed, "weather": weather, "you": you, "civs": civ.public()})
+	var you := {"atlas":c.get("atlas", {}), "island_claim": c.get("island_claim", -1), "mastery": c.get("mastery", {}), "moonfall_day": c.get("moonfall_day", -1), "inventory": c["inventory"], "wear": Wear.shown(c["wear"]), "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "marks": c["marks"], "bed": c["bed"], "chart": c["chart"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
+	cl_world_state.rpc_id(id, {"protocol": NET_VERSION, "island_state": events.snapshot(), "day": day, "time": time_of_day, "names": player_names, "shown": shown, "outfits": outfits, "built": built, "tamed": tamed, "weather": weather, "you": you, "civs": civ.public()})
+	var team: int = social.party_of.get(key,0)
+	if commons.goals.has(team):
+		commons.sync_goal(team)
 	for plot in plots.values():
 		cl_plot.rpc_id(id, plot.id, plot.planted, plot.growth, plot.wet > 0.0)
 	if c.get("meal", "") != "":
@@ -2775,7 +3114,16 @@ func _admit(id: int, clean: String, key: String) -> void:
 		elif node.civ != 0 and (node.kind in StructureScript.WORKS or node.kind in StructureScript.SITES):
 			cl_whose.rpc_id(id, node.id, node.civ)
 	cl_player_joined.rpc(id, clean)
-	civ.push()
+	_sync_outfit(id, c)
+	# The initial snapshot already includes public data. Only a member
+	# changes the public roster. Other members see the new invite option.
+	if c["civ"] != 0:
+		civ.push_soon()
+	else:
+		send_civ(id, civ.private(id), false)
+		for peer in peer_key:
+			if _char(peer)["civ"] != 0:
+				send_civ(peer, civ.private(peer), false)
 	_catch_up(id, c)
 	social.passing(id, true)
 	c["address"] = admin.address_of(id)
@@ -2786,19 +3134,56 @@ func _admit(id: int, clean: String, key: String) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func cl_world_state(state: Dictionary) -> void:
+	if state.has("queue_status"):
+		hud.show_queue(state.queue_status)
+		return
+	if state.has("commons"):
+		commons.receive(state.commons)
+		return
+	if state.has("homestead"):
+		homes.show(state.homestead[0],state.homestead[1])
+		return
+	if state.has("home_menu"):
+		hud.homestead_menu(state.home_menu)
+		return
+	if state.has("journey"):
+		atlas.begin_view(state.journey)
+		return
+	if state.has("atlas"):
+		atlas.receive(state.atlas)
+		return
+	if state.has("myth_zone"):
+		myths.show_zone(self, state.myth_zone)
+		return
+	if state.has("island"):
+		events.sync(self, state.island)
+		return
+	if state.has("outfit"):
+		_show_outfit(state.outfit, state.look)
+		return
+	if state.has("impact"):
+		hud.show_impact(state.impact)
+		return
 	if state.has("event"):
 		_apply_field_event(state["event"], state["value"])
 		return
+	# Acknowledge the snapshot before synchronously building vaults.
+	var transport := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if transport != null:
+		transport.host.flush()
+	events.enabled = state.get("protocol", 0) == NET_VERSION and state.has("island_state")
 	if state.get("protocol", 0) == NET_VERSION:
 		_build_vaults()
 	else:
-		player.show_message("Older world. Vaults, Moonfall and dodge rolls need a server update.")
-	admitted.emit()
+		# The old server never sends these appended animal indices.
+		myths.beasts.clear()
+		player.show_message("Older world. Guardians, island events and vaults need a server update.")
 	day = state["day"]
 	time_of_day = state["time"]
 	weather = state["weather"]
 	settle_weather()
 	shown = state["shown"]
+	outfits = state.get("outfits", {})
 	var names: Dictionary = state["names"]
 	for id in names:
 		player_names[id] = names[id]
@@ -2806,15 +3191,23 @@ func cl_world_state(state: Dictionary) -> void:
 		_add_structure(entry[0], entry[1], entry[2], entry[3], entry[4])
 		structures[entry[0]].health = entry[5]
 		structures[entry[0]].since = entry[6]
+		if entry.size() > 8:
+			homes.show(entry[0],entry[8])
 		if not entry[7]:
 			cl_fire(entry[0], false)
 	for entry in state["tamed"]:
 		cl_creature_owner(entry[0], entry[1], entry[2], entry[3])
 	cl_civs(state["civs"])
 	var you: Dictionary = state["you"]
+	atlas.progress = you.get("atlas", {})
+	player.mastery = you.get("mastery", {})
+	events.restore(state.get("island_state", []))
+	events.claimed = you.get("island_claim", -1)
 	moonfall_claimed = you.get("moonfall_day", -1)
 	_refresh_moonfall()
 	player.global_position = you["pos"] if you["has_pos"] else you["spawn"]
+	player.velocity = Vector3.ZERO
+	received_spawn = true
 	player.set_inventory(you["inventory"], {}, you["wear"])
 	player.skills = you["skills"]
 	_set_found(you.get("found", []), you.get("known", []))
@@ -2827,6 +3220,8 @@ func cl_world_state(state: Dictionary) -> void:
 		cl_bag_add(entry[0], entry[1], entry[2])
 	var needs: Array = you["needs"]
 	player.set_needs(needs[0], needs[1], needs[2], needs[3], false)
+	send_player_state(player.global_position, player.rotation.y)
+	admitted.emit()
 
 
 @rpc("authority", "call_local", "reliable")
@@ -2835,8 +3230,11 @@ func cl_player_joined(id: int, player_name: String) -> void:
 	if id != multiplayer.get_unique_id():
 		# Other games make a body for a player only once they come into view.
 		if is_host:
-			_ensure_remote(id)
-		player.show_message("%s joined" % player_name)
+			_ensure_remote(id).set_player_name(_display_name(id))
+		elif remote_players.has(id):
+			remote_players[id].set_player_name(_display_name(id))
+		if not dedicated:
+			player.show_message("%s joined" % player_name)
 
 
 ## A game tells the server where its player is. Only the server hears it;
@@ -2847,7 +3245,10 @@ func srv_move(pos: Vector3, yaw: float) -> void:
 	if not is_host or not peer_key.has(id):
 		return
 	if _judge_move(id, pos):
-		_ensure_remote(id).set_target(pos, yaw)
+		var avatar = _ensure_remote(id)
+		if not avatar.has_target:
+			_join_timeout(id, 0)
+		avatar.set_target(pos, yaw)
 
 
 ## The players near this game's own: who, and for each where and which way.
@@ -2897,7 +3298,11 @@ func _fresh_move(pos: Vector3) -> Dictionary:
 ## A player whose step is refused is put back where they last stood. The
 ## server also works out how far they fell, and what it cost them.
 func _judge_move(id: int, pos: Vector3) -> bool:
+	if atlas.trips.has(id):
+		return false
 	var below = vault_at(pos)
+	if atlas.visits.has(id) and (below == null or below != atlas.room_at(pos)):
+		return false
 	if below != null and not below.admits(id, pos):
 		return false
 	if not strict_moves or not moves.has(id):
@@ -2917,7 +3322,8 @@ func _judge_move(id: int, pos: Vector3) -> bool:
 	elif c["stamina"] > 10.0:
 		m["spent"] = 0.0
 	var top: float = PlayerScript.SPRINT_SPEED if m["spent"] < 1.0 else WINDED_SPEED
-	var wading: bool = pos.y < terrain.water_level - 0.5
+	var diving: bool = atlas.visits.get(id, {}).get("area") == "wreck"
+	var wading: bool = diving or (below == null and pos.y < terrain.water_level - 0.5)
 	# On a raft the raft sets the pace.
 	var rafting: bool = afloat(c, pos) and afloat(c, was)
 	if rafting:
@@ -2930,7 +3336,7 @@ func _judge_move(id: int, pos: Vector3) -> bool:
 	# Distance is allowed as time goes by, with a little saved up, so that
 	# messages arriving in a bunch are not mistaken for a dash.
 	m["allow"] = minf(m["allow"] + top * 1.1 * dt, top * 0.6 + 0.5)
-	m["climb"] = minf(m["climb"] + CLIMB_RATE * dt, CLIMB_MOST)
+	m["climb"] = minf(m["climb"] + (2.8 if diving else CLIMB_RATE) * dt, CLIMB_MOST)
 
 	var flat: float = Vector2(pos.x - was.x, pos.z - was.z).length()
 	# Height lost counts towards distance: a steep slope is slid down faster
@@ -2940,15 +3346,17 @@ func _judge_move(id: int, pos: Vector3) -> bool:
 	# jumps are rationed.
 	var steep: float = maxf(pos.y - was.y - flat * 1.2, 0.0)
 	var ground: float = below.position.y if below != null else maxf(terrain.height_at(pos.x, pos.z), terrain.water_level - 1.5)
-	if afloat(c, pos):
+	if below == null and afloat(c, pos):
 		ground = terrain.water_level
-	var held_up: bool = pos.y <= ground + 0.8 or _stood_on(id, pos, ground)
+	var held_up: bool = diving or pos.y <= ground + 0.8 or _stood_on(id, pos, ground)
 	var aloft: float = (now - m["air_ms"]) / 1000.0
 	var why := ""
 	if need > m["allow"]:
 		why = "speed"
 	elif pos.y < ground - 1.5:
 		why = "ground"
+	elif diving and (pos.y > ground + 4.2 or absf(pos.y - was.y) > m["climb"]):
+		why = "air"
 	elif steep > m["climb"]:
 		why = "air"
 	elif not held_up and pos.y > m["base"] + PlayerScript.JUMP_VELOCITY * aloft - 0.5 * PlayerScript.GRAVITY * aloft * aloft + 0.8:
@@ -2973,7 +3381,7 @@ func _judge_move(id: int, pos: Vector3) -> bool:
 		return false
 
 	m["allow"] -= need
-	m["climb"] -= steep
+	m["climb"] -= absf(pos.y - was.y) if diving else steep
 	m["pos"] = pos
 	if held_up:
 		if not m["up"] and not wading:
@@ -3133,8 +3541,12 @@ func _apply_field_event(kind: String, value: int) -> void:
 				remote_players[value].dodge()
 		"hit":
 			hud.confirm_hit(value)
+		"art_ready":
+			player.art_ready_ms = Time.get_ticks_msec() + value
 		"vault0", "vault1":
 			vaults[0 if kind == "vault0" else 1].show_state(value)
+		"island_claim":
+			events.claimed = value
 		"moonfall":
 			moonfall_claimed = value
 			_refresh_moonfall()
@@ -3208,6 +3620,9 @@ func _set_stock(id: int, value: int) -> void:
 ## Server: work out which pieces of the map each game should be hearing
 ## about, and send what is left on the ones that have just come into view.
 func _watch_pieces() -> void:
+	# Adjacent newcomers share most pieces. Look up each piece once per
+	# pass, then discard the cache so later harvesting is always visible.
+	var changes := {}
 	for id in remote_players:
 		var avatar = remote_players[id]
 		if not avatar.has_target or not peer_key.has(id):
@@ -3238,10 +3653,16 @@ func _watch_pieces() -> void:
 			continue
 		var ids := PackedInt32Array()
 		var left := PackedByteArray()
-		for piece in fresh:
-			for slot in FieldScript.SLOTS:
-				var thing: int = piece * FieldScript.SLOTS + slot
-				if stocks.has(thing):
+		if not stocks.is_empty():
+			for piece in fresh:
+				if not changes.has(piece):
+					var changed := PackedInt32Array()
+					for slot in FieldScript.SLOTS:
+						var thing: int = piece * FieldScript.SLOTS + slot
+						if stocks.has(thing):
+							changed.append(thing)
+					changes[piece] = changed
+				for thing in changes[piece]:
 					ids.append(thing)
 					left.append(stocks[thing])
 		cl_stocks.rpc_id(id, fresh, ids, left)
@@ -3252,7 +3673,8 @@ func _watch_pieces() -> void:
 ## the player has left behind.
 func _grow_pieces(delta: float) -> void:
 	var middle: Vector2i = terrain.piece_at(player.global_position.x, player.global_position.z)
-	for n in 2:
+	for n in (0 if middle == filled_center else 2):
+		filled_center = Vector2i.MAX
 		var next := Vector2i.ZERO
 		var next_d: int = 1 << 30
 		for dz in range(-GROW_REACH, GROW_REACH + 1):
@@ -3263,6 +3685,7 @@ func _grow_pieces(delta: float) -> void:
 					next_d = d
 					next = cell
 		if next_d == 1 << 30:
+			filled_center = middle
 			break
 		var made: Array = []
 		for record in field.in_piece(terrain.piece_number(next)):
@@ -3274,14 +3697,16 @@ func _grow_pieces(delta: float) -> void:
 			own.seed = record["id"] * 7919 + 13
 			node.setup(record["kind"], own, record["pos"].y, record["tier"], record["special"], terrain.region_at(record["pos"].x, record["pos"].z))
 			node.cull_beyond(RESOURCE_VIEW_DISTANCE)
-			add_child(node)
 			node.position = record["pos"]
 			node.rotation.y = own.randf() * TAU
+			add_child(node)
 			if stocks.has(node.id):
 				node.set_stock(stocks[node.id], false)
 			nodes[node.id] = node
 			made.append(node)
 		grown[next] = made
+		if terrain.stream_busy():
+			break
 
 	grow_tidy -= delta
 	if grow_tidy <= 0.0:
@@ -3372,7 +3797,10 @@ func cl_structure_add(id: int, kind: String, pos: Vector3, yaw: float, owner_id:
 func cl_structure_remove(id: int) -> void:
 	if structures.has(id):
 		var node = structures[id]
-		occupied.erase(_slot_key(node.kind, node.position))
+		if StructureScript.PIECES[node.kind].grid:
+			occupied.erase(_slot_key(node.kind, node.position))
+		if node.kind == "glasshouse":
+			homes.canopy(node,false)
 		structures.erase(id)
 		if player.hauling == id:
 			player.hauling = -1
@@ -3644,6 +4072,9 @@ func _attack(peer: int, index: int) -> void:
 	if not creature.is_alive() or (creature.is_tame() and not _pet_foe(peer, creature)) or not _peer_within(peer, creature.global_position, MAX_ATTACK_DISTANCE):
 		return
 	var struck_with: Dictionary = Items.striking_info(c["inventory"], c.get("held", ""))
+	if struck_with.has("art"):
+		combat.techniques.strike(combat, peer, c, player_position(peer), [index, "light", creature.shape.global_position])
+		return
 	if not combat.ready_with(peer, c, struck_with):
 		return
 	var weapon: String = Items.striking(c["inventory"], c.get("held", ""))
@@ -3674,13 +4105,31 @@ func _attack(peer: int, index: int) -> void:
 
 
 ## Server: a blow or an arrow has landed on an animal.
-func _hit_creature(peer: int, c: Dictionary, creature, damage: float) -> void:
+func _hit_creature(peer: int, c: Dictionary, creature, damage: float, force: float = 18.0, tag: String = "", crit: bool = false, mastery: int = 0, weapon: String = "") -> void:
+	if not creature.is_tame():
+		damage *= Gear.wild_bonus(c, creature.realm)
+	if creature.fracture > 0.0:
+		damage *= 1.2
+	if creature.guardian():
+		damage = creature.armored_hit(damage, force, peer_key[peer])
 	var great: bool = creature.kind in CreatureScript.GREAT
 	if great:
 		var whole: float = damage
 		damage = creature.turned(player_position(peer), damage, peer_key.get(peer, ""))
 		if damage < whole and creature.tell(peer, "turned", 8.0):
 			_notice(peer, "Its hide turns your blow. Strike from the side or from behind")
+	var broken: bool = creature.pressure(force)
+	if broken and Items.original(weapon) == "Heartfire" and tag == "Phoenix Cut":
+		c.health = minf(100.0, c.health + 8.0)
+	var impact := {
+		"weapon": Items.discipline(weapon), "progress": c.get("mastery", {}).get(Items.discipline(weapon), 0),
+		"at": creature.shape.global_position, "amount": roundi(minf(damage, creature.health)),
+		"tag": tag, "crit": crit, "mastery": mastery, "posture": roundi(creature.posture), "broken": broken,
+	}
+	if _is_local(peer):
+		hud.show_impact(impact)
+	elif peer_key.has(peer):
+		cl_world_state.rpc_id(peer, {"impact": impact})
 	_xp(peer, "Combat", minf(damage, creature.health) * 0.5)
 	var master: int = creature.owner_id
 	if creature.take_damage(damage):
@@ -3698,10 +4147,19 @@ func _hit_creature(peer: int, c: Dictionary, creature, damage: float) -> void:
 			drops[item] += bonus
 		if creature.emberhide and master == 0:
 			drops["Coins"] = 5 * creature.tier
+		if master == 0 and events.blood and creature.kind not in CreatureScript.PREY and creature.realm == 0 and events.hunt_reward(c):
+			drops["Star Filament"] = 1
+			saving.soon(saving.char_part(peer_key[peer]))
+		if master == 0 and creature.emberhide:
+			drops["Sun Ruby"] = 1
 		_grant_all(peer, drops)
 		_xp(peer, "Hunting", Balance.HUNT_XP[creature.kind] * (1.0 + 1.5 * (creature.tier - 1)))
 		_kill_counts(peer, creature.kind)
-		if great:
+		if master == 0 and Gear.worn(c, "accessory") == "Spring Reliquary":
+			c.health = minf(100.0, c.health + 4.0)
+		if creature.guardian():
+			myths.fallen(self, creature, peer)
+		elif great:
 			_great_fallen(peer, creature)
 
 
@@ -3710,13 +4168,16 @@ func _hit_creature(peer: int, c: Dictionary, creature, damage: float) -> void:
 func _great_fallen(killer: int, creature) -> void:
 	var trophy: String = Balance.GREAT_TROPHY[creature.kind - CreatureScript.Kind.TUSK]
 	var names := PackedStringArray()
+	var winners := []
 	for id in peer_key:
 		if id == killer or creature.harm.get(peer_key[id], 0.0) >= creature.max_health() * Balance.GREAT_SHARE:
-			_grant(id, trophy, 1)
+			_grant_all(id, {trophy: 1, "Star Filament": 1, "Tide Opal": 1})
+			winners.append(id)
 			boing.award(peer_key[id], "slayer")
 			names.append(player_names.get(id, "Someone"))
 			if id != killer:
 				_xp(id, "Hunting", Balance.HUNT_XP[creature.kind] * (1.0 + 1.5 * (creature.tier - 1)))
+	commons.boss(winners)
 	creature.harm.clear()
 	var last: String = names[names.size() - 1]
 	names.remove_at(names.size() - 1)
@@ -3732,7 +4193,7 @@ func _feed(peer: int, index: int) -> void:
 		return
 	var creature = creatures[index]
 	var food := ""
-	for item in CreatureScript.FOOD[creature.kind]:
+	for item in creature.diet():
 		if Items.has(c["inventory"], item):
 			food = item
 			break
@@ -3749,14 +4210,14 @@ func _feed(peer: int, index: int) -> void:
 	c["inventory"][food] -= 1
 	_push_inventory(peer)
 	# The rest of a wolf pack holds back and watches while one of them eats.
-	if creature.kind == CreatureScript.Kind.WOLF:
+	if creature.kind == CreatureScript.Kind.WOLF and creature.legend < 0:
 		for other in creatures:
 			if other != creature and other.kind == creature.kind and not other.is_tame() and other.global_position.distance_to(creature.global_position) < 30.0:
 				other.chew_timer = CreatureScript.CHEW_SECONDS
 				other.bite_timer = CreatureScript.CHEW_SECONDS + 1.0
 				other.alert = 0.0
 	var kind_name: String = creature.creature_name().to_lower()
-	var needed: int = CreatureScript.FEEDS_TO_TAME[creature.kind]
+	var needed: int = creature.meals_needed()
 	if Skills.level_of(c["skills"], "Taming") >= 20:
 		needed -= 1
 	_xp(peer, "Taming", 75.0 if creature.feeds >= needed else 15.0)
@@ -3831,14 +4292,14 @@ func _chest_opens(node, key: String, c: Dictionary) -> bool:
 ## Check a build request and, if it fits and is paid for, build it for everyone.
 func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 	var c = _char(peer)
-	if c == null or not StructureScript.PIECES.has(kind) or vault_at(pos) != null:
+	if c == null or not StructureScript.PIECES.has(kind) or kind == "guildhall" or vault_at(pos) != null:
 		return
 	var piece: Dictionary = StructureScript.PIECES[kind]
 	var taken: bool = piece["grid"] and occupied.has(_slot_key(kind, pos))
 	if taken or not _peer_within(peer, pos, MAX_BUILD_DISTANCE + 3.0):
 		return
 	var problem: String = site_problem(kind, pos, c["civ"])
-	if problem == "" and kind in StructureScript.DOORS:
+	if problem == "" and (kind in StructureScript.DOORS or kind in ["flagstone","ridge","plaster"]):
 		problem = fit_problem(kind, pos, yaw)
 	if problem == "" and kind == "outpost" and civ.rank(peer) < 1:
 		problem = "Only officers can build an outpost"
@@ -3954,6 +4415,7 @@ func _work_give(peer: int, c: Dictionary, site) -> void:
 	_push_inventory(peer)
 	_xp(peer, "Building", count * Balance.BUILD_XP_EACH)
 	civ.credit(site.civ, points)
+	commons.award(peer,"build",count)
 	var more := 0
 	for item in left:
 		more += int(left[item])
@@ -4175,7 +4637,7 @@ func _engine_use(peer: int, c: Dictionary, far: float) -> void:
 				continue
 			var problem: String = combat.siege_problem(c, other)
 			# A wall or a door before the floor under it or the roof over it.
-			if other.kind in ["floor", "roof", "stairs"]:
+			if other.kind in ["floor", "roof", "stairs", "flagstone", "ridge"]:
 				d += Balance.RAM_REACH
 			if problem == "" and d <= best_d:
 				best = other
@@ -4418,7 +4880,8 @@ func _grow_crops(step: float) -> void:
 		var wet_time: float = minf(plot.wet, step)
 		plot.wet = maxf(plot.wet - step, 0.0)
 		if plot.planted and plot.growth < 1.0:
-			plot.growth = minf(plot.growth + (wet_time + (step - wet_time) * Balance.CROP_DRY) / Balance.CROP_SECONDS, 1.0)
+			var rate := 1.5 if homes.sheltered(plot.position) else 1.0
+			plot.growth = minf(plot.growth + rate * (wet_time + (step - wet_time) * Balance.CROP_DRY) / Balance.CROP_SECONDS, 1.0)
 		if plot.crop_stage() != stage or (plot.wet > 0.0) != was_wet:
 			_tell_plot(plot)
 
@@ -4492,6 +4955,12 @@ func _remove(peer: int, id: int) -> void:
 		if blow != "hit":
 			_notice(peer, problem if blow == "" else blow)
 		return
+	if node.kind == "stall" and (node.home.get("stock",0) > 0 or node.home.get("coins",0) > 0):
+		_notice(peer,"Withdraw stock and collect proceeds before dismantling")
+		return
+	if node.kind in ["lodge","warren"] and node.home.get("count",0) > 0 and node.owner_key != peer_key[peer]:
+		_notice(peer,"Only its owner can dismantle an occupied home")
+		return
 	if Items.weight(node.items) > 0.0:
 		_notice(peer, "Empty the chest first")
 		return
@@ -4527,12 +4996,33 @@ func _grant_all(peer: int, gained: Dictionary) -> void:
 	_push_inventory(peer, gained)
 
 
+func _show_outfit(id: int, look: Dictionary) -> void:
+	outfits[id] = look
+	if _is_local(id):
+		player.outfit = look
+		player.figure.dress_gear(look)
+	elif remote_players.has(id):
+		remote_players[id].dress_gear(look)
+
+
+# Send only changes, never the private inventory behind the equipped slots.
+func _sync_outfit(id: int, c: Dictionary) -> void:
+	var look := Gear.outfit(c)
+	if outfits.get(id, {}) == look:
+		return
+	_show_outfit(id, look)
+	for other in peer_key:
+		if not _is_local(other):
+			cl_world_state.rpc_id(other, {"outfit": id, "look": look})
+
+
 ## Server: send a player the current list of what they carry.
 func _push_inventory(peer: int, gained: Dictionary = {}) -> void:
 	var c = _char(peer)
 	if c == null:
 		return
 	Wear.tidy(c["inventory"], c["wear"])
+	_sync_outfit(peer, c)
 	if _is_local(peer):
 		player.set_inventory(c["inventory"], gained, Wear.shown(c["wear"]))
 	else:
@@ -4610,7 +5100,7 @@ func _owner_name(key: String) -> String:
 
 
 ## A player has arrived: find their character from last time, or start one.
-func _enter(peer: int, player_name: String, key: String) -> Dictionary:
+func _enter(peer: int, player_name: String, key: String, tamed: Variant = null) -> Dictionary:
 	key = key.substr(0, 64)
 	if key.length() < 8:
 		key = "guest-%d" % peer
@@ -4663,24 +5153,34 @@ func _enter(peer: int, player_name: String, key: String) -> Dictionary:
 	c["blocking"] = false
 	c["next_swing"] = 0
 	# A disconnected player starts outside the entrance, never behind a seal.
+	if c.has("expedition_return"):
+		c.pos = c.expedition_return
+		c.erase("expedition_return")
 	var chamber = vault_at(c["pos"])
 	if chamber != null:
 		c["pos"] = chamber.outside
 	civ.enter(c, key)
 	player_names[peer] = player_name
 	# Their animals have been waiting for them.
-	for animal in creatures:
+	for animal in tame_animals.values():
 		if animal.owner_key == key:
 			cl_creature_owner.rpc(animal.index, peer, animal.staying, player_name)
+		if tamed != null and animal.is_tame():
+			tamed.append([animal.index, animal.owner_id, animal.staying, _owner_name(animal.owner_key)])
 	return c
 
 
 ## Hunger, thirst, warmth, and health for everyone in the world.
 func _tick_characters(delta: float) -> void:
 	needs_timer -= delta
-	var send: bool = needs_timer <= 0.0
-	if send:
-		needs_timer = NEEDS_SYNC_INTERVAL
+	var due := needs_timer <= 0.0
+	if due:
+		if dedicated:
+			needs_group = (needs_group + 1) % NEEDS_GROUPS
+			needs_timer = maxf(0.0, needs_timer + NEEDS_SYNC_INTERVAL / NEEDS_GROUPS)
+		else:
+			needs_timer = NEEDS_SYNC_INTERVAL
+	var current_season := season()
 	for peer in peer_key.keys():
 		var c: Dictionary = _char(peer)
 		var at = player_position(peer)
@@ -4689,6 +5189,7 @@ func _tick_characters(delta: float) -> void:
 		var pos: Vector3 = at
 		c["pos"] = pos
 		c["has_pos"] = true
+		var send: bool = due and (not dedicated or peer % NEEDS_GROUPS == needs_group)
 		if send:
 			var inside: String = town_at(pos)
 			if inside != "" and not inside in c["towns"]:
@@ -4708,12 +5209,16 @@ func _tick_characters(delta: float) -> void:
 		var effort: float = Balance.RUNNING_EFFORT if speed > 6.0 else 1.0
 		c["hunger"] = maxf(c["hunger"] - Balance.HUNGER_PER_SECOND * effort * delta, 0.0)
 		c["thirst"] = maxf(c["thirst"] - Balance.THIRST_PER_SECOND * effort * delta, 0.0)
-		_tick_warmth(peer, c, pos, delta)
+		# _sort_players just checked this same position for wildlife.
+		var inside_vault: bool = remote_players[peer].nearby_entry[3] if dedicated else vault_at(pos) != null
+		_tick_warmth(peer, c, pos, delta, current_season, inside_vault)
 		# Sprinting spends stamina; a raised guard keeps it from coming back.
 		var meal: String = c.get("meal", "")
-		if speed > 6.0:
+		if atlas.trips.has(peer):
+			pass
+		elif speed > 6.0:
 			c["stamina"] = maxf(c["stamina"] - Balance.SPRINT_STAMINA * Items.sprint_cost(c["inventory"], meal) * delta, 0.0)
-		elif not c["blocking"]:
+		elif not c["blocking"] and c["stamina"] < 100.0:
 			c["stamina"] = minf(c["stamina"] + Balance.STAMINA_BACK * Items.breath_back(c["inventory"], meal) * delta, 100.0)
 		# The good of a meal wears off.
 		if c.get("meal", "") != "":
@@ -4738,8 +5243,8 @@ func _tick_characters(delta: float) -> void:
 
 ## Cold comes from the night, the rain, and the water. A campfire warms you
 ## quickly, a roof keeps the rain off, and hide armor halves the chill.
-func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float) -> void:
-	if vault_at(pos) != null:
+func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float, current_season: int = season(), inside_vault: bool = vault_at(pos) != null) -> void:
+	if inside_vault:
 		c["sheltered"] = true
 		c["shelter_timer"] = 0.0
 		return
@@ -4748,19 +5253,22 @@ func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float) -> void:
 		c["shelter_timer"] = 0.5
 		# What they have seen of the island is kept with them.
 		Chart.uncover(c["chart"], pos, terrain.SIZE, Chart.SIGHT * (Balance.COMPASS_REACH if Items.has(c["inventory"], "Old Compass") else 1.0))
-		var from: Vector3 = pos + Vector3(0.0, 1.7, 0.0)
-		var query := PhysicsRayQueryParameters3D.create(from, from + Vector3(0.0, 7.0, 0.0))
-		query.exclude = [player.get_rid()]
-		var above: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
-		c["sheltered"] = not above.is_empty() and above["collider"].has_method("structure_kind")
+		if structures.is_empty():
+			c["sheltered"] = false
+		else:
+			var from: Vector3 = pos + Vector3(0.0, 1.7, 0.0)
+			var query := PhysicsRayQueryParameters3D.create(from, from + Vector3(0.0, 7.0, 0.0))
+			query.exclude = [player.get_rid()]
+			var above: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+			c["sheltered"] = not above.is_empty() and above["collider"].has_method("structure_kind")
 
 	var cold: float = 0.0
 	var region: int = terrain.region_at(pos.x, pos.z)
-	var snowy: bool = snowy_region(region)
 	var realm: int = Realms.realm_of_region(region)
+	var snowy: bool = Realms.SNOWY[realm] if region >= Realms.FIRST_REGION else region >= Balance.SNOW_LINE[current_season]
 	# The Ember Moon's nights are as warm as its days.
 	if is_night() and realm != 1:
-		cold += (Balance.COLD_NIGHT_SHELTERED if c["sheltered"] else Balance.COLD_NIGHT) * Balance.SEASON_NIGHT[season()]
+		cold += (Balance.COLD_NIGHT_SHELTERED if c["sheltered"] else Balance.COLD_NIGHT) * Balance.SEASON_NIGHT[current_season]
 	if rain_amount > 0.3 and Realms.WET[realm] and not c["sheltered"] and not Items.has(c["inventory"], "Ember Stone"):
 		if weather == W_STORM:
 			cold += Balance.COLD_BLIZZARD if snowy else Balance.COLD_STORM
@@ -4780,12 +5288,15 @@ func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float) -> void:
 	if snowy and region < terrain.REGIONS:
 		harsh += Balance.COLD_SNOW_GROUND
 	cold += harsh * (Balance.SHELTER_FROM_REGION if c["sheltered"] else 1.0)
-	cold *= Items.protection(c["inventory"], "insulation")
+	if cold > 0.0:
+		cold *= Items.ITEMS.get(Gear.warmth(c.inventory, Gear.worn(c, "armor")), {}).get("insulation", 1.0)
 	if c.get("meal", "") == "warm":
 		cold *= Balance.MEAL_WARM
 
 	var before: float = c["warmth"]
-	if near_fire(pos, Balance.FIRE_REACH):
+	if before >= 100.0 and cold <= 0.0:
+		return
+	if not fires.is_empty() and near_fire(pos, Balance.FIRE_REACH):
 		c["warmth"] = minf(before + Balance.FIRE_WARMTH * delta, 100.0)
 	elif cold > 0.0:
 		c["warmth"] = maxf(before - cold * delta, 0.0)
@@ -4817,6 +5328,8 @@ func cl_meal(kind: String, seconds: float) -> void:
 ## their bed or starting point; everything else they carried is left in a
 ## bag where they fell.
 func _kill(peer: int, reason: String) -> void:
+	atlas.cancel(peer)
+	_char(peer).erase("expedition_return")
 	combat.clear_actions(peer)
 	for vault in vaults:
 		vault.trials.erase(peer)
@@ -4860,6 +5373,8 @@ func _kill(peer: int, reason: String) -> void:
 			cl_fell(peer, fell_at, facing)
 		else:
 			cl_fell.rpc_id(near, peer, fell_at, facing)
+	if batches.erase(peer):
+		_queue_status(peer)
 	_send_home(peer, reason)
 	# A skiff left on another world comes home after its owner.
 	voyage.recall(peer, c)
@@ -5292,35 +5807,46 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 	var pos: Vector3 = at
 	var inv: Dictionary = c["inventory"]
 	match action:
+		"commons":
+			commons.use(peer,c,pos,arg)
+		"homestead":
+			homes.use(peer,c,pos,arg)
+		"expedition":
+			atlas.use(peer, c, pos, arg)
 		"vault":
 			if typeof(arg) == TYPE_ARRAY and arg.size() == 2 and typeof(arg[0]) == TYPE_INT and typeof(arg[1]) == TYPE_STRING and arg[0] >= 0 and arg[0] < vaults.size():
 				vaults[arg[0]].use(peer, c, pos, arg[1])
 		"moonfall":
 			_claim_moonfall(peer, c, pos, arg)
+		"island":
+			events.use(self, peer, c, pos, arg)
+		"gear":
+			Gear.act(self, peer, c, pos, arg)
+		"charge":
+			combat.techniques.start(self, peer, c)
+		"technique":
+			combat.techniques.strike(combat, peer, c, pos, arg)
 		"dodge":
 			combat.dodge(peer, c, pos)
-		"craft":
+		"craft", "supply_craft":
 			if typeof(arg) != TYPE_INT or arg < 0 or arg >= Items.RECIPES.size():
 				return
-			var recipe: Dictionary = Items.RECIPES[arg]
-			var problem: String = craft_problem(recipe, inv, c["skills"], pos)
-			if problem != "":
-				_notice(peer, problem)
+			_make_one(peer,c,pos,arg,action == "supply_craft")
+		"enqueue":
+			if not arg is Array or arg.size() != 3 or not arg[0] is int or not arg[1] is int or not arg[2] is bool:
 				return
-			Items.pay(inv, recipe["cost"])
-			# A new one is new; any worn ones carried stay as worn as they are.
-			var makes: int = recipe.get("makes", 1)
-			# Something carried can better what comes of it: coal at the
-			# furnace, a flint for arrows. One is used up.
-			# At their own great forge a civilization's people need no coal.
-			if recipe["station"] == "furnace" and c["civ"] != 0 and forge_at(pos) == c["civ"]:
-				makes = Balance.FORGE_BARS
-			elif recipe.has("boost") and Items.has(inv, recipe["boost"][0]):
-				inv[recipe["boost"][0]] = int(inv[recipe["boost"][0]]) - 1
-				makes = recipe["boost"][1]
-			_grant(peer, recipe["item"], makes)
-			var worth: float = 30.0 if recipe["once"] else (12.0 if recipe["station"] == "furnace" else 5.0)
-			_xp(peer, recipe.get("skill", "Crafting"), recipe.get("xp", worth) * Skills.TIER_XP[recipe["tier"]])
+			if arg[0] < 0 or arg[0] >= Items.RECIPES.size() or arg[1] < 1 or arg[1] > 10:
+				return
+			var jobs: Array = batches.get(peer,[])
+			if jobs.size() >= 5 or Items.RECIPES[arg[0]].once:
+				_notice(peer,"Queue full or recipe limited to one")
+				return
+			jobs.append(arg.duplicate())
+			batches[peer] = jobs
+			_queue_status(peer)
+		"cancel_batches":
+			batches.erase(peer)
+			_queue_status(peer)
 		"skin":
 			if typeof(arg) != TYPE_INT or arg < 0 or arg >= creatures.size():
 				return
@@ -5344,7 +5870,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		"repair":
 			if typeof(arg) != TYPE_INT or arg < 0 or arg >= Items.RECIPES.size():
 				return
-			var worn: Dictionary = Items.RECIPES[arg]
+			var worn := Gear.product_recipe(Items.RECIPES[arg], c.skills)
 			var trouble: String = repair_problem(worn, inv, Wear.shown(c["wear"]), pos)
 			if trouble != "":
 				_notice(peer, trouble)
@@ -5854,6 +6380,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			if typeof(arg) == TYPE_VECTOR3:
 				combat.throw(peer, arg)
 		"hold":
+			combat.techniques.charges.erase(peer)
 			# What the player has chosen to hold; "" lets the game choose.
 			c["held"] = arg if typeof(arg) == TYPE_STRING and Items.has(c["inventory"], arg) else ""
 		"show":
@@ -5864,10 +6391,14 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		"swing":
 			_tell_swing(peer)
 		"block":
-			c["blocking"] = typeof(arg) == TYPE_BOOL and arg and c["stamina"] > 5.0
+			combat.techniques.guard(peer, c, typeof(arg) == TYPE_BOOL and arg and c["stamina"] > 5.0)
 			# Others see it at once, not at the next half second.
 			if c["blocking"]:
 				guard_wait = 0.0
+			elif remote_players.has(peer):
+				# The host knows the guard dropped. Do not wait for the
+				# visual fallback timer meant for lost network updates.
+				remote_players[peer].guard_time = 0.0
 		"test_born":
 			# Command-line tests only: an old hand, not a newcomer.
 			if allow_tests:
@@ -5965,7 +6496,15 @@ func save_world() -> void:
 
 
 func _server_tick(delta: float) -> void:
+	# Keep snapshot construction and the new account's disk write on
+	# separate frames. Never defer a save twice, even with a full queue.
+	var admitting := not joining_peers.is_empty() and deferred_save_time == 0.0
+	if admitting:
+		_drain_joins()
 	age += delta
+	homes.tick(delta)
+	commons.tick(delta)
+	_step_batches(delta)
 	crop_wait += delta
 	if crop_wait >= 1.0:
 		_grow_crops(crop_wait)
@@ -5997,7 +6536,14 @@ func _server_tick(delta: float) -> void:
 	civ.tick()
 	combat.tick()
 
-	saving.step(delta)
+	if admitting:
+		deferred_save_time = delta
+	else:
+		var save_start := Time.get_ticks_usec() if stats else 0
+		saving.step(delta + deferred_save_time)
+		deferred_save_time = 0.0
+		if stats:
+			peak_save_us = maxi(peak_save_us, Time.get_ticks_usec() - save_start)
 
 	weather_timer -= delta
 	if weather_timer <= 0.0:
@@ -6016,11 +6562,17 @@ func _server_tick(delta: float) -> void:
 	watch_timer -= delta
 	if watch_timer <= 0.0:
 		watch_timer = WATCH_INTERVAL
+		var began := Time.get_ticks_usec() if stats else 0
 		_watch_pieces()
+		if stats:
+			peak_watch_us = maxi(peak_watch_us, Time.get_ticks_usec() - began)
 
 	if multiplayer.get_peers().is_empty():
 		return
+	var send_start := Time.get_ticks_usec() if stats else 0
 	_send_nearby(delta)
+	if stats:
+		peak_send_us = maxi(peak_send_us, Time.get_ticks_usec() - send_start)
 	time_timer -= delta
 	if time_timer <= 0.0:
 		time_timer = TIME_SYNC_INTERVAL
@@ -6044,17 +6596,24 @@ func _wake_creatures() -> void:
 	for id in remote_players:
 		if remote_players[id].has_target:
 			lived_in[_cell(remote_players[id].global_position, CREATURE_VIEW)] = true
+	# Expand occupied squares once per distinct player cell. The same nine
+	# neighbours used to be checked separately for every animal, even at idle.
+	var awake_cells := {}
+	for cell: Vector2i in lived_in:
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				awake_cells[cell + Vector2i(dx, dz)] = true
 	herd_cells = {}
 	for animal in creatures:
 		var home: Vector2i = _cell(animal.global_position, CREATURE_VIEW)
 		if not herd_cells.has(home):
 			herd_cells[home] = []
 		herd_cells[home].append(animal)
-		var near := false
-		for dz in range(-1, 2):
-			for dx in range(-1, 2):
-				near = near or lived_in.has(home + Vector2i(dx, dz))
-		animal.awake = near
+		var active := awake_cells.has(home)
+		if animal.awake != active:
+			animal.awake = active
+			if dedicated and active:
+				animal.set_physics_process(true)
 
 
 ## Server: tell each game where the players and animals near its own player
@@ -6081,9 +6640,16 @@ func _send_nearby(delta: float) -> void:
 			where[id] = avatar.target_pos
 			facing[id] = avatar.target_yaw
 
+	# Split dedicated sends across frames while keeping the full player
+	# grid. Each recipient gets both near and distant updates on its own
+	# regular cycle. Do not use the low bits reserved for FAR_EVERY.
 	if players_due:
-		player_timer = PLAYER_SYNC_INTERVAL
-		player_ticks += 1
+		if dedicated:
+			player_timer = maxf(0.0, player_timer + PLAYER_SYNC_INTERVAL / PLAYER_BATCHES)
+		else:
+			player_timer = PLAYER_SYNC_INTERVAL
+		if player_batch == 0:
+			player_ticks += 1
 		var cells := {}
 		for id in where:
 			var cell: Vector2i = _cell(where[id], PLAYER_VIEW)
@@ -6092,39 +6658,60 @@ func _send_nearby(delta: float) -> void:
 			cells[cell].append(id)
 		for id in where:
 			# The host's own game is this one and needs no message.
-			if id == 1:
+			if id == 1 or (dedicated and (id / FAR_EVERY) % PLAYER_BATCHES != player_batch):
 				continue
 			var at: Vector3 = where[id]
 			var home: Vector2i = _cell(at, PLAYER_VIEW)
 			# Each game gets the far ones on a different turn, to even the work out.
 			var reach: float = PLAYER_VIEW if (player_ticks + id) % FAR_EVERY == 0 else NEAR_VIEW
+			# Allocate a packet once per viewer, then reuse it until the
+			# final partial packet. RPC serializes each full packet here.
 			var ids := PackedInt32Array()
 			var data := PackedFloat32Array()
+			var used := 0
+			var capacity := mini(PLAYERS_PER_MESSAGE, where.size())
+			ids.resize(capacity)
+			data.resize(capacity * 4)
 			for dz in range(-1, 2):
 				for dx in range(-1, 2):
-					for other in cells.get(home + Vector2i(dx, dz), []):
+					var cell := home + Vector2i(dx, dz)
+					if not cells.has(cell):
+						continue
+					for other in cells[cell]:
 						var p: Vector3 = where[other]
 						if other == id or p.distance_squared_to(at) > reach * reach:
 							continue
-						ids.append(other)
-						data.append(p.x)
-						data.append(p.y)
-						data.append(p.z)
-						data.append(facing[other])
-						if ids.size() >= PLAYERS_PER_MESSAGE:
+						ids[used] = other
+						data[used * 4] = p.x
+						data[used * 4 + 1] = p.y
+						data[used * 4 + 2] = p.z
+						data[used * 4 + 3] = facing[other]
+						used += 1
+						if used == capacity:
 							cl_players.rpc_id(id, ids, data)
-							ids = PackedInt32Array()
-							data = PackedFloat32Array()
-			if not ids.is_empty():
+							used = 0
+			if used > 0:
+				ids.resize(used)
+				data.resize(used * 4)
 				cl_players.rpc_id(id, ids, data)
 
+		if dedicated:
+			player_batch = (player_batch + 1) % PLAYER_BATCHES
+
 	if creatures_due:
-		creature_timer = CREATURE_SYNC_INTERVAL
-		creature_ticks += 1
+		if dedicated:
+			creature_timer = maxf(0.0, creature_timer + CREATURE_SYNC_INTERVAL / CREATURE_BATCHES)
+		else:
+			creature_timer = CREATURE_SYNC_INTERVAL
+		if creature_batch == 0:
+			creature_ticks += 1
 		# The squares were sorted when the animals were last woken, a moment ago.
+		# A crowded square may have dozens of viewers. Pack each visible
+		# animal once per send pass, never across simulation steps.
+		var records := {}
 		var herds: Dictionary = herd_cells
 		for id in where:
-			if id == 1:
+			if id == 1 or (dedicated and (id / FAR_EVERY) % CREATURE_BATCHES != creature_batch):
 				continue
 			var at: Vector3 = where[id]
 			var home: Vector2i = _cell(at, CREATURE_VIEW)
@@ -6136,19 +6723,18 @@ func _send_nearby(delta: float) -> void:
 						var p: Vector3 = c.global_position
 						if p.distance_squared_to(at) > reach * reach:
 							continue
-						data.append(float(c.index))
-						data.append(p.x)
-						data.append(p.y)
-						data.append(p.z)
-						data.append(c.rotation.y)
-						data.append(float(c.gait))
-						data.append(c.health)
+						if not records.has(c):
+							records[c] = PackedFloat32Array([c.index, p.x, p.y, p.z, c.rotation.y, c.gait, c.health])
+						data.append_array(records[c])
 						# A herd at a time, so each message travels in one piece.
 						if data.size() >= CREATURES_PER_MESSAGE * CREATURE_FLOATS:
 							cl_creatures.rpc_id(id, data)
 							data = PackedFloat32Array()
 			if not data.is_empty():
 				cl_creatures.rpc_id(id, data)
+
+		if dedicated:
+			creature_batch = (creature_batch + 1) % CREATURE_BATCHES
 
 	if friend_timer <= 0.0:
 		friend_timer = FRIEND_SYNC_INTERVAL
@@ -6193,16 +6779,16 @@ func _send_nearby(delta: float) -> void:
 
 
 func _ensure_remote(id: int) -> Node3D:
-	var known_name: String = _display_name(id)
 	if remote_players.has(id):
-		remote_players[id].set_player_name(known_name)
 		return remote_players[id]
+	var known_name: String = _display_name(id)
 	var avatar = RemotePlayerScript.new()
 	# A server with nobody at it needs something to hit and nothing to look at.
-	avatar.setup(id, known_name, false, dedicated)
+	avatar.setup(id, known_name, false, dedicated, not is_host)
 	avatar.terrain = terrain
 	add_child(avatar)
 	avatar.hold(shown.get(id, ""))
+	avatar.dress_gear(outfits.get(id, {}))
 	remote_players[id] = avatar
 	return avatar
 
@@ -6212,14 +6798,37 @@ func _ensure_remote(id: int) -> Node3D:
 func _on_peer_connected(id: int) -> void:
 	if not multiplayer.is_server():
 		return
+	# A connecting game builds the island synchronously before its first
+	# join RPC. Let the admission deadline below govern that short window.
+	_join_timeout(id, ceili(join_seconds * 1000.0))
+	if testing:
+		print("TEST peer connected at %d ms" % Time.get_ticks_msec())
 	await get_tree().create_timer(join_seconds).timeout
-	if id in multiplayer.get_peers() and not peer_key.has(id):
+	if peer_key.has(id):
+		# Bound the loading allowance even if a client never sends movement.
+		_join_timeout(id, 0)
+	elif id in multiplayer.get_peers():
 		admin.note("%s connected and was not let in within %d seconds, and was dropped" % [admin.address_of(id), int(join_seconds)])
 		pending.erase(id)
+		joining_peers.erase(id)
 		multiplayer.multiplayer_peer.disconnect_peer(id)
 
 
+func _join_timeout(id: int, milliseconds: int) -> void:
+	var transport := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if transport != null and id in multiplayer.get_peers():
+		var connection := transport.get_peer(id)
+		if connection != null:
+			connection.set_timeout(0, milliseconds, milliseconds)
+
+
 func _on_peer_disconnected(id: int) -> void:
+	batches.erase(id)
+	commons.depart(id)
+	atlas.cancel(id)
+	joining_peers.erase(id)
+	if testing and multiplayer.is_server() and not peer_key.has(id):
+		print("TEST disconnected before admission at %d ms" % Time.get_ticks_msec())
 	peer_versions.erase(id)
 	struck.erase(id)
 	repass.erase(id)
@@ -6229,10 +6838,11 @@ func _on_peer_disconnected(id: int) -> void:
 		remote_players[id].queue_free()
 		remote_players.erase(id)
 	shown.erase(id)
+	outfits.erase(id)
 	friends.erase(id)
 	# Animals whose owner has gone wait where they are until the owner is back.
 	if is_host:
-		for animal in creatures:
+		for animal in tame_animals.values():
 			if animal.owner_id == id:
 				cl_creature_owner.rpc(animal.index, -1, animal.staying, player_names.get(id, "Someone"))
 		if peer_key.has(id):
@@ -6268,6 +6878,24 @@ func _on_peer_disconnected(id: int) -> void:
 
 # --- World building ---------------------------------------------------------
 
+func _set_render_load(reduce: bool) -> void:
+	reduced_rendering = reduce
+	Engine.max_fps = 60 if reduce and (original_fps == 0 or original_fps > 60) else original_fps
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if reduce else original_msaa
+	# Change the 3D buffers only when switching modes. Resizing them during
+	# a slow frame would itself stall rendering. The HUD stays native.
+	get_viewport().scaling_3d_scale = minf(original_scale, 0.8) if reduce else original_scale
+	env.ssao_enabled = not reduce
+	env.ssil_enabled = not reduce
+	# A point sun skips the variable penumbra search for soft shadows.
+	sun.light_angular_distance = 0.0 if reduce else 0.62
+	sun.shadow_blur = 1.0 if reduce else 1.48
+	env.volumetric_fog_enabled = not reduce
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if reduce else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_blend_splits = not reduce
+	sun.directional_shadow_max_distance = 85.0 if reduce else 150.0
+
+
 func _build_sky() -> void:
 	sky_mat = ProceduralSkyMaterial.new()
 	var sky := Sky.new()
@@ -6288,11 +6916,9 @@ func _build_sky() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.045
 	env.adjustment_contrast = 1.04
-	env.ssao_enabled = true
 	env.ssao_radius = 0.74
 	env.ssao_intensity = 1.45
 	env.ssao_power = 1.3
-	env.ssil_enabled = true
 	env.glow_enabled = true
 	env.glow_intensity = 0.35
 	env.glow_bloom = 0.02
@@ -6302,7 +6928,6 @@ func _build_sky() -> void:
 	env.fog_aerial_perspective = 0.75
 	env.fog_sun_scatter = 0.12
 	# Thin mist that the sun's rays show up in, under trees and at dawn.
-	env.volumetric_fog_enabled = true
 	env.volumetric_fog_density = MIST
 	env.volumetric_fog_albedo = Color(0.9, 0.93, 1.0)
 	env.volumetric_fog_anisotropy = 0.5
@@ -6314,12 +6939,10 @@ func _build_sky() -> void:
 
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_blend_splits = true
-	sun.directional_shadow_max_distance = 150.0
-	sun.shadow_blur = 1.48
-	# The sun is a disc, not a point: shadows soften with distance.
-	sun.light_angular_distance = 0.62
+	original_fps = Engine.max_fps
+	original_msaa = get_viewport().msaa_3d
+	original_scale = get_viewport().scaling_3d_scale
+	_set_render_load(Settings.reduce_gpu_load)
 	sun.light_volumetric_fog_energy = 1.0
 	add_child(sun)
 
@@ -6349,6 +6972,14 @@ func _update_sky() -> void:
 	# On a moon the sky is the moon's own, and on the Ember Moon no rain falls.
 	var realm: int = terrain.realm_at(player.global_position.x, player.global_position.z) if player != null else 0
 	var look: int = Realms.look(realm)
+	_field_contacts()
+	var cycle := Vector3.ZERO
+	if realm == 0:
+		match season():
+			0: cycle.x = 1
+			2: cycle.y = 1
+			3: cycle.z = 1
+	RenderingServer.global_shader_parameter_set("leaf_cycle", cycle)
 	var rain_seen: float = rain_amount * (1.0 if Realms.WET[look] else 0.0)
 	if clouds_node != null:
 		clouds_node.position.x = Realms.center(realm).x
@@ -6358,6 +6989,9 @@ func _update_sky() -> void:
 	var daylight: float = clampf(elevation * 2.0 + 0.4, 0.0, 1.0)
 	var warmth: float = 1.0 - clampf(elevation * 3.0, 0.0, 1.0)
 
+	if realm == 0 and events.kind == events.ECLIPSE and events.fight():
+		daylight *= 0.38
+	moon.light_color = Color("ff5154") if realm == 0 and events.blood else Color(0.6, 0.7, 1.0)
 	sun.rotation_degrees = Vector3(-(time_of_day - 6.0) / 24.0 * 360.0, 35.0, 0.0)
 	sun.light_energy = daylight * 2.24 * (1.0 - 0.7 * rain_seen - 0.15 * storm_amount) * (1.0 - 0.5 * fog_amount)
 	sun.light_color = Color(1.0, 0.95, 0.86).lerp(Color(1.0, 0.55, 0.3), warmth)
@@ -6376,9 +7010,14 @@ func _update_sky() -> void:
 	# By day, a deep clear blue overhead paling to near white at the
 	# horizon; at dusk, peach and rose low down.
 	sky_mat.sky_top_color = Color(0.055, 0.048, 0.16).lerp(Color(0.055, 0.29, 0.81), daylight)
-	var horizon: Color = Color(0.68, 0.87, 0.99).lerp(Color(1.0, 0.58, 0.45), warmth * 0.9)
+	var dawn := time_of_day < 12.0
+	var sunset := Color("ffb687") if dawn else Color("ff795e")
+	var horizon: Color = Color(0.68, 0.87, 0.99).lerp(sunset, warmth * 0.96)
+	env.volumetric_fog_albedo = Color("c8dcff").lerp(Color.WHITE, daylight).lerp(sunset, warmth * daylight * 0.48)
+	env.volumetric_fog_anisotropy = 0.28 + warmth * daylight * 0.34
 	sky_mat.sky_top_color = sky_mat.sky_top_color.lerp(Color(0.22, 0.12, 0.49), warmth * daylight * 0.88)
-	sky_mat.sky_horizon_color = Color(0.105, 0.16, 0.32).lerp(horizon, daylight)
+	sky_mat.sky_horizon_color = Color("21355c").lerp(horizon, smoothstep(0.0,0.8,daylight))
+	sky_mat.sky_horizon_color = sky_mat.sky_horizon_color.lerp(sunset, warmth * 0.36 * sin(PI * daylight))
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
 	sky_mat.ground_bottom_color = Color(0.02, 0.03, 0.05).lerp(Color(0.2, 0.3, 0.36), daylight)
 	env.fog_light_color = sky_mat.sky_horizon_color
@@ -6424,6 +7063,8 @@ func _update_sky() -> void:
 	cloud_mat.set_shader_parameter("cover", maxf(rain_seen, fog_amount * 0.7))
 	# Keep the local lamps and the guardian's warning readable through storms.
 	var chamber = vault_at(player.global_position) if player != null else null
+	if chamber is Expedition.Chamber and chamber.area not in ["wreck", "cave"]:
+		chamber = null # Sky islands keep their outdoor lighting.
 	# Materials follow the same blended weather as the particle curtains.
 	var wetness := rain_seen * (1.0 - snow_here) if chamber == null else 0.0
 	RenderingServer.global_shader_parameter_set("surface_rain", wetness)
@@ -6432,7 +7073,10 @@ func _update_sky() -> void:
 	if chamber != null:
 		sun.light_energy = 0.0
 		moon.light_energy = 0.0
-		env.ambient_light_color = Color("96b0df") if chamber.number == 0 else Color("e0b4ae")
+		if chamber is Expedition.Chamber:
+			env.ambient_light_color = Color("439fca") if chamber.area == "wreck" else Color("96b0df")
+		else:
+			env.ambient_light_color = Color("96b0df") if chamber.number == 0 else Color("e0b4ae")
 		env.ambient_light_energy = 0.94
 		env.fog_density = 0.002
 		env.fog_light_color = env.ambient_light_color.darkened(0.45)
@@ -6634,6 +7278,40 @@ func _build_motes() -> void:
 	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(motes)
 
+	# A single small emitter follows the camera, never one per tree.
+	leaf_fall = GPUParticles3D.new()
+	leaf_fall.emitting = false
+	leaf_fall.amount = 46
+	leaf_fall.lifetime = 6.0
+	leaf_fall.visibility_aabb = motes.visibility_aabb
+	leaf_fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var fall := drift.duplicate() as ParticleProcessMaterial
+	fall.emission_box_extents = Vector3(13,1,13)
+	fall.direction = Vector3(0.6,-1,0.2)
+	fall.spread = 25
+	fall.initial_velocity_min = 0.8
+	fall.initial_velocity_max = 1.5
+	fall.gravity = Vector3(0.14,-0.21,0.0)
+	fall.angular_velocity_min = -155
+	fall.angular_velocity_max = 155
+	leaf_fall.process_material = fall
+	var blade := QuadMesh.new()
+	blade.size = Vector2(0.065,0.145)
+	var autumn := StandardMaterial3D.new()
+	autumn.albedo_color = Color("eb8532")
+	autumn.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	autumn.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var shape := Gradient.new()
+	shape.colors = PackedColorArray([Color.WHITE,Color("ffc167"),Color.TRANSPARENT])
+	shape.offsets = PackedFloat32Array([0.0,0.68,0.97])
+	var oval := dot.duplicate() as GradientTexture2D
+	oval.gradient = shape
+	autumn.albedo_texture = oval
+	autumn.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	blade.material = autumn
+	leaf_fall.draw_pass_1 = blade
+	add_child(leaf_fall)
+
 
 ## Keep the motes round the player, in the region's colour, and thicker
 ## and brighter the darker it is. Rain and storms beat them down.
@@ -6642,6 +7320,12 @@ func _show_motes(dark: float) -> void:
 		return
 	motes.global_position = player.global_position + Vector3(0.0, 2.2, 0.0)
 	var hue: Color = Mat.REGION_GLOW[clampi(player.region, 1, Mat.REGION_GLOW.size() - 1)]
+	var outdoors: bool = player.realm == 0 and player.global_position.y >= terrain.water_level and vault_at(player.global_position) == null
+	leaf_fall.global_position = player.global_position + Vector3.UP * 6.0
+	leaf_fall.emitting = outdoors and season() == 2 and not reduced_rendering and rain_amount < 0.7
+	if outdoors:
+		var pollen := Color("ffd57a") if season() == 0 else Color("ffa35b")
+		hue = pollen.lerp(hue, smoothstep(0.08,0.9,dark))
 	var bright: float = lerpf(0.3, 1.0, dark) * (1.0 - 0.8 * rain_amount)
 	mote_mat.albedo_color = Color(hue.r * 1.6, hue.g * 1.6, hue.b * 1.6, bright)
 	motes.amount_ratio = lerpf(0.25, 1.0, dark) * (1.0 - 0.7 * rain_amount)
@@ -6822,9 +7506,8 @@ func _moon_creatures() -> void:
 				creature.group.append(creature)
 				if first == null and (kind == CreatureScript.Kind.WOLF or kind == CreatureScript.Kind.BEAR):
 					_build_den(home, kind)
+				creature.position = to_local(home)
 				add_child(creature)
-				creature.global_position = home
-				creature.target_pos = creature.global_position
 				creatures.append(creature)
 				if first == null and together > 1:
 					first = creature
@@ -6891,3 +7574,72 @@ var test_planets_on := false
 ## The stand-in for the BOING sidecar that --test-boing uses (world_tests.gd).
 func _test_sidecar(_method: String, _path: String, _body, done: Callable) -> void:
 	done.call(0, null)
+
+
+# Queue entries reserve nothing. Validate every step at the current position.
+var batches := {}
+var batch_time := 0.0
+
+
+func _queue_status(peer: int) -> void:
+	var lines := PackedStringArray()
+	for job in batches.get(peer,[]):
+		lines.append("%s × %d" % [Items.RECIPES[job[0]].item,job[1]])
+	var status := "  •  ".join(lines)
+	if _is_local(peer):
+		hud.show_queue(status)
+	else:
+		cl_world_state.rpc_id(peer,{"queue_status":status})
+
+
+func _step_batches(delta: float) -> void:
+	if batches.is_empty():
+		return
+	batch_time += delta
+	if batch_time < 0.65:
+		return
+	batch_time = 0.0
+	for peer in batches.keys():
+		var jobs: Array = batches[peer]
+		var job: Array = jobs[0]
+		var c = _char(peer)
+		var pos = player_position(peer)
+		if c == null or pos == null or c.health <= 0 or not _make_one(peer,c,pos,job[0],job[2]):
+			jobs.clear()
+		else:
+			job[1] -= 1
+			if job[1] == 0:
+				jobs.pop_front()
+		if jobs.is_empty():
+			batches.erase(peer)
+		if c != null:
+			_queue_status(peer)
+
+
+func _make_one(peer: int,c: Dictionary,pos: Vector3,arg: int,supply: bool) -> bool:
+	var inv: Dictionary = c.inventory
+	var recipe: Dictionary = Items.RECIPES[arg]
+	var problem: String = craft_problem(recipe, inv, c["skills"], pos)
+	if supply and problem == "Not enough materials":
+		if homes.supply(peer,inv,recipe.cost):
+			problem = ""
+		else:
+			problem = "Not enough materials in your bag and nearby personal chests"
+	if problem != "":
+		_notice(peer, problem)
+		return false
+	Items.pay(inv, recipe["cost"])
+	# A new one is new; any worn ones carried stay as worn as they are.
+	var makes: int = recipe.get("makes", 1)
+	# Something carried can better what comes of it: coal at the
+	# furnace, a flint for arrows. One is used up.
+	# At their own great forge a civilization's people need no coal.
+	if recipe["station"] == "furnace" and c["civ"] != 0 and forge_at(pos) == c["civ"]:
+		makes = Balance.FORGE_BARS
+	elif recipe.has("boost") and Items.has(inv, recipe["boost"][0]):
+		inv[recipe["boost"][0]] = int(inv[recipe["boost"][0]]) - 1
+		makes = recipe["boost"][1]
+	_grant(peer, Gear.crafted(recipe["item"], c.skills), makes)
+	var worth: float = 30.0 if recipe["once"] else (12.0 if recipe["station"] == "furnace" else 5.0)
+	_xp(peer, recipe.get("skill", "Crafting"), recipe.get("xp", worth) * Skills.TIER_XP[recipe["tier"]])
+	return true

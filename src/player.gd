@@ -10,6 +10,7 @@ const Skills := preload("res://src/skills.gd")
 const StructureScript := preload("res://src/structure.gd")
 const Sounds := preload("res://src/sounds.gd")
 const Settings := preload("res://src/settings.gd")
+const Gatherable := preload("res://src/resource_node.gd")
 const Held := preload("res://src/held.gd")
 const RaftScript := preload("res://src/raft.gd")
 const RemotePlayerScript := preload("res://src/remote_player.gd")
@@ -96,6 +97,12 @@ var net_timer := 0.0
 var swing_timer := 0.0
 ## Seconds left of reeling from a blow, and how many blows have done it.
 var stagger_timer := 0.0
+const Techniques := preload("res://src/techniques.gd")
+var mastery := {}
+var outfit := {}
+var focus_target: Node3D
+var charge_start := -1
+var art_ready_ms := 0
 var dodge_left := 0.0
 var dodge_cooldown := 0.0
 var staggers := 0
@@ -196,14 +203,25 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	# A test plays by itself; a stray click on its window must not join in.
-	if Settings.frozen:
+	if Settings.frozen or not world.atlas.local_trip.is_empty():
 		return
 	var captured: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if fishing != Fishing.NONE and _fishing_input(event, captured):
 		return
+	var charge_button: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_MIDDLE
+	if charge_button and event.pressed:
+		if captured:
+			_begin_charge()
+		return
+	if (charge_button or (event is InputEventKey and event.physical_keycode == Settings.key("charge"))) and not event.pressed and charge_start >= 0:
+		var elapsed := Time.get_ticks_msec() - charge_start
+		_cancel_charge()
+		if captured and elapsed >= 200 and elapsed <= 4000:
+			_technique("heavy")
+		return
 	if event is InputEventMouseMotion and captured:
 		rotate_y(-event.relative.x * MOUSE_SENS * Settings.sensitivity)
-		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * MOUSE_SENS * Settings.sensitivity, -1.5, 1.5)
+		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * MOUSE_SENS * Settings.sensitivity * (-1.0 if Settings.display["Invert look"] else 1.0), -1.5, 1.5)
 	elif event is InputEventMouseButton and not event.pressed:
 		if event.button_index == MOUSE_BUTTON_RIGHT and blocking:
 			_block(false)
@@ -251,14 +269,29 @@ func _unhandled_input(event: InputEvent) -> void:
 		match Settings.action_for(event.physical_keycode):
 			"menu":
 				hud.toggle_menu()
+			"journal":
+				if hud.journal.panel != null and hud.journal.panel.visible:
+					hud.toggle_menu()
+				else:
+					hud.journal.open()
 			"inventory":
 				hud.toggle_pack()
 			"use":
 				if captured:
-					_interact()
+					var action: Array = world.atlas.focus(self)
+					if not action.is_empty():
+						world.request("expedition", action)
+					else:
+						_interact()
 			"eat":
 				if captured:
 					_eat()
+			"focus":
+				if captured:
+					_toggle_focus()
+			"charge":
+				if captured:
+					_begin_charge()
 			"dodge":
 				if captured and dodge_cooldown <= 0.0 and not blocking and not aboard and fishing == Fishing.NONE:
 					world.request("dodge")
@@ -288,7 +321,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					world.request("trade_ask")
 			"shoot":
 				if captured:
-					_shoot()
+					if Items.ITEMS.get(held, {}).has("art"):
+						_technique("art")
+					else:
+						_shoot()
 			"history":
 				if hud.civ.annals_panel.visible:
 					hud.toggle_menu()
@@ -332,6 +368,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not world.atlas.local_trip.is_empty():
+		world.atlas.ride_frame(delta)
+		return
+	if focus_target != null or charge_start >= 0:
+		_update_combat(delta)
 	var input := Vector2.ZERO
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if Settings.down("forward"):
@@ -343,18 +384,26 @@ func _physics_process(delta: float) -> void:
 		if Settings.down("right"):
 			input.x += 1.0
 	input = input.normalized()
+	if Settings.pad >= 0 and Settings.display.Gamepad and not Settings.frozen and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var left := Settings.stick(Settings.pad,JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y)
+		if left != Vector2.ZERO:
+			input = left.normalized()
+		var look := Settings.stick(Settings.pad,JOY_AXIS_RIGHT_X,JOY_AXIS_RIGHT_Y) * delta * 2.8 * Settings.sensitivity
+		rotate_y(-look.x)
+		camera.rotation.x = clampf(camera.rotation.x - look.y * (-1 if Settings.display["Invert look"] else 1),-1.5,1.5)
 	if not driven.is_empty():
 		input = driven["move"]
 	if fishing != Fishing.NONE:
 		input = Vector2.ZERO
 
-	var depth: float = terrain.water_level - global_position.y
+	var dive: bool = world.atlas.local_area == "wreck"
+	var depth: float = terrain.water_level - global_position.y if world.atlas.local_area.is_empty() else (1.0 if dive else 0.0)
 	var wading: bool = depth > 0.5
 	var floating: bool = depth > 1.4
 	var was_on_floor: bool = is_on_floor()
 	# With a raft carried, deep water is ridden over and not swum.
 	var rode: bool = aboard
-	aboard = count("Raft") > 0 and RaftScript.floats(terrain, global_position, aboard)
+	aboard = world.atlas.local_area.is_empty() and count("Raft") > 0 and RaftScript.floats(terrain, global_position, aboard)
 	if aboard:
 		wading = false
 		floating = false
@@ -389,7 +438,12 @@ func _physics_process(delta: float) -> void:
 	velocity.x = flat.x
 	velocity.z = flat.y
 
-	if aboard:
+	if dive:
+		var rise: bool = Settings.down("jump") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		velocity.y = 2.4 if rise else (-2.4 if sneaking else 0.0)
+		if global_position.y >= -29.0 and velocity.y > 0:
+			velocity.y = 0.0
+	elif aboard:
 		velocity.y = (terrain.water_level + RaftScript.DECK - global_position.y) * 8.0
 	elif floating:
 		# Bob at the surface instead of walking along the sea floor.
@@ -403,7 +457,12 @@ func _physics_process(delta: float) -> void:
 	# The ground is made a piece at a time; be sure of the piece underfoot.
 	terrain.stand_on(global_position)
 	move_and_slide()
+	figure.motion = "swim" if dive or (floating and not aboard) else ""
+	# Reuse the character's contact plane. No extra raycasts or body movement.
+	figure.slope = -get_floor_normal().dot(global_basis.x) / maxf(0.5, get_floor_normal().y) if is_on_floor() else 0.0
+	figure.landing = maxf(0.0, figure.landing - delta * 3.5) if not third else figure.landing
 	if is_on_floor() and not was_on_floor and fall_speed > 3.0:
+		figure.landing = 1.0 if not wading else 0.0
 		_footstep(-8.0)
 	if is_on_floor() and not was_on_floor and fall_speed > SAFE_FALL_SPEED and not wading:
 		Sounds.play(self, "hit", -4.0)
@@ -532,7 +591,7 @@ func show_message(text: String, seconds: float = 2.0) -> void:
 func craft(recipe_index: int) -> bool:
 	var recipe: Dictionary = Items.RECIPES[recipe_index]
 	var problem: String = world.craft_problem(recipe, inventory, skills, global_position)
-	if problem == "Owned" and world.repair_problem(recipe, inventory, wear, global_position) == "":
+	if problem == "Owned" and world.repair_problem(world.Gear.product_recipe(recipe, skills), inventory, wear, global_position) == "":
 		Sounds.play(self, "craft", -8.0)
 		world.request("repair", recipe_index)
 		return true
@@ -561,6 +620,8 @@ func hurt(text: String, blocked: bool = false, stagger: bool = false) -> void:
 
 func _block(on: bool) -> void:
 	blocking = on
+	if not on and figure != null:
+		figure.guard_time = 0.0
 	world.request("block", on)
 
 
@@ -654,6 +715,15 @@ func _update_prompt() -> void:
 		prompt = ""
 		return
 	prompt = ""
+	var expedition: Array = world.atlas.focus(self)
+	if not expedition.is_empty():
+		prompt = world.atlas.hint(expedition)
+		return
+	if world.events.aimed(self):
+		prompt = ("[Click] " if world.events.fight() else "[E] ") + world.events.hint()
+		if world.events.warning:
+			prompt += "\nDodge or move 6 m away!"
+		return
 	var hit: Dictionary = _aim(AIM_REACH)
 	if not hit.is_empty():
 		var obj: Object = hit["collider"]
@@ -706,7 +776,83 @@ func _update_prompt() -> void:
 
 
 ## Left click: place, attack, or gather.
+func _can_technique() -> bool:
+	return not blocking and not aboard and hauling < 0 and fishing == Fishing.NONE and swing_timer <= 0.0 and build_kind == "" and health > 0.0
+
+
+func _begin_charge() -> void:
+	if _can_technique() and charge_start < 0 and Items.striking(inventory, held) != "":
+		charge_start = Time.get_ticks_msec()
+		world.request("charge")
+
+
+func _cancel_charge() -> void:
+	charge_start = -1
+	figure.wind_time = 0.0
+	figure.charging = false
+	hand.rotation.x = 0.0
+	hud.reticle.queue_redraw()
+
+
+func _toggle_focus() -> void:
+	if focus_target != null:
+		focus_target = null
+		hud.reticle.queue_redraw()
+		return
+	var hit := _aim(48.0)
+	var obj = hit.get("collider")
+	if obj != null and obj.has_method("creature_name") and obj.is_alive() and not obj.is_tame():
+		focus_target = obj
+	else:
+		show_message("Aim at a wild creature to lock on")
+
+
+func _update_combat(delta: float) -> void:
+	if charge_start >= 0:
+		if not _can_technique() or hud.menu_open or Time.get_ticks_msec() - charge_start > 4000:
+			_cancel_charge()
+		else:
+			figure.wind(0.08)
+			figure.charging = true
+			hand.rotation.x = lerpf(hand.rotation.x, 0.92, minf(1.0, 7.0 * delta))
+	if is_instance_valid(focus_target):
+		if hud.menu_open or not focus_target.is_alive() or focus_target.is_tame() or global_position.distance_to(focus_target.global_position) > 48.0 or focus_target.lost:
+			focus_target = null
+		else:
+			var look: Vector3 = Techniques.aim_point(focus_target) - _eye()
+			var follow := 1.0 - exp(-14.0 * delta)
+			rotation.y = lerp_angle(rotation.y, atan2(-look.x, -look.z), follow)
+			camera.rotation.x = lerpf(camera.rotation.x, atan2(look.y, Vector2(look.x, look.z).length()), follow)
+	hud.reticle.queue_redraw()
+
+
+func _technique(move: String) -> void:
+	if not _can_technique() or charge_start >= 0:
+		return
+	var cooldown := art_ready_ms - Time.get_ticks_msec()
+	if move == "art" and cooldown > 0:
+		show_message("Ability ready in %d s" % ceili(cooldown / 1000.0))
+		return
+	var reach := _weapon_reach() + 0.8
+	if Items.discipline(held) == "Longbow":
+		reach = 48.0
+	elif Items.discipline(held) == "Arcane Staff":
+		reach = 26.0
+	elif Items.discipline(held) == "Chainblade" and move == "art":
+		reach = 11.0
+	var hit := _aim(reach)
+	var obj = hit.get("collider")
+	if obj == null or not obj.has_method("creature_name") or not obj.is_alive() or obj.is_tame():
+		show_message("Aim at a wild creature in reach")
+		return
+	world.request("technique", [obj.index, move, hit.position])
+	swing_timer = Items.swing_seconds(Items.striking_info(inventory, held))
+	_show_swing()
+
+
 func _primary() -> void:
+	if charge_start >= 0:
+		return
 	if build_kind != "":
 		_place()
 		return
@@ -716,7 +862,19 @@ func _primary() -> void:
 			swing_timer = 0.4
 			world.request("engine_use", throw_reach())
 		return
+	if world.events.aimed(self):
+		# A click must never fall through to a caravan purchase.
+		if not world.events.fight():
+			return
+		if swing_timer <= 0.0 and not blocking:
+			_swing()
+			swing_timer = Items.swing_seconds(Items.striking_info(inventory, held))
+			world.request("island", world.events.action())
+		return
 	var hit: Dictionary = _aim(AIM_REACH)
+	if Items.ITEMS.get(held, {}).has("art") and (hit.is_empty() or (hit.collider.has_method("creature_name") and hit.collider.is_alive() and not hit.collider.is_tame())):
+		_technique("light")
+		return
 	# With the bow in hand a click looses an arrow, unless it is aimed at
 	# something to gather or use.
 	if held == "Bow" and (hit.is_empty() or hit["collider"].has_meta("peer") or (hit["collider"].has_method("creature_name") and hit["collider"].is_alive() and (not hit["collider"].is_tame() or world.pet_is_foe(hit["collider"])))):
@@ -744,6 +902,9 @@ func _primary() -> void:
 func _interact() -> void:
 	if hauling >= 0:
 		world.request("haul", hauling)
+		return
+	if not world.events.fight() and world.events.aimed(self):
+		world.request("island", world.events.action())
 		return
 	var hit: Dictionary = _aim(AIM_REACH)
 	if not hit.is_empty():
@@ -789,6 +950,9 @@ func _interact() -> void:
 					world.request("search", obj.place.title)
 			return
 		if obj.has_method("structure_kind"):
+			if obj.structure_kind() in StructureScript.HOMES:
+				world.request("homestead",[obj.id,"open"])
+				return
 			match obj.structure_kind():
 				"campfire":
 					if obj.lit:
@@ -796,7 +960,7 @@ func _interact() -> void:
 					else:
 						world.request("light", obj.id)
 					return
-				"chest":
+				"chest", "guildhall":
 					world.request("chest_open", obj.id)
 					return
 				"bed":
@@ -820,7 +984,7 @@ func _interact() -> void:
 					if hit["distance"] <= REACH + 2.5:
 						world.request("door", obj.id)
 					return
-				"rampartsite", "gatesite", "forgesite":
+				"rampartsite", "gatesite", "forgesite", "guildsite":
 					if hit["distance"] <= REACH + 2.5:
 						world.request("work_give", obj.id)
 					return
@@ -835,7 +999,10 @@ func _interact() -> void:
 					return
 		elif obj.has_method("prompt_text") and not obj.has_method("creature_name"):
 			if hit["distance"] <= REACH and obj.prompt_text() != "" and swing_timer <= 0.0:
-				_swing()
+				var gesture := ""
+				if obj is Gatherable:
+					gesture = ["axe", "pick", "pluck"][obj.kind]
+				_swing(gesture)
 				world.request_harvest(obj.id)
 			return
 	var cast = _cast_point()
@@ -876,7 +1043,7 @@ func throw_reach() -> float:
 
 ## The first thing carried that this animal will eat, or "".
 func _food_for(creature: Object) -> String:
-	for item in creature.FOOD[creature.kind]:
+	for item in creature.diet():
 		if count(item) > 0:
 			return item
 	return ""
@@ -895,10 +1062,10 @@ func _interact_creature(creature: Object, distance: float) -> void:
 	else:
 		var food: String = _food_for(creature)
 		if food == "":
-			if creature.FOOD[creature.kind].is_empty():
+			if creature.diet().is_empty():
 				show_message("%s will not eat from a hand" % (creature.creature_name() if creature.kind in creature.GREAT else "A " + creature.creature_name().to_lower()))
 			else:
-				show_message("%s eat %s" % [creature.creature_name() + ("" if creature.kind in [creature.Kind.DEER, creature.Kind.ELK] else "s"), " or ".join(creature.FOOD[creature.kind]).to_lower()])
+				show_message("%s eat %s" % [creature.creature_name() + ("" if creature.kind in [creature.Kind.DEER, creature.Kind.ELK] else "s"), " or ".join(creature.diet()).to_lower()])
 		else:
 			world.request_feed(creature.index)
 			Sounds.play(self, "eat", -12.0)
@@ -1013,11 +1180,15 @@ func cycle_held(step: int) -> void:
 
 ## Choose what to hold; "" leaves the game to pick whatever suits the job.
 func hold(item: String) -> void:
+	if charge_start >= 0:
+		_cancel_charge()
 	held = item
 	world.request("hold", held)
 	_update_hand()
 	if held == "":
 		show_message("Holding whatever suits the job")
+	elif Items.ITEMS[held].has("art"):
+		show_message("%s  •  %s %s  •  Hold %s to charge  •  %s lock" % [held, Settings.key_name("shoot"), Items.ITEMS[held].art, Settings.key_name("charge"), Settings.key_name("focus")], 5.0)
 	elif held == "Bow":
 		show_message("Holding your bow: click to loose an arrow")
 	elif held == "Torch":
@@ -1111,7 +1282,13 @@ func _update_hand() -> void:
 		tool.position = Vector3(0.12, 0.0, -0.2)
 		tool.rotation = Vector3(-0.8, 0.0, -0.35)
 		rod_tip = tool.get_node("Tip")
-	elif want == "Bow":
+	elif Items.discipline(want) == "Dual Daggers":
+		var left := Held.make(want)
+		hand.add_child(left)
+		left.position.x = -2.0 * HAND_REST.x
+		left.rotation.z = -0.36
+		tool.rotation.z = 0.36
+	elif Items.discipline(want) in ["Bow", "Longbow"]:
 		# Keep the first-person sight line with the grip now at the origin.
 		tool.rotation = Vector3(0.0, 1.0, 0.12)
 		tool.position = Vector3(-0.02, 0.12, -0.3) + tool.basis * Vector3(0, 0, -0.17)
@@ -1142,17 +1319,31 @@ func _wind_up(seconds: float) -> void:
 	t.tween_callback(_show_swing)
 
 
-func _swing() -> void:
+func _swing(gesture := "") -> void:
 	swing_timer = SWING_INTERVAL
 	world.request("swing")
-	_show_swing()
+	_show_swing(gesture)
 
 
-func _show_swing() -> void:
+func _show_swing(gesture := "") -> void:
 	Sounds.play(self, "swing", -11.0)
 	figure.swing()
+	figure.gather_pose = gesture
 	var t := create_tween()
-	if hand_item.ends_with("Spear"):
+	if gesture == "axe":
+		t.tween_property(hand, "rotation:y", -0.44, 0.065)
+		t.tween_property(hand, "rotation:y", 0.62, 0.105)
+		t.parallel().tween_property(hand, "rotation:x", -0.61, 0.105)
+		t.tween_property(hand, "rotation:y", 0.0, 0.14)
+		t.parallel().tween_property(hand, "rotation:x", 0.0, 0.14)
+	elif gesture == "pick":
+		t.tween_property(hand, "rotation:x", 0.54, 0.09)
+		t.tween_property(hand, "rotation:x", -1.24, 0.09)
+		t.tween_property(hand, "rotation:x", 0.0, 0.13)
+	elif gesture == "pluck":
+		t.tween_property(hand, "position", HAND_REST + Vector3(-0.14,-0.09,-0.24), 0.16)
+		t.tween_property(hand, "position", HAND_REST, 0.15)
+	elif hand_item.ends_with("Spear"):
 		t.tween_property(hand, "position:z", HAND_REST.z - 0.45, 0.08)
 		t.tween_property(hand, "position:z", HAND_REST.z, 0.22)
 	else:
@@ -1173,7 +1364,7 @@ func begin_dodge() -> void:
 func _update_camera(delta: float, ground_speed: float, sprinting: bool) -> void:
 	var walking: bool = is_on_floor() and ground_speed > 0.5
 	bob_strength = move_toward(bob_strength, 1.0 if walking else 0.0, 5.0 * delta)
-	var swimming: bool = terrain.water_level - global_position.y > 1.4 and ground_speed > 0.5
+	var swimming: bool = world.atlas.local_area != "cave" and terrain.water_level - global_position.y > 1.4 and ground_speed > 0.5
 	if walking or swimming:
 		bob_phase += ground_speed * delta * 1.7
 		# One footfall each time the view dips.
@@ -1209,7 +1400,7 @@ func _update_camera(delta: float, ground_speed: float, sprinting: bool) -> void:
 ## Grass, planks, or water, whichever is underfoot.
 func _footstep(volume: float) -> void:
 	var sound := "step"
-	if terrain.water_level - global_position.y > 0.1:
+	if world.atlas.local_area != "cave" and terrain.water_level - global_position.y > 0.1:
 		sound = "step_water"
 	else:
 		for i in get_slide_collision_count():
@@ -1240,6 +1431,10 @@ func _keep_in_bounds() -> void:
 
 ## The server has put this player back at their bed or starting point.
 func respawned(at: Vector3, reason: String) -> void:
+	world.atlas.cancel(multiplayer.get_unique_id())
+	focus_target = null
+	art_ready_ms = 0
+	_cancel_charge()
 	dodge_left = 0.0
 	dodge_cooldown = 0.0
 	global_position = at

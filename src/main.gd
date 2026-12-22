@@ -14,6 +14,8 @@ const AccountsScript := preload("res://src/accounts.gd")
 const UpdaterScript := preload("res://src/updater.gd")
 
 const PORT := 24565
+# Only self-tests override this. Keep test hosts private to the local machine.
+var test_port := 0
 ## Hosts call out on this port every couple of seconds so that games on the
 ## same network can list them.
 const BEACON_PORT := 24566
@@ -104,7 +106,16 @@ var listed_problem := ""
 var worlds_test := -1.0
 
 
+func _on_joy_connection_changed(device: int, connected: bool) -> void:
+	if not connected and Settings.pad == device:
+		Settings.pad = -1
+
+
 func _ready() -> void:
+	if DisplayServer.get_name() != "headless":
+		Input.joy_connection_changed.connect(_on_joy_connection_changed)
+	(multiplayer as SceneMultiplayer).peer_packet.connect(_answer_count)
+	multiplayer.peer_disconnected.connect(func(id: int): queried.erase(id))
 	# An installed game first makes sure it is the newest; if it is not, the
 	# newest takes its place and starts, and this one ends here.
 	if UpdaterScript.wanted():
@@ -121,6 +132,8 @@ func _ready() -> void:
 		if arg.begins_with("--test-") or arg.begins_with("--screenshot=") or arg.begins_with("--shot-menu="):
 			Settings.frozen = true
 	Settings.load_file()
+	if Settings.frozen and "--test-reduced-gpu" in OS.get_cmdline_user_args():
+		Settings.reduce_gpu_load = true
 	Settings.apply()
 	_build_menu()
 	_listen()
@@ -129,9 +142,12 @@ func _ready() -> void:
 	multiplayer.server_disconnected.connect(_on_server_lost)
 
 	# Make every sound now, so nothing stutters the first time it plays.
-	var began: int = Time.get_ticks_msec()
-	Sounds.build()
-	print("Made %d sounds in %d ms" % [Sounds.cache.size(), Time.get_ticks_msec() - began])
+	var args := OS.get_cmdline_user_args()
+	Sounds.silent = ("--server" in args or "--list-server" in args) and not Array(args).any(func(arg): return arg.begins_with("--dump-sounds="))
+	if not Sounds.silent:
+		var began: int = Time.get_ticks_msec()
+		Sounds.build()
+		print("Made %d sounds in %d ms" % [Sounds.cache.size(), Time.get_ticks_msec() - began])
 
 	# Command-line shortcuts: --solo, --host, --join=ADDRESS, --name=NAME,
 	# --server (host with nobody playing), --mute, and --dump-sounds=FOLDER
@@ -194,6 +210,12 @@ func _ready() -> void:
 			list_chosen = true
 		elif arg.begins_with("--main="):
 			main_address = arg.trim_prefix("--main=").strip_edges()
+		elif arg.begins_with("--test-port="):
+			test_port = arg.trim_prefix("--test-port=").to_int()
+			if test_port < 1024 or test_port > 65535 or test_port == PORT:
+				push_error("Choose an unused test port above 1023, outside the live game port")
+				get_tree().quit(1)
+				return
 		elif arg.begins_with("--stop-file="):
 			stop_file = arg.trim_prefix("--stop-file=").strip_edges()
 		elif arg.begins_with("--world-name="):
@@ -214,7 +236,7 @@ func _ready() -> void:
 		menu.visible = false
 		var tester = AccountsTest.new()
 		tester.name = "Crowd"
-		tester.port = PORT
+		tester.port = test_port if test_port else PORT
 		tester.again = accounts_test == 2
 		tester.admin = accounts_test == 3
 		tester.save = test_save
@@ -226,10 +248,11 @@ func _ready() -> void:
 		var stand_ins = CrowdScript.new()
 		stand_ins.name = "Crowd"
 		stand_ins.address = ip_edit.text.strip_edges() if ip_edit.text.strip_edges() != "" else "127.0.0.1"
-		stand_ins.port = PORT
+		stand_ins.port = test_port if test_port else PORT
 		stand_ins.count = crowd
 		stand_ins.seconds = crowd_seconds
 		stand_ins.together = crowd_together
+		stand_ins.assigned = "--crowd-assigned" in OS.get_cmdline_user_args()
 		stand_ins.password = crowd_password
 		add_child(stand_ins)
 		return
@@ -239,6 +262,8 @@ func _ready() -> void:
 			Engine.max_fps = 30
 			var keeper = ListingScript.new()
 			keeper.name = "Listing"
+			if test_port:
+				keeper.bind_address = "127.0.0.1"
 			for arg in OS.get_cmdline_user_args():
 				if arg.begins_with("--list-port="):
 					keeper.port = clampi(int(arg.trim_prefix("--list-port=")), 1024, 65535)
@@ -385,8 +410,9 @@ func _guard_close() -> void:
 
 
 func _process(delta: float) -> void:
+	_pad_pointer(delta)
 	# A host calls out; a game at the menu listens.
-	if hosting and world != null:
+	if hosting and world != null and not test_port:
 		beacon_timer -= delta
 		if beacon_timer <= 0.0:
 			beacon_timer = BEACON_SECONDS
@@ -552,12 +578,15 @@ func _fill_games() -> void:
 		for w in listed:
 			if w.get("main", false) == true or w["address"] == main_address:
 				main = w
-		var under := "Always running, open to everyone"
+		var under := "Leave the address blank and press Check online"
 		var same := true
 		if not main.is_empty():
 			under = "%d of %d players   %s" % [int(main.get("players", 0)), int(main.get("max", 0)), "needs a password" if main.get("accounts", false) else "no password"]
 			same = int(main.get("version", 0)) == NET_VERSION
 			shown[main["address"]] = true
+		if not last_count.is_empty() and now - last_count.time < 30000:
+			under = last_count.detail + "  •  checked %ds ago" % ((now-last_count.time)/1000)
+			same = last_count.version == NET_VERSION
 		shown[main_address] = true
 		_join_button(str(main.get("name", "The main world")).left(40), under, "Main server" if same else "Needs another version of the game", Ui.GOOD if same else Ui.DIM, main_address)
 	for w in listed:
@@ -634,9 +663,12 @@ func _start_host(dedicated: bool = false) -> void:
 	if max_players == 0:
 		max_players = SERVER_PLAYERS if dedicated else HOSTED_PLAYERS
 	var peer := ENetMultiplayerPeer.new()
-	if peer.create_server(PORT, max_players if dedicated else max_players - 1) != OK:
+	var port := test_port if test_port else PORT
+	if test_port:
+		peer.set_bind_ip("127.0.0.1")
+	if peer.create_server(port, max_players if dedicated else max_players - 1) != OK:
 		status.text = "Could not host. Is another game already hosting on this PC?"
-		if dedicated:
+		if dedicated or test_port:
 			print(status.text)
 			get_tree().quit(1)
 		return
@@ -654,8 +686,10 @@ func _start_host(dedicated: bool = false) -> void:
 	beacon.set_dest_address("255.255.255.255", BEACON_PORT)
 	beacon_timer = 0.0
 	hosting = true
-	_enter_world("%s:%d" % [_lan_address(), PORT], true, dedicated)
-	if dedicated:
+	_enter_world("%s:%d" % ["127.0.0.1" if test_port else _lan_address(), port], true, dedicated)
+	# The scheduled runner uses a stop file. Its stdin can stay open forever,
+	# so joining a blocking console reader would hang after saving.
+	if dedicated and stop_file == "":
 		print("Type help and press Enter to see what can be typed here; stop saves and ends the server.")
 		console = Thread.new()
 		console.start(_read_console)
@@ -670,7 +704,7 @@ func _start_join() -> void:
 		address = "127.0.0.1"
 	# "HOST:PORT" joins a world on another port than the usual one.
 	var host: String = address
-	var port: int = PORT
+	var port: int = test_port if test_port else PORT
 	if address.count(":") == 1:
 		host = address.get_slice(":", 0)
 		port = address.get_slice(":", 1).to_int()
@@ -685,18 +719,34 @@ func _start_join() -> void:
 
 
 func _on_connected() -> void:
+	if test_port:
+		print("TEST connected at %d ms. Loading world." % Time.get_ticks_msec())
+	# Finish the handshake before synchronous island generation blocks
+	# the next network poll. Otherwise the host can expire an unacked join.
+	var transport := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if transport != null:
+		var limit := ceili(WorldScript.Balance.JOIN_SECONDS * 1000.0)
+		transport.get_peer(1).set_timeout(0, limit, limit)
+		transport.host.flush()
 	# The world must exist before the server's first messages are read.
 	Settings.remember(joining)
 	_enter_world("", false)
+	if test_port:
+		print("TEST client world built at %d ms" % Time.get_ticks_msec())
 
 
 func _on_connection_failed() -> void:
+	if test_port:
+		print("TEST connection failed at %d ms" % Time.get_ticks_msec())
+		get_tree().quit(1)
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	status.text = "Could not connect. Check the address and that the host is running."
 	_set_buttons_enabled(true)
 
 
 func _on_server_lost() -> void:
+	if test_port:
+		print("TEST peer disconnected at %d ms" % Time.get_ticks_msec())
 	_leave_world("The host ended the game.")
 
 
@@ -873,6 +923,9 @@ func _build_menu() -> void:
 	ip_edit.placeholder_text = "Their address, e.g. 192.168.1.20"
 	ip_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(ip_edit)
+	var count_button := _button("Check online", _check_address)
+	count_button.tooltip_text = "Check the entered address, or leave it blank for the main server"
+	row.add_child(count_button)
 	var join := _button("Join", _start_join)
 	join.custom_minimum_size = Vector2(90.0, 0.0)
 	row.add_child(join)
@@ -1018,6 +1071,13 @@ func _show_signed() -> void:
 
 ## A world let the player in: an account just made is one to log in to now.
 func _on_admitted() -> void:
+	if test_port and not hosting and "--active-test" in OS.get_cmdline_user_args():
+		world.exercise_player()
+	if not hosting and multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+		var transport := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+		transport.get_peer(1).set_timeout(0, 0, 0)
+	if test_port:
+		print("TEST %s ready at %d ms" % ["host" if hosting else "client", Time.get_ticks_msec()])
 	if account_mode == "create":
 		account_mode = "login"
 		sign_mode = "login"
@@ -1037,3 +1097,134 @@ func _spacer(height: float) -> Control:
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(0.0, height)
 	return c
+
+
+# A menu check uses its own short-lived ENet connection to the normal game
+# port. No login, scene RPCs, world download or HTTP tunnel is required.
+const POPULATION := "HM/players/1"
+var checking := false
+var last_count := {}
+var queried := {}
+
+
+func _answer_count(id: int, request: PackedByteArray) -> void:
+	if not hosting or world == null or request.size() != POPULATION.length() or request != POPULATION.to_ascii_buffer():
+		return
+	if queried.has(id) or world.peer_key.has(id):
+		return
+	queried[id] = true
+	var reply := PackedByteArray()
+	reply.resize(12)
+	reply.encode_u32(0, NET_VERSION)
+	reply.encode_u32(4, world.peer_key.size())
+	reply.encode_u32(8, max_players)
+	(multiplayer as SceneMultiplayer).send_bytes(reply,id)
+
+
+func check_count(address: String) -> Dictionary:
+	var host := address.get_slice(":",0)
+	var port := address.get_slice(":",1).to_int() if address.count(":") == 1 else PORT
+	if host.is_empty() or port < 1 or port > 65535:
+		return {}
+	var transport := ENetMultiplayerPeer.new()
+	if transport.create_client(host,port) != OK:
+		return {}
+	var probe := SceneMultiplayer.new()
+	# Keep count traffic separate from any live gameplay RPCs.
+	var probe_root := Node.new()
+	add_child(probe_root)
+	probe.root_path = probe_root.get_path()
+	var result := {}
+	probe.peer_packet.connect(func(id: int, bytes: PackedByteArray):
+		if id == 1 and bytes.size() == 12 and bytes.decode_u32(4) <= bytes.decode_u32(8):
+			result.version = bytes.decode_u32(0)
+			result.players = bytes.decode_u32(4)
+			result.max = bytes.decode_u32(8))
+	probe.multiplayer_peer = transport
+	var deadline := Time.get_ticks_msec() + 4500
+	var sent := false
+	while result.is_empty() and Time.get_ticks_msec() < deadline:
+		probe.poll()
+		if transport.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
+			break
+		if not sent and transport.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+			sent = true
+			probe.send_bytes(POPULATION.to_ascii_buffer(),1)
+		await get_tree().process_frame
+	transport.close()
+	probe_root.queue_free()
+	return result
+
+
+func _check_address() -> void:
+	if checking:
+		return
+	var address := ip_edit.text.strip_edges()
+	if address == "":
+		address = main_address
+	checking = true
+	status.text = "Checking " + address
+	var result := await check_count(address)
+	checking = false
+	if not menu.visible or buttons[0].disabled:
+		return
+	if result.is_empty():
+		status.text = "Count unavailable • the server may be busy or running an older build"
+		return
+	var detail := "%d of %d online" % [result.players,result.max]
+	if address == main_address:
+		last_count = {"detail":detail,"time":Time.get_ticks_msec(),"version":result.version}
+		_fill_games()
+	status.text = "%s • %s • %s" % [address,detail,"Compatible" if result.version == NET_VERSION else "Different game version"]
+
+
+var scroll_wait := 0.0
+
+
+func _pad_pointer(delta: float) -> void:
+	if Settings.pad < 0 or Settings.frozen or not Settings.display.Gamepad or Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
+		return
+	var move := Settings.stick(Settings.pad,JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y)
+	var view := get_viewport()
+	if move != Vector2.ZERO:
+		var position := view.get_mouse_position() + move * 820 * delta
+		view.warp_mouse(position.clamp(Vector2.ZERO,view.get_visible_rect().size-Vector2.ONE))
+	scroll_wait -= delta
+	var scroll := Input.get_joy_axis(Settings.pad,JOY_AXIS_RIGHT_Y)
+	if absf(scroll) > 0.55 and scroll_wait <= 0:
+		scroll_wait = 0.14
+		_pad_click(MOUSE_BUTTON_WHEEL_UP if scroll < 0 else MOUSE_BUTTON_WHEEL_DOWN,true)
+
+
+func _pad_click(button: MouseButton, pressed: bool) -> void:
+	var mouse := InputEventMouseButton.new()
+	mouse.position = get_viewport().get_mouse_position()
+	mouse.global_position = mouse.position
+	mouse.button_index = button
+	mouse.pressed = pressed
+	get_viewport().push_input(mouse,true)
+
+
+func _input(event: InputEvent) -> void:
+	if Settings.frozen or not Settings.display.Gamepad:
+		return
+	if event is InputEventJoypadMotion and absf(event.axis_value) > 0.25:
+		Settings.pad = event.device
+	if not event is InputEventJoypadButton:
+		return
+	Settings.pad = event.device
+	var button: int = event.button_index
+	var playing := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	get_viewport().set_input_as_handled()
+	if not playing and button == JOY_BUTTON_A:
+		_pad_click(MOUSE_BUTTON_LEFT,event.pressed)
+	elif playing and button in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
+		_pad_click(MOUSE_BUTTON_RIGHT if button == JOY_BUTTON_LEFT_SHOULDER else MOUSE_BUTTON_LEFT,event.pressed)
+	elif playing or button in [JOY_BUTTON_B,JOY_BUTTON_START]:
+		var code := Settings.pad_key(button) if playing else KEY_ESCAPE
+		if code != 0:
+			var key := InputEventKey.new()
+			key.physical_keycode = code
+			key.keycode = code
+			key.pressed = event.pressed
+			get_viewport().push_input(key,true)

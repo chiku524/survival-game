@@ -19,6 +19,7 @@ import argparse
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -164,6 +165,15 @@ def main() -> int:
 
     work = Path(tempfile.mkdtemp(prefix="survival-tests-"))
 
+    # Use loopback for pair tests even on a machine hosting a real world.
+    def unused_port(kind: int) -> int:
+        with socket.socket(socket.AF_INET, kind) as sock:
+            sock.bind(("127.0.0.1", 0))
+            return sock.getsockname()[1]
+
+    test_port = unused_port(socket.SOCK_DGRAM)
+    list_port = unused_port(socket.SOCK_STREAM)
+
     def start_game(tag: str, game_args: list[str], headless: bool = False) -> subprocess.Popen:
         cmd = [godot, "--path", str(ROOT), "--audio-driver", "Dummy"]
         if os.environ.get("TEST_RENDERING_DRIVER"):
@@ -171,6 +181,8 @@ def main() -> int:
         if headless:
             cmd.append("--headless")
         cmd += ["--"] + game_args
+        if tag.endswith(("-host", "-host2", "-client", "-list")) or "--test-accounts-again" in game_args:
+            cmd.append(f"--test-port={test_port}")
         out = open(work / f"{tag}.out", "w")
         err = open(work / f"{tag}.err", "w")
         return subprocess.Popen(cmd, stdout=out, stderr=err, stdin=subprocess.DEVNULL)
@@ -187,11 +199,11 @@ def main() -> int:
             time.sleep(6)
             run.games.append(start_game(f"{name}-client", ["--join=127.0.0.1", "--mute", f"--crowd={test['Crowd']}", "--crowd-seconds=22", "--password=stand-in-pass"], True))
         elif test.get("Worlds"):
-            run.helpers.append(start_game(f"{name}-list", ["--list-server", "--mute", "--main-address=main.test:24565"], True))
+            run.helpers.append(start_game(f"{name}-list", ["--list-server", f"--list-port={list_port}", "--mute", "--main-address=main.test:24565"], True))
             time.sleep(3)
-            run.helpers.append(start_game(f"{name}-host", ["--server", "--new-world", "--mute", "--list=http://127.0.0.1:24567", "--world-name=Test World", "--war-hours=18.5-21", save(name)], True))
+            run.helpers.append(start_game(f"{name}-host", ["--server", "--new-world", "--mute", f"--list=http://127.0.0.1:{list_port}", "--world-name=Test World", "--war-hours=18.5-21", save(name)], True))
             time.sleep(6)
-            run.games.append(start_game(f"{name}-client", ["--mute", "--list=http://127.0.0.1:24567", f"--test-{name}"], True))
+            run.games.append(start_game(f"{name}-client", ["--mute", f"--list=http://127.0.0.1:{list_port}", f"--test-{name}"], True))
         elif test.get("Accounts"):
             run.helpers.append(start_game(f"{name}-host", ["--server", "--new-world", "--mute", "--allow-test-requests", "--join-seconds=5", save(name)], True))
             time.sleep(6)

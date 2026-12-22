@@ -29,6 +29,13 @@ const SIGNATURE := {
 static func look(item: String) -> Array:
 	var info: Dictionary = Items.ITEMS.get(item, {})
 	var tier: int = info.get("tier", 1)
+	if info.has("essence"):
+		var tone := Color(["fe91be", "71eaff", "ff683a", "43dbb4", "c0acff", "94cf60"][info.essence])
+		return ["accessory" if info.has("slot") else "crystal", tone, Color("ffde96")]
+	if item in ["Sun Ruby", "Tide Opal", "Star Filament"]:
+		return ["crystal", Color("ff7751") if item == "Sun Ruby" else Color("4fb6df"), Color("fff0b4")]
+	if info.has("slot") and info.slot != "armor":
+		return [info.slot, METAL[tier], Color("ebba6e")]
 	if item in Items.WOOD:
 		return ["log", WOODS[tier], WOODS[tier]]
 	if item == "Stone":
@@ -186,6 +193,52 @@ static func draw(c: CanvasItem, item: String, r: Rect2) -> void:
 	var a: Color = l[1]
 	var b: Color = l[2]
 	match l[0]:
+		"helmet":
+			_poly(c,r,[0.13,0.76,0.18,0.35,0.34,0.16,0.64,0.16,0.82,0.35,0.87,0.76,0.68,0.84,0.64,0.53,0.36,0.53,0.31,0.84],a)
+			_line(c,r,0.18,0.45,0.82,0.45,0.08,b)
+		"gloves":
+			for i in 4:
+				_line(c,r,0.31+i*0.13,0.54,0.28+i*0.14,0.13+absf(i-1.5)*0.06,0.115,a)
+			_poly(c,r,[0.23,0.42,0.77,0.42,0.68,0.83,0.34,0.83,0.12,0.53],a)
+			_line(c,r,0.31,0.77,0.7,0.77,0.1,b)
+		"boots":
+			_poly(c,r,[0.2,0.16,0.58,0.16,0.56,0.57,0.87,0.7,0.85,0.84,0.2,0.84],a)
+			_line(c,r,0.17,0.22,0.61,0.22,0.1,b)
+		"accessory":
+			_line(c,r,0.14,0.12,0.5,0.6,0.055,b)
+			_line(c,r,0.86,0.12,0.5,0.6,0.055,b)
+			_dot(c,r,0.5,0.65,0.23,b)
+			_dot(c,r,0.5,0.65,0.17,a)
+		"discipline":
+			item = Items.discipline(item)
+			var gleam := Color("78ffe8")
+			match item:
+				"Dual Daggers":
+					for x in [0.0, 0.25]:
+						_line(c,r,0.1+x,0.82,0.33+x,0.53,0.08,b)
+						_poly(c,r,[0.23+x,0.52,0.68+x,0.12,0.58+x,0.39,0.37+x,0.64],a)
+						_dot(c,r,0.31+x,0.56,0.055,gleam)
+				"Longbow":
+					c.draw_arc(_at(r,0.26,0.5),r.size.x*0.41,-1.45,1.45,20,a,0.075*r.size.x,true)
+					_line(c,r,0.31,0.1,0.31,0.9,0.035,b)
+					_line(c,r,0.1,0.5,0.92,0.5,0.04,gleam)
+					_poly(c,r,[0.75,0.39,0.95,0.5,0.75,0.61],gleam)
+				_:
+					_line(c,r,0.15,0.86,0.7,0.28,0.078,b)
+					if item == "Warhammer":
+						_poly(c,r,[0.32,0.24,0.52,0.06,0.94,0.48,0.74,0.66],a)
+						_line(c,r,0.5,0.42,0.7,0.22,0.045,gleam)
+					elif item == "Arcane Staff":
+						_dot(c,r,0.69,0.31,0.22,a)
+						_dot(c,r,0.69,0.31,0.15,gleam)
+					elif item == "Greatsword":
+						_poly(c,r,[0.23,0.55,0.72,0.1,0.93,0.07,0.86,0.29,0.44,0.74],a)
+						_line(c,r,0.16,0.51,0.5,0.85,0.085,gleam)
+					else:
+						_poly(c,r,[0.42,0.45,0.88,0.08,0.78,0.4,0.53,0.54],a)
+						if item == "Chainblade":
+							for i in 4:
+								_dot(c,r,0.25+i*0.08,0.75-i*0.08,0.056,gleam)
 		"crystal":
 			for side in [-1, 1, 0]:
 				var x := 0.5 + 0.29 * float(side)

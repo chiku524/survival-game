@@ -29,7 +29,15 @@ const ART_TRIGGER := {
 	"third": "on the third chain hit", "second": "on the second chain hit",
 	"low": "below a quarter of its health", "counter": "on a perfect dodge counter",
 }
-const ITEMS := {
+const Catalog := preload("res://src/gear_catalog.gd")
+const BASE_ITEMS := {
+	"Dual Daggers": {"tier": 2, "tool": "discipline", "damage": 26.0, "reach": 2.9, "tempo": 0.28, "effort": 5.0, "art": "Slipcut", "detail": "Bleed the target and evade its next strike for a moment.", "materials": {"Copper Bar": 3, "Fiber": 5}},
+	"Greatsword": {"tier": 3, "tool": "discipline", "damage": 78.0, "reach": 3.9, "tempo": 0.92, "effort": 16.0, "art": "Skyfall", "detail": "Break posture with a crushing overhead cut.", "materials": {"Iron Bar": 5, "Redwood": 2}},
+	"Warhammer": {"tier": 3, "tool": "discipline", "damage": 70.0, "reach": 3.6, "tempo": 0.88, "effort": 15.0, "art": "Fault Line", "detail": "Crack armor and send a shockwave through nearby beasts.", "materials": {"Iron Bar": 5, "Stone": 10, "Redwood": 2}},
+	"Glaive": {"tier": 2, "tool": "discipline", "damage": 45.0, "reach": 4.7, "tempo": 0.62, "effort": 10.0, "art": "Harvest Moon", "detail": "Sweep a wide arc and stagger the pack.", "materials": {"Copper Bar": 4, "Wood": 6, "Fiber": 3}},
+	"Longbow": {"tier": 3, "tool": "discipline", "damage": 52.0, "reach": 3.0, "tempo": 0.75, "effort": 10.0, "art": "Hawkeye", "detail": "Spend one arrow for a precise shot. Aim high for a critical hit.", "materials": {"Redwood": 5, "Fiber": 10, "Iron Bar": 2}},
+	"Arcane Staff": {"tier": 3, "tool": "discipline", "damage": 43.0, "reach": 3.0, "tempo": 0.67, "effort": 12.0, "art": "Stormglass", "detail": "Cast fire in dry weather or chain lightning in rain and water.", "materials": {"Redwood": 4, "Glowcap": 5, "Iron Bar": 2}},
+	"Chainblade": {"tier": 3, "tool": "discipline", "damage": 54.0, "reach": 3.8, "tempo": 0.62, "effort": 11.0, "art": "Undertow", "detail": "Hook a distant beast and reel it into striking range.", "materials": {"Iron Bar": 4, "Fiber": 6, "Copper Bar": 2}},
 	"Flintwake Sword": {"tier": 2, "tool": "sword", "damage": Balance.FLINTWAKE_DAMAGE, "reach": 3.5},
 	"Tidecall Spear": {"tier": 3, "tool": "spear", "damage": Balance.TIDECALL_DAMAGE, "reach": Balance.SPEAR_REACH},
 	"Bramble Jam": {"tier": 1, "food": 24.0, "weight": 0.3, "meal": "bramble", "meal_seconds": 240.0},
@@ -162,6 +170,7 @@ const TOOL_USES := Balance.TOOL_USES
 
 ## What can be crafted. `station` is a building that must be close by, and
 ## `tier` sets the Crafting level needed and the experience earned.
+static var ITEMS: Dictionary = Catalog.build(BASE_ITEMS)
 static var RECIPES: Array = _recipes()
 
 
@@ -229,7 +238,27 @@ static func _recipes() -> Array:
 	for recipe in list:
 		if Balance.ARTS.has(recipe["item"]):
 			recipe["info"] += " " + art_words(recipe["item"])
+	# Append so existing recipe numbers stay stable.
+	for item in ITEMS:
+		var info: Dictionary = ITEMS[item]
+		if info.has("origin"):
+			continue
+		if info.has("set"):
+			list.append({"item": item, "cost": info.materials, "once": true, "tier": info.tier, "station": "workbench", "info": "Wear four matching pieces for the set bonus. Higher Crafting improves quality."})
+		elif info.has("art"):
+			list.append({"item": item, "cost": info.materials, "once": true, "tier": info.tier, "station": "workbench", "info": "Weapon art • %s. %s" % [info.art, info.detail]})
+	for charm in Catalog.CHARMS:
+		var info: Dictionary = ITEMS[charm]
+		list.append({"item": charm, "cost": info.materials, "once": true, "tier": info.tier, "station": "workbench", "info": info.detail})
 	return list
+
+
+static func original(item: String) -> String:
+	return ITEMS.get(item, {}).get("origin", item)
+
+
+static func discipline(item: String) -> String:
+	return ITEMS.get(item, {}).get("class", original(item))
 
 
 static func art_words(item: String) -> String:
@@ -277,7 +306,7 @@ static func weapon(inventory: Dictionary) -> Dictionary:
 	var best: Dictionary = FISTS
 	for item in inventory:
 		var info: Dictionary = ITEMS.get(item, {})
-		if has(inventory, item) and info.get("damage", 0.0) > best["damage"]:
+		if has(inventory, item) and not info.has("art") and info.get("damage", 0.0) > best["damage"]:
 			best = info
 	return best
 
@@ -285,14 +314,23 @@ static func weapon(inventory: Dictionary) -> Dictionary:
 ## Everything carried that can be held in the hand, in a steady order:
 ## swords, spears, axes, pickaxes, each from the best down, then the bow and
 ## the torch.
-static func holdable(inventory: Dictionary) -> Array:
+static func _hand_order() -> Array:
 	var out: Array = []
-	for kind in ["sword", "spear", "axe", "pick"]:
+	for kind in ["sword", "spear", "axe", "pick", "discipline"]:
 		for tier in range(5, 0, -1):
 			for item in ITEMS:
-				if ITEMS[item].get("tool", "") == kind and ITEMS[item]["tier"] == tier and has(inventory, item):
+				if ITEMS[item].get("tool", "") == kind and ITEMS[item]["tier"] == tier:
 					out.append(item)
-	for item in ["Bow", "Torch"]:
+	return out + ["Bow", "Torch"]
+
+
+# Stable order for the wheel and hotbar, computed once for the entire catalog.
+static var HAND_ORDER := _hand_order()
+
+
+static func holdable(inventory: Dictionary) -> Array:
+	var out: Array = []
+	for item in HAND_ORDER:
 		if has(inventory, item):
 			out.append(item)
 	return out
@@ -314,6 +352,8 @@ static func striking_info(inventory: Dictionary, held: String) -> Dictionary:
 
 ## Seconds between blows with a weapon, given its entry in ITEMS (or FISTS).
 static func swing_seconds(info: Dictionary) -> float:
+	if info.has("tempo"):
+		return info.tempo
 	return Balance.WEAPON_SWING.get(info.get("tool", ""), Balance.SWING_INTERVAL)
 
 
@@ -324,6 +364,8 @@ static func windup_seconds(info: Dictionary) -> float:
 
 ## The breath one blow with it takes.
 static func swing_stamina(info: Dictionary) -> float:
+	if info.has("effort"):
+		return info.effort
 	return Balance.WEAPON_STAMINA.get(info.get("tool", ""), Balance.SWING_STAMINA)
 
 
@@ -540,7 +582,7 @@ static func max_uses(item: String) -> int:
 		return Balance.TORCH_SECONDS
 	if item == "Bow":
 		return 100
-	if info.has("armor") or info.has("insulation") or info.has("block"):
+	if info.has("slot") or info.has("insulation") or info.has("block"):
 		return 150
 	if item == "Knife":
 		return 80
@@ -560,7 +602,7 @@ static func weapon_name(inventory: Dictionary) -> String:
 	var most: float = FISTS["damage"]
 	for item in inventory:
 		var damage: float = ITEMS.get(item, {}).get("damage", 0.0)
-		if has(inventory, item) and damage > most:
+		if has(inventory, item) and not ITEMS.get(item, {}).has("art") and damage > most:
 			most = damage
 			best = item
 	return best
@@ -578,8 +620,9 @@ static func repair_cost(recipe: Dictionary) -> Dictionary:
 
 ## The recipe that makes something, or {} if nothing does.
 static func recipe_of(item: String) -> Dictionary:
+	var original: String = ITEMS.get(item, {}).get("origin", item)
 	for recipe in RECIPES:
-		if recipe["item"] == item:
+		if recipe["item"] == original:
 			return recipe
 	return {}
 

@@ -3,6 +3,41 @@
 Changes made since the last testing pass go here, for the next one. Clear an
 entry once a pass has covered it.
 
+## Interface and quality of life
+
+- Compare two weapons and two armor sets in the I preview. Check slot switching, dye, tool wear and the actual outfit seen by a second player. Restart to verify favorites and locks.
+- Queue several recipes in Tab. Move away from a required station, revoke access to nearby materials and try disconnecting during work. Check completed outputs and unspent stock.
+- In K, filter resources by ingredient, page through the bestiary and track a named waypoint. Compare compass and minimap with N while turning. Check a badge persists across a restart.
+- With a physical controller, test menu pointing, scrolling, attacks and blocking, stick dead zones, unplugging while moving and switching back to mouse. Check larger prompts and reduced flashes in combat.
+
+## Multiplayer and economy
+
+- Host a private version 50 world. Check online from a second machine before joining. Check the capacity and confirm that the query leaves no character behind.
+- In O → Commons, queue for different vaults, cancel, then choose the same vault. Follow N, check both completions and try a leader's rally. Confirm that clearing the goal leaves a personal waypoint intact.
+- Contribute to a guild hall from two characters. Store a worn tool, restart, then withdraw it as the other member. Leave the civilization with the stores open and check that another transfer fails.
+- Mail an offline friend, reconnect, read and discard it. Repeat while muted. Check that only the recipient sees the letter.
+- Compare prices between towns and the moving caravan. Change a price from another client, try the old quote, seal a parcel, reconnect and finish the route once.
+- Fight a great beast together. Check both eligible inventories and Season totals, then verify that a bystander earned neither.
+
+## Building and settlements
+
+- Extend a timber house with flagstone flooring, plaster walls and a tiled roof. Rotate the ridge and check shelter, stairs, lighting and doorway clearance.
+- Try crafting with two personal chests, a locked officer chest and another player's chest nearby. Check stack sorting and confirm the server leaves inaccessible goods alone.
+- Put a plot close to the edge of a rotated glasshouse and another outside. Use the cistern, breed hares and try each profession with a separate bed.
+- Shop while the owner is offline. Change the price while a visitor has the old offer open. Test the watch with two helpers and a late joiner.
+
+## Characters, animation and scenery
+
+- Compare third-person foot placement on a cross slope and flat decking. Try a short drop, swimming and the cliff ladder with a dyed cloak. Gather from a tree, bush and rock in both camera modes.
+- Watch the two stallkeepers from outside greeting range, then walk up and talk. Check gesture transitions, eye reflections and the return to idle.
+- At the waterline, compare ripples and bent grass with a second player standing still and moving. Check dawn and dusk, autumn leaves, masonry moss and a relit campfire. Toggle reduced GPU load during autumn.
+
+## Regional expeditions
+
+- On an existing world, check the gold squares at different map zoom levels. Walk from a chart to its waterfall and inspect how the structures meet the slope and nearby trees.
+- Take two players into the same temple and confirm their switches and channels stay independent. Swim to the wreck deck, then test the air bell and a timeout separately.
+- Inspect all three sky crossings in daylight and at night. Disconnect halfway across, reconnect and confirm the character returns safely with the cache still claimed.
+
 ## Last pass
 
 All 61 tests passed (1037 seconds) with five changes in them, the check

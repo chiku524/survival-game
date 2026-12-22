@@ -4,14 +4,11 @@ extends RefCounted
 const Mat := preload("res://src/materials.gd")
 const PAINT := preload("res://shaders/regalia.gdshader")
 
-var brush := SurfaceTool.new()
+var brush := Mat.LoftBatch.new()
 var key: String
-var count := 0
-var vertices := 0
 
 func _init(label: String) -> void:
 	key = "regalia_" + label
-	brush.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 
 func stroke(points: Array, sides := 6) -> void:
@@ -19,10 +16,7 @@ func stroke(points: Array, sides := 6) -> void:
 	var rings: Array = []
 	for p in points:
 		rings.append([p[0], p[1], p[3] if p.size() > 3 else p[1], Color(p[2])])
-	var part := Mat.loft("%s_%d" % [key, count], rings, sides, false)
-	brush.append_from(part, 0, Transform3D.IDENTITY)
-	vertices += part.surface_get_array_len(0)
-	count += 1
+	brush.add(rings, sides, false)
 
 
 func plume(a: Vector3, b: Vector3, c: Vector3, width: float, root: String, mid: String, tip: String) -> void:
@@ -143,17 +137,15 @@ func drake_wing(parent: Node3D) -> MeshInstance3D:
 			var next := tip + Vector3(-0.091,-0.086,-0.15)
 			var notch := (tip + next) * 0.5 - Vector3(0,0,0.134)
 			for point in [wrist,tip,notch,wrist,notch,next]:
-				brush.set_normal(Vector3(1,0.6,0).normalized())
-				brush.set_color(Color("ffc045cf") if point == notch else (Color("641b2d00") if point == wrist else Color("d6321b42")))
-				brush.add_vertex(point)
-				brush.add_index(vertices)
-				vertices += 1
+				brush.normals.append(Vector3(1,0.6,0).normalized())
+				brush.colors.append(Color("ffc045cf") if point == notch else (Color("641b2d00") if point == wrist else Color("d6321b42")))
+				brush.indices.append(brush.verts.size())
+				brush.verts.append(point)
 		for point in [Vector3.ZERO,elbow,wrist,Vector3.ZERO,wrist,Vector3(0.196,-0.024,0.66)]:
-			brush.set_normal(Vector3.RIGHT)
-			brush.set_color(Color("972c2510"))
-			brush.add_vertex(point)
-			brush.add_index(vertices)
-			vertices += 1
+			brush.normals.append(Vector3.RIGHT)
+			brush.colors.append(Color("972c2510"))
+			brush.indices.append(brush.verts.size())
+			brush.verts.append(point)
 	return finish(parent)
 
 

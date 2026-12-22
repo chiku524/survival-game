@@ -1,4 +1,7 @@
 shader_type spatial;
+global uniform vec3 leaf_cycle;
+global uniform vec4 field_walker;
+global uniform vec4 field_friend;
 render_mode cull_disabled;
 // Grass blades: sway in the wind, darker at the root, lit like the ground,
 // and shrinking into the turf with distance rather than popping out.
@@ -22,6 +25,13 @@ varying float blade;
 // drifts that wander with the wind.
 varying float lit;
 
+vec2 part_grass(vec3 at, vec4 walker) {
+	vec3 d = at - walker.xyz;
+	d.y *= 0.55;
+	float pressure = 1.0 - smoothstep(0.04, 1.24, dot(d, d));
+	return d.xz * pressure * (0.54 + walker.w * 0.34);
+}
+
 void vertex() {
 	tip = 1.0 - UV.y;
 	blade = UV.x;
@@ -43,6 +53,11 @@ void vertex() {
 	float drift = textureLod(noise_tex, w.xz * 0.021 + vec2(TIME * 0.006, -TIME * 0.004), 0.0).r;
 	float ripple = 0.75 + 0.25 * sin(TIME * 0.9 + w.x * 0.35 + w.z * 0.27);
 	lit = smoothstep(0.5, 0.68, drift) * ripple * (1.0 - smoothstep(55.0, 90.0, far));
+	if (far < 30.0) {
+		vec2 push = part_grass(w, field_walker) + part_grass(w, field_friend);
+		// Grass clumps are randomly rotated. Transform the force back to local axes.
+		VERTEX += (vec3(push.x, -dot(push, push), push.y) * mat3(MODEL_MATRIX)) * tip * tip;
+	}
 	VERTEX.x += bend;
 	VERTEX.z += bend * 0.6;
 }
@@ -54,6 +69,9 @@ void fragment() {
 	// values out of range, and a negative colour turns into a glowing pixel.
 	float up = clamp(tip, 0.0, 1.0);
 	vec3 base = clamp(COLOR.rgb, 0.0, 1.0);
+	base *= vec3(1.0) + leaf_cycle.x * vec3(0.05,0.12,0.09);
+	base = mix(base, vec3(0.56,0.31,0.095), leaf_cycle.y * patch * 0.59);
+	base = mix(base, vec3(0.4,0.44,0.37), leaf_cycle.z * 0.35);
 	// Each blade its own shade: darker and bluer, or yellower, and one in
 	// eight dead and the colour of straw.
 	vec3 col = base * mix(0.82, 1.08, fract(blade * 7.31));
