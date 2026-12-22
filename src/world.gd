@@ -210,6 +210,7 @@ var env: Environment
 var reduced_rendering := false
 var original_fps := 0
 var original_msaa: Viewport.MSAA
+var original_scale := 1.0
 var sky_mat: ProceduralSkyMaterial
 var cloud_mat: ShaderMaterial
 var rng := RandomNumberGenerator.new()
@@ -1102,6 +1103,7 @@ func _exit_tree() -> void:
 	if reduced_rendering:
 		Engine.max_fps = original_fps
 		get_viewport().msaa_3d = original_msaa
+		get_viewport().scaling_3d_scale = original_scale
 	save_world()
 
 
@@ -6581,7 +6583,14 @@ func _set_render_load(reduce: bool) -> void:
 	reduced_rendering = reduce
 	Engine.max_fps = 60 if reduce and (original_fps == 0 or original_fps > 60) else original_fps
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if reduce else original_msaa
+	# Change the 3D buffers only when switching modes. Resizing them during
+	# a slow frame would itself stall rendering. The HUD stays native.
+	get_viewport().scaling_3d_scale = minf(original_scale, 0.8) if reduce else original_scale
+	env.ssao_enabled = not reduce
 	env.ssil_enabled = not reduce
+	# A point sun skips the variable penumbra search for soft shadows.
+	sun.light_angular_distance = 0.0 if reduce else 0.62
+	sun.shadow_blur = 1.0 if reduce else 1.48
 	env.volumetric_fog_enabled = not reduce
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if reduce else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_blend_splits = not reduce
@@ -6608,7 +6617,6 @@ func _build_sky() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.045
 	env.adjustment_contrast = 1.04
-	env.ssao_enabled = true
 	env.ssao_radius = 0.74
 	env.ssao_intensity = 1.45
 	env.ssao_power = 1.3
@@ -6634,10 +6642,8 @@ func _build_sky() -> void:
 	sun.shadow_enabled = true
 	original_fps = Engine.max_fps
 	original_msaa = get_viewport().msaa_3d
+	original_scale = get_viewport().scaling_3d_scale
 	_set_render_load(Settings.reduce_gpu_load)
-	sun.shadow_blur = 1.48
-	# The sun is a disc, not a point: shadows soften with distance.
-	sun.light_angular_distance = 0.62
 	sun.light_volumetric_fog_energy = 1.0
 	add_child(sun)
 

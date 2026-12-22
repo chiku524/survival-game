@@ -2638,6 +2638,7 @@ var peak_gpu_ms := 0.0
 var peak_calls := 0
 var peak_primitives := 0
 var long_draws := 0
+var stalled_ms := 0
 var draw_end_ms := 0
 var world_end_ms := 0
 
@@ -2661,6 +2662,7 @@ func _after_draw() -> void:
 	peak_primitives = maxi(peak_primitives, int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
 	if draw_start_ms > 0 and draw_end_ms - draw_start_ms >= 100:
 		long_draws += 1
+		stalled_ms += draw_end_ms - draw_start_ms
 
 
 ## Loopback benchmark only. Use ordinary movement, stamina and swing requests.
@@ -2669,7 +2671,7 @@ func exercise_player() -> void:
 		if "PIPELINE_COMPILATIONS" in counter:
 			var monitor := ClassDB.class_get_integer_constant("Performance", counter)
 			pipeline_counters[monitor] = counter.get_slice("COMPILATIONS_", 1)
-	print("TEST reduced_gpu=%s fps_cap=%d" % [reduced_rendering, Engine.max_fps])
+	print("TEST reduced_gpu=%s fps_cap=%d scale=%.2f" % [reduced_rendering, Engine.max_fps, get_viewport().scaling_3d_scale])
 	measuring = get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(measuring, true)
 	RenderingServer.frame_pre_draw.connect(_before_draw)
@@ -2718,12 +2720,13 @@ func exercise_player() -> void:
 			intervals.sort()
 			print("TEST %s metres=%d swings=%d frames=%d p99_ms=%d max_ms=%d" % ["settled" if settled else "active", int(path), hits, intervals.size(), intervals[ceili(intervals.size() * 0.99) - 1], intervals[-1]])
 			print("TEST longest interval in ms: ", breakdown)
-			print("TEST render cpu_ms=%.2f gpu_ms=%.2f calls=%d primitives=%d draws_at_least_100ms=%d" % [peak_cpu_ms, peak_gpu_ms, peak_calls, peak_primitives, long_draws])
+			print("TEST render cpu_ms=%.2f gpu_ms=%.2f calls=%d primitives=%d draws_at_least_100ms=%d stalled_ms=%d video_mib=%.1f" % [peak_cpu_ms, peak_gpu_ms, peak_calls, peak_primitives, long_draws, stalled_ms, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
 			peak_cpu_ms = 0.0
 			peak_gpu_ms = 0.0
 			peak_calls = 0
 			peak_primitives = 0
 			long_draws = 0
+			stalled_ms = 0
 			worst = 0
 			if settled:
 				RenderingServer.frame_pre_draw.disconnect(_before_draw)
@@ -4791,10 +4794,14 @@ func _test_settings(shot_path: String) -> void:
 	hud.settings.open()
 	hud.settings.gpu_box.button_pressed = true
 	await get_tree().create_timer(0.2).timeout
-	var lighter := Engine.max_fps > 0 and Engine.max_fps <= 60 and not env.ssil_enabled and not env.volumetric_fog_enabled and get_viewport().msaa_3d == Viewport.MSAA_DISABLED
+	var lighter := Engine.max_fps > 0 and Engine.max_fps <= 60 and not env.ssil_enabled and not env.volumetric_fog_enabled
+	lighter = lighter and not env.ssao_enabled and is_zero_approx(sun.light_angular_distance)
+	lighter = lighter and get_viewport().msaa_3d == Viewport.MSAA_DISABLED and is_equal_approx(get_viewport().scaling_3d_scale, minf(original_scale, 0.8))
 	hud.settings.gpu_box.button_pressed = false
 	await get_tree().create_timer(0.2).timeout
-	var restored := Engine.max_fps == original_fps and env.ssil_enabled and env.volumetric_fog_enabled and get_viewport().msaa_3d == original_msaa
+	var restored := Engine.max_fps == original_fps and env.ssil_enabled and env.volumetric_fog_enabled
+	restored = restored and env.ssao_enabled and is_equal_approx(sun.light_angular_distance, 0.62)
+	restored = restored and get_viewport().msaa_3d == original_msaa and is_equal_approx(get_viewport().scaling_3d_scale, original_scale)
 	print("TEST render settings: lighter=%s restored=%s" % [lighter, restored])
 	hud.settings.sliders["fov"].value = 90.0
 	hud.settings.sliders["sensitivity"].value = 1.5

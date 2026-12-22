@@ -1,5 +1,6 @@
 """Run a private dedicated server with 99 bots and a D3D12 client on Windows."""
 from pathlib import Path
+import os
 import re
 import socket
 import subprocess
@@ -8,6 +9,30 @@ import tempfile
 import time
 
 project = Path(__file__).resolve().parents[1]
+
+
+def report_gpu_load():
+    """Sample the busiest Windows GPU engine before any game process starts."""
+    shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    script = r"""
+    $ErrorActionPreference = 'Stop'
+    Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine |
+        Where-Object { $_.UtilizationPercentage -gt 0 } |
+        Sort-Object UtilizationPercentage -Descending | Select-Object -First 1 |
+        ForEach-Object {
+            if ($_.Name -match '^pid_(\d+)_.*_engtype_(\w+)$') {
+                "pid=$($Matches[1]) engine=$($Matches[2]) usage=$($_.UtilizationPercentage)%"
+            }
+        }
+    """
+    try:
+        sample = subprocess.run([str(shell), "-NoProfile", "-NonInteractive", "-Command", script],
+                                capture_output=True, timeout=8, check=True)
+    except (OSError, subprocess.SubprocessError):
+        print("Pre-launch GPU counters unavailable", flush=True)
+        return
+    print("Pre-launch busiest GPU process:", sample.stdout.decode("ascii", "replace").strip()
+          or "no activity reported", flush=True)
 
 
 def run(root):
@@ -66,7 +91,9 @@ def run(root):
                 raise RuntimeError(read("host")[-600:])
             time.sleep(0.2)
         print(read("player")[-1600:], flush=True)
-        if "--reduced-gpu" in sys.argv and "TEST reduced_gpu=true fps_cap=60" not in read("player"):
+        if read("player").count("TEST render cpu_ms=") != 2:
+            raise RuntimeError("Missing rendering statistics for one or both intervals")
+        if "--reduced-gpu" in sys.argv and "TEST reduced_gpu=true fps_cap=60 scale=0.80" not in read("player"):
             raise RuntimeError("The reduced GPU setting did not take effect")
         for phase in ("active", "settled"):
             active = re.search(rf"TEST {phase} metres=(\d+) swings=(\d+)", read("player"))
@@ -108,5 +135,6 @@ if __name__ == "__main__":
     if sys.platform != "win32" or len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--reduced-gpu"]):
         sys.exit("On Windows run python tools/check_shared_pc.py PATH_TO_GODOT.exe [--reduced-gpu]")
     engine = sys.argv[1].replace("_console.exe", ".exe")
+    report_gpu_load()
     with tempfile.TemporaryDirectory(prefix="hollowmere-shared-") as folder:
         run(Path(folder))

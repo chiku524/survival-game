@@ -45,7 +45,7 @@ func _ready() -> void:
 	left.add_child(full_box)
 	gpu_box = CheckBox.new()
 	gpu_box.text = "Reduce GPU load (60 FPS cap)"
-	gpu_box.tooltip_text = "Simplify lighting, mist, shadows and anti-aliasing while playing."
+	gpu_box.tooltip_text = "Render the 3D world at up to 80% resolution with simpler lighting and shadows. Menus stay sharp."
 	gpu_box.focus_mode = Control.FOCUS_NONE
 	gpu_box.toggled.connect(func(on: bool): Settings.reduce_gpu_load = on)
 	left.add_child(gpu_box)
