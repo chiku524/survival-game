@@ -55,7 +55,7 @@ Press **Tab** for the craft and build menu. Search by item, ingredient or statio
 
 ![Craft and build menu](docs/crafting.png)
 
-- **What you carry:** press **I** for a screen of everything you carry, each thing a small picture with how many there are and how worn it is. On its left are five squares for what is in use: the thing in your hand, your armor, what keeps you warm, your shield, and your knife. Nothing is put on or taken off: of each kind, the best you carry is the one in use, as before. Click a thing to read what it does; right-click it to hold, eat, or use it.
+- **What you carry:** press **I** for a screen of everything you carry, each thing a small picture with how many there are and how worn it is. The nine squares on the left show your held item, five equipped pieces, warmth, shield and knife. Select a piece and open **Equipment & forge** to change your outfit. Click a thing to read what it does; right-click it to hold, eat, or use it.
 
   ![Everything carried, what is in use, and the number keys](docs/inventory.png)
 
@@ -249,6 +249,21 @@ Craft the following weapons at a workbench and equip one with the wheel or a qui
 
 Each new class earns its own mastery from successful primary hits on wild creatures. Rank 1 takes five hits and rank 10 takes 500. Each rank adds 3% damage. Inspect a weapon in your pack to see progress. Old characters begin with zero mastery and keep their existing inventory.
 
+### The Living World • Phase 3 equipment, crafting and loot
+
+Open **I**, select gear and choose **Equipment & forge**. Equip a helmet, chest piece, gloves, boots and one accessory. Existing saves keep their inventory and wear. The strongest chest piece is worn automatically until you select or remove one. Choose **Auto-select armor** to restore that behavior. Cycle the trim through Ivory, Ruby, Lagoon and Iris. Other players see your outfit and held weapon.
+
+- **Dawnwatch** uses copper and leather. Four pieces together reduce incoming damage by another 10%.
+- **Nightglass** uses cobalt and leather. Four pieces together add 10% damage against wild creatures.
+- **Heartfire** heals 8 health when Phoenix Cut breaks posture. **Raincaller** calls chain lightning even in dry weather. These weapons share mastery with Greatsword and Arcane Staff respectively.
+- **Vault loot** includes a Star Filament and a gem on each daily victory. The first reward for each vault also includes a charm. Wear the Choir Locket to recover 4 stamina on a parry or the Ashen Seal for 6% more damage against wild creatures. Hunt Emberhides for Sun Rubies and great beasts for Tide Opals and Star Filament.
+
+At a workbench, **Tab** previews the quality of the seven discipline weapons, the two legendary weapons and both armor sets. Add four times the recipe's material tier to your Crafting level. A score of 30 makes Fine gear and 58 makes Master gear. Each grade adds 6% base weapon damage, reduces chest damage taken by 4% of its original factor or adds one percentage point of protection on another armor piece.
+
+Use **Equipment & forge** near the bench to work on the most worn copy. Reforge one grade for two Iron Bars and one Star Filament. Enchant a discipline or legendary weapon with a Sun Ruby for 10% extra technique damage or a Tide Opal for 15 extra posture pressure and 2 stamina back on hit. Replacing a gem destroys it. Reforging and enchanting preserve wear. Select the resulting weapon to hold it. Salvaging eligible gear recovers some materials and the socketed gem. Review the return before confirming.
+
+Rarity runs from Common (white), Uncommon (green), Rare (blue), Epic (purple) and Legendary (gold) to Mythical (red) and Celestial (iridescent). The item description explains its effects.
+
 ### Fighting and war
 
 Every blow is decided by the server, which knows where everyone is, what they carry, and whether they may fight at all.
@@ -296,7 +311,7 @@ Every blow is decided by the server, which knows where everyone is, what they ca
   **Throwing a spear:** Q throws the spear in your hand. It is much slower than an arrow and drops a metre in the first 10 m, so it is for close marks unless you throw high. It lands a quarter harder than a thrust, takes three uses out of the spear, and then lies where it fell for five minutes; walk to it and press E to take it back. Anyone else can take it too. If you also carry a bow and arrows, Q looses an arrow unless you chose the spear with the mouse wheel.
 
   **An axe against a guard:** a blocked axe blow lets twice as much through as any other, costs the one blocking three times the breath, and wears their shield three times as fast.
-- **Armor:** copper, iron, cobalt and star armor take 50%, 58%, 66% and 74% off blows and bites, against 40% for hide and 45% for leather. Only the best piece you carry counts, and of the armors hide and leather are the warmest. A wooden shield (8 wood, 2 leather, 4 fiber) makes a raised guard stop 85% of a blow instead of 70%.
+- **Armor:** copper, iron, cobalt and star armor take 50%, 58%, 66% and 74% off blows and bites, against 40% for hide and 45% for leather. Chest armor starts on automatic selection. Hide and leather are the warmest chest pieces. A wooden shield (8 wood, 2 leather, 4 fiber) makes a raised guard stop 85% of a blow instead of 70%.
 - **Against players** weapons do 60% of what they do to animals. A player killed by another drops a bag like anyone else.
 
 Where you may fight another player:
@@ -782,7 +797,7 @@ A game started from the command line (`--solo`, `--host`) keeps no accounts unle
 
 ## Multiplayer
 
-This build uses network version 43. Use matching clients and servers for the new weapons, combat feedback, Moonfall rewards and underground vaults.
+This build uses network version 44. Use matching clients and servers for equipment, crafted variants, combat feedback, Moonfall rewards and underground vaults.
 
 One player hosts and the others join.
 

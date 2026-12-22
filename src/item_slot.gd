@@ -3,6 +3,7 @@ extends Control
 ## how worn it is, and the key it is on if it has one.
 
 const Icons := preload("res://src/item_icon.gd")
+const Gear := preload("res://src/equipment.gd")
 const Ui := preload("res://src/ui.gd")
 
 ## Clicked: `button` is MOUSE_BUTTON_LEFT or MOUSE_BUTTON_RIGHT.
@@ -41,7 +42,7 @@ func put(new_item: String, new_amount: int = 0, new_left: float = 1.0, new_marke
 	amount = new_amount
 	left = new_left
 	marked = new_marked
-	tooltip_text = item
+	tooltip_text = item + (" · " + Gear.Catalog.RARITIES[Gear.rarity(item)] if item != "" else "")
 	# The whole square fades when what was on it has run out.
 	self_modulate.a = 0.4 if item != "" and amount <= 0 else 1.0
 	queue_redraw()
@@ -68,6 +69,11 @@ func _draw() -> void:
 		if caption != "":
 			draw_string(font, Vector2(0.0, size.y * 0.5 + small * 0.35), caption, HORIZONTAL_ALIGNMENT_CENTER, size.x, small, Color(Ui.DIM, 0.75))
 	else:
+		if Gear.rarity(item) > 0:
+			var inks := [Color("bc93ff"), Color("76fff2"), Color("ffdd91")] if Gear.rarity(item) == 6 else [Gear.tint(item)]
+			var step := (size.x - 16.0) / inks.size()
+			for i in inks.size():
+				draw_line(Vector2(8 + i * step, 3), Vector2(8 + (i + 1) * step, 3), inks[i], 2)
 		# Something that has run out stays on its key, faintly, until replaced.
 		var gone: bool = amount <= 0
 		var inset: float = size.x * 0.12

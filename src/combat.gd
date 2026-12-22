@@ -3,6 +3,7 @@ extends RefCounted
 ## cost stamina, blocking, arrows, and breaking buildings in a war.
 
 const Balance := preload("res://src/balance.gd")
+const Gear := preload("res://src/equipment.gd")
 const Items := preload("res://src/items.gd")
 const Skills := preload("res://src/skills.gd")
 const Wear := preload("res://src/wear.gd")
@@ -160,7 +161,8 @@ func hurt(id: int, amount: float, text: String, from: Variant, breaking: bool = 
 		return
 	if from is Vector3:
 		world.struck[id] = [from, Time.get_ticks_msec()]
-	amount *= Items.protection(c["inventory"], "armor")
+	var equipped := Gear.outfit(c)
+	amount *= Gear.reduction(equipped)
 	var blocked := false
 	if c["blocking"] and from != null:
 		var yaw: float = _yaw(id)
@@ -180,9 +182,12 @@ func hurt(id: int, amount: float, text: String, from: Variant, breaking: bool = 
 			c["blocking"] = false
 			world._notice(id, "Your guard is broken")
 	c["health"] -= amount
-	var armor: String = Items.best_armor(c["inventory"])
-	if armor != "":
-		world._wear(id, armor)
+	var damaged := false
+	for slot in ["armor", "helmet", "gloves", "boots"]:
+		if equipped.has(slot):
+			world._wear(id, equipped[slot])
+			damaged = true
+	if damaged:
 		world._push_inventory(id)
 	# A blow that lands clean staggers: no striking back for a moment.
 	stagger = stagger and not blocked

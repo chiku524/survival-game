@@ -98,6 +98,7 @@ var swing_timer := 0.0
 var stagger_timer := 0.0
 const Techniques := preload("res://src/techniques.gd")
 var mastery := {}
+var outfit := {}
 var focus_target: Node3D
 var charge_start := -1
 var art_ready_ms := 0
@@ -559,7 +560,7 @@ func show_message(text: String, seconds: float = 2.0) -> void:
 func craft(recipe_index: int) -> bool:
 	var recipe: Dictionary = Items.RECIPES[recipe_index]
 	var problem: String = world.craft_problem(recipe, inventory, skills, global_position)
-	if problem == "Owned" and world.repair_problem(recipe, inventory, wear, global_position) == "":
+	if problem == "Owned" and world.repair_problem(world.Gear.product_recipe(recipe, skills), inventory, wear, global_position) == "":
 		Sounds.play(self, "craft", -8.0)
 		world.request("repair", recipe_index)
 		return true
@@ -793,11 +794,11 @@ func _technique(move: String) -> void:
 		show_message("Ability ready in %d s" % ceili(cooldown / 1000.0))
 		return
 	var reach := _weapon_reach() + 0.8
-	if held == "Longbow":
+	if Items.discipline(held) == "Longbow":
 		reach = 48.0
-	elif held == "Arcane Staff":
+	elif Items.discipline(held) == "Arcane Staff":
 		reach = 26.0
-	elif held == "Chainblade" and move == "art":
+	elif Items.discipline(held) == "Chainblade" and move == "art":
 		reach = 11.0
 	var hit := _aim(reach)
 	var obj = hit.get("collider")
@@ -1223,13 +1224,13 @@ func _update_hand() -> void:
 		tool.position = Vector3(0.12, 0.0, -0.2)
 		tool.rotation = Vector3(-0.8, 0.0, -0.35)
 		rod_tip = tool.get_node("Tip")
-	elif want == "Dual Daggers":
+	elif Items.discipline(want) == "Dual Daggers":
 		var left := Held.make(want)
 		hand.add_child(left)
 		left.position.x = -2.0 * HAND_REST.x
 		left.rotation.z = -0.36
 		tool.rotation.z = 0.36
-	elif want in ["Bow", "Longbow"]:
+	elif Items.discipline(want) in ["Bow", "Longbow"]:
 		# Keep the first-person sight line with the grip now at the origin.
 		tool.rotation = Vector3(0.0, 1.0, 0.12)
 		tool.position = Vector3(-0.02, 0.12, -0.3) + tool.basis * Vector3(0, 0, -0.17)

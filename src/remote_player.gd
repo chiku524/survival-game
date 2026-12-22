@@ -1,6 +1,8 @@
 extends Node3D
 ## Another player in a multiplayer game, shown from the positions they send.
 
+const Items := preload("res://src/items.gd")
+const Catalog := preload("res://src/gear_catalog.gd")
 const Mat := preload("res://src/materials.gd")
 const Sounds := preload("res://src/sounds.gd")
 const Held := preload("res://src/held.gd")
@@ -50,6 +52,8 @@ var offhand: Node3D
 var tool: Node3D
 ## What is in the hand now, and the light of it if it is a torch.
 var shown := ""
+var outfit := {}
+var armor_parts: Array[MeshInstance3D] = []
 var glow: OmniLight3D
 ## How many times this body has been seen to strike.
 var swings := 0
@@ -241,7 +245,64 @@ func detail() -> void:
 	if offhand != null:
 		offhand.reparent(elbows[0], false)
 		offhand.position = hand.position
+	armor_parts.clear()
 	old.free()
+	_build_outfit()
+
+
+func dress_gear(look: Dictionary) -> void:
+	if quiet or look == outfit:
+		return
+	outfit = look
+	for part in armor_parts:
+		part.queue_free()
+	armor_parts.clear()
+	_build_outfit()
+
+
+# One cached vertex-coloured shell per moving joint. Distant silhouettes
+# wear just the cuirass until detail() replaces the rig.
+func _plate(parent: Node3D, key: String, rings: Array) -> void:
+	armor_parts.append(Mat.add_mesh(parent, Mat.loft("kit_" + key, rings, 12), Mat.person(), Vector3.ZERO))
+
+
+func _build_outfit() -> void:
+	if outfit.is_empty():
+		return
+	var dye: int = outfit.get("dye", 0)
+	var trim := Color(Catalog.DYES[dye])
+	for slot in Catalog.SLOTS:
+		if not outfit.has(slot) or (compact_id != 0 and slot != "armor"):
+			continue
+		var item: String = outfit[slot]
+		var info: Dictionary = Items.ITEMS[item]
+		var metal: Color = [Color.WHITE, Color("955e42"), Color("ce7951"), Color("9faacc"), Color("535db2"), Color("b898df")][info.tier]
+		var edge := Color("ffcf79") if info.get("grade", 0) == 2 else trim.lightened(0.2)
+		var key := item + str(dye)
+		match slot:
+			"armor":
+				_plate(roll_body, key, [
+					[Vector3(0,0.98,0),0.16,0.13,edge], [Vector3(0,1.01,0),0.16,0.13,trim],
+					[Vector3(0,1.18,0),0.169,0.13,metal.darkened(0.35)],
+					[Vector3(0,1.34,-0.01),0.19,0.15,metal], [Vector3(0,1.42,0),0.193,0.137,metal],
+					[Vector3(0,1.46,0),0.17,0.121,edge], [Vector3(0,1.51,0),0.09,0.08,trim]])
+			"helmet":
+				_plate(head, key, [
+					[Vector3(0,0.155,0),0.151,0.153,edge], [Vector3(0,0.18,0),0.158,0.16,trim],
+					[Vector3(0,0.21,0),0.154,0.155,metal], [Vector3(0,0.286,0),0.108,0.116,metal],
+					[Vector3(0,0.312,0),0.022,0.027,edge]])
+			"boots", "gloves":
+				var boot: bool = slot == "boots"
+				var width := 0.065 if boot else 0.047
+				for joint in (knees if boot else elbows):
+					_plate(joint, key, [
+						[Vector3.DOWN*0.12,width,width,trim], [Vector3.DOWN*0.14,width*1.07,width*1.08,edge],
+						[Vector3.DOWN*0.21,width,width*1.12,metal], [Vector3.DOWN*0.27,width*0.94,width,metal.darkened(0.25)],
+						[Vector3.DOWN*0.29,width,width,edge]])
+			"accessory":
+				_plate(roll_body, key, [
+					[Vector3(0,1.29,-0.165),0.005,0.005,edge], [Vector3(0,1.35,-0.172),0.039,0.022,metal],
+					[Vector3(0,1.391,-0.166),0.01,0.01,edge]])
 
 
 func _dress(id: int) -> void:
@@ -941,16 +1002,17 @@ func hold(item: String) -> void:
 		glow.omni_attenuation = 1.3
 		add_child(glow)
 	tool = Held.make(item)
-	if item == "Dual Daggers":
+	var style := Items.discipline(item)
+	if style == "Dual Daggers":
 		offhand = Held.make(item)
 		var wrist: Node3D = elbows[0] if not elbows.is_empty() else arms[0]
 		wrist.add_child(offhand)
 		offhand.position = hand.position
 		offhand.rotation.x = -1.5
-	carry = 1.25 if item == "Torch" else (0.9 if item in ["Bow", "Longbow"] else 0.5)
+	carry = 1.25 if item == "Torch" else (0.9 if style in ["Bow", "Longbow"] else 0.5)
 	hand.add_child(tool)
 	# Things are made standing upright; lean them the way they are carried.
-	if item in ["Bow", "Longbow"]:
+	if style in ["Bow", "Longbow"]:
 		tool.rotation.x = -0.9
 	elif item == "Torch":
 		tool.rotation.x = -1.25

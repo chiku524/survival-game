@@ -36,7 +36,12 @@ static func make(want: String) -> Node3D:
 	var tier: int = Items.ITEMS[want]["tier"]
 	var head_mat: Material = _head(tier)
 	if Items.ITEMS[want].has("art"):
-		return _discipline(want, head_mat)
+		var gear := _discipline(Items.discipline(want), head_mat)
+		var info: Dictionary = Items.ITEMS[want]
+		if info.get("socket", 0) or info.has("class"):
+			var tint := Color("7fecff") if info.get("socket") == 2 else Color("ff9242")
+			Mat.add_mesh(gear, Mat.sphere(), Mat.glowing(tint, 2.2), Vector3(0,0.13,-0.046), Vector3(0.065,0.09,0.055))
+		return gear
 	var tool := Node3D.new()
 	var wood: Material = Mat.timber()
 	if want == "Flintwake Sword":

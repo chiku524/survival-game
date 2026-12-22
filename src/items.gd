@@ -29,7 +29,8 @@ const ART_TRIGGER := {
 	"third": "on the third chain hit", "second": "on the second chain hit",
 	"low": "below a quarter of its health", "counter": "on a perfect dodge counter",
 }
-const ITEMS := {
+const Catalog := preload("res://src/gear_catalog.gd")
+const BASE_ITEMS := {
 	"Dual Daggers": {"tier": 2, "tool": "discipline", "damage": 26.0, "reach": 2.9, "tempo": 0.28, "effort": 5.0, "art": "Slipcut", "detail": "Bleed the target and evade its next strike for a moment.", "materials": {"Copper Bar": 3, "Fiber": 5}},
 	"Greatsword": {"tier": 3, "tool": "discipline", "damage": 78.0, "reach": 3.9, "tempo": 0.92, "effort": 16.0, "art": "Skyfall", "detail": "Break posture with a crushing overhead cut.", "materials": {"Iron Bar": 5, "Redwood": 2}},
 	"Warhammer": {"tier": 3, "tool": "discipline", "damage": 70.0, "reach": 3.6, "tempo": 0.88, "effort": 15.0, "art": "Fault Line", "detail": "Crack armor and send a shockwave through nearby beasts.", "materials": {"Iron Bar": 5, "Stone": 10, "Redwood": 2}},
@@ -169,6 +170,7 @@ const TOOL_USES := Balance.TOOL_USES
 
 ## What can be crafted. `station` is a building that must be close by, and
 ## `tier` sets the Crafting level needed and the experience earned.
+static var ITEMS: Dictionary = Catalog.build(BASE_ITEMS)
 static var RECIPES: Array = _recipes()
 
 
@@ -239,9 +241,21 @@ static func _recipes() -> Array:
 	# Append so existing recipe numbers stay stable.
 	for item in ITEMS:
 		var info: Dictionary = ITEMS[item]
-		if info.has("art"):
+		if info.has("origin"):
+			continue
+		if info.has("set"):
+			list.append({"item": item, "cost": info.materials, "once": true, "tier": info.tier, "station": "workbench", "info": "Wear four matching pieces for the set bonus. Higher Crafting improves quality."})
+		elif info.has("art"):
 			list.append({"item": item, "cost": info.materials, "once": true, "tier": info.tier, "station": "workbench", "info": "Weapon art • %s. %s" % [info.art, info.detail]})
 	return list
+
+
+static func original(item: String) -> String:
+	return ITEMS.get(item, {}).get("origin", item)
+
+
+static func discipline(item: String) -> String:
+	return ITEMS.get(item, {}).get("class", original(item))
 
 
 static func art_words(item: String) -> String:
@@ -297,14 +311,23 @@ static func weapon(inventory: Dictionary) -> Dictionary:
 ## Everything carried that can be held in the hand, in a steady order:
 ## swords, spears, axes, pickaxes, each from the best down, then the bow and
 ## the torch.
-static func holdable(inventory: Dictionary) -> Array:
+static func _hand_order() -> Array:
 	var out: Array = []
 	for kind in ["sword", "spear", "axe", "pick", "discipline"]:
 		for tier in range(5, 0, -1):
 			for item in ITEMS:
-				if ITEMS[item].get("tool", "") == kind and ITEMS[item]["tier"] == tier and has(inventory, item):
+				if ITEMS[item].get("tool", "") == kind and ITEMS[item]["tier"] == tier:
 					out.append(item)
-	for item in ["Bow", "Torch"]:
+	return out + ["Bow", "Torch"]
+
+
+# Stable order for the wheel and hotbar, computed once for the entire catalog.
+static var HAND_ORDER := _hand_order()
+
+
+static func holdable(inventory: Dictionary) -> Array:
+	var out: Array = []
+	for item in HAND_ORDER:
 		if has(inventory, item):
 			out.append(item)
 	return out
@@ -556,7 +579,7 @@ static func max_uses(item: String) -> int:
 		return Balance.TORCH_SECONDS
 	if item == "Bow":
 		return 100
-	if info.has("armor") or info.has("insulation") or info.has("block"):
+	if info.has("slot") or info.has("insulation") or info.has("block"):
 		return 150
 	if item == "Knife":
 		return 80
@@ -594,8 +617,9 @@ static func repair_cost(recipe: Dictionary) -> Dictionary:
 
 ## The recipe that makes something, or {} if nothing does.
 static func recipe_of(item: String) -> Dictionary:
+	var original: String = ITEMS.get(item, {}).get("origin", item)
 	for recipe in RECIPES:
-		if recipe["item"] == item:
+		if recipe["item"] == original:
 			return recipe
 	return {}
 

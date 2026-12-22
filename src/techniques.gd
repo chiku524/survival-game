@@ -41,7 +41,7 @@ func parry(combat, peer: int, attacker: int, source: Variant) -> bool:
 	if Vector2(-sin(yaw), -cos(yaw)).dot(Vector2(offset.x, offset.z).normalized()) <= 0.3:
 		return false
 	guards.erase(peer)
-	c.stamina -= 6.0
+	c.stamina -= 2.0 if w.Gear.worn(c, "accessory") == "Choir Locket" else 6.0
 	var beast = w.creatures[attacker]
 	beast.pressure(60.0)
 	combat.counters[peer] = {"target": attacker, "until": Time.get_ticks_msec() + Balance.COUNTER_MS}
@@ -88,6 +88,7 @@ func strike(combat, peer: int, c: Dictionary, at: Vector3, args: Variant) -> voi
 	var now := Time.get_ticks_msec()
 	var weapon := Items.striking(c.inventory, c.get("held", ""))
 	var info: Dictionary = Items.ITEMS.get(weapon, {})
+	var style := Items.discipline(weapon)
 	var heavy := move == "heavy"
 	var art := move == "art"
 	var charge: Dictionary = charges.get(peer, {})
@@ -105,24 +106,24 @@ func strike(combat, peer: int, c: Dictionary, at: Vector3, args: Variant) -> voi
 	if not beast.is_alive() or beast.is_tame() or w.town_at(at) != "" or w.town_at(beast.global_position) != "":
 		return
 	var reach: float = info.reach + 0.8
-	if weapon == "Longbow":
+	if style == "Longbow":
 		reach = 48.0
-	elif weapon == "Arcane Staff":
+	elif style == "Arcane Staff":
 		reach = 26.0
-	elif art and weapon == "Chainblade":
+	elif art and style == "Chainblade":
 		reach = 11.0
 	if at.distance_to(beast.global_position) > reach or aim.distance_to(aim_point(beast)) > 4.0:
 		return
 	var contact := visible(w, peer, beast, at, aim)
 	if contact.is_empty():
 		return
-	if weapon == "Longbow" and not Items.has(c.inventory, "Arrow"):
+	if style == "Longbow" and not Items.has(c.inventory, "Arrow"):
 		w._notice(peer, "You need arrows")
 		return
 	var cost := Items.swing_stamina(info) + (12.0 if art else (8.0 if heavy else 0.0))
 	if not combat.ready(peer, c, cost, Items.swing_seconds(info) - 0.06):
 		return
-	if weapon == "Longbow":
+	if style == "Longbow":
 		c.inventory.Arrow -= 1
 	if art:
 		recovery[peer] = now + COOLDOWN
@@ -135,7 +136,7 @@ func strike(combat, peer: int, c: Dictionary, at: Vector3, args: Variant) -> voi
 			previous.until += mini(CHARGE_MS, now - int(charge.start))
 	var hits: int = combat.chain_hit(peer, index, weapon)
 	var counter: bool = combat.take_counter(peer, index)
-	var crit: bool = counter or beast.stagger_left > 0 or (weapon == "Longbow" and contact.position.y > aim_point(beast).y + beast.shape.position.y * 0.35)
+	var crit: bool = counter or beast.stagger_left > 0 or (style == "Longbow" and contact.position.y > aim_point(beast).y + beast.shape.position.y * 0.35)
 	var power := 2.15 if charged else (1.45 if heavy or art else 1.0)
 	if hits == 3:
 		power += 0.85 if heavy else 0.45
@@ -145,20 +146,24 @@ func strike(combat, peer: int, c: Dictionary, at: Vector3, args: Variant) -> voi
 	if info.has("art"):
 		if not c.has("mastery"):
 			c.mastery = {}
-		var total := int(c.mastery.get(weapon, 0)) + 1
-		c.mastery[weapon] = total
+		var total := int(c.mastery.get(style, 0)) + 1
+		c.mastery[style] = total
 		mastery = rank(total)
 		if mastery > rank(total - 1):
 			w._notice(peer, "%s mastery %d  •  +%d%%" % [weapon, mastery, mastery * 3])
 	var base: float = info.damage * (1.0 + Skills.level_of(c.skills, "Combat") / 100.0) * (1.0 + mastery * 0.03)
 	var force := 62.0 if charged else (38.0 if heavy else 15.0)
+	if info.get("socket") == 1:
+		base *= 1.10
+	elif info.get("socket") == 2:
+		c.stamina = minf(100.0, c.stamina + 2.0)
 	var tag: String = info.art if art else ("Charged" if charged else ("Heavy" if heavy else ""))
-	var wet: bool = w.rain_amount > 0.3 or beast.global_position.y < w.terrain.water_level
-	if weapon == "Arcane Staff":
+	var wet: bool = Items.original(weapon) == "Raincaller" or w.rain_amount > 0.3 or beast.global_position.y < w.terrain.water_level
+	if style == "Arcane Staff":
 		tag = "Lightning" if wet else "Fire"
 		power += 0.35 if wet else 0.15
 	if art:
-		match weapon:
+		match style:
 			"Dual Daggers":
 				combat.dodges[peer] = now
 				beast.bleed(peer, w.peer_key[peer])
@@ -184,12 +189,14 @@ func strike(combat, peer: int, c: Dictionary, at: Vector3, args: Variant) -> voi
 					_sweep(w, peer, c, beast, at, base, false)
 				else:
 					power += 0.7
-	elif weapon == "Dual Daggers" and hits == 3:
+	elif style == "Dual Daggers" and hits == 3:
 		beast.bleed(peer, w.peer_key[peer])
 	w._wear(peer, weapon)
 	w._push_inventory(peer)
 	w._tell_swing(peer)
 	w.field_event(peer, "hit", hits)
+	if info.get("socket") == 2:
+		force += 15.0
 	w._hit_creature(peer, c, beast, base * power, force, tag, crit, mastery, weapon)
 	if not beast.is_alive():
 		combat.chains.erase(peer)

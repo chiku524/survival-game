@@ -2542,6 +2542,7 @@ func _test_saving(stage: int) -> void:
 		get_tree().quit()
 		return
 	if stage == 2:
+		print("TEST gear restored: %s" % (player.outfit.get("boots") == "Nightglass Boots" and player.outfit.get("dye") == 2 and player.count("Tide Fine Greatsword") == 1 and Wear.in_use(player.wear, "Tide Fine Greatsword", 100) == 37))
 		print("TEST mastery restored: %s" % (player.mastery.get("Longbow") == 20 and player.mastery.get("Glaive") == 5))
 		var note: Dictionary = FileAccess.open(note_path, FileAccess.READ).get_var()
 		var chest = structures.values().filter(func(piece): return piece.kind == "chest")
@@ -2602,6 +2603,13 @@ func _test_saving(stage: int) -> void:
 	var chest = structures.values().filter(func(piece): return piece.kind == "chest")[0]
 	chest.items = {"Stone": 5}
 	_char(1)["mastery"] = {"Longbow": 20, "Glaive": 5}
+	var wearer: Dictionary = _char(1)
+	wearer.inventory["Tide Fine Greatsword"] = 1
+	wearer.inventory["Nightglass Boots"] = 1
+	wearer["equipment"] = {"boots": "Nightglass Boots"}
+	wearer["dye"] = 2
+	Wear.set_in_use(wearer.wear, "Tide Fine Greatsword", 37)
+	saving.soon(saving.char_part(peer_key[1]))
 	saving.flush()
 	var first: int = saving.parts_written
 	# Nothing has happened since: nothing is written.
@@ -4110,7 +4118,7 @@ func _test_disciplines(foe, hunter: Dictionary) -> void:
 	player.rotate_y(PI)
 	var count := 0
 	var reject := true
-	for item in Items.ITEMS:
+	for item in Items.BASE_ITEMS:
 		if not Items.ITEMS[item].has("art"):
 			continue
 		request("test_set", {item: 1, "Arrow": 2})
@@ -4168,6 +4176,24 @@ func _test_disciplines(foe, hunter: Dictionary) -> void:
 			dry_damage = hp - foe.health
 	rain_amount = wet_before
 	var elemental := wet_damage > dry_damage and dry_damage > 0.0
+	var start_health: float = hunter.health
+	var legendary := true
+	rain_amount = 0.0
+	for weapon in ["Tide Master Heartfire", "Raincaller"]:
+		request("test_set", {weapon: 1})
+		player.hold(weapon)
+		arts.recovery.clear()
+		foe.posture = 99.0
+		foe.stagger_left = 0.0
+		hunter.next_swing = 0
+		hunter.stamina = 100.0
+		hunter.health = 60.0
+		hp = foe.health
+		request("technique", [foe.index, "art", centre])
+		legendary = legendary and foe.health < hp and (hunter.health == 68.0 if weapon != "Raincaller" else hunter.mastery.get("Arcane Staff", 0) == 4)
+	rain_amount = wet_before
+	hunter.health = start_health
+	print("TEST legendary: %s" % legendary)
 	request("test_set", {"Longbow": 1})
 	player.hold("Longbow")
 	hunter.stamina = 100.0
@@ -4327,6 +4353,8 @@ func _test_weapons() -> void:
 			print("TEST flurry with %s: uses=%s of %d stamina=%.0f" % [weapon, player.wear.get(weapon), Items.max_uses(weapon), player.stamina])
 		at += 5.0
 	await until.call(13.0)
+	if is_host:
+		print("TEST remote gear: %s" % (remote_players[other].outfit.get("armor") == "Star Armor"))
 	if not is_host:
 		print("TEST flurries: health=%.0f" % player.health)
 		player.look_at_point(remote_players[other].global_position + Vector3(0.0, 1.5, 0.0))
@@ -5381,7 +5409,47 @@ func _test_pack(shot_path: String) -> void:
 	request("test_set", kit)
 	await get_tree().create_timer(0.4).timeout
 	print("TEST replaced: key1 was '%s', now '%s'; held='%s'" % [faded, Settings.quick[0], player.held])
+	_test_equipment()
 	get_tree().quit()
+
+
+func _test_equipment() -> void:
+	var c: Dictionary = _char(1)
+	var kit := {"Iron Armor": 1, "Hide Armor": 1, "Greatsword": 2, "Star Filament": 1,
+		"Sun Ruby": 1, "Iron Bar": 2, "Choir Locket": 1, "Dawnwatch Armor": 1,
+		"Dawnwatch Boots": 1, "Dawnwatch Gloves": 1, "Leather": 2, "Fiber": 2, "Copper Bar": 2}
+	request("test_set", kit)
+	var old: bool = player.outfit.get("armor") == "Iron Armor"
+	request("gear", ["Hide Armor", "equip"])
+	old = old and player.outfit.get("armor") == "Hide Armor"
+	request("gear", ["Hide Armor", "equip"])
+	old = old and not player.outfit.has("armor")
+	request("gear", ["Hide Armor", "auto"])
+	old = old and player.outfit.get("armor") == "Iron Armor"
+	Gear.act(self, 1, c, Vector3(90000, 0, 0), ["Greatsword", "flame"])
+	var guarded: bool = player.count("Sun Ruby") == 1
+	_add_structure(987654, "workbench", player.global_position, 0.0, 1)
+	request("test_xp", {"Crafting": Skills.xp_for(5)})
+	request("craft", _recipe("Dawnwatch Helmet"))
+	for item in ["Dawnwatch Armor", "Dawnwatch Helmet", "Dawnwatch Boots", "Dawnwatch Gloves", "Choir Locket"]:
+		request("gear", [item, "equip"])
+	request("gear", ["Dawnwatch Helmet", "dye"])
+	var slots: bool = Gear.matching(player.outfit) == "Dawnwatch" and Gear.reduction(player.outfit) < 0.45 and player.outfit.get("dye") == 1 and player.outfit.get("accessory") == "Choir Locket" and player.figure.armor_parts.size() > 0
+	Wear.set_worn(c.wear, "Greatsword", [17, 42])
+	request("gear", ["Greatsword", "flame"])
+	request("gear", ["Flame Greatsword", "reforge"])
+	var made := "Flame Fine Greatsword"
+	var forged: bool = player.count(made) == 1 and player.count("Greatsword") == 1 and Wear.in_use(c.wear, made, 100) == 17 and Wear.in_use(c.wear, "Greatsword", 100) == 42 and player.count("Iron Bar") == 0
+	request("gear", [made, "reforge"])
+	guarded = guarded and player.count(made) == 1 and player.count("Sun Ruby") == 0
+	hud.toggle_pack()
+	hud.pack_pick(made)
+	var menu: bool = hud.gear_menu.visible and hud.gear_menu.get_popup().item_count >= 3
+	hud.toggle_pack()
+	request("gear", [made, "salvage"])
+	var recovered: bool = player.count(made) == 0 and player.count("Sun Ruby") == 1 and player.count("Greatsword") == 1
+	var quality := Gear.crafted("Greatsword", {"Crafting": 99999999}) == "Master Greatsword" and Items.discipline("Tide Master Raincaller") == "Arcane Staff"
+	print("TEST equipment: old=%s slots=%s guarded=%s forged=%s menu=%s salvage=%s quality=%s" % [old, slots, guarded, forged, menu, recovered, quality])
 
 
 ## `--test-farm`: seeds from bushes, a plot planted, watered, rained on, and
@@ -6332,12 +6400,17 @@ func _test_vaults(shot_path: String) -> void:
 			distant = distant and hp == t["hp"]
 		var won: bool = t["hp"] <= 0 and player.count(item) == 1 and c.get("vault_day_" + str(i)) == day
 		var caps: int = player.count("Glowcap")
+		var relic := "Choir Locket" if i == 0 else "Ashen Seal"
+		var gem := "Tide Opal" if i == 0 else "Sun Ruby"
+		var threads: int = player.count("Star Filament")
+		won = won and threads > 0 and player.count(gem) == 1 and player.count(relic) == 1
 		for repeat_day in [day, day + 1]:
 			day = repeat_day
 			t["hp"] = 1.0
 			c["next_swing"] = 0
 			c["stamina"] = 100.0
 			request("vault", [i, "strike"])
+		won = won and player.count(gem) == 2 and player.count(relic) == 1 and player.count("Star Filament") == threads + 1
 		won = won and player.count(item) == 1 and player.count("Glowcap") == caps + i + 1 and Items.mend_price(item, 1) > 0
 		request("hold", item)
 		await get_tree().process_frame

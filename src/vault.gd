@@ -466,7 +466,12 @@ func _strike(peer: int, c: Dictionary, pos: Vector3, trial: Dictionary) -> void:
 		return
 	var first: bool = not c.has(key)
 	c[key] = world.day
-	var loot := {"Glowcap": number + 1}
+	var loot := {"Glowcap": number + 1, "Star Filament": 1}
+	loot["Tide Opal" if number == 0 else "Sun Ruby"] = 1
+	var relic := "Choir Locket" if number == 0 else "Ashen Seal"
+	if not c.get("relic_" + str(number), false):
+		loot[relic] = 1
+		c["relic_" + str(number)] = true
 	if first:
 		loot[TREASURE[number]] = 1
 	world._grant_all(peer, loot)

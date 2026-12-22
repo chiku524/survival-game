@@ -2,6 +2,7 @@ extends CanvasLayer
 ## On-screen display: needs bars, clock, inventory, crosshair, prompts, and
 ## the crafting and building menu.
 
+const Gear := preload("res://src/equipment.gd")
 const Items := preload("res://src/items.gd")
 const StructureScript := preload("res://src/structure.gd")
 const Skills := preload("res://src/skills.gd")
@@ -789,6 +790,9 @@ func _input(event: InputEvent) -> void:
 
 
 func close_menu() -> void:
+	if gear_confirm:
+		gear_confirm.hide()
+		gear_menu.get_popup().hide()
 	menu_open = false
 	menu.visible = false
 	pause_panel.visible = false
@@ -976,7 +980,7 @@ func refresh_menu() -> void:
 	var stations := {}
 	for i in craft_buttons.size():
 		var recipe: Dictionary = Items.RECIPES[i]
-		var item: String = recipe["item"]
+		var item := Gear.crafted(recipe.item, player.skills)
 		var problem: String = player.world.craft_problem(recipe, player.inventory, player.skills, player.global_position, stations)
 		var usable: bool = problem == ""
 		var tag := "Can make"
@@ -987,7 +991,7 @@ func refresh_menu() -> void:
 			color = Ui.DIM
 			# Something owned and worn can be mended for half the materials.
 			if player.condition(item) < 1.0:
-				var mend: String = player.world.repair_problem(recipe, player.inventory, player.wear, player.global_position, stations)
+				var mend: String = player.world.repair_problem(Gear.product_recipe(recipe, player.skills), player.inventory, player.wear, player.global_position, stations)
 				usable = mend == ""
 				tag = "Owned, %d%% left" % ceili(player.condition(item) * 100.0)
 				color = Ui.WARN
@@ -1156,7 +1160,7 @@ func _build_menu() -> void:
 # --- What you carry ---------------------------------------------------------
 
 ## The squares for what is in use, by the field of an item that puts it there.
-const WORN := [["Hand", "hand"], ["Armor", "armor"], ["Warmth", "insulation"], ["Shield", "block"], ["Knife", "skinning"]]
+const WORN := [["Hand", "hand"], ["Armor", "armor"], ["Warmth", "insulation"], ["Shield", "block"], ["Knife", "skinning"], ["Helm", "helmet"], ["Gloves", "gloves"], ["Boots", "boots"], ["Charm", "accessory"]]
 
 var quick_row: HBoxContainer
 var quick_slots: Array = []
@@ -1172,6 +1176,9 @@ var pack_item := ""
 var pack_name: Label
 var pack_about: Label
 var pack_use: Button
+var gear_menu: MenuButton
+var gear_confirm: ConfirmationDialog
+var gear_pending := []
 
 
 ## The row of number keys at the foot of the screen.
@@ -1528,9 +1535,9 @@ func _build_pack() -> void:
 	columns.add_theme_constant_override("separation", 26)
 	box.add_child(columns)
 
-	var worn := Ui.column(columns, "In use", 148.0)
+	var worn := Ui.column(columns, "In use", 187.0)
 	var worn_grid := GridContainer.new()
-	worn_grid.columns = 2
+	worn_grid.columns = 3
 	worn_grid.add_theme_constant_override("h_separation", 8)
 	worn_grid.add_theme_constant_override("v_separation", 6)
 	worn.add_child(worn_grid)
@@ -1538,7 +1545,7 @@ func _build_pack() -> void:
 		var cell := VBoxContainer.new()
 		cell.add_theme_constant_override("separation", 1)
 		worn_grid.add_child(cell)
-		var slot = SlotScript.new(70.0)
+		var slot = SlotScript.new(57.0)
 		slot.caption = "none"
 		slot.chosen.connect(func(_button: int):
 			if slot.item != "":
@@ -1546,7 +1553,7 @@ func _build_pack() -> void:
 		cell.add_child(slot)
 		Ui.hint(cell, pair[0]).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		pack_worn[pair[1]] = slot
-	Ui.hint(worn, "Of each kind, the best you carry is the one in use.", 148.0)
+	Ui.hint(worn, "Choose gear to equip it. Upgrade or salvage at a workbench.", 187.0)
 
 	var carried := Ui.column(columns, "Carried")
 	var controls := HBoxContainer.new()
@@ -1577,10 +1584,17 @@ func _build_pack() -> void:
 
 	var about := Ui.column(columns, "Chosen", 250.0)
 	pack_name = Label.new()
+	pack_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pack_name.custom_minimum_size.x = 250
 	pack_name.add_theme_font_size_override("font_size", 20)
 	pack_name.add_theme_color_override("font_color", Color.WHITE)
 	about.add_child(pack_name)
-	pack_about = Ui.hint(about, "", 250.0)
+	var details := ScrollContainer.new()
+	details.custom_minimum_size = Vector2(250, 178)
+	details.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	details.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	about.add_child(details)
+	pack_about = Ui.hint(details, "", 230.0)
 	pack_about.add_theme_constant_override("line_spacing", 5)
 	pack_use = Ui.primary(Button.new())
 	pack_use.focus_mode = Control.FOCUS_NONE
@@ -1589,6 +1603,16 @@ func _build_pack() -> void:
 		player.use_item(pack_item)
 		_fill_pack())
 	about.add_child(pack_use)
+	gear_menu = MenuButton.new()
+	gear_menu.text = "Equipment & forge ▾"
+	gear_menu.flat = false
+	gear_menu.custom_minimum_size.y = 38
+	gear_menu.get_popup().id_pressed.connect(_select_gear)
+	about.add_child(gear_menu)
+	gear_confirm = ConfirmationDialog.new()
+	gear_confirm.title = "Confirm workbench action"
+	gear_confirm.confirmed.connect(func(): player.world.request("gear", gear_pending))
+	add_child(gear_confirm)
 
 	box.add_child(Ui.rule())
 	var foot := HBoxContainer.new()
@@ -1608,6 +1632,7 @@ func _build_pack() -> void:
 ## Choose a thing on the screen, to read about it or put it on a key.
 func pack_pick(item: String) -> void:
 	pack_search.release_focus()
+	pack_about.get_parent().scroll_vertical = 0
 	pack_item = item
 	_fill_pack()
 
@@ -1644,7 +1669,10 @@ func _on_pack_key(button: int, index: int) -> void:
 func in_use() -> Dictionary:
 	var inv: Dictionary = player.inventory
 	return {
-		"hand": player.hand_item, "armor": Items.best_armor(inv), "insulation": Items.best_with(inv, "insulation"),
+		"hand": player.hand_item, "armor": player.outfit.get("armor", ""),
+		"insulation": Gear.warmth(inv, player.outfit.get("armor", "")),
+		"helmet": player.outfit.get("helmet", ""), "gloves": player.outfit.get("gloves", ""),
+		"boots": player.outfit.get("boots", ""), "accessory": player.outfit.get("accessory", ""),
 		"block": Items.best_with(inv, "block"), "skinning": Items.best_with(inv, "skinning", false),
 	}
 
@@ -1694,16 +1722,60 @@ func _fill_pack() -> void:
 	pack_use.text = "Put away" if word == "Hold" and player.held == pack_item else word
 
 
+	pack_name.add_theme_color_override("font_color", Gear.tint(pack_item))
+	var options := Gear.actions(pack_item)
+	gear_menu.visible = not options.is_empty()
+	var popup := gear_menu.get_popup()
+	if not popup.visible:
+		popup.clear()
+		for op in options:
+			var label: String = options[op]
+			if op == "equip":
+				label = "Remove" if player.outfit.get(Gear.slot(pack_item)) == pack_item else "Equip"
+			if op == "dye":
+				label += " · " + Gear.Catalog.COLORS[(int(player.outfit.get("dye", 0)) + 1) % 4]
+			popup.add_item(label)
+			popup.set_item_metadata(popup.item_count - 1, [pack_item, op])
+
+
+func _select_gear(id: int) -> void:
+	var popup := gear_menu.get_popup()
+	var choice: Array = popup.get_item_metadata(popup.get_item_index(id))
+	var socket: int = Items.ITEMS[choice[0]].get("socket", 0)
+	if choice[1] == "salvage" or (socket and choice[1] in ["flame", "tide"]):
+		gear_pending = choice
+		gear_confirm.dialog_text = ("Dismantle the most worn %s for %s?" % [choice[0], Items.cost_text(Gear.salvage(choice[0]))]
+			if choice[1] == "salvage" else "Destroy the %s in your most worn %s and replace it?" % [Gear.Catalog.GEMS[socket - 1], choice[0]])
+		gear_confirm.popup_centered()
+	else:
+		player.world.request("gear", choice)
+
+
 ## A few lines about one thing carried.
 func describe(item: String) -> String:
 	var info: Dictionary = Items.ITEMS.get(item, {})
 	var lines := PackedStringArray()
 	var amount: int = player.count(item)
+	if info.has("slot") or info.has("art") or Gear.rarity(item) > 0:
+		lines.append(Gear.Catalog.RARITIES[Gear.rarity(item)])
+	if info.has("set"):
+		lines.append("Full set • " + ("10% less damage taken" if info.set == "Dawnwatch" else "10% more damage to wild creatures"))
+	if info.get("slot") in ["helmet", "gloves", "boots"]:
+		lines.append("Reduces damage by %d%%." % (info.tier + 1 + info.get("grade", 0)))
+	if item in Gear.Catalog.GEMS:
+		lines.append("At a workbench, choose a weapon with a socket to enchant it.")
+	if item == "Star Filament":
+		lines.append("Reforge a weapon or set piece with two Iron Bars at a workbench.")
+	if info.get("slot") == "accessory":
+		lines.append(info.detail)
+	if info.has("art"):
+		lines.append(["Empty socket", "Sun Ruby • +10% damage", "Tide Opal • +15 posture, +2 stamina"][info.get("socket", 0)])
+		lines.append("%d base damage" % info.damage)
 	lines.append("You carry %d, weighing %s." % [amount, String.num(Items.weight_of(item) * amount, 1)])
 	if player.condition(item) < 1.0:
 		lines.append("%d%% of its life is left." % ceili(player.condition(item) * 100.0))
 	if info.has("art"):
-		var hits: int = player.mastery.get(item, 0)
+		var hits: int = player.mastery.get(Items.discipline(item), 0)
 		var level: int = player.Techniques.rank(hits)
 		lines.append("%s • %s. %s" % [Settings.key_name("shoot"), info.art, info.detail])
 		lines.append("Mastery %d/10 • +%d%% damage%s" % [level, 3 * level, " • %d hits to next rank" % (5 * (level + 1) * (level + 1) - hits) if level < 10 else ""])
@@ -1732,7 +1804,7 @@ func describe(item: String) -> String:
 	if info.has("skinning"):
 		lines.append("+%d hides from each body skinned." % info["skinning"])
 	for recipe in Items.RECIPES:
-		if recipe["item"] == item:
+		if recipe["item"] == item and not info.has("art") and not info.has("set"):
 			lines.append(recipe["info"])
 			break
 	if Balance.ARTS.has(item) and Items.recipe_of(item).is_empty():

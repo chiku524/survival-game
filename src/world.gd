@@ -29,6 +29,7 @@ const Wear := preload("res://src/wear.gd")
 const CreatureScript := preload("res://src/creature.gd")
 const HudScript := preload("res://src/hud.gd")
 const StructureScript := preload("res://src/structure.gd")
+const Gear := preload("res://src/equipment.gd")
 const Items := preload("res://src/items.gd")
 const Skills := preload("res://src/skills.gd")
 const BagScript := preload("res://src/bag.gd")
@@ -151,7 +152,7 @@ var moonfall_shown := -1
 var moonfall_hollows: Array = []
 var vaults: Array = []
 # New gear and dishes can appear in inventories and exchange offers.
-const NET_VERSION := 43
+const NET_VERSION := 44
 var peer_versions := {}
 ## The day the weathering on show was reckoned for.
 var weather_day := -1
@@ -192,6 +193,7 @@ var tame_animals := {}
 var remote_players := {}
 ## What each player has in their hand, by network id, for everyone to see.
 var shown := {}
+var outfits := {}
 var player_names := {}
 ## Server only: seconds until each used-up resource comes back, by resource id.
 var regrow := {}
@@ -898,6 +900,7 @@ func _ready() -> void:
 			admitted.emit.call_deferred()
 			player.global_position = mine["pos"] if mine["has_pos"] else mine["spawn"]
 			player.set_inventory(mine["inventory"], {}, Wear.shown(mine["wear"]))
+			_sync_outfit(1, mine)
 			player.mastery = mine.get("mastery", {})
 			moonfall_claimed = mine.get("moonfall_day", -1)
 			_set_found(mine["found"], mine["known"])
@@ -2012,7 +2015,7 @@ func rouse_pack(wolf) -> void:
 ## Why this recipe cannot be made right now, or "" if it can. Used by the
 ## menu to grey things out and by the server to decide.
 func craft_problem(recipe: Dictionary, inventory: Dictionary, skills: Dictionary, at: Vector3, stations: Variant = null) -> String:
-	if recipe["once"] and Items.has(inventory, recipe["item"]):
+	if recipe["once"] and Items.has(inventory, Gear.crafted(recipe["item"], skills)):
 		return "Owned"
 	# Anyone can smelt; it is making tools from the bars that takes skill.
 	var need: int = Skills.CRAFT_LEVEL[recipe["tier"]] if recipe["once"] else 1
@@ -2992,7 +2995,7 @@ func _admit(id: int, clean: String, key: String) -> void:
 	for bag in bags.values():
 		dropped.append([bag.id, bag.position, bag.label])
 	var you := {"mastery": c.get("mastery", {}), "moonfall_day": c.get("moonfall_day", -1), "inventory": c["inventory"], "wear": Wear.shown(c["wear"]), "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "marks": c["marks"], "bed": c["bed"], "chart": c["chart"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
-	cl_world_state.rpc_id(id, {"protocol": NET_VERSION, "day": day, "time": time_of_day, "names": player_names, "shown": shown, "built": built, "tamed": tamed, "weather": weather, "you": you, "civs": civ.public()})
+	cl_world_state.rpc_id(id, {"protocol": NET_VERSION, "day": day, "time": time_of_day, "names": player_names, "shown": shown, "outfits": outfits, "built": built, "tamed": tamed, "weather": weather, "you": you, "civs": civ.public()})
 	for plot in plots.values():
 		cl_plot.rpc_id(id, plot.id, plot.planted, plot.growth, plot.wet > 0.0)
 	if c.get("meal", "") != "":
@@ -3011,6 +3014,7 @@ func _admit(id: int, clean: String, key: String) -> void:
 		elif node.civ != 0 and (node.kind in StructureScript.WORKS or node.kind in StructureScript.SITES):
 			cl_whose.rpc_id(id, node.id, node.civ)
 	cl_player_joined.rpc(id, clean)
+	_sync_outfit(id, c)
 	# The initial snapshot already includes public data. Only a member
 	# changes the public roster. Other members see the new invite option.
 	if c["civ"] != 0:
@@ -3030,6 +3034,9 @@ func _admit(id: int, clean: String, key: String) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func cl_world_state(state: Dictionary) -> void:
+	if state.has("outfit"):
+		_show_outfit(state.outfit, state.look)
+		return
 	if state.has("impact"):
 		hud.show_impact(state.impact)
 		return
@@ -3049,6 +3056,7 @@ func cl_world_state(state: Dictionary) -> void:
 	weather = state["weather"]
 	settle_weather()
 	shown = state["shown"]
+	outfits = state.get("outfits", {})
 	var names: Dictionary = state["names"]
 	for id in names:
 		player_names[id] = names[id]
@@ -3954,6 +3962,8 @@ func _attack(peer: int, index: int) -> void:
 
 ## Server: a blow or an arrow has landed on an animal.
 func _hit_creature(peer: int, c: Dictionary, creature, damage: float, force: float = 18.0, tag: String = "", crit: bool = false, mastery: int = 0, weapon: String = "") -> void:
+	if not creature.is_tame():
+		damage *= Gear.wild_bonus(c)
 	if creature.fracture > 0.0:
 		damage *= 1.2
 	var great: bool = creature.kind in CreatureScript.GREAT
@@ -3963,8 +3973,10 @@ func _hit_creature(peer: int, c: Dictionary, creature, damage: float, force: flo
 		if damage < whole and creature.tell(peer, "turned", 8.0):
 			_notice(peer, "Its hide turns your blow. Strike from the side or from behind")
 	var broken: bool = creature.pressure(force)
+	if broken and Items.original(weapon) == "Heartfire" and tag == "Phoenix Cut":
+		c.health = minf(100.0, c.health + 8.0)
 	var impact := {
-		"weapon": weapon, "progress": c.get("mastery", {}).get(weapon, 0),
+		"weapon": Items.discipline(weapon), "progress": c.get("mastery", {}).get(Items.discipline(weapon), 0),
 		"at": creature.shape.global_position, "amount": roundi(minf(damage, creature.health)),
 		"tag": tag, "crit": crit, "mastery": mastery, "posture": roundi(creature.posture), "broken": broken,
 	}
@@ -3989,6 +4001,8 @@ func _hit_creature(peer: int, c: Dictionary, creature, damage: float, force: flo
 			drops[item] += bonus
 		if creature.emberhide and master == 0:
 			drops["Coins"] = 5 * creature.tier
+		if master == 0 and creature.emberhide:
+			drops["Sun Ruby"] = 1
 		_grant_all(peer, drops)
 		_xp(peer, "Hunting", Balance.HUNT_XP[creature.kind] * (1.0 + 1.5 * (creature.tier - 1)))
 		_kill_counts(peer, creature.kind)
@@ -4003,7 +4017,7 @@ func _great_fallen(killer: int, creature) -> void:
 	var names := PackedStringArray()
 	for id in peer_key:
 		if id == killer or creature.harm.get(peer_key[id], 0.0) >= creature.max_health() * Balance.GREAT_SHARE:
-			_grant(id, trophy, 1)
+			_grant_all(id, {trophy: 1, "Star Filament": 1, "Tide Opal": 1})
 			boing.award(peer_key[id], "slayer")
 			names.append(player_names.get(id, "Someone"))
 			if id != killer:
@@ -4818,12 +4832,33 @@ func _grant_all(peer: int, gained: Dictionary) -> void:
 	_push_inventory(peer, gained)
 
 
+func _show_outfit(id: int, look: Dictionary) -> void:
+	outfits[id] = look
+	if _is_local(id):
+		player.outfit = look
+		player.figure.dress_gear(look)
+	elif remote_players.has(id):
+		remote_players[id].dress_gear(look)
+
+
+# Send only changes, never the private inventory behind the equipped slots.
+func _sync_outfit(id: int, c: Dictionary) -> void:
+	var look := Gear.outfit(c)
+	if outfits.get(id, {}) == look:
+		return
+	_show_outfit(id, look)
+	for other in peer_key:
+		if not _is_local(other):
+			cl_world_state.rpc_id(other, {"outfit": id, "look": look})
+
+
 ## Server: send a player the current list of what they carry.
 func _push_inventory(peer: int, gained: Dictionary = {}) -> void:
 	var c = _char(peer)
 	if c == null:
 		return
 	Wear.tidy(c["inventory"], c["wear"])
+	_sync_outfit(peer, c)
 	if _is_local(peer):
 		player.set_inventory(c["inventory"], gained, Wear.shown(c["wear"]))
 	else:
@@ -5085,7 +5120,7 @@ func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float, current_
 		harsh += Balance.COLD_SNOW_GROUND
 	cold += harsh * (Balance.SHELTER_FROM_REGION if c["sheltered"] else 1.0)
 	if cold > 0.0:
-		cold *= Items.protection(c["inventory"], "insulation")
+		cold *= Items.ITEMS.get(Gear.warmth(c.inventory, Gear.worn(c, "armor")), {}).get("insulation", 1.0)
 	if c.get("meal", "") == "warm":
 		cold *= Balance.MEAL_WARM
 
@@ -5604,6 +5639,8 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				vaults[arg[0]].use(peer, c, pos, arg[1])
 		"moonfall":
 			_claim_moonfall(peer, c, pos, arg)
+		"gear":
+			Gear.act(self, peer, c, pos, arg)
 		"charge":
 			combat.techniques.start(self, peer, c)
 		"technique":
@@ -5629,7 +5666,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			elif recipe.has("boost") and Items.has(inv, recipe["boost"][0]):
 				inv[recipe["boost"][0]] = int(inv[recipe["boost"][0]]) - 1
 				makes = recipe["boost"][1]
-			_grant(peer, recipe["item"], makes)
+			_grant(peer, Gear.crafted(recipe["item"], c.skills), makes)
 			var worth: float = 30.0 if recipe["once"] else (12.0 if recipe["station"] == "furnace" else 5.0)
 			_xp(peer, recipe.get("skill", "Crafting"), recipe.get("xp", worth) * Skills.TIER_XP[recipe["tier"]])
 		"skin":
@@ -5655,7 +5692,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		"repair":
 			if typeof(arg) != TYPE_INT or arg < 0 or arg >= Items.RECIPES.size():
 				return
-			var worn: Dictionary = Items.RECIPES[arg]
+			var worn := Gear.product_recipe(Items.RECIPES[arg], c.skills)
 			var trouble: String = repair_problem(worn, inv, Wear.shown(c["wear"]), pos)
 			if trouble != "":
 				_notice(peer, trouble)
@@ -6570,6 +6607,7 @@ func _ensure_remote(id: int) -> Node3D:
 	avatar.terrain = terrain
 	add_child(avatar)
 	avatar.hold(shown.get(id, ""))
+	avatar.dress_gear(outfits.get(id, {}))
 	remote_players[id] = avatar
 	return avatar
 
@@ -6616,6 +6654,7 @@ func _on_peer_disconnected(id: int) -> void:
 		remote_players[id].queue_free()
 		remote_players.erase(id)
 	shown.erase(id)
+	outfits.erase(id)
 	friends.erase(id)
 	# Animals whose owner has gone wait where they are until the owner is back.
 	if is_host:
