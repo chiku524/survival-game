@@ -78,6 +78,17 @@ var craft_search: LineEdit
 var pack_search: LineEdit
 var pack_sort: OptionButton
 var recipe_terms := PackedStringArray()
+var journal := preload("res://src/journal.gd").new()
+var quantity: OptionButton
+var recipe_sort: OptionButton
+var queue_button: Button
+var queue_line: Label
+var favorite_button: Button
+var protect_button: Button
+var fitting: SubViewportContainer
+var mannequin
+var worn_grid: GridContainer
+var try_button: Button
 var craft_scroll: ScrollContainer
 var menu_hint: Label
 ## The chest being looked into, or -1.
@@ -259,12 +270,14 @@ func _ready() -> void:
 	civ.player = player
 	add_child(civ)
 	civ.build()
+	journal.setup(self,pack)
 	var tutorial = TutorialScript.new()
 	tutorial.player = player
 	add_child(tutorial)
 	settings = SettingsUi.new()
 	add_child(settings)
 	settings.closed.connect(func():
+		journal.style()
 		write_help()
 		if menu_open:
 			toggle_menu())
@@ -461,6 +474,7 @@ func _update_guide() -> void:
 
 
 func _process(delta: float) -> void:
+	journal.update(delta)
 	_update_threats(delta)
 	if hit_time > 0.0 or player.dodge_cooldown > 0.0 or cooling or art_cooling or player.art_ready_ms > Time.get_ticks_msec():
 		art_cooling = player.art_ready_ms > Time.get_ticks_msec()
@@ -474,7 +488,7 @@ func _process(delta: float) -> void:
 	bars["Stamina"].value = player.stamina
 	bars["Warmth"].value = player.warmth
 	_update_fishing()
-	flash.color.a = player.hurt_flash * 0.35
+	flash.color.a = player.hurt_flash * (0.0 if Settings.display["Reduced flashes"] else 0.35)
 
 	prompt_label.text = Settings.show(player.prompt)
 	prompt_label.get_meta("pill").visible = not menu_open and player.prompt != ""
@@ -492,14 +506,14 @@ func _process(delta: float) -> void:
 		line.modulate.a = 1.0 if chat_row.visible else clampf(Balance.CHAT_SHOWN_SECONDS - (now - float(line.get_meta("born"))), 0.0, 1.0)
 		line.visible = line.modulate.a > 0.0
 		newest = maxf(newest, line.modulate.a)
-	chat_back.visible = newest > 0.0 and (chat_row.visible or not menu_open)
+	chat_back.visible = newest > 0.0 and (chat_row.visible or (not menu_open and Settings.display["Chat history"]))
 	chat_back.modulate.a = newest
 	message_label.text = player.message
 	message_label.get_meta("pill").visible = player.message != ""
 
 	# The skill being trained, for a few seconds after each gain.
 	var xp_pill: Control = xp_label.get_meta("pill")
-	xp_pill.visible = player.xp_time > 0.0 and not menu_open
+	xp_pill.visible = Settings.display["XP notices"] and player.xp_time > 0.0 and not menu_open
 	if xp_pill.visible:
 		var xp: int = player.skills.get(player.xp_skill, 0)
 		var lvl: int = Skills.level(xp)
@@ -512,7 +526,7 @@ func _process(delta: float) -> void:
 	for i in quick_slots.size():
 		var item: String = Settings.quick[i]
 		quick_slots[i].put(item, player.count(item), player.condition(item), item != "" and item == player.hand_item)
-	quick_row.visible = not menu_open
+	quick_row.visible = not menu_open and Settings.display["Quick slots"]
 	meal_label.visible = player.meal != ""
 	if meal_label.visible:
 		meal_label.text = "Meal: %s  %d:%02d" % [Items.meal_words(player.meal), int(player.meal_left) / 60, int(player.meal_left) % 60]
@@ -584,6 +598,7 @@ func _build_pause() -> void:
 	_build_you(sides)
 	var resume := Ui.primary(_wide(box, "Back to the game", toggle_menu))
 	resume.custom_minimum_size = Vector2(0.0, 44.0)
+	_wide(box, "Field journal & display", journal.open)
 	_wide(box, "Controls", func(): open_panel(help_panel))
 	_wide(box, "Settings", func():
 		open_panel(settings)
@@ -808,6 +823,7 @@ func _input(event: InputEvent) -> void:
 
 
 func close_menu() -> void:
+	journal.close()
 	if gear_confirm:
 		gear_confirm.hide()
 		gear_menu.get_popup().hide()
@@ -1102,6 +1118,23 @@ func _filter_recipes(reset_scroll: bool = true) -> void:
 		button.visible = show_it
 		any = any or show_it
 	craft_none.visible = not any
+	var order := range(craft_buttons.size())
+	var mode := recipe_sort.selected
+	if mode:
+		order.sort_custom(func(a,b):
+			var x: Dictionary = Items.RECIPES[a]
+			var y: Dictionary = Items.RECIPES[b]
+			if mode == 2 and x.tier != y.tier:
+				return x.tier < y.tier
+			if mode == 3:
+				var first := Gear.crafted(x.item,player.skills) in Settings.favorites
+				if first != (Gear.crafted(y.item,player.skills) in Settings.favorites):
+					return first
+			return x.item < y.item)
+	for i in order.size():
+		var card: Button = craft_buttons[order[i]]
+		if card.get_index() != i:
+			card.get_parent().move_child(card,i)
 	if reset_scroll:
 		craft_scroll.scroll_vertical = 0
 
@@ -1164,7 +1197,22 @@ func _build_menu() -> void:
 	controls.add_child(use_chests)
 	craft_search = _search_box(craft_side, "Find a recipe, ingredient or station")
 	craft_search.tooltip_text = "Try iron sword, flint or campfire. Materials show carried / required."
-	var craft := Ui.list(craft_side, Vector2(450.0, 386.0))
+	var order := HBoxContainer.new()
+	craft_side.add_child(order)
+	recipe_sort = OptionButton.new()
+	for title in ["Recipe order","Name","Tier","Favorites first"]:
+		recipe_sort.add_item(title)
+	order.add_child(recipe_sort)
+	recipe_sort.item_selected.connect(func(_id: int): _filter_recipes())
+	quantity = OptionButton.new()
+	quantity.add_item("Make now")
+	for n in range(1,11):
+		quantity.add_item("Queue × %d" % n)
+	order.add_child(quantity)
+	quantity.tooltip_text = "Choose a batch size, then click recipes. Equipment and repairs are immediate."
+	queue_button = Ui.small(order,"Queue empty",func(): player.world.request("cancel_batches"))
+	show_queue("")
+	var craft := Ui.list(craft_side, Vector2(450.0, 344.0))
 	craft_scroll = craft.get_parent()
 	for i in Items.RECIPES.size():
 		var recipe: Dictionary = Items.RECIPES[i]
@@ -1220,6 +1268,8 @@ func _build_menu() -> void:
 
 	box.add_child(Ui.rule())
 	menu_hint = Ui.hint(box, "")
+	queue_line = Ui.hint(box,"")
+	queue_line.hide()
 	write_help()
 
 
@@ -1602,7 +1652,7 @@ func _build_pack() -> void:
 	box.add_child(columns)
 
 	var worn := Ui.column(columns, "In use", 187.0)
-	var worn_grid := GridContainer.new()
+	worn_grid = GridContainer.new()
 	worn_grid.columns = 3
 	worn_grid.add_theme_constant_override("h_separation", 8)
 	worn_grid.add_theme_constant_override("v_separation", 6)
@@ -1628,7 +1678,7 @@ func _build_pack() -> void:
 	pack_search = _search_box(controls, "Find an item")
 	pack_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pack_sort = OptionButton.new()
-	for title in ["Default", "Heaviest", "Most held", "Name"]:
+	for title in ["Default", "Heaviest", "Most held", "Name", "Favorites", "Protected"]:
 		pack_sort.add_item(title)
 	pack_sort.tooltip_text = "Sort by gear type, total stack weight, quantity or name"
 	controls.add_child(pack_sort)
@@ -1655,8 +1705,20 @@ func _build_pack() -> void:
 	pack_name.add_theme_font_size_override("font_size", 20)
 	pack_name.add_theme_color_override("font_color", Color.WHITE)
 	about.add_child(pack_name)
+	var actions := HBoxContainer.new()
+	about.add_child(actions)
+	favorite_button = Ui.small(actions,"Favorite",_flag.bind(Settings.favorites))
+	protect_button = Ui.small(actions,"Protect",_flag.bind(Settings.protected_items))
+	protect_button.tooltip_text = "Blocks salvage, selling, offers, courier parcels and manual transfers. Does not block use, crafting or death."
+	fitting = SubViewportContainer.new()
+	fitting.custom_minimum_size = Vector2(187,290)
+	fitting.stretch = true
+	fitting.hide()
+	worn.add_child(fitting)
+	worn.move_child(fitting,worn_grid.get_index())
+	try_button = Ui.small(worn,"Try on in 3D",toggle_fitting)
 	var details := ScrollContainer.new()
-	details.custom_minimum_size = Vector2(250, 178)
+	details.custom_minimum_size = Vector2(250, 135)
 	details.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	details.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	about.add_child(details)
@@ -1751,6 +1813,11 @@ func _fill_pack() -> void:
 			items = items.filter(func(item): return item.findn(term) >= 0)
 		if not items.has(pack_item):
 			pack_item = ""
+	if pack_sort.selected >= 4:
+		var group: Array = Settings.favorites if pack_sort.selected == 4 else Settings.protected_items
+		items = items.filter(func(item): return item in group)
+		if pack_item not in items:
+			pack_item = ""
 	if pack_sort.selected == 3:
 		items.sort()
 	elif pack_sort.selected in [1, 2]:
@@ -1758,7 +1825,7 @@ func _fill_pack() -> void:
 		for item in items:
 			score[item] = player.count(item) * (Items.weight_of(item) if pack_sort.selected == 1 else 1.0)
 		items.sort_custom(func(a, b): return a < b if score[a] == score[b] else score[a] > score[b])
-	pack_none.text = "  No items match your search." if query != "" else "  You carry nothing yet."
+	pack_none.text = "  No items match this filter." if query != "" or pack_sort.selected >= 4 else "  You carry nothing yet."
 	if pack_item != "" and player.count(pack_item) == 0:
 		pack_item = ""
 	while pack_slots.size() < items.size():
@@ -1772,7 +1839,11 @@ func _fill_pack() -> void:
 	for i in pack_slots.size():
 		pack_slots[i].visible = i < items.size()
 		if i < items.size():
-			pack_slots[i].put(items[i], player.count(items[i]), player.condition(items[i]), items[i] == pack_item)
+			var slot = pack_slots[i]
+			slot.key = ("★" if items[i] in Settings.favorites else "") + ("P" if items[i] in Settings.protected_items else "")
+			slot.put(items[i], player.count(items[i]), player.condition(items[i]), items[i] == pack_item)
+			slot.tooltip_text = items[i] + " • " + Gear.Catalog.RARITIES[Gear.rarity(items[i])] + "\n" + comparison(items[i])
+			slot.queue_redraw()
 	pack_none.visible = items.is_empty()
 	var using: Dictionary = in_use()
 	for field in pack_worn:
@@ -1782,7 +1853,13 @@ func _fill_pack() -> void:
 		var item: String = Settings.quick[i]
 		pack_keys[i].put(item, player.count(item), player.condition(item), item != "" and item == pack_item)
 	pack_name.text = pack_item if pack_item != "" else "Nothing chosen"
-	pack_about.text = describe(pack_item) if pack_item != "" else "Click a thing to see what it is and what it does."
+	favorite_button.disabled = pack_item == ""
+	protect_button.disabled = pack_item == ""
+	favorite_button.text = "Unfavorite" if pack_item in Settings.favorites else "Favorite"
+	protect_button.text = "Unlock" if pack_item in Settings.protected_items else "Protect"
+	if fitting.visible:
+		_show_gear()
+	pack_about.text = comparison(pack_item) + describe(pack_item) if pack_item != "" else "Click a thing to see what it is and what it does."
 	var word: String = Items.use_word(pack_item)
 	pack_use.visible = word != ""
 	pack_use.text = "Put away" if word == "Hold" and player.held == pack_item else word
@@ -1888,7 +1965,21 @@ func _column(parent: Control, heading: String) -> VBoxContainer:
 	return Ui.column(parent, heading)
 
 
+func show_queue(status: String) -> void:
+	queue_button.disabled = status.is_empty()
+	queue_button.text = "Queue empty" if status.is_empty() else "Cancel queue"
+	queue_button.tooltip_text = status
+	if queue_line != null:
+		queue_line.text = "Crafting • " + status
+		queue_line.visible = not status.is_empty()
+		menu_hint.visible = status.is_empty()
+	queue_button.visible = not status.is_empty()
+
+
 func _on_craft(index: int) -> void:
+	if quantity.selected > 0 and not Items.RECIPES[index].once:
+		player.world.request("enqueue",[index,quantity.selected,use_chests.button_pressed])
+		return
 	var recipe: Dictionary = Items.RECIPES[index]
 	if use_chests.button_pressed and player.world.craft_problem(recipe,player.inventory,player.skills,player.global_position) == "Not enough materials":
 		player.world.request("supply_craft",index)
@@ -2021,3 +2112,78 @@ func _bar(parent: Control, title: String, color: Color) -> void:
 	bar.add_theme_stylebox_override("background", Ui.box(Color(0.0, 0.0, 0.0, 0.55), 4, 0.0, 0.0))
 	row.add_child(bar)
 	bars[title] = bar
+
+
+func _flag(group: Array) -> void:
+	if pack_item == "":
+		return
+	if pack_item in group:
+		group.erase(pack_item)
+	else:
+		group.append(pack_item)
+	Settings.save_file()
+	_fill_pack()
+
+
+func comparison(item: String) -> String:
+	var field := Gear.slot(item)
+	if field != "":
+		var look: Dictionary = player.outfit.duplicate()
+		var old: String = look.get(field,"Empty")
+		look[field] = item
+		var delta := 100.0 * (Gear.reduction(player.outfit) - Gear.reduction(look))
+		var group := Gear.matching(look)
+		return "%s • %s → %s\nDefense %+.1f pts%s\n" % [field.capitalize(),old,item,delta," • " + group if group != "" else ""]
+	var info: Dictionary = Items.ITEMS.get(item,{})
+	if info.has("damage"):
+		var current := Items.striking(player.inventory,player.held)
+		if current == item:
+			return "Current weapon\n"
+		return "Against %s • %+.1f damage\n" % [current if current != "" else "fists",info.damage-player.attack_damage()]
+	return ""
+
+
+# Render a separate rig only when requested. Never change equipped inventory.
+func toggle_fitting() -> void:
+	fitting.visible = not fitting.visible
+	worn_grid.visible = not fitting.visible
+	try_button.text = "Show slots" if fitting.visible else "Try on in 3D"
+	if fitting.visible:
+		_show_gear()
+
+
+func _show_gear() -> void:
+	if mannequin == null:
+		var viewport := SubViewport.new()
+		viewport.own_world_3d = true
+		viewport.msaa_3d = Viewport.MSAA_2X
+		fitting.add_child(viewport)
+		var camera := Camera3D.new()
+		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+		camera.environment = Environment.new()
+		camera.environment.background_mode = Environment.BG_COLOR
+		camera.environment.background_color = Color("0c1c31")
+		camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		camera.environment.ambient_light_color = Color("cddffe")
+		camera.environment.ambient_light_energy = 0.56
+		camera.size = 2.44
+		camera.position = Vector3(0,0.99,4)
+		viewport.add_child(camera)
+		var light := DirectionalLight3D.new()
+		light.rotation_degrees = Vector3(-32,25,0)
+		light.light_energy = 1.35
+		viewport.add_child(light)
+		mannequin = preload("res://src/remote_player.gd").new()
+		viewport.add_child(mannequin)
+		mannequin.setup(multiplayer.get_unique_id(),"",true)
+		mannequin.rotation.y = PI - 0.36
+		mannequin.set_process(false)
+	var look: Dictionary = player.outfit.duplicate()
+	var field := Gear.slot(pack_item)
+	if field != "":
+		look[field] = pack_item
+	mannequin.dress_gear(look)
+	var held: String = pack_item if Items.use_word(pack_item) == "Hold" else player.hand_item
+	if held != mannequin.shown:
+		mannequin.hold(held)
+	mannequin.get_viewport().render_target_update_mode = SubViewport.UPDATE_ONCE

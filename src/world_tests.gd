@@ -684,11 +684,17 @@ func _test_party(shot_path: String) -> void:
 		commons.boss([1,other])
 		var loot: bool = me.inventory.get("Lumen Crystal",0) == before_me+1 and ally.inventory.get("Lumen Crystal",0) == before_them+1
 		print("TEST commons: match=%s mail=%s goal=%s loot=%s" % [matched,mailed,shared,loot])
-		await get_tree().create_timer(1.8).timeout
+		await get_tree().create_timer(4.0).timeout
 	else:
 		request("commons",["tab",1])
 		await get_tree().create_timer(0.5).timeout
 		print("TEST post panel: %s" % (hud.social.commons_panel != null and hud.social.commons_panel.visible and hud.social.paper != null))
+		request("test_set",{"Fiber":6})
+		request("enqueue",[_recipe("Bandage"),2,false])
+		await get_tree().create_timer(0.4).timeout
+		var visible: bool = hud.queue_line.visible and hud.queue_line.text.contains("Bandage")
+		await get_tree().create_timer(1.7).timeout
+		print("TEST remote queue: %s" % (visible and not hud.queue_line.visible and player.count("Bandage") == 2 and player.count("Fiber") == 0))
 	get_tree().quit()
 
 
@@ -5298,7 +5304,10 @@ func _test_death(shot_path: String = "") -> void:
 
 	var fell_at: Vector3 = player.global_position
 	struck[1] = [fell_at + Vector3(4.0, 0.0, 0.0), Time.get_ticks_msec()]
+	request("enqueue",[_recipe("Bandage"),2,false])
+	var waiting: bool = batches.has(1)
 	request("test_die")
+	print("TEST death clears queue: %s" % (waiting and batches.is_empty() and not hud.queue_line.visible))
 	await get_tree().create_timer(0.3).timeout
 	if shot_path != "":
 		# Back to look at the body from a few steps off.
@@ -5628,6 +5637,7 @@ func _test_pack(shot_path: String) -> void:
 	print("TEST replaced: key1 was '%s', now '%s'; held='%s'" % [faded, Settings.quick[0], player.held])
 	_test_equipment()
 	_test_poses()
+	await _test_journal(shot_path)
 	get_tree().quit()
 
 
@@ -7622,3 +7632,69 @@ func _test_guild(site: Vector3) -> void:
 	civ.civs[c.civ].points = points
 	request("test_set",old)
 	hud.close_menu()
+
+
+func _test_journal(shot_path: String) -> void:
+	request("test_set",{"Fiber":7,"Hide Armor":1,"Iron Armor":1})
+	hud.close_menu()
+	hud.toggle_pack()
+	hud.pack_pick("Hide Armor")
+	hud.toggle_fitting()
+	hud.favorite_button.pressed.emit()
+	hud.protect_button.pressed.emit()
+	request("gear",["Hide Armor","salvage"])
+	var inventory_ok: bool = player.message.contains("Unlock") and hud.mannequin.outfit.get("armor") == "Hide Armor" and player.outfit.get("armor") != "Hide Armor" and hud.pack_about.text.contains("Defense")
+	if shot_path != "":
+		await get_tree().create_timer(0.4).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png","-preview.png"))
+	hud.pack_sort.select(4)
+	hud._fill_pack()
+	inventory_ok = inventory_ok and hud.pack_slots[0].item == "Hide Armor" and not hud.pack_slots[1].visible
+	hud.close_menu()
+	hud.toggle_menu()
+	hud.recipe_sort.select(1)
+	hud._filter_recipes()
+	var sorted_ok := true
+	for i in range(1,Items.RECIPES.size()):
+		var name: String = Items.RECIPES[i].item
+		for j in range(i):
+			if name < Items.RECIPES[j].item and hud.craft_buttons[i].get_index() > hud.craft_buttons[j].get_index():
+				sorted_ok = false
+	var index := _recipe("Bandage")
+	request("enqueue",[index,11,false])
+	var queue_ok := batches.is_empty()
+	hud.quantity.select(3)
+	hud._on_craft(index)
+	queue_ok = queue_ok and hud.queue_button.tooltip_text.contains("Bandage")
+	_step_batches(1)
+	_step_batches(1)
+	_step_batches(1)
+	queue_ok = queue_ok and player.count("Bandage") == 2 and player.count("Fiber") == 1 and batches.is_empty()
+	request("enqueue",[index,1,false])
+	hud.queue_button.pressed.emit()
+	queue_ok = queue_ok and batches.is_empty()
+	var book = hud.journal
+	book.open()
+	var pages: bool = book.panel.visible and not book.entries.is_empty()
+	book.show_page(1)
+	pages = pages and book.entries.size() > 1
+	book.show_page(2)
+	pages = pages and book.entries.size() >= 23
+	if shot_path != "":
+		await get_tree().create_timer(0.3).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png","-journal.png"))
+	book.show_page(3)
+	book.search.text = "Fiber"
+	book.render(0)
+	pages = pages and book.rows.get_child_count() >= 3
+	wake_bed = true
+	book.show_page(4)
+	pages = pages and "Homeward" in Settings.badges
+	book.show_page(5)
+	book.rows.get_child(1).button_pressed = false
+	book.timer = 0
+	book.track("Test town",towns[0].position)
+	book.update(0.2)
+	var display: bool = not Settings.display.Minimap and not book.radar.visible and hud.civ.map_view.destination_name == "Test town"
+	display = display and Settings.pad_key(JOY_BUTTON_DPAD_RIGHT) == Settings.key("journal") and Settings.pad_key(JOY_BUTTON_X) == Settings.key("use")
+	print("TEST field book: pack=%s sorted=%s queue=%s pages=%s display=%s" % [inventory_ok,sorted_ok,queue_ok,pages,display])

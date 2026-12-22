@@ -221,7 +221,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion and captured:
 		rotate_y(-event.relative.x * MOUSE_SENS * Settings.sensitivity)
-		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * MOUSE_SENS * Settings.sensitivity, -1.5, 1.5)
+		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * MOUSE_SENS * Settings.sensitivity * (-1.0 if Settings.display["Invert look"] else 1.0), -1.5, 1.5)
 	elif event is InputEventMouseButton and not event.pressed:
 		if event.button_index == MOUSE_BUTTON_RIGHT and blocking:
 			_block(false)
@@ -269,6 +269,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		match Settings.action_for(event.physical_keycode):
 			"menu":
 				hud.toggle_menu()
+			"journal":
+				if hud.journal.panel != null and hud.journal.panel.visible:
+					hud.toggle_menu()
+				else:
+					hud.journal.open()
 			"inventory":
 				hud.toggle_pack()
 			"use":
@@ -379,6 +384,13 @@ func _physics_process(delta: float) -> void:
 		if Settings.down("right"):
 			input.x += 1.0
 	input = input.normalized()
+	if Settings.pad >= 0 and Settings.display.Gamepad and not Settings.frozen and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var left := Settings.stick(Settings.pad,JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y)
+		if left != Vector2.ZERO:
+			input = left.normalized()
+		var look := Settings.stick(Settings.pad,JOY_AXIS_RIGHT_X,JOY_AXIS_RIGHT_Y) * delta * 2.8 * Settings.sensitivity
+		rotate_y(-look.x)
+		camera.rotation.x = clampf(camera.rotation.x - look.y * (-1 if Settings.display["Invert look"] else 1),-1.5,1.5)
 	if not driven.is_empty():
 		input = driven["move"]
 	if fishing != Fishing.NONE:

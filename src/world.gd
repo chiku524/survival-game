@@ -155,7 +155,7 @@ var vaults: Array = []
 const Expedition := preload("res://src/expedition.gd")
 var atlas := Expedition.new()
 # New gear and dishes can appear in inventories and exchange offers.
-const NET_VERSION := 49
+const NET_VERSION := 50
 var peer_versions := {}
 ## The day the weathering on show was reckoned for.
 var weather_day := -1
@@ -2132,6 +2132,31 @@ func request_feed(index: int) -> void:
 ## Ask the server to do something for this player: "craft", "cook", "eat",
 ## "drink", "bandage", "bed", "cast", and so on. See `_do`.
 func request(action: String, arg: Variant = null) -> void:
+	# Local safety catch for voluntary sales, transfers and dismantling.
+	if not Settings.protected_items.is_empty() and arg is Array and arg.size() >= 2:
+		var item := ""
+		match action:
+			"town_sell":
+				item = arg[0]
+			"chest_put":
+				item = arg[1]
+			"offer":
+				if arg[0] == "sell":
+					item = arg[1]
+			"trade_add":
+				if arg[1] > 0:
+					item = arg[0]
+			"gear":
+				if arg[1] == "salvage":
+					item = arg[0]
+			"commons":
+				if arg[0] == "sell" and arg.size() == 5 and arg[2] is int and arg[2] >= 0 and arg[2] < commons.GOODS.size():
+					item = commons.GOODS[arg[2]]
+				elif arg[0] == "accept" and arg.size() == 5:
+					item = arg[3]
+		if item in Settings.protected_items:
+			player.show_message("Unlock %s in your pack first" % item,3.0)
+			return
 	if is_host:
 		_do(1, action, arg)
 	else:
@@ -3109,6 +3134,9 @@ func _admit(id: int, clean: String, key: String) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func cl_world_state(state: Dictionary) -> void:
+	if state.has("queue_status"):
+		hud.show_queue(state.queue_status)
+		return
 	if state.has("commons"):
 		commons.receive(state.commons)
 		return
@@ -5345,6 +5373,8 @@ func _kill(peer: int, reason: String) -> void:
 			cl_fell(peer, fell_at, facing)
 		else:
 			cl_fell.rpc_id(near, peer, fell_at, facing)
+	if batches.erase(peer):
+		_queue_status(peer)
 	_send_home(peer, reason)
 	# A skiff left on another world comes home after its owner.
 	voyage.recall(peer, c)
@@ -5801,30 +5831,22 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		"craft", "supply_craft":
 			if typeof(arg) != TYPE_INT or arg < 0 or arg >= Items.RECIPES.size():
 				return
-			var recipe: Dictionary = Items.RECIPES[arg]
-			var problem: String = craft_problem(recipe, inv, c["skills"], pos)
-			if action == "supply_craft" and problem == "Not enough materials":
-				if homes.supply(peer,inv,recipe.cost):
-					problem = ""
-				else:
-					problem = "Not enough materials in your bag and nearby personal chests"
-			if problem != "":
-				_notice(peer, problem)
+			_make_one(peer,c,pos,arg,action == "supply_craft")
+		"enqueue":
+			if not arg is Array or arg.size() != 3 or not arg[0] is int or not arg[1] is int or not arg[2] is bool:
 				return
-			Items.pay(inv, recipe["cost"])
-			# A new one is new; any worn ones carried stay as worn as they are.
-			var makes: int = recipe.get("makes", 1)
-			# Something carried can better what comes of it: coal at the
-			# furnace, a flint for arrows. One is used up.
-			# At their own great forge a civilization's people need no coal.
-			if recipe["station"] == "furnace" and c["civ"] != 0 and forge_at(pos) == c["civ"]:
-				makes = Balance.FORGE_BARS
-			elif recipe.has("boost") and Items.has(inv, recipe["boost"][0]):
-				inv[recipe["boost"][0]] = int(inv[recipe["boost"][0]]) - 1
-				makes = recipe["boost"][1]
-			_grant(peer, Gear.crafted(recipe["item"], c.skills), makes)
-			var worth: float = 30.0 if recipe["once"] else (12.0 if recipe["station"] == "furnace" else 5.0)
-			_xp(peer, recipe.get("skill", "Crafting"), recipe.get("xp", worth) * Skills.TIER_XP[recipe["tier"]])
+			if arg[0] < 0 or arg[0] >= Items.RECIPES.size() or arg[1] < 1 or arg[1] > 10:
+				return
+			var jobs: Array = batches.get(peer,[])
+			if jobs.size() >= 5 or Items.RECIPES[arg[0]].once:
+				_notice(peer,"Queue full or recipe limited to one")
+				return
+			jobs.append(arg.duplicate())
+			batches[peer] = jobs
+			_queue_status(peer)
+		"cancel_batches":
+			batches.erase(peer)
+			_queue_status(peer)
 		"skin":
 			if typeof(arg) != TYPE_INT or arg < 0 or arg >= creatures.size():
 				return
@@ -6482,6 +6504,7 @@ func _server_tick(delta: float) -> void:
 	age += delta
 	homes.tick(delta)
 	commons.tick(delta)
+	_step_batches(delta)
 	crop_wait += delta
 	if crop_wait >= 1.0:
 		_grow_crops(crop_wait)
@@ -6800,6 +6823,7 @@ func _join_timeout(id: int, milliseconds: int) -> void:
 
 
 func _on_peer_disconnected(id: int) -> void:
+	batches.erase(id)
 	commons.depart(id)
 	atlas.cancel(id)
 	joining_peers.erase(id)
@@ -7550,3 +7574,72 @@ var test_planets_on := false
 ## The stand-in for the BOING sidecar that --test-boing uses (world_tests.gd).
 func _test_sidecar(_method: String, _path: String, _body, done: Callable) -> void:
 	done.call(0, null)
+
+
+# Queue entries reserve nothing. Validate every step at the current position.
+var batches := {}
+var batch_time := 0.0
+
+
+func _queue_status(peer: int) -> void:
+	var lines := PackedStringArray()
+	for job in batches.get(peer,[]):
+		lines.append("%s × %d" % [Items.RECIPES[job[0]].item,job[1]])
+	var status := "  •  ".join(lines)
+	if _is_local(peer):
+		hud.show_queue(status)
+	else:
+		cl_world_state.rpc_id(peer,{"queue_status":status})
+
+
+func _step_batches(delta: float) -> void:
+	if batches.is_empty():
+		return
+	batch_time += delta
+	if batch_time < 0.65:
+		return
+	batch_time = 0.0
+	for peer in batches.keys():
+		var jobs: Array = batches[peer]
+		var job: Array = jobs[0]
+		var c = _char(peer)
+		var pos = player_position(peer)
+		if c == null or pos == null or c.health <= 0 or not _make_one(peer,c,pos,job[0],job[2]):
+			jobs.clear()
+		else:
+			job[1] -= 1
+			if job[1] == 0:
+				jobs.pop_front()
+		if jobs.is_empty():
+			batches.erase(peer)
+		if c != null:
+			_queue_status(peer)
+
+
+func _make_one(peer: int,c: Dictionary,pos: Vector3,arg: int,supply: bool) -> bool:
+	var inv: Dictionary = c.inventory
+	var recipe: Dictionary = Items.RECIPES[arg]
+	var problem: String = craft_problem(recipe, inv, c["skills"], pos)
+	if supply and problem == "Not enough materials":
+		if homes.supply(peer,inv,recipe.cost):
+			problem = ""
+		else:
+			problem = "Not enough materials in your bag and nearby personal chests"
+	if problem != "":
+		_notice(peer, problem)
+		return false
+	Items.pay(inv, recipe["cost"])
+	# A new one is new; any worn ones carried stay as worn as they are.
+	var makes: int = recipe.get("makes", 1)
+	# Something carried can better what comes of it: coal at the
+	# furnace, a flint for arrows. One is used up.
+	# At their own great forge a civilization's people need no coal.
+	if recipe["station"] == "furnace" and c["civ"] != 0 and forge_at(pos) == c["civ"]:
+		makes = Balance.FORGE_BARS
+	elif recipe.has("boost") and Items.has(inv, recipe["boost"][0]):
+		inv[recipe["boost"][0]] = int(inv[recipe["boost"][0]]) - 1
+		makes = recipe["boost"][1]
+	_grant(peer, Gear.crafted(recipe["item"], c.skills), makes)
+	var worth: float = 30.0 if recipe["once"] else (12.0 if recipe["station"] == "furnace" else 5.0)
+	_xp(peer, recipe.get("skill", "Crafting"), recipe.get("xp", worth) * Skills.TIER_XP[recipe["tier"]])
+	return true

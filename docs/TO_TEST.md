@@ -3,9 +3,16 @@
 Changes made since the last testing pass go here, for the next one. Clear an
 entry once a pass has covered it.
 
+## Interface and quality of life
+
+- Compare two weapons and two armor sets in the I preview. Check slot switching, dye, tool wear and the actual outfit seen by a second player. Restart to verify favorites and locks.
+- Queue several recipes in Tab. Move away from a required station, revoke access to nearby materials and try disconnecting during work. Check completed outputs and unspent stock.
+- In K, filter resources by ingredient, page through the bestiary and track a named waypoint. Compare compass and minimap with N while turning. Check a badge persists across a restart.
+- With a physical controller, test menu pointing, scrolling, attacks and blocking, stick dead zones, unplugging while moving and switching back to mouse. Check larger prompts and reduced flashes in combat.
+
 ## Multiplayer and economy
 
-- Host a private version 49 world. Check online from a second machine before joining. Check the capacity and confirm that the query leaves no character behind.
+- Host a private version 50 world. Check online from a second machine before joining. Check the capacity and confirm that the query leaves no character behind.
 - In O → Commons, queue for different vaults, cancel, then choose the same vault. Follow N, check both completions and try a leader's rally. Confirm that clearing the goal leaves a personal waypoint intact.
 - Contribute to a guild hall from two characters. Store a worn tool, restart, then withdraw it as the other member. Leave the civilization with the stores open and check that another transfer fails.
 - Mail an offline friend, reconnect, read and discard it. Repeat while muted. Check that only the recipient sees the letter.

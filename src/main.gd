@@ -107,6 +107,9 @@ var worlds_test := -1.0
 
 
 func _ready() -> void:
+	Input.joy_connection_changed.connect(func(device: int, connected: bool):
+		if not connected and Settings.pad == device:
+			Settings.pad = -1)
 	(multiplayer as SceneMultiplayer).peer_packet.connect(_answer_count)
 	multiplayer.peer_disconnected.connect(func(id: int): queried.erase(id))
 	# An installed game first makes sure it is the newest; if it is not, the
@@ -403,6 +406,7 @@ func _guard_close() -> void:
 
 
 func _process(delta: float) -> void:
+	_pad_pointer(delta)
 	# A host calls out; a game at the menu listens.
 	if hosting and world != null and not test_port:
 		beacon_timer -= delta
@@ -1168,3 +1172,55 @@ func _check_address() -> void:
 		last_count = {"detail":detail,"time":Time.get_ticks_msec(),"version":result.version}
 		_fill_games()
 	status.text = "%s • %s • %s" % [address,detail,"Compatible" if result.version == NET_VERSION else "Different game version"]
+
+
+var scroll_wait := 0.0
+
+
+func _pad_pointer(delta: float) -> void:
+	if Settings.pad < 0 or Settings.frozen or not Settings.display.Gamepad or Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
+		return
+	var move := Settings.stick(Settings.pad,JOY_AXIS_LEFT_X,JOY_AXIS_LEFT_Y)
+	var view := get_viewport()
+	if move != Vector2.ZERO:
+		var position := view.get_mouse_position() + move * 820 * delta
+		view.warp_mouse(position.clamp(Vector2.ZERO,view.get_visible_rect().size-Vector2.ONE))
+	scroll_wait -= delta
+	var scroll := Input.get_joy_axis(Settings.pad,JOY_AXIS_RIGHT_Y)
+	if absf(scroll) > 0.55 and scroll_wait <= 0:
+		scroll_wait = 0.14
+		_pad_click(MOUSE_BUTTON_WHEEL_UP if scroll < 0 else MOUSE_BUTTON_WHEEL_DOWN,true)
+
+
+func _pad_click(button: MouseButton, pressed: bool) -> void:
+	var mouse := InputEventMouseButton.new()
+	mouse.position = get_viewport().get_mouse_position()
+	mouse.global_position = mouse.position
+	mouse.button_index = button
+	mouse.pressed = pressed
+	get_viewport().push_input(mouse,true)
+
+
+func _input(event: InputEvent) -> void:
+	if Settings.frozen or not Settings.display.Gamepad:
+		return
+	if event is InputEventJoypadMotion and absf(event.axis_value) > 0.25:
+		Settings.pad = event.device
+	if not event is InputEventJoypadButton:
+		return
+	Settings.pad = event.device
+	var button: int = event.button_index
+	var playing := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	get_viewport().set_input_as_handled()
+	if not playing and button == JOY_BUTTON_A:
+		_pad_click(MOUSE_BUTTON_LEFT,event.pressed)
+	elif playing and button in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER]:
+		_pad_click(MOUSE_BUTTON_RIGHT if button == JOY_BUTTON_LEFT_SHOULDER else MOUSE_BUTTON_LEFT,event.pressed)
+	elif playing or button in [JOY_BUTTON_B,JOY_BUTTON_START]:
+		var code := Settings.pad_key(button) if playing else KEY_ESCAPE
+		if code != 0:
+			var key := InputEventKey.new()
+			key.physical_keycode = code
+			key.keycode = code
+			key.pressed = event.pressed
+			get_viewport().push_input(key,true)

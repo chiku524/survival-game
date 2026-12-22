@@ -338,6 +338,30 @@ A civilization is also its members' guild. An officer can stake one **Guild Hall
 
 On the start menu, **Check online** queries the entered game address, or the Main server if blank. It asks for the player count, capacity and game version over the game UDP port without logging in. A full, unreachable or older server may give no answer. This works independently of the HTTP world directory, which still needs its own public endpoint to list other internet worlds.
 
+### The Living World • Phase 10 interface and quality of life
+
+**I — Pack.** Choose **Try on in 3D** to preview an item on a separate character model. Select another piece to compare it with what you actually wear. The preview never equips anything. Defense changes are percentage points of damage prevented. Weapon comparisons show the change in damage per blow. Matching items already stack automatically and each tool keeps its wear.
+
+Use **Favorite** or **Protect**, then select **Favorites** or **Protected** in the sort list to see just those items. A lock applies to every copy of the item by name on this PC. It catches accidental salvage, town and regional sales, sell offers, courier parcels, direct trade offers and manual chest deposits. You can still use, upgrade, craft with or lose the item. This is a local convenience, separate from ownership rules.
+
+**Tab — Crafting.** Search by product, ingredient or station. Combine categories and **Ready only** with name, tier or favorites-first sorting. Choose **Make now** or **Queue × 1–10** before clicking a recipe. The number counts recipe runs. For example, two runs of the arrow recipe normally make ten arrows. Repairs and single-ownership recipes still run immediately. The server accepts up to five queued batches, checks your location, skills and materials for each run, and only spends supplies as it crafts. The queue continues with the window closed and stops on failure, death or disconnect. **Cancel queue** clears pending work.
+
+**K — Field journal.** Also available from the pause menu. Search quests, saved waypoints, 23 bestiary entries and the resource index. Choose **Track** to guide the compass and minimap. Use **N** to name and place markers, or Shift-right-click to clear navigation. The north-up minimap shows towns in gold, custom markers in pink and party members in cyan. Rings indicate tracked goals. Six achievements record milestones locally across worlds. Favorites, locks and display settings also follow this PC.
+
+**K → Display** toggles the minimap, quick slots, chat history, XP notices, larger prompts, high-contrast prompts, reduced damage flashes, inverted vertical look and gamepad input. Rebind the journal shortcut in Settings.
+
+| Gamepad | Action |
+| --- | --- |
+| Left stick, click | Move, sprint while held |
+| Right stick, click | Look, lock target |
+| A / B / X / Y | Jump / dodge / interact / inventory |
+| Left / right bumper | Block / attack |
+| D-pad up / right / down / left | Map / journal / crafting / party |
+| Start | Pause |
+| In menus | Left stick moves the pointer, A clicks, right stick scrolls and B backs out of gameplay panels |
+
+Keep a keyboard and mouse handy for text entry, specialized actions and dialogs.
+
 ### Fighting and war
 
 Every blow is decided by the server, which knows where everyone is, what they carry, and whether they may fight at all.
@@ -877,7 +901,7 @@ A game started from the command line (`--solo`, `--host`) keeps no accounts unle
 
 ## Multiplayer
 
-This build uses network version 49. Use matching clients and servers for the Commons, guild halls, settlements, regional expeditions, mythical creatures, island events, equipment, crafted variants, combat feedback, Moonfall rewards and underground vaults.
+This build uses network version 50. Use matching clients and servers for crafting queues, the Commons, guild halls, settlements, regional expeditions, mythical creatures, island events, equipment, crafted variants, combat feedback, Moonfall rewards and underground vaults.
 
 One player hosts and the others join.
 
@@ -1197,7 +1221,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-works` | Self-test with two players: works cannot be staked out off the civilization's land or by a member who is no officer; an officer stakes out a rampart, one player brings part of what it needs and the other the rest, and it stands; a gate aimed near its end joins the line, and one aimed on top of it is refused; the gate blocks the way when shut and not when open; a great forge is refused at level 1, raised at level 2, and smelts two bars without coal; a fourth unfinished site is refused; a site taken apart gives back half of what was brought; and someone who has left the civilization can neither open the gate nor add to a site |
 | `--test-ranks` | Self-test with two players: an invitation is gone after four days and joining on it is refused; a second one is taken up; the leader keeps a chest for officers and a member can neither open it nor open it up, nor take coins; made an officer, the same player opens it and takes 50 coins in a day and no more; the leader takes all but the next upkeep, and coins given back raise the level only past what was taken |
 | `--test-siege` | Self-test with two players: a ram is refused to a player with no civilization; one builds a ram and a catapult and the other cannot take the ram's shafts; with no war the ram stops at the edge of the other's land; once there is a war it is wheeled up to their hall and two blows take 300 from it; a stone thrown from 44 m takes 120 more, costs 6 stone, and a second throw at once is refused; the defender takes an axe to the ram; and the catapult taken apart gives materials back |
-| `--test-party` | Checks matching, mail, vault progress and individual cooperative rewards. Self-test with two players: a name nobody has is refused; one asks the other to be a friend, who sees it in the window and agrees, and each is then told where the other is; one asks the other into a party, who joins; experience earned by one is shared at 30% in Hunting and not at all in Crafting or when too little, and a kill counts towards the other's hunt; with the two 120 m apart neither is shared, and each sees the other on the map as friend and party; words to the party are heard; leaving ends the party, after which the party cannot be spoken to; and removing a friend removes it for both and from the map |
+| `--test-party` | Checks remote crafting queue progress, matching, mail, vault progress and individual cooperative rewards. Self-test with two players: a name nobody has is refused; one asks the other to be a friend, who sees it in the window and agrees, and each is then told where the other is; one asks the other into a party, who joins; experience earned by one is shared at 30% in Hunting and not at all in Crafting or when too little, and a kill counts towards the other's hunt; with the two 120 m apart neither is shared, and each sees the other on the map as friend and party; words to the party are heard; leaving ends the party, after which the party cannot be spoken to; and removing a friend removes it for both and from the map |
 | `--test-prices` | Self-test: nothing has sold at first; sales are made over six days and the window's days, words, chart, and rising and falling marks are read back; picking another thing shows its own days; days older than 14 are forgotten while the last price is kept; nothing is told from across the square or about coins; and what is kept survives being saved |
 | `--test-civ` | Checks guild construction and membership restrictions on shared storage. Self-test: founding a civilization, giving, an outpost, upkeep, and taking the hall down |
 | `--max-players=N` | With `--host` or `--server`: how many can play, from 2 to 500 (100 on a server and 32 hosted from the menu if not given) |
@@ -1219,7 +1243,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-house` | Self-test: a stone wall, a window, and a stone doorway go on a floor; a door fits only in a doorway and only one to a doorway; a floor is laid above the room, but not with nothing under it and not over the stairs; a wall and roof go up there; the player walks up the stairs; the door opens, shuts, and locks, and stays shut to anyone else; the doorway cannot be taken out from round its door; a new builder is refused stone until Building 8; a practised one gets three of a wall's four wood back; a sign takes 24 letters from its builder and nothing from a stranger; and a wall weathers over ten days, is mended for 1 wood, and a door forty days old is mended and then rebuilt in iron still locked |
 | `--test-meals` | Self-test: cooked meat fills 40 and at a table 50, and a stew eaten there lasts 375 seconds; the four dishes are cooked only at a fire, the eat key leaves them alone, stew halves the cold, baked squash brings breath back faster, a hearty roast helps your breath too, and the help wears off and ends on dying |
 | `--test-farm` | Checks settlement building search, grid compatibility, stations, storage payment, glasshouse growth, watering, breeding, residents, stalls and defense. Self-test: a bush gives a seed at the third picking, and a plot is planted, grows slowly dry and faster watered or rained on, and is harvested |
-| `--test-pack` | Checks cloak dyes, slope placement, swimming, climbing and tool poses. Self-test: tools go on the number keys by themselves, a key holds and puts away, a key eats or uses the very thing on it, and the screen of what is carried shows every thing and what is in use |
+| `--test-pack` | Checks 3D previews, protection, favorites, recipe sorting, queue limits and cancellation, journal pages, display options, gamepad bindings, cloak dyes, slope placement, swimming, climbing and tool poses. Self-test: tools go on the number keys by themselves, a key holds and puts away, a key eats or uses the very thing on it, and the screen of what is carried shows every thing and what is in use |
 | `--test-windup` | Self-test for two games: dodge acceptance, client feedback and round-trip vault travel and per-player gates. An axe blow is seen drawn back before it lands, stepping away in that time avoids it, and a sword landing first stops it |
 | `--test-warpets` | Self-test for two games: a tame boar leaves the other player alone and cannot be hurt until their civilizations are at war; then it attacks them and they kill it |
 | `--test-hunt` | Self-test for two games: one player alone, in front of Old Tusk, loses ground to its mending; with a second striking from behind it dies, and both have a tusk |
