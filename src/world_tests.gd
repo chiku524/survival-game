@@ -320,7 +320,7 @@ func _test_taming() -> void:
 	await get_tree().create_timer(0.4).timeout
 	var wolf = null
 	for c in creatures:
-		if c.kind == CreatureScript.Kind.WOLF and c.is_alive():
+		if c.kind == CreatureScript.Kind.WOLF and c.legend < 0 and c.is_alive():
 			if wolf == null or c.global_position.distance_to(player.global_position) < wolf.global_position.distance_to(player.global_position):
 				wolf = c
 	player.global_position = wolf.global_position + Vector3(1.6, 0.4, 0.0)
@@ -2542,6 +2542,7 @@ func _test_saving(stage: int) -> void:
 		get_tree().quit()
 		return
 	if stage == 2:
+		print("TEST guardian restored: %s" % (myths.beasts[0].stage() == 2 and myths.beasts[0].health == 800.0 and myths.beasts[6].owner_id == 1))
 		print("TEST event restored: %s" % (events.kind == events.RUINS and events.progress == 2 and events.claimed == day - 1))
 		print("TEST gear restored: %s" % (player.outfit.get("boots") == "Nightglass Boots" and player.outfit.get("dye") == 2 and player.count("Tide Fine Greatsword") == 1 and Wear.in_use(player.wear, "Tide Fine Greatsword", 100) == 37))
 		print("TEST mastery restored: %s" % (player.mastery.get("Longbow") == 20 and player.mastery.get("Glaive") == 5))
@@ -2613,6 +2614,10 @@ func _test_saving(stage: int) -> void:
 	events.step(self, 0.2)
 	events.contribute(self, 2)
 	wearer["island_claim"] = day - 1
+	myths.beasts[0].health = 800.0
+	myths.beasts[6].owner_key = peer_key[1]
+	myths.beasts[6].set_owner_state(1, true, wearer.name)
+	saving.soon("animals")
 	Wear.set_in_use(wearer.wear, "Tide Fine Greatsword", 37)
 	saving.soon(saving.char_part(peer_key[1]))
 	saving.flush()
@@ -3526,12 +3531,12 @@ func _test_animals() -> void:
 		var count := 0
 		# The island's own: the moons' animals are looked at in --test-skiff.
 		for c in creatures:
-			if c.kind == kind and c.realm == 0:
+			if c.legend < 0 and c.kind == kind and c.realm == 0:
 				count += 1
 				if not c.tier in homes or terrain.region_at(c.global_position.x, c.global_position.z) != c.tier:
 					astray += 1
 		parts.append("%s=%d" % [CreatureScript.NAME[kind].to_lower(), count])
-	print("TEST regions: %s astray=%d of %d animals" % [" ".join(parts), astray, creatures.filter(func(c): return c.realm == 0).size()])
+	print("TEST regions: %s astray=%d of %d animals" % [" ".join(parts), astray, creatures.filter(func(c): return c.legend < 0 and c.realm == 0).size()])
 
 	# A client-side animal starts dormant, sleeps after stale data, then
 	# snaps directly to its next reported position without a frame of travel.
@@ -4106,8 +4111,88 @@ func _test_beasts() -> void:
 	print("TEST Emberhide: trail=%s wild=%s prize=%s" % [trail_found, stronger, prize])
 	print("TEST evasion: tired=%s dodged=%s expired=%s combo=%s reset=%s" % [tired, evaded, expired, combo, changed and timeout])
 	_test_disciplines(foe, hunter)
+	_test_myths(hunter)
 	await get_tree().create_timer(1.0).timeout
 	get_tree().quit()
+
+
+func _test_myths(hunter: Dictionary) -> void:
+	request("test_set", {"Glowcap": 4, "Cobalt Bar": 12, "Fiber": 24})
+	request("test_xp", {"Crafting": Skills.xp_for(30)})
+	var checked := 0
+	var tactics := true
+	var habitats := true
+	var storm := myths.beasts[1] as Node
+	weather = W_CLEAR
+	storm._simulate(0.1)
+	var hidden: bool = not storm.is_alive()
+	weather = W_STORM
+	storm._simulate(0.1)
+	hidden = hidden and storm.is_alive() and storm.descent > 0
+	var fox = myths.beasts[6]
+	var sylvaris = myths.beasts[0]
+	player.global_position = sylvaris.lair + Vector3.UP
+	hunter.health = 100.0
+	hunter.blocking = false
+	combat.dodges.erase(1)
+	myths.cast(self, sylvaris, sylvaris.lair, 3.0, 1.0, 12)
+	myths.step(self, 0.5)
+	tactics = tactics and hunter.health == 100.0
+	myths.step(self, 0.6)
+	tactics = tactics and hunter.health < 100.0
+	var after: float = hunter.health
+	combat.dodges[1] = Time.get_ticks_msec()
+	myths.cast(self, sylvaris, sylvaris.lair, 3.0, 1.0, 12)
+	myths.step(self, 1.1)
+	tactics = tactics and hunter.health == after
+	for animal in myths.beasts:
+		animal._dress()
+		animal._animate(0.01)
+		habitats = habitats and not animal.puppet and animal.dressed
+		if not animal.guardian():
+			continue
+		if animal.legend == animal.TIDE:
+			habitats = habitats and animal.lair.y < terrain.water_level
+		if animal.legend == animal.DRAGON:
+			habitats = habitats and animal.realm == 2
+		var ok: bool = animal.diet().is_empty() and animal.plates.get_child_count() == 2
+		for rank in range(1, 4):
+			animal.health = animal.max_health() * (1.0 - (rank - 1) * 0.35)
+			animal._animate(0.02)
+			ok = ok and animal.stage() == rank and animal.plates.get_child(0).visible == (rank == 1) and animal.plates.get_child(1).visible == (rank < 3)
+			var hit: float = animal.armored_hit(100, 10, peer_key[1])
+			ok = ok and is_equal_approx(hit, [0.0, 55.0, 78.0, 100.0][rank]) and animal.armored_hit(100, 80, peer_key[1]) == 100
+			myths.zones.clear()
+			animal.cast(animal.lair + Vector3.RIGHT * 2)
+			tactics = tactics and myths.zones.size() == rank
+		myths.zones.clear()
+		_hit_creature(1, hunter, animal, 5000.0)
+		if ok and player.count(Items.Catalog.SPOILS[animal.legend]) == 1 and animal.respawn_timer == Balance.GREAT_RESPAWN:
+			checked += 1
+	var family := false
+	var rare := false
+	for animal in creatures:
+		if animal.juvenile and animal.group.size() > 1 and animal.meals_needed() < CreatureScript.FEEDS_TO_TAME[animal.kind] and animal.shape.shape.height < CreatureScript.BODY_HEIGHT[animal.kind]:
+			family = true
+		if animal.rare_coat:
+			animal._dress()
+			rare = animal.glow_power > 2.0
+	player.global_position = fox.global_position + Vector3.RIGHT
+	_sort_players()
+	fox._think(0.1)
+	var guide: bool = fox.velocity.dot(fox.treasure - fox.global_position) > 0
+	for n in 3:
+		fox.chew_timer = 0
+		request_feed(fox.index)
+	guide = guide and fox.owner_id == 1 and player.count("Glowcap") == 1 and myths.clue(self, player.global_position).begins_with("Nymbra")
+	_add_structure(987655, "workbench", player.global_position, 0.0, 1)
+	var crafted := 0
+	for charm in Items.Catalog.CHARMS:
+		request("craft", _recipe(charm))
+		request("gear", [charm, "equip"])
+		if Gear.worn(hunter, "accessory") == charm:
+			crafted += 1
+	print("TEST myths: bosses=%d charms=%d zones=%s storm=%s habitats=%s guide=%s family=%s rare=%s" % [checked, crafted, tactics, hidden, habitats, guide, family, rare])
 
 
 func _test_disciplines(foe, hunter: Dictionary) -> void:
@@ -4366,8 +4451,14 @@ func _test_weapons() -> void:
 			request("hold", weapon)
 			# Weapon cooldowns use wall time. A scaled scene timer can drift
 			# far enough under load for the axe to allow an extra strike.
+			# When a late frame crosses two scheduled times, keep the next
+			# sword input out of the 150 ms cooldown. Still send five tries.
+			var previous_try := 0
 			for i in 5:
 				await until.call(at + 0.2 + 0.3 * i)
+				while weapon == "Copper Sword" and Time.get_ticks_msec() - previous_try < 220:
+					await get_tree().process_frame
+				previous_try = Time.get_ticks_msec()
 				request("hit", other)
 		await until.call(at + 3.0)
 		if is_host:
@@ -4376,8 +4467,10 @@ func _test_weapons() -> void:
 	await until.call(11.0)
 	if is_host:
 		events.contribute(self, 1)
+		myths.cast(self, myths.beasts[0], player.global_position + Vector3.RIGHT * 10, 2.0, 0.75, 0.0)
 	await until.call(13.0)
 	if not is_host:
+		print("TEST myth warning: %s" % (myths.warnings_seen > 0 and myths.zones.is_empty()))
 		print("TEST shared event: %s" % (events.kind == events.RUINS and events.progress == 1))
 	if is_host:
 		print("TEST remote gear: %s" % (remote_players[other].outfit.get("armor") == "Star Armor"))

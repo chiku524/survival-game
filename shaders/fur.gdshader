@@ -26,6 +26,7 @@ instance uniform float glow_bands = 14.0;
 instance uniform float shag = 0.0;
 // How strongly the coat is marked with dark rosettes, as a snowcat's is.
 instance uniform float spots = 0.0;
+instance uniform vec4 coat_dye : source_color = vec4(0.0);
 
 
 #define TOON_RIM 0.5
@@ -59,6 +60,7 @@ void fragment() {
 	float marks = 0.0;
 	float fine = fine_at(lpos);
 	vec3 col = pow(clamp(COLOR.rgb, 0.0, 1.0), vec3(2.2));
+	col = mix(col, coat_dye.rgb * (0.14 + 1.9 * dot(col, vec3(0.3, 0.6, 0.1))), coat_dye.a);
 	col *= mix(0.88, 1.08, patch) * mix(0.9 - 0.08 * shag, 1.07 + 0.04 * shag, hair) * mix(0.96, 1.03, fine);
 	if (shag > 0.0) {
 		// Long hair parts into locks, dark in the partings between them.

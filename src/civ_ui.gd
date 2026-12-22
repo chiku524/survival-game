@@ -460,6 +460,9 @@ class MapView extends Control:
 			return
 		# Only snap to things already shown on the map, even under fog.
 		var candidates: Array = world.marks.duplicate()
+		for beast in world.myths.beasts:
+			if beast.realm == 0:
+				candidates.append([beast.creature_name(), beast.lair.x, beast.lair.z])
 		if world.wake_bed:
 			candidates.append(["Your bed", world.wake.x, world.wake.z])
 		var own_bag: String = "%s's bag" % world.player_names.get(ui.player.multiplayer.get_unique_id(), "")
@@ -684,6 +687,14 @@ class MapView extends Control:
 			draw_colored_polygon(PackedVector2Array([at + Vector2(0.0, -13.5), at + Vector2(9.0, -10.0), at + Vector2(0.0, -6.5)]), MARK)
 			_label(at + Vector2(8.0, 5.0), mark[0], MARK)
 
+		for beast in world.myths.beasts:
+			if beast.realm != 0:
+				continue
+			var den := spot(beast.lair.x, beast.lair.z)
+			var tint := Color(beast.COLORS[beast.legend])
+			draw_circle(den, 5, Color.BLACK)
+			draw_circle(den, 3.5, tint)
+			_label(den + Vector2(6, -5), beast.creature_name(), tint)
 		var island = world.events
 		if island.active():
 			var beacon := spot(island.point.x, island.point.z)

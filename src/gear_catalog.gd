@@ -10,6 +10,10 @@ const GEMS := ["Sun Ruby", "Tide Opal"]
 const PREFIX := ["", "Fine ", "Master "]
 const RUNE := ["", "Flame ", "Tide "]
 const GROUPS := ["Dawnwatch", "Nightglass"]
+# Boss order is also the append-only order of their animal save records.
+const SPOILS := ["Bloomheart", "Storm Pearl", "Furnace Scale", "Abyssal Shell", "Moon Prism", "Living Granite"]
+const CHARMS := ["Spring Reliquary", "Tempest Knot", "Coalheart", "Deepwater Ward", "Lunar Astrolabe", "Grove Sentinel"]
+const BENEFITS := ["Recover 4 health after a wild kill.", "Gain 3 stamina on a weapon technique hit.", "Deal 12% more damage to wild creatures.", "Take 9% less damage from blows.", "Deal 18% more damage to wildlife on the moons and 5% more elsewhere.", "Take 6% less damage from blows and deal 5% more damage to wildlife."]
 const SIGNATURES := {
 	"Heartfire": ["Greatsword", "Phoenix Cut", "Skyfall also heals 8 health when it breaks posture."],
 	"Raincaller": ["Arcane Staff", "Cloudburst", "Stormglass calls chain lightning even in dry weather."],
@@ -44,6 +48,10 @@ static func build(base: Dictionary) -> Dictionary:
 			all[title] = gear
 	all["Choir Locket"] = {"tier": 4, "slot": "accessory", "weight": 0.2, "rarity": 4, "detail": "Restore 4 stamina on a successful parry."}
 	all["Ashen Seal"] = {"tier": 5, "slot": "accessory", "weight": 0.2, "rarity": 4, "detail": "Deal 6% more damage to wild creatures."}
+	for i in SPOILS.size():
+		all[SPOILS[i]] = {"tier": 4, "weight": 0.3, "rarity": 5, "essence": i}
+		all[CHARMS[i]] = {"tier": 4, "weight": 0.3, "slot": "accessory", "rarity": 5,
+			"detail": BENEFITS[i], "essence": i, "materials": {SPOILS[i]: 1, "Cobalt Bar": 2, "Fiber": 4}}
 	for item in SIGNATURES:
 		var template: Array = SIGNATURES[item]
 		var info: Dictionary = base[template[0]].duplicate(true)

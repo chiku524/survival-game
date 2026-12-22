@@ -153,6 +153,8 @@ func strike(combat, peer: int, c: Dictionary, at: Vector3, args: Variant) -> voi
 			w._notice(peer, "%s mastery %d  •  +%d%%" % [weapon, mastery, mastery * 3])
 	var base: float = info.damage * (1.0 + Skills.level_of(c.skills, "Combat") / 100.0) * (1.0 + mastery * 0.03)
 	var force := 62.0 if charged else (38.0 if heavy else 15.0)
+	if info.has("art") and w.Gear.worn(c, "accessory") == "Tempest Knot":
+		c.stamina = minf(100.0, c.stamina + 3.0)
 	if info.get("socket") == 1:
 		base *= 1.10
 	elif info.get("socket") == 2:
@@ -176,7 +178,7 @@ func strike(combat, peer: int, c: Dictionary, at: Vector3, args: Variant) -> voi
 				_sweep(w, peer, c, beast, at, base, true)
 				force = 105.0
 			"Chainblade":
-				if not beast.kind in beast.GREAT:
+				if not beast.kind in beast.GREAT and not beast.guardian():
 					var pull: Vector3 = at - beast.global_position
 					pull.y = 0
 					beast.move_and_collide(pull.limit_length(clampf(pull.length() - 2.0, 0.0, 5.0)))

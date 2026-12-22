@@ -247,6 +247,9 @@ static func _recipes() -> Array:
 			list.append({"item": item, "cost": info.materials, "once": true, "tier": info.tier, "station": "workbench", "info": "Wear four matching pieces for the set bonus. Higher Crafting improves quality."})
 		elif info.has("art"):
 			list.append({"item": item, "cost": info.materials, "once": true, "tier": info.tier, "station": "workbench", "info": "Weapon art • %s. %s" % [info.art, info.detail]})
+	for charm in Catalog.CHARMS:
+		var info: Dictionary = ITEMS[charm]
+		list.append({"item": charm, "cost": info.materials, "once": true, "tier": info.tier, "station": "workbench", "info": info.detail})
 	return list
 
 

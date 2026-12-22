@@ -74,6 +74,10 @@ var tier := 1
 var emberhide := false
 ## The moon it lives on (see realms.gd), or 0 for the island.
 var realm := 0
+var legend := -1
+var juvenile := false
+var rare_coat := false
+var coat_dye := Color.TRANSPARENT
 ## Position in the world's creature list; identical on every connected game.
 var index := -1
 ## True on a client: position comes from the server.
@@ -200,8 +204,9 @@ func _ready() -> void:
 	voice_timer = rng.randf_range(5.0, 70.0)
 	health = max_health()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = BODY_RADIUS[kind]
-	capsule.height = BODY_HEIGHT[kind]
+	var body_scale := 0.72 if juvenile else 1.0
+	capsule.radius = BODY_RADIUS[kind] * body_scale
+	capsule.height = BODY_HEIGHT[kind] * body_scale
 	shape = CollisionShape3D.new()
 	shape.shape = capsule
 	shape.position.y = capsule.height * 0.5
@@ -220,7 +225,7 @@ func _ready() -> void:
 ## Wild creatures never need an ownership label.
 func _make_label() -> void:
 	label = Label3D.new()
-	label.position.y = BODY_HEIGHT[kind] + 0.9
+	label.position.y = shape.position.y * 2.0 + 0.9
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.pixel_size = 0.004
 	label.font_size = 44
@@ -254,6 +259,11 @@ func _dress() -> void:
 		glow_color = MYTH_GLOW[kind].lerp(Realms.GLOW[realm], 0.8)
 	glow_power = MYTH_POWER[kind] * (1.0 + 0.15 * (tier - 1))
 	glow_bands = MYTH_BANDS[kind]
+	if rare_coat:
+		glow_color = Color("8ffff1")
+		glow_power = 2.5
+		glow_bands = -8.0
+		coat_dye = Color("bbf0ffce")
 	_build_kind()
 	_mythic()
 	BeastArt.new("head_%d" % kind).crown(self)
@@ -304,7 +314,21 @@ func _build_kind() -> void:
 			_build_drake()
 
 
+func guardian() -> bool:
+	return legend >= 0 and legend < 6
+
+
+func diet() -> Array:
+	return FOOD[kind]
+
+
+func meals_needed() -> int:
+	return maxi(2, FEEDS_TO_TAME[kind] - int(juvenile))
+
+
 func creature_name() -> String:
+	if juvenile or rare_coat:
+		return ("Opaline " if rare_coat else "") + ("Young " if juvenile else "") + NAME[kind].to_lower()
 	if emberhide:
 		return "Emberhide bear"
 	if realm > 0 and not kind in GREAT:
@@ -331,7 +355,7 @@ func drops() -> Dictionary:
 
 
 func _size() -> Vector3:
-	return Vector3.ONE * (1.0 if kind in GREAT else 1.0 + 0.08 * (tier - 1)) * KIND_SCALE[kind]
+	return Vector3.ONE * (0.72 if juvenile else 1.0) * (1.0 if kind in GREAT else 1.0 + 0.08 * (tier - 1)) * KIND_SCALE[kind]
 
 
 ## How close it must be to strike: further for a bigger body.
@@ -385,7 +409,7 @@ func is_tame() -> bool:
 
 
 func eats(item: String) -> bool:
-	return item in FOOD[kind]
+	return item in diet()
 
 
 ## Applied on every game when the server says who owns this animal.
@@ -449,6 +473,8 @@ func take_damage(amount: float) -> bool:
 	if world.dedicated:
 		set_physics_process(true)
 	health -= amount
+	if juvenile and not is_tame():
+		rouse_group(8.0)
 	alert = 8.0
 	reel = Balance.CREATURE_REEL
 	_pop()
@@ -661,13 +687,15 @@ func leader():
 ## Where it keeps to: its leader, for one of a herd, or else its ground or den.
 func ground() -> Vector3:
 	var first = leader()
-	if kind in HERD and first != self:
+	if (kind in HERD or juvenile) and first != self:
 		return first.global_position
 	return lair
 
 
 ## How far from there it will wander. Most animals go where they like.
 func roam() -> float:
+	if juvenile:
+		return 6.0
 	if kind in HERD:
 		return Balance.HERD_RANGE if leader() == self else Balance.HERD_SPREAD
 	if kind == Kind.WOLF:
@@ -696,7 +724,7 @@ func rouse_group(seconds: float) -> void:
 ## Server: where one comes back. One of a herd or a pack, or a bear, comes
 ## back where it belongs if nobody is there to see it.
 func _return_point() -> Vector3:
-	if kind in GREAT:
+	if kind in GREAT or legend >= 0:
 		return lair
 	if group.size() > 1 or kind == Kind.BEAR:
 		var at: Vector3 = ground()
@@ -1248,6 +1276,8 @@ func _skin(key: String, rings: Array, parent: Node3D, pos: Vector3 = Vector3.ZER
 		body_rings = rings
 	elif key.ends_with("_head") and head_rings.is_empty():
 		head_rings = rings
+	if coat == FUR and coat_dye.a > 0:
+		mi.set_instance_shader_parameter("coat_dye", coat_dye)
 	if glow_power > 0.0 and coat == FUR:
 		mi.set_instance_shader_parameter("glow_color", glow_color)
 		mi.set_instance_shader_parameter("glow", glow_power)
@@ -1498,7 +1528,7 @@ func _build_deer(key: String = "deer", coat: Color = Color(0.5, 0.33, 0.2), back
 			_ring(1.34, -0.7, 0.085, 0.1, coat if lantern else mane, mane),
 		], model)
 	# Every other deer is a stag.
-	if all_antlered or index % 2 == 0:
+	if not juvenile and (all_antlered or index % 2 == 0):
 		var bone := Color(0.72, 0.64, 0.5) if not lantern else Color(0.84, 0.86, 0.82)
 		var tines: Array = [[0.08, -1.3, 0.2], [0.22, -0.9, 0.2], [0.38, -0.5, 0.16]]
 		# A lanternstag's antlers rise tall and close like a lyre, and every

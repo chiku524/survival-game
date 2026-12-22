@@ -73,12 +73,22 @@ static func reduction(look: Dictionary) -> float:
 		if look.has(key):
 			var info: Dictionary = Items.ITEMS[look[key]]
 			factor *= 1.0 - 0.01 * (info.tier + 1 + info.get("grade", 0))
+	if look.get("accessory") == "Deepwater Ward":
+		factor *= 0.91
+	elif look.get("accessory") == "Grove Sentinel":
+		factor *= 0.94
 	return factor * (0.90 if matching(look) == "Dawnwatch" else 1.0)
 
 
-static func wild_bonus(c: Dictionary) -> float:
+static func wild_bonus(c: Dictionary, realm: int = 0) -> float:
 	var look := outfit(c)
-	return 1.0 + (0.10 if matching(look) == "Nightglass" else 0.0) + (0.06 if look.get("accessory") == "Ashen Seal" else 0.0)
+	var bonus := 0.10 if matching(look) == "Nightglass" else 0.0
+	match look.get("accessory", ""):
+		"Ashen Seal": bonus += 0.06
+		"Coalheart": bonus += 0.12
+		"Lunar Astrolabe": bonus += 0.18 if realm > 0 else 0.05
+		"Grove Sentinel": bonus += 0.05
+	return 1.0 + bonus
 
 
 static func crafted(item: String, skills: Dictionary) -> String:

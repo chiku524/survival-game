@@ -29,6 +29,9 @@ const SIGNATURE := {
 static func look(item: String) -> Array:
 	var info: Dictionary = Items.ITEMS.get(item, {})
 	var tier: int = info.get("tier", 1)
+	if info.has("essence"):
+		var tone := Color(["fe91be", "71eaff", "ff683a", "43dbb4", "c0acff", "94cf60"][info.essence])
+		return ["accessory" if info.has("slot") else "crystal", tone, Color("ffde96")]
 	if item in ["Sun Ruby", "Tide Opal", "Star Filament"]:
 		return ["crystal", Color("ff7751") if item == "Sun Ruby" else Color("4fb6df"), Color("fff0b4")]
 	if info.has("slot") and info.slot != "armor":

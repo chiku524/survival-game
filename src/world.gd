@@ -153,7 +153,7 @@ var moonfall_shown := -1
 var moonfall_hollows: Array = []
 var vaults: Array = []
 # New gear and dishes can appear in inventories and exchange offers.
-const NET_VERSION := 45
+const NET_VERSION := 46
 var peer_versions := {}
 ## The day the weathering on show was reckoned for.
 var weather_day := -1
@@ -187,6 +187,7 @@ var herd_cells := {}
 var fires := {}
 ## The towns new characters begin in, as places in `towns`.
 var starters: Array = []
+var myths := preload("res://src/myth_hunt.gd").new()
 var creatures: Array = []
 ## Includes pets waiting for offline owners. Updated on restore and ownership changes.
 var tame_animals := {}
@@ -807,6 +808,9 @@ func _ready() -> void:
 			creature.lair = first.lair if first != null else home
 			creature.group = first.group if first != null else []
 			creature.group.append(creature)
+			if together > 1:
+				creature.juvenile = first != null and i % together == together - 1 and (i / together) % 3 == 1
+				creature.rare_coat = (i * 7 + kind) % 37 == 21
 			if kind in CreatureScript.GREAT:
 				_build_lair(home)
 			elif first == null and (kind == CreatureScript.Kind.WOLF or kind == CreatureScript.Kind.BEAR):
@@ -817,6 +821,7 @@ func _ready() -> void:
 			add_child(creature)
 			creatures.append(creature)
 	_moon_creatures()
+	myths.populate(self)
 
 	hud = HudScript.new()
 	hud.player = player
@@ -1032,6 +1037,9 @@ func _refresh_clock() -> void:
 		place = below.title
 	var where: String = "%s   facing %s" % [place, player.heading()]
 	var status := status_line()
+	var clue := myths.clue(self, player.global_position)
+	if not clue.is_empty():
+		where += "\n" + clue
 	if events.active():
 		status = ("Blood Moon  •  " if events.blood else "") + events.NAMES[events.kind] + "  [N]" + ("\n" + status if status != "" else "")
 	hud.set_clock(day, time_of_day, (where + "\n" + status).strip_edges(), Balance.SEASONS[season()])
@@ -1119,6 +1127,7 @@ func _physics_process(delta: float) -> void:
 	_fly_shots(delta)
 	if is_host:
 		combat.step(delta)
+		myths.step(self, delta)
 		_tell_guards(delta)
 		_sort_players()
 		_tick_characters(delta)
@@ -1262,7 +1271,7 @@ func nearest_threat(from: Vector3, radius: float) -> Variant:
 	var best_dist: float = radius
 	for c in nearby_herds(from, radius):
 		# A tame animal will not go near a great beast.
-		if c.kind in CreatureScript.PREY or c.kind in CreatureScript.GREAT or c.is_tame() or not c.is_alive():
+		if c.legend >= 0 or c.kind in CreatureScript.PREY or c.kind in CreatureScript.GREAT or c.is_tame() or not c.is_alive():
 			continue
 		var d: float = c.global_position.distance_to(from)
 		if d < best_dist:
@@ -3040,6 +3049,9 @@ func _admit(id: int, clean: String, key: String) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func cl_world_state(state: Dictionary) -> void:
+	if state.has("myth_zone"):
+		myths.show_zone(self, state.myth_zone)
+		return
 	if state.has("island"):
 		events.sync(self, state.island)
 		return
@@ -3060,7 +3072,9 @@ func cl_world_state(state: Dictionary) -> void:
 	if state.get("protocol", 0) == NET_VERSION:
 		_build_vaults()
 	else:
-		player.show_message("Older world. Island events, vaults, Moonfall and dodge rolls need a server update.")
+		# The old server never sends these appended animal indices.
+		myths.beasts.clear()
+		player.show_message("Older world. Guardians, island events and vaults need a server update.")
 	day = state["day"]
 	time_of_day = state["time"]
 	weather = state["weather"]
@@ -3977,9 +3991,11 @@ func _attack(peer: int, index: int) -> void:
 ## Server: a blow or an arrow has landed on an animal.
 func _hit_creature(peer: int, c: Dictionary, creature, damage: float, force: float = 18.0, tag: String = "", crit: bool = false, mastery: int = 0, weapon: String = "") -> void:
 	if not creature.is_tame():
-		damage *= Gear.wild_bonus(c)
+		damage *= Gear.wild_bonus(c, creature.realm)
 	if creature.fracture > 0.0:
 		damage *= 1.2
+	if creature.guardian():
+		damage = creature.armored_hit(damage, force, peer_key[peer])
 	var great: bool = creature.kind in CreatureScript.GREAT
 	if great:
 		var whole: float = damage
@@ -4023,7 +4039,11 @@ func _hit_creature(peer: int, c: Dictionary, creature, damage: float, force: flo
 		_grant_all(peer, drops)
 		_xp(peer, "Hunting", Balance.HUNT_XP[creature.kind] * (1.0 + 1.5 * (creature.tier - 1)))
 		_kill_counts(peer, creature.kind)
-		if great:
+		if master == 0 and Gear.worn(c, "accessory") == "Spring Reliquary":
+			c.health = minf(100.0, c.health + 4.0)
+		if creature.guardian():
+			myths.fallen(self, creature, peer)
+		elif great:
 			_great_fallen(peer, creature)
 
 
@@ -4054,7 +4074,7 @@ func _feed(peer: int, index: int) -> void:
 		return
 	var creature = creatures[index]
 	var food := ""
-	for item in CreatureScript.FOOD[creature.kind]:
+	for item in creature.diet():
 		if Items.has(c["inventory"], item):
 			food = item
 			break
@@ -4071,14 +4091,14 @@ func _feed(peer: int, index: int) -> void:
 	c["inventory"][food] -= 1
 	_push_inventory(peer)
 	# The rest of a wolf pack holds back and watches while one of them eats.
-	if creature.kind == CreatureScript.Kind.WOLF:
+	if creature.kind == CreatureScript.Kind.WOLF and creature.legend < 0:
 		for other in creatures:
 			if other != creature and other.kind == creature.kind and not other.is_tame() and other.global_position.distance_to(creature.global_position) < 30.0:
 				other.chew_timer = CreatureScript.CHEW_SECONDS
 				other.bite_timer = CreatureScript.CHEW_SECONDS + 1.0
 				other.alert = 0.0
 	var kind_name: String = creature.creature_name().to_lower()
-	var needed: int = CreatureScript.FEEDS_TO_TAME[creature.kind]
+	var needed: int = creature.meals_needed()
 	if Skills.level_of(c["skills"], "Taming") >= 20:
 		needed -= 1
 	_xp(peer, "Taming", 75.0 if creature.feeds >= needed else 15.0)

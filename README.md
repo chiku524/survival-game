@@ -282,6 +282,27 @@ The seals, roots, raiders and eclipse boss share progress across players. Anyone
 
 **Blood Moon** runs independently every fourth night, starting on day two. Island predators see farther. Each character earns a bonus Star Filament on their first wild predator kill of the night. Midnight does not reset this bonus.
 
+### The Living World • Phase 5 mythical hunts
+
+Open **N** and **Shift-click** a colored lair marker to set a guide. The markers show home territory even when a guardian has fallen. Aetherwing lives on the Glimmer Moon. Once you land, the compass hint under the clock points toward its lair.
+
+Six new guardians fight in three phases. During the armored phase, ordinary attacks deal 55% damage. Below 66% health the outer plates break and ordinary hits deal 78%. Below 33% health the last plates fall away. Powerful attacks with at least 60 posture pressure and hits against fractured armor bypass the protection. Each phase adds another attack zone and shortens the time between volleys. Watch the inner ring expand. Leave the circle or dodge before it reaches the edge.
+
+| Guardian | Habitat and attack | Exclusive material | Crafted accessory |
+| --- | --- | --- | --- |
+| Sylvaris | A flowering elk near a woodland camp. Briars spread sideways. | Bloomheart | Spring Reliquary restores 4 health on a wild kill. |
+| Vaelthra | A storm serpent descends near a ruin during thunderstorms. Lightning advances in a line. | Storm Pearl | Tempest Knot restores 3 stamina per weapon technique hit. |
+| Cindermaw | An armored beast near a Red Hills camp. It leaves a molten trail as it closes in. | Furnace Scale | Coalheart adds 12% damage against wildlife. |
+| Thalorion | An aquatic guardian patrols submerged pillars near a wreck. Riptides sweep across the shallows. | Abyssal Shell | Deepwater Ward reduces damage from blows by 9%. |
+| Aetherwing | A Glimmer Moon dragon surrounds its target with lunar strikes. | Moon Prism | Lunar Astrolabe adds 18% wildlife damage on moons and 5% elsewhere. |
+| Gravemoss | A wandering stone giant carries a small grove on its back. Rockslides spread toward it. | Living Granite | Grove Sentinel reduces blows by 6% and adds 5% wildlife damage. |
+
+The hunter who lands the final blow and each connected hunter who dealt at least 5% of the guardian's maximum health receive one material each. Bring it to a workbench with two Cobalt Bars and four Fiber at Crafting level 25. Guardians return after 30 minutes of active world time. Vaelthra also requires a storm.
+
+**Nymbra** is a luminous fox. Approach within 11 metres and follow it to a hidden strongbox. Feed it three Glowcaps to bond, or two at Taming level 20. When your bonded fox is following within 15 metres, it points out the nearest unsearched cache within 160 metres. Tell it to stay to silence the hint.
+
+Some herds and packs include smaller **Young** animals. They stay close to their family, alert relatives when hit and usually need one fewer feeding. Rare **Opaline** animals have pale coats with luminous markings. These traits are stable per spawn and do not change existing pet ownership.
+
 ### Fighting and war
 
 Every blow is decided by the server, which knows where everyone is, what they carry, and whether they may fight at all.
@@ -815,7 +836,7 @@ A game started from the command line (`--solo`, `--host`) keeps no accounts unle
 
 ## Multiplayer
 
-This build uses network version 45. Use matching clients and servers for island events, equipment, crafted variants, combat feedback, Moonfall rewards and underground vaults.
+This build uses network version 46. Use matching clients and servers for mythical creatures, island events, equipment, crafted variants, combat feedback, Moonfall rewards and underground vaults.
 
 One player hosts and the others join.
 
@@ -1161,7 +1182,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-windup` | Self-test for two games: dodge acceptance, client feedback and round-trip vault travel and per-player gates. An axe blow is seen drawn back before it lands, stepping away in that time avoids it, and a sword landing first stops it |
 | `--test-warpets` | Self-test for two games: a tame boar leaves the other player alone and cannot be hurt until their civilizations are at war; then it attacks them and they kill it |
 | `--test-hunt` | Self-test for two games: one player alone, in front of Old Tusk, loses ground to its mending; with a second striking from behind it dies, and both have a tusk |
-| `--test-beasts` | Self-test: dodge stamina, cooldown and expiry, melee finishers and chain resets. Each great beast is in its own region away from the towns, Old Tusk strikes, turns three quarters of a blow from in front and none from behind, mends, and leaves a tusk that a knife is made of |
+| `--test-beasts` | Self-test: six guardian fights, warning zones, armor breaks, Nymbra, mythical charms, juvenile and rare coats, dodge stamina, cooldown and expiry, melee finishers and chain resets. Each great beast is in its own region away from the towns, Old Tusk strikes, turns three quarters of a blow from in front and none from behind, mends, and leaves a tusk that a knife is made of |
 | `--test-animals` | Self-test: the animals of the regions are all in their own regions, a ram ignores a player who keeps away and butts one who does not, a bear's blow is slow to come, a snowcat hunts at noon, a hare dies to one blow |
 | `--test-night` | Self-test: a shadowcat hunts in the dark, cannot be fed, is gone at first light, and is back after dark |
 | `--test-torch` | Self-test: a wolf leaves a lit torch alone, the torch burns out, and then the wolf attacks |

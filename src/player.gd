@@ -1002,7 +1002,7 @@ func throw_reach() -> float:
 
 ## The first thing carried that this animal will eat, or "".
 func _food_for(creature: Object) -> String:
-	for item in creature.FOOD[creature.kind]:
+	for item in creature.diet():
 		if count(item) > 0:
 			return item
 	return ""
@@ -1021,10 +1021,10 @@ func _interact_creature(creature: Object, distance: float) -> void:
 	else:
 		var food: String = _food_for(creature)
 		if food == "":
-			if creature.FOOD[creature.kind].is_empty():
+			if creature.diet().is_empty():
 				show_message("%s will not eat from a hand" % (creature.creature_name() if creature.kind in creature.GREAT else "A " + creature.creature_name().to_lower()))
 			else:
-				show_message("%s eat %s" % [creature.creature_name() + ("" if creature.kind in [creature.Kind.DEER, creature.Kind.ELK] else "s"), " or ".join(creature.FOOD[creature.kind]).to_lower()])
+				show_message("%s eat %s" % [creature.creature_name() + ("" if creature.kind in [creature.Kind.DEER, creature.Kind.ELK] else "s"), " or ".join(creature.diet()).to_lower()])
 		else:
 			world.request_feed(creature.index)
 			Sounds.play(self, "eat", -12.0)
