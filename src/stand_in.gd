@@ -28,6 +28,7 @@ var act_wait := 4.0
 var dice := RandomNumberGenerator.new()
 ## Messages about other players and animals that reached this stand-in.
 var heard := 0
+var needs_received := 0
 ## The name to join under, or "" for "Stand-in" and its number.
 var called := ""
 ## Set once the server has let this stand-in in, and what it was carrying.
@@ -354,6 +355,7 @@ func cl_trade_end(_text: String) -> void:
 
 
 func cl_needs(_health: float, _hunger: float, _thirst: float, _warmth: float, _sheltered: bool, stamina: float) -> void:
+	needs_received += 1
 	wind = stamina
 
 

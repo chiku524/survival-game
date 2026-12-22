@@ -93,6 +93,7 @@ var far := false
 var think_time := 0.0
 ## The body is only made once somebody could see it.
 var dressed := false
+var pose_elapsed := 0.0
 static var last_distant_frame := -1
 var look_wait := 0.0
 
@@ -459,6 +460,7 @@ func take_damage(amount: float) -> bool:
 ## A dormant client copy needs no physics callbacks. Network snapshots reach
 ## set_target directly, even while interpolation is asleep.
 func _lose_target() -> void:
+	pose_elapsed = 0.0
 	lost = true
 	visible = false
 	shape.disabled = true
@@ -512,7 +514,7 @@ func _physics_process(delta: float) -> void:
 		if not dressed:
 			_dress_visible()
 		if dressed:
-			_animate(delta)
+			_pose_visible(delta)
 		return
 	if awake or gait >= Gait.DEAD or owner_id > 0:
 		_simulate(delta)
@@ -533,7 +535,18 @@ func _physics_process(delta: float) -> void:
 	if model.visible and not dressed:
 		_dress_visible()
 	if model.visible and dressed:
-		_animate(delta)
+		_pose_visible(delta)
+
+
+func _pose_visible(delta: float) -> void:
+	# Stagger distant joints, without slowing AI, movement or voice cues.
+	pose_elapsed += delta
+	if not kind in GREAT and gait < Gait.REAR and global_position.distance_squared_to(world.player.global_position) > 45.0 * 45.0:
+		if (Engine.get_physics_frames() + index) % 3 != 0:
+			_voice(delta)
+			return
+	_animate(pose_elapsed, delta)
+	pose_elapsed = 0.0
 
 
 func _simulate(delta: float) -> void:
@@ -973,8 +986,8 @@ func _voice(delta: float) -> void:
 				Sounds.play_at(self, global_position, "howl", -8.0, 1.0, 170.0, 0.12)
 
 
-func _animate(delta: float) -> void:
-	_voice(delta)
+func _animate(delta: float, voice_delta: float = delta) -> void:
+	_voice(voice_delta)
 	var stride: float = 0.0
 	var offsets: Array = WALK_FEET if kind != Kind.DRAKE else TROT_FEET
 	if gait == Gait.WALK:

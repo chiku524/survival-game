@@ -2408,31 +2408,41 @@ func _test_seen(shot_path: String) -> void:
 		player.global_position += Vector3(3.0, 0.0, 0.0)
 		player.global_position.y = terrain.height_at(player.global_position.x, player.global_position.z) + 0.6
 	request("test_set", {"Iron Sword": 1, "Torch": 1, "Stone Axe": 1})
-	await get_tree().create_timer(1.5).timeout
-	# Nothing was chosen yet, so each shows the best thing carried.
-	var unchosen: String = theirs.shown
 	var want: String = "Iron Sword" if is_host else "Torch"
-	while player.held != want:
+	await _wait_until(func(): return player.count(want) > 0, 10.0)
+	var unchosen: String = theirs.shown
+	for i in Items.holdable(player.inventory).size() + 1:
+		if player.held == want:
+			break
 		player.cycle_held(1)
-	await get_tree().create_timer(1.0).timeout
-	for i in 3:
-		player._swing()
-		await get_tree().create_timer(0.5).timeout
-	await get_tree().create_timer(1.0).timeout
+	# The torch signals that the client is ready. Each side records
+	# the other's three swings before the next phase can begin.
+	if is_host:
+		await _wait_until(func(): return theirs.shown == "Torch", 12.0)
+		for i in 3:
+			player._swing()
+			await get_tree().create_timer(0.5).timeout
+	await _wait_until(func(): return theirs.swings >= 3, 15.0)
 	player.look_at_point(theirs.global_position + Vector3(0.0, 1.3, 0.0))
 	await get_tree().create_timer(0.5).timeout
 	print("TEST seen: before='%s' unchosen='%s' now='%s' lit=%s swings=%d apart=%.1f" % [empty, unchosen, theirs.shown, theirs.glow != null, theirs.swings, theirs.global_position.distance_to(player.global_position)])
 	if shot_path != "":
 		get_viewport().get_texture().get_image().save_png(shot_path)
-	# Emptying the pack empties the hand that others see. Not at once: the
-	# other game may be a moment behind and still has to look.
-	await get_tree().create_timer(1.2).timeout
+	if not is_host:
+		for i in 3:
+			player._swing()
+			await get_tree().create_timer(0.5).timeout
+		# The host drops its sword after seeing the third swing.
+		await _wait_until(func(): return theirs.shown == "", 10.0)
 	request("test_set", {})
-	await get_tree().create_timer(1.5).timeout
+	await _wait_until(func(): return theirs.shown == "" and player.count(want) == 0, 10.0)
 	print("TEST seen after losing it: now='%s' lit=%s" % [theirs.shown, theirs.glow != null])
 	if is_host:
 		# Let the client finish before the game it is in goes away.
 		await get_tree().create_timer(3.0).timeout
+	else:
+		# Keep this avatar available while the host inspects its hand.
+		await get_tree().create_timer(1.0).timeout
 	get_tree().quit()
 
 
@@ -2620,6 +2630,7 @@ func _test_saving(stage: int) -> void:
 	get_tree().quit()
 
 
+var pipeline_counters := {}
 var draw_start_ms := 0
 var draw_end_ms := 0
 var world_end_ms := 0
@@ -2640,6 +2651,10 @@ func _after_draw() -> void:
 
 ## Loopback benchmark only. Use ordinary movement, stamina and swing requests.
 func exercise_player() -> void:
+	for counter in ClassDB.class_get_integer_constant_list("Performance"):
+		if "PIPELINE_COMPILATIONS" in counter:
+			var monitor := ClassDB.class_get_integer_constant("Performance", counter)
+			pipeline_counters[monitor] = counter.get_slice("COMPILATIONS_", 1)
 	RenderingServer.frame_pre_draw.connect(_before_draw)
 	RenderingServer.frame_post_draw.connect(_after_draw)
 	var worst := 0
@@ -2658,6 +2673,9 @@ func exercise_player() -> void:
 		if elapsed >= (hits + 1) * 1500 and player.swing_timer <= 0.0:
 			player._swing()
 			hits += 1
+		var counts := PackedInt64Array()
+		for monitor in pipeline_counters:
+			counts.append(int(Performance.get_monitor(monitor)))
 		await get_tree().process_frame
 		if not is_inside_tree():
 			return
@@ -2669,6 +2687,10 @@ func exercise_player() -> void:
 				breakdown = "elapsed=%d world=%d nodes=%d draw=%d next=%d" % [now - start, world_end_ms - last, draw_start_ms - world_end_ms, draw_end_ms - draw_start_ms, now - draw_end_ms]
 			else:
 				breakdown = "no complete draw"
+			var idx := 0
+			for monitor in pipeline_counters:
+				breakdown += " %s=%d" % [pipeline_counters[monitor], int(Performance.get_monitor(monitor)) - counts[idx]]
+				idx += 1
 
 		last = now
 		var here: Vector3 = player.global_position
@@ -3482,6 +3504,22 @@ func _test_animals() -> void:
 	copy.set_target(back, 1.0, CreatureScript.Gait.IDLE, 10.0)
 	var resumed := copy.is_physics_processing() and copy.global_position.is_equal_approx(back)
 	print("TEST dormancy: initial=%s live=%s stale=%s resumed=%s" % [dormant, live, asleep, resumed])
+	# Force an off-phase frame, then step into range. Deferred walking
+	# must catch up once and the stale-data path must clear it.
+	copy._dress()
+	copy.index = 1 - int(Engine.get_physics_frames() % 3) + 3
+	copy.global_position = back + Vector3.RIGHT * 80.0
+	copy.gait = CreatureScript.Gait.WALK
+	var phase_before := copy.phase
+	copy._pose_visible(0.016)
+	var deferred := copy.phase == phase_before and copy.pose_elapsed > 0.0
+	copy.global_position = back
+	copy._pose_visible(0.016)
+	var caught_up := is_equal_approx(copy.phase - phase_before, 0.032 * 6.5) and copy.pose_elapsed == 0.0
+	copy.global_position = back + Vector3.RIGHT * 80.0
+	copy._pose_visible(0.016)
+	copy._lose_target()
+	print("TEST distant poses: deferred=%s caught_up=%s reset=%s" % [deferred, caught_up, copy.pose_elapsed == 0.0])
 	copy.queue_free()
 
 	var ram = _test_lone(CreatureScript.Kind.RAM)

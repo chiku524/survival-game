@@ -65,6 +65,9 @@ var carry := 0.5
 var seen_ms := 0
 ## A body on a server with nobody watching: nothing to see or hear.
 var quiet := false
+## Reused by the host's proximity grid each physics step.
+var nearby_entry := [0, Vector3.ZERO, 0.0, false]
+var pose_elapsed := 0.0
 var compact_id := 0
 ## How much larger than life heads are drawn, about where they meet the neck.
 const HEAD_SCALE := 1.12
@@ -73,6 +76,7 @@ const HEAD_PIVOT := 1.64
 
 func setup(id: int, player_name: String, mine: bool = false, bare: bool = false, compact: bool = false) -> void:
 	own = mine
+	nearby_entry[0] = id
 	quiet = bare
 	if bare:
 		hand = Node3D.new()
@@ -986,6 +990,7 @@ func set_target(pos: Vector3, yaw: float) -> void:
 
 ## Out of view: the server no longer says where this player is.
 func lose() -> void:
+	pose_elapsed = 0.0
 	has_target = false
 	visible = false
 	# Out of the way, so that nothing can be aimed at where they were.
@@ -1048,7 +1053,19 @@ func _process(delta: float) -> void:
 
 	var step := Vector2(global_position.x - before.x, global_position.z - before.z)
 	speed = lerpf(speed, step.length() / maxf(delta, 0.0001), minf(8.0 * delta, 1.0))
-	_stride(delta)
+	# Interpolation, hitboxes and actions stay live. Only the distant
+	# walk cycle can wait, including after a detailed player moves away.
+	if not quiet and swing_time <= 0.0 and wind_time <= 0.0 and guard_time <= 0.0 and roll_left <= 0.0 and speech_left <= 0.0:
+		var camera := get_viewport().get_camera_3d()
+		if camera != null and camera.global_position.distance_squared_to(global_position) > 42.0 * 42.0:
+			if pose_elapsed + delta < 1.0 / 24.0:
+				pose_elapsed += delta
+				return
+	elif pose_elapsed > 0.0:
+		# A new swing or gesture must start on this frame.
+		pose_elapsed = 0.0
+	_stride(delta + pose_elapsed)
+	pose_elapsed = 0.0
 
 
 func _stride(delta: float) -> void:

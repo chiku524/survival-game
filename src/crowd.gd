@@ -90,10 +90,12 @@ func _make() -> void:
 func _report() -> void:
 	var joined := 0
 	var heard := 0
+	var minimum := 0
 	for bot in bots:
 		if bot.joined:
+			minimum = bot.needs_received if joined == 0 else mini(minimum, bot.needs_received)
 			joined += 1
 		heard += bot.heard
 	var each: float = float(heard - heard_before) / REPORT_SECONDS / maxf(joined, 1.0)
 	heard_before = heard
-	print("CROWD: joined=%d of %d  each hears of %.0f others a second  at %d frames a second" % [joined, count, each, Engine.get_frames_per_second()])
+	print("CROWD: joined=%d of %d  each hears of %.0f others a second  at %d frames a second  needs_min=%d" % [joined, count, each, Engine.get_frames_per_second(), minimum])

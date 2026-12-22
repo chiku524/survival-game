@@ -81,6 +81,9 @@ const STALE_MS := 1200
 const WAKE_INTERVAL := 0.25
 const TIME_SYNC_INTERVAL := 5.0
 const NEEDS_SYNC_INTERVAL := 0.2
+## A dedicated world checks town discovery and sends needs for one
+## group every two physics steps, while survival still ticks every step.
+const NEEDS_GROUPS := 6
 ## The most a player out of breath can keep up: a little over what sprinting
 ## in the bursts their breath allows comes to.
 const WINDED_SPEED := 6.2
@@ -327,6 +330,10 @@ var peak_watch_us := 0
 var peak_tick_us := 0
 var peak_send_us := 0
 var peak_physics_us := 0
+var physics_in_frame := 0
+var physics_steps := 0
+var longest_frame_us := 0
+var longest_work := ""
 var peak_save_us := 0
 var peak_waiting := 0
 var join_frame_us := 0
@@ -352,6 +359,7 @@ signal turned_away(reason: String)
 ## The server has let this game in.
 signal admitted
 var needs_timer := 0.0
+var needs_group := -1
 ## A private random id kept on this PC, so the server knows whose character
 ## is whose from one session to the next.
 var my_key := ""
@@ -379,6 +387,7 @@ var places: Array = []
 var place_near := ""
 var place_timer := 0.0
 var clock_wait := 0.0
+var sky_wait := 0.0
 ## This game: the player's own markers on the map, each [name, x, z]; where
 ## they wake and whether that is a bed; and which of the island they have
 ## seen (see chart.gd), with a count that goes up whenever more is.
@@ -939,8 +948,14 @@ func _process(delta: float) -> void:
 			node.show_wear(weather_day)
 	# A server with nobody at it has no sky, rain, or display to keep up.
 	if not dedicated:
+		var lit := flash > 0.0
 		_show_weather(delta)
-		_update_sky()
+		# Keep particles and lightning tied to frames. The day advances
+		# slowly enough to update sky radiance and sun shadows at 20 Hz.
+		sky_wait -= delta
+		if sky_wait <= 0.0 or lit or flash > 0.0:
+			_update_sky()
+			sky_wait = 0.05
 		if player != null:
 			voyage.keep_stone(terrain.realm_at(player.global_position.x, player.global_position.z))
 		if moonfall_shown != day:
@@ -960,8 +975,9 @@ func _process(delta: float) -> void:
 		for vault in vaults:
 			vault.tick(delta)
 		if stats:
-			peak_tick_us = maxi(peak_tick_us, Time.get_ticks_usec() - tick_start)
-			_count_stats(delta)
+			var tick_us := Time.get_ticks_usec() - tick_start
+			peak_tick_us = maxi(peak_tick_us, tick_us)
+			_count_stats(delta, tick_us)
 	else:
 		# Players the server has stopped mentioning have gone out of view.
 		var now: int = Time.get_ticks_msec()
@@ -1001,13 +1017,19 @@ func _refresh_clock() -> void:
 ## Print how hard the server is working: how many frames it manages (fewer
 ## than sixty means it cannot keep up), the longest one, and how much is
 ## sent and received.
-func _count_stats(delta: float) -> void:
+func _count_stats(delta: float, tick_us: int) -> void:
 	# A wall-clock frame with admission work, separate from cold startup.
 	var now := Time.get_ticks_usec()
 	if last_frame_us == 0:
 		print("BOOT first_frame_ms=%d first_delta_ms=%d" % [Time.get_ticks_msec(), int(delta * 1000.0)])
 	else:
-		frame_samples.append(now - last_frame_us)
+		var gap := now - last_frame_us
+		frame_samples.append(gap)
+		if gap > longest_frame_us:
+			longest_frame_us = gap
+			longest_work = "tick_us=%d physics_us=%d steps=%d remaining_us=%d" % [tick_us, physics_in_frame, physics_steps, gap - tick_us - physics_in_frame]
+	physics_in_frame = 0
+	physics_steps = 0
 	if join_frame_pending and last_frame_us != 0:
 		join_frame_us = maxi(join_frame_us, now - last_frame_us)
 	last_frame_us = now
@@ -1032,6 +1054,8 @@ func _count_stats(delta: float) -> void:
 	if not frame_samples.is_empty():
 		frame_samples.sort()
 		print("FRAMES p99_us=%d max_us=%d players=%d watch_us=%d tick_us=%d save_us=%d send_us=%d physics_us=%d" % [frame_samples[ceili(frame_samples.size() * 0.99) - 1], frame_samples[-1], peer_key.size(), peak_watch_us, peak_tick_us, peak_save_us, peak_send_us, peak_physics_us])
+		print("LONGEST ", longest_work)
+		longest_frame_us = 0
 		peak_send_us = 0
 		peak_physics_us = 0
 		peak_tick_us = 0
@@ -1057,7 +1081,10 @@ func _physics_process(delta: float) -> void:
 		_tick_fishing(delta)
 		_tick_engines()
 		if stats:
-			peak_physics_us = maxi(peak_physics_us, Time.get_ticks_usec() - began)
+			var spent := Time.get_ticks_usec() - began
+			physics_in_frame += spent
+			physics_steps += 1
+			peak_physics_us = maxi(peak_physics_us, spent)
 
 
 func _notification(what: int) -> void:
@@ -1092,7 +1119,7 @@ func is_night() -> bool:
 ## anyone more than about sixty metres off is nobody, as far as an animal
 ## deciding what to do is concerned.
 func nearest_player(from: Vector3) -> Dictionary:
-	var best := {"id": 0, "pos": from, "speed": 0.0}
+	var closest: Array
 	var best_dist: float = INF
 	var home: Vector2i = _cell(from, NEAR_CELL)
 	for dz in range(-1, 2):
@@ -1107,10 +1134,10 @@ func nearest_player(from: Vector3) -> Dictionary:
 				var d: float = from.distance_squared_to(entry[1])
 				if d < best_dist:
 					best_dist = d
-					best["id"] = entry[0]
-					best["pos"] = entry[1]
-					best["speed"] = entry[2]
-	return best
+					closest = entry
+	if best_dist == INF:
+		return {"id": 0, "pos": from, "speed": 0.0}
+	return {"id": closest[0], "pos": closest[1], "speed": closest[2]}
 
 
 ## Server: sort everyone into squares, once each step, for the many things
@@ -1123,10 +1150,17 @@ func _sort_players() -> void:
 		var avatar = remote_players[id]
 		if not avatar.has_target:
 			continue
-		var cell: Vector2i = _cell(avatar.global_position, NEAR_CELL)
+		var pos: Vector3 = avatar.global_position
+		var cell: Vector2i = _cell(pos, NEAR_CELL)
 		if not near_cells.has(cell):
 			near_cells[cell] = []
-		near_cells[cell].append([id, avatar.global_position, avatar.speed, vault_at(avatar.global_position) != null])
+		# The previous grid was discarded above. Reuse the four fields
+		# instead of allocating another array per peer per physics step.
+		var entry: Array = avatar.nearby_entry
+		entry[1] = pos
+		entry[2] = avatar.speed
+		entry[3] = vault_at(pos) != null
+		near_cells[cell].append(entry)
 
 
 ## Server: the players within `reach` of a place, as network ids.
@@ -1153,7 +1187,7 @@ func player_position(id: int) -> Variant:
 
 ## True if this network id is the player sitting at this game.
 func _is_local(id: int) -> bool:
-	return id == multiplayer.get_unique_id() and not dedicated
+	return not dedicated and id == multiplayer.get_unique_id()
 
 
 ## The closest wild boar or wolf within `radius`, for tame animals to fight.
@@ -4856,9 +4890,13 @@ func _enter(peer: int, player_name: String, key: String, tamed: Variant = null) 
 ## Hunger, thirst, warmth, and health for everyone in the world.
 func _tick_characters(delta: float) -> void:
 	needs_timer -= delta
-	var send: bool = needs_timer <= 0.0
-	if send:
-		needs_timer = NEEDS_SYNC_INTERVAL
+	var due := needs_timer <= 0.0
+	if due:
+		if dedicated:
+			needs_group = (needs_group + 1) % NEEDS_GROUPS
+			needs_timer = maxf(0.0, needs_timer + NEEDS_SYNC_INTERVAL / NEEDS_GROUPS)
+		else:
+			needs_timer = NEEDS_SYNC_INTERVAL
 	var current_season := season()
 	for peer in peer_key.keys():
 		var c: Dictionary = _char(peer)
@@ -4868,6 +4906,7 @@ func _tick_characters(delta: float) -> void:
 		var pos: Vector3 = at
 		c["pos"] = pos
 		c["has_pos"] = true
+		var send: bool = due and (not dedicated or peer % NEEDS_GROUPS == needs_group)
 		if send:
 			var inside: String = town_at(pos)
 			if inside != "" and not inside in c["towns"]:
@@ -4887,7 +4926,9 @@ func _tick_characters(delta: float) -> void:
 		var effort: float = Balance.RUNNING_EFFORT if speed > 6.0 else 1.0
 		c["hunger"] = maxf(c["hunger"] - Balance.HUNGER_PER_SECOND * effort * delta, 0.0)
 		c["thirst"] = maxf(c["thirst"] - Balance.THIRST_PER_SECOND * effort * delta, 0.0)
-		_tick_warmth(peer, c, pos, delta, current_season)
+		# _sort_players just checked this same position for wildlife.
+		var inside_vault: bool = remote_players[peer].nearby_entry[3] if dedicated else vault_at(pos) != null
+		_tick_warmth(peer, c, pos, delta, current_season, inside_vault)
 		# Sprinting spends stamina; a raised guard keeps it from coming back.
 		var meal: String = c.get("meal", "")
 		if speed > 6.0:
@@ -4917,8 +4958,8 @@ func _tick_characters(delta: float) -> void:
 
 ## Cold comes from the night, the rain, and the water. A campfire warms you
 ## quickly, a roof keeps the rain off, and hide armor halves the chill.
-func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float, current_season: int = season()) -> void:
-	if vault_at(pos) != null:
+func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float, current_season: int = season(), inside_vault: bool = vault_at(pos) != null) -> void:
+	if inside_vault:
 		c["sheltered"] = true
 		c["shelter_timer"] = 0.0
 		return

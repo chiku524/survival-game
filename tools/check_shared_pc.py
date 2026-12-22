@@ -55,16 +55,31 @@ def run(root):
         wait("host", "STATS players=100 ", 20)
         wait("player", "TEST active metres=", 60)
         wait("player", "TEST settled metres=", 60)
-        print(read("player")[-700:], flush=True)
+        # Include the server interval covering the end of the second walk.
+        # The client stays connected until the next complete report.
+        through_play = read("host").count("FRAMES p99_us=") + 1
+        deadline = time.monotonic() + 15
+        while read("host").count("FRAMES p99_us=") < through_play:
+            if children["host"].poll() is not None or time.monotonic() >= deadline:
+                raise RuntimeError(read("host")[-600:])
+            time.sleep(0.2)
+        print(read("player")[-900:], flush=True)
         for phase in ("active", "settled"):
             active = re.search(rf"TEST {phase} metres=(\d+) swings=(\d+)", read("player"))
             if not active or int(active[1]) < 10 or int(active[2]) < 8:
                 raise RuntimeError(read("player")[-600:])
-        lines = [s for s in read("host").splitlines() if s.startswith(("BOOT", "FRAMES", "JOIN", "STATS"))]
+        lines = [s for s in read("host").splitlines() if s.startswith(("BOOT", "FRAMES", "JOIN", "STATS", "LONGEST"))]
         peaks = [int(value) for value in re.findall(r"FRAMES p99_us=\d+ max_us=(\d+)", read("host"))]
         print("Host max_us in intervals overlapping client launch:", peaks[before_load:after_load])
+        print("Host max_us in intervals overlapping active play:", peaks[after_load - 1:through_play])
         for line in lines:
             print(line.split("; animals")[0])
+        updates = re.findall(r"joined=99 of 99 .*needs_min=(\d+)", read("bots"))
+        # At 5 Hz in a 40-second run even the last bot should get well
+        # over 100 updates. Check the least-served peer, not the mean.
+        if not updates or int(updates[-1]) < 100:
+            raise RuntimeError(read("bots")[-600:])
+        print("Minimum needs updates per stand-in:", updates[-1])
         samples = [s for s in lines if s.startswith("STATS ")]
         if ("D3D12" not in read("player") or any(p.poll() is not None for p in children.values())
                 or sum(s.startswith("STATS players=100 ") for s in samples[-3:]) != 3
