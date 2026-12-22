@@ -684,6 +684,11 @@ func _update_prompt() -> void:
 		prompt = ""
 		return
 	prompt = ""
+	if world.events.aimed(self):
+		prompt = ("[Click] " if world.events.fight() else "[E] ") + world.events.hint()
+		if world.events.warning:
+			prompt += "\nDodge or move 6 m away!"
+		return
 	var hit: Dictionary = _aim(AIM_REACH)
 	if not hit.is_empty():
 		var obj: Object = hit["collider"]
@@ -822,6 +827,15 @@ func _primary() -> void:
 			swing_timer = 0.4
 			world.request("engine_use", throw_reach())
 		return
+	if world.events.aimed(self):
+		# A click must never fall through to a caravan purchase.
+		if not world.events.fight():
+			return
+		if swing_timer <= 0.0 and not blocking:
+			_swing()
+			swing_timer = Items.swing_seconds(Items.striking_info(inventory, held))
+			world.request("island", world.events.action())
+		return
 	var hit: Dictionary = _aim(AIM_REACH)
 	if Items.ITEMS.get(held, {}).has("art") and (hit.is_empty() or (hit.collider.has_method("creature_name") and hit.collider.is_alive() and not hit.collider.is_tame())):
 		_technique("light")
@@ -853,6 +867,9 @@ func _primary() -> void:
 func _interact() -> void:
 	if hauling >= 0:
 		world.request("haul", hauling)
+		return
+	if not world.events.fight() and world.events.aimed(self):
+		world.request("island", world.events.action())
 		return
 	var hit: Dictionary = _aim(AIM_REACH)
 	if not hit.is_empty():

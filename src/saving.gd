@@ -203,7 +203,7 @@ func _make(part: String) -> Variant:
 		for bag in world.bags.values():
 			dropped.append([bag.position, bag.items, bag.label, bag.time_left])
 		return {
-			"version": VERSION, "day": world.day, "time": world.time_of_day, "age": world.age, "real": world.real_days, "cal": world.cal_hours(),
+			"version": VERSION, "island": world.events.snapshot(), "day": world.day, "time": world.time_of_day, "age": world.age, "real": world.real_days, "cal": world.cal_hours(),
 			"raining": world.raining, "weather": world.weather, "weather_timer": world.weather_timer,
 			"next_structure_id": world.next_structure_id, "bags": dropped,
 			"coin_flow": world.coin_flow, "offers": world.offers, "next_offer_id": world.next_offer_id, "last_price": world.last_price, "price_log": world.price_log,
@@ -626,6 +626,7 @@ func _apply(head: Dictionary, characters: Dictionary, built: Array, stocks: Dict
 	if head.is_empty():
 		return
 	world.day = head["day"]
+	world.events.restore(head.get("island", []))
 	world.time_of_day = head["time"]
 	world.age = head.get("age", 0.0)
 	world.weather = head.get("weather", world.W_RAIN if head["raining"] else world.W_CLEAR)

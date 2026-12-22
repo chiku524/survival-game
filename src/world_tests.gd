@@ -2542,6 +2542,7 @@ func _test_saving(stage: int) -> void:
 		get_tree().quit()
 		return
 	if stage == 2:
+		print("TEST event restored: %s" % (events.kind == events.RUINS and events.progress == 2 and events.claimed == day - 1))
 		print("TEST gear restored: %s" % (player.outfit.get("boots") == "Nightglass Boots" and player.outfit.get("dye") == 2 and player.count("Tide Fine Greatsword") == 1 and Wear.in_use(player.wear, "Tide Fine Greatsword", 100) == 37))
 		print("TEST mastery restored: %s" % (player.mastery.get("Longbow") == 20 and player.mastery.get("Glaive") == 5))
 		var note: Dictionary = FileAccess.open(note_path, FileAccess.READ).get_var()
@@ -2608,6 +2609,10 @@ func _test_saving(stage: int) -> void:
 	wearer.inventory["Nightglass Boots"] = 1
 	wearer["equipment"] = {"boots": "Nightglass Boots"}
 	wearer["dye"] = 2
+	day = 3
+	events.step(self, 0.2)
+	events.contribute(self, 2)
+	wearer["island_claim"] = day - 1
 	Wear.set_in_use(wearer.wear, "Tide Fine Greatsword", 37)
 	saving.soon(saving.char_part(peer_key[1]))
 	saving.flush()
@@ -4082,7 +4087,20 @@ func _test_beasts() -> void:
 			stronger = animal.tier >= 2 and is_equal_approx(bite_power, animal.bite() * 1.25)
 			animal.owner_id = 0
 			var purse: int = player.count("Coins")
+			var threads: int = player.count("Star Filament")
+			var before_day := day
+			var before_hour := time_of_day
+			day = 2
+			time_of_day = 21.0
+			events.step(self, 0.2)
 			_hit_creature(1, hunter, animal, animal.health + 1.0)
+			day = 3
+			time_of_day = 2.0
+			events.step(self, 0.2)
+			print("TEST Blood Moon hunt: %s" % (player.count("Star Filament") == threads + 1 and events.blood and not events.hunt_reward(hunter)))
+			day = before_day
+			time_of_day = before_hour
+			events.step(self, 0.2)
 			prize = player.count("Coins") == purse + 5 * animal.tier
 			break
 	print("TEST Emberhide: trail=%s wild=%s prize=%s" % [trail_found, stronger, prize])
@@ -4338,6 +4356,9 @@ func _test_weapons() -> void:
 	var wild: Vector3 = _test_site(towns[0].position, 100.0) + Vector3(0.0, 0.0, 12.0)
 	_test_go(wild + Vector3(-1.2 if is_host else 1.2, 0.0, 0.0))
 	# Five tries at each, faster than an axe or a spear allows.
+	if is_host:
+		day = 3
+		events.step(self, 0.2)
 	var at := 3.0
 	for weapon in ["Copper Sword", "Copper Axe"]:
 		await until.call(at)
@@ -4352,7 +4373,12 @@ func _test_weapons() -> void:
 		if is_host:
 			print("TEST flurry with %s: uses=%s of %d stamina=%.0f" % [weapon, player.wear.get(weapon), Items.max_uses(weapon), player.stamina])
 		at += 5.0
+	await until.call(11.0)
+	if is_host:
+		events.contribute(self, 1)
 	await until.call(13.0)
+	if not is_host:
+		print("TEST shared event: %s" % (events.kind == events.RUINS and events.progress == 1))
 	if is_host:
 		print("TEST remote gear: %s" % (remote_players[other].outfit.get("armor") == "Star Armor"))
 	if not is_host:
@@ -6270,7 +6296,110 @@ func _test_chart(shot_path: String) -> void:
 	var rotated: bool = moonfall_site() != hollow and moonfall_site().moonfall and not hollow.moonfall
 	print("TEST Moonfall: locked=%s distance=%s once=%s rotated=%s" % [locked, far_denied, once, rotated])
 	await _test_vaults(shot_path)
+	_test_island_events()
 	get_tree().quit()
+
+
+func _test_island_events() -> void:
+	var c: Dictionary = _char(1)
+	var checked := 0
+	var guards := true
+	var route := true
+	var pulse := true
+	var view = hud.civ.map_view
+	for i in events.NAMES.size():
+		day = 8 + i
+		time_of_day = 6.1
+		events.step(self, 0.2)
+		request("test_set", {"Coins": 100, "Fiber": 6, "Star Sword": 1})
+		c.health = 100.0
+		c.stamina = 100.0
+		c.next_swing = 0
+		c.blocking = false
+		c.held = "Star Sword"
+		var cmd := events.action()
+		events.use(self, 1, c, events.point + Vector3.RIGHT * 50, cmd)
+		guards = guards and events.progress == 0 and events.claimed < day
+		view.guide_to(view.spot(events.point.x, events.point.z))
+		route = route and view.tracking_day == day and events.point.y > terrain.water_level
+		player.global_position = events.point
+		events.step(self, 0.01)
+		request("island", [day - 1, 0, events.offer()])
+		request("island", [day, null, "bad"])
+		guards = guards and events.progress == 0 and events.claimed < day
+		match i:
+			events.STARS:
+				request("island", cmd)
+				guards = guards and events.claimed < day
+				request("test_set", {"Stone Pickaxe": 1})
+				player._interact()
+				guards = guards and player.count("Star Ore") == 3 and player.condition("Stone Pickaxe") < 1.0
+			events.CARAVAN, events.HERD:
+				route = route and terrain.region_at(events.origin.x, events.origin.z) != terrain.region_at(events.end.x, events.end.z)
+				if i == events.CARAVAN:
+					player._primary()
+					guards = guards and player.count("Coins") == 100
+					time_of_day = 12.1
+					events.step(self, 0.2)
+					player.global_position = events.point
+					request("island", cmd)
+					guards = guards and player.count("Coins") == 100
+					request("island", events.action())
+					guards = guards and player.count("Coins") == 100 - events.PRICE[events.offer()]
+				else:
+					for frame in 12:
+						events.step(self, 0.01)
+					route = route and events.display.herd.size() == 12
+					for t in [6.1, 6.1, 7.4, 8.7]:
+						time_of_day = t
+						events.step(self, 0.2)
+						player.global_position = events.point
+						request("island", events.action())
+						if t == 6.1:
+							guards = guards and c.migration.count == 1
+			events.RUINS, events.FOREST:
+				for n in 3:
+					player.global_position = events.point
+					request("island", events.action())
+					request("island", cmd)
+					guards = guards and events.progress == n + 1
+				if i == events.FOREST:
+					guards = guards and player.count("Fiber") == 0
+			events.PIRATES, events.ECLIPSE:
+				combat.dodges.erase(1)
+				time_of_day = 6.25
+				events.step(self, 0.2)
+				pulse = pulse and events.warning
+				time_of_day = 6.31
+				events.step(self, 0.2)
+				pulse = pulse and c.health < 100.0
+				c.next_swing = 0
+				player.swing_timer = 0.0
+				player._primary()
+				var first := events.progress
+				request("island", events.action())
+				guards = guards and first > 0 and events.progress == first
+				for swing in 22:
+					if not events.fight():
+						break
+					c.next_swing = 0
+					c.stamina = 100.0
+					request("island", events.action())
+		var inv: Dictionary = c.inventory.duplicate()
+		request("island", events.action())
+		if events.claimed == day and c.inventory == inv:
+			checked += 1
+	day = 18
+	time_of_day = 20.0
+	events.step(self, 0.2)
+	var red := events.blood
+	day += 1
+	time_of_day = 2.0
+	events.step(self, 0.2)
+	red = red and events.blood
+	time_of_day = 6.0
+	events.step(self, 0.2)
+	print("TEST island: events=%d guards=%s route=%s shockwave=%s blood=%s" % [checked, guards, route, pulse, red and not events.blood])
 
 
 func _test_vaults(shot_path: String) -> void:

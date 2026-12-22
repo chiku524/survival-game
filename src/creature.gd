@@ -741,6 +741,8 @@ func _think(delta: float) -> void:
 		var startled: bool = dist < sight and near["speed"] > QUIET_SPEED
 		fleeing = dist > 0.01 and (startled or (alert > 0.0 and dist < 30.0))
 	else:
+		if world.events.blood and world.terrain.realm_at(global_position.x, global_position.z) == 0:
+			sight *= 1.7
 		if kind == Kind.WOLF and world.is_night():
 			sight *= 1.6
 		if alert > 0.0:

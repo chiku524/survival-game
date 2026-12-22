@@ -412,6 +412,13 @@ func _update_guide() -> void:
 		guide_range.text = chamber.objective()
 		return
 	var here := Vector2(at.x, at.z)
+	var island = player.world.events
+	if view.tracking_day >= 0:
+		if view.tracking_day != island.stamp or island.claimed >= island.stamp or view.destination_name.is_empty():
+			view.destination_name = ""
+			view.tracking_day = -1
+		else:
+			view.destination = Vector2(island.point.x, island.point.z)
 	var automatic: bool = view.destination_name.is_empty()
 	var point: Vector2 = view.destination
 	var title: String = view.destination_name
@@ -429,7 +436,7 @@ func _update_guide() -> void:
 	if not guide.visible:
 		return
 	var metres := here.distance_to(point)
-	if not automatic and metres <= 6.0:
+	if not automatic and view.tracking_day < 0 and metres <= 6.0:
 		player.show_message("Reached %s" % view.destination_name)
 		view.destination_name = ""
 		guide.hide()

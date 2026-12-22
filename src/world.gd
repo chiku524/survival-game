@@ -147,12 +147,13 @@ var host_address := ""
 
 var time_of_day := 8.0
 var day := 1
+var events := preload("res://src/island_events.gd").new()
 var moonfall_claimed := -1
 var moonfall_shown := -1
 var moonfall_hollows: Array = []
 var vaults: Array = []
 # New gear and dishes can appear in inventories and exchange offers.
-const NET_VERSION := 44
+const NET_VERSION := 45
 var peer_versions := {}
 ## The day the weathering on show was reckoned for.
 var weather_day := -1
@@ -902,6 +903,7 @@ func _ready() -> void:
 			player.set_inventory(mine["inventory"], {}, Wear.shown(mine["wear"]))
 			_sync_outfit(1, mine)
 			player.mastery = mine.get("mastery", {})
+			events.claimed = mine.get("island_claim", -1)
 			moonfall_claimed = mine.get("moonfall_day", -1)
 			_set_found(mine["found"], mine["known"])
 			_set_map(mine["marks"], mine["spawn"], mine["bed"])
@@ -953,6 +955,7 @@ func _process(delta: float) -> void:
 	if time_of_day >= 24.0:
 		time_of_day -= 24.0
 		day += 1
+	events.step(self, delta)
 	rain_amount = move_toward(rain_amount, 1.0 if raining else 0.0, delta / 12.0)
 	storm_amount = move_toward(storm_amount, 1.0 if weather == W_STORM else 0.0, delta / 10.0)
 	fog_amount = move_toward(fog_amount, 1.0 if weather == W_FOG else 0.0, delta / 20.0)
@@ -1028,7 +1031,10 @@ func _refresh_clock() -> void:
 	if below != null:
 		place = below.title
 	var where: String = "%s   facing %s" % [place, player.heading()]
-	hud.set_clock(day, time_of_day, (where + "\n" + status_line()).strip_edges(), Balance.SEASONS[season()])
+	var status := status_line()
+	if events.active():
+		status = ("Blood Moon  •  " if events.blood else "") + events.NAMES[events.kind] + "  [N]" + ("\n" + status if status != "" else "")
+	hud.set_clock(day, time_of_day, (where + "\n" + status).strip_edges(), Balance.SEASONS[season()])
 
 
 # Bound the unaccounted time on a dedicated server. The interval between
@@ -2994,8 +3000,8 @@ func _admit(id: int, clean: String, key: String) -> void:
 	var dropped: Array = []
 	for bag in bags.values():
 		dropped.append([bag.id, bag.position, bag.label])
-	var you := {"mastery": c.get("mastery", {}), "moonfall_day": c.get("moonfall_day", -1), "inventory": c["inventory"], "wear": Wear.shown(c["wear"]), "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "marks": c["marks"], "bed": c["bed"], "chart": c["chart"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
-	cl_world_state.rpc_id(id, {"protocol": NET_VERSION, "day": day, "time": time_of_day, "names": player_names, "shown": shown, "outfits": outfits, "built": built, "tamed": tamed, "weather": weather, "you": you, "civs": civ.public()})
+	var you := {"island_claim": c.get("island_claim", -1), "mastery": c.get("mastery", {}), "moonfall_day": c.get("moonfall_day", -1), "inventory": c["inventory"], "wear": Wear.shown(c["wear"]), "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "marks": c["marks"], "bed": c["bed"], "chart": c["chart"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
+	cl_world_state.rpc_id(id, {"protocol": NET_VERSION, "island_state": events.snapshot(), "day": day, "time": time_of_day, "names": player_names, "shown": shown, "outfits": outfits, "built": built, "tamed": tamed, "weather": weather, "you": you, "civs": civ.public()})
 	for plot in plots.values():
 		cl_plot.rpc_id(id, plot.id, plot.planted, plot.growth, plot.wet > 0.0)
 	if c.get("meal", "") != "":
@@ -3034,6 +3040,9 @@ func _admit(id: int, clean: String, key: String) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func cl_world_state(state: Dictionary) -> void:
+	if state.has("island"):
+		events.sync(self, state.island)
+		return
 	if state.has("outfit"):
 		_show_outfit(state.outfit, state.look)
 		return
@@ -3047,10 +3056,11 @@ func cl_world_state(state: Dictionary) -> void:
 	var transport := multiplayer.multiplayer_peer as ENetMultiplayerPeer
 	if transport != null:
 		transport.host.flush()
+	events.enabled = state.get("protocol", 0) == NET_VERSION and state.has("island_state")
 	if state.get("protocol", 0) == NET_VERSION:
 		_build_vaults()
 	else:
-		player.show_message("Older world. Vaults, Moonfall and dodge rolls need a server update.")
+		player.show_message("Older world. Island events, vaults, Moonfall and dodge rolls need a server update.")
 	day = state["day"]
 	time_of_day = state["time"]
 	weather = state["weather"]
@@ -3071,6 +3081,8 @@ func cl_world_state(state: Dictionary) -> void:
 	cl_civs(state["civs"])
 	var you: Dictionary = state["you"]
 	player.mastery = you.get("mastery", {})
+	events.restore(state.get("island_state", []))
+	events.claimed = you.get("island_claim", -1)
 	moonfall_claimed = you.get("moonfall_day", -1)
 	_refresh_moonfall()
 	player.global_position = you["pos"] if you["has_pos"] else you["spawn"]
@@ -3406,6 +3418,8 @@ func _apply_field_event(kind: String, value: int) -> void:
 			player.art_ready_ms = Time.get_ticks_msec() + value
 		"vault0", "vault1":
 			vaults[0 if kind == "vault0" else 1].show_state(value)
+		"island_claim":
+			events.claimed = value
 		"moonfall":
 			moonfall_claimed = value
 			_refresh_moonfall()
@@ -4001,6 +4015,9 @@ func _hit_creature(peer: int, c: Dictionary, creature, damage: float, force: flo
 			drops[item] += bonus
 		if creature.emberhide and master == 0:
 			drops["Coins"] = 5 * creature.tier
+		if master == 0 and events.blood and creature.kind not in CreatureScript.PREY and creature.realm == 0 and events.hunt_reward(c):
+			drops["Star Filament"] = 1
+			saving.soon(saving.char_part(peer_key[peer]))
 		if master == 0 and creature.emberhide:
 			drops["Sun Ruby"] = 1
 		_grant_all(peer, drops)
@@ -5639,6 +5656,8 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				vaults[arg[0]].use(peer, c, pos, arg[1])
 		"moonfall":
 			_claim_moonfall(peer, c, pos, arg)
+		"island":
+			events.use(self, peer, c, pos, arg)
 		"gear":
 			Gear.act(self, peer, c, pos, arg)
 		"charge":
@@ -6797,6 +6816,9 @@ func _update_sky() -> void:
 	var daylight: float = clampf(elevation * 2.0 + 0.4, 0.0, 1.0)
 	var warmth: float = 1.0 - clampf(elevation * 3.0, 0.0, 1.0)
 
+	if realm == 0 and events.kind == events.ECLIPSE and events.fight():
+		daylight *= 0.38
+	moon.light_color = Color("ff5154") if realm == 0 and events.blood else Color(0.6, 0.7, 1.0)
 	sun.rotation_degrees = Vector3(-(time_of_day - 6.0) / 24.0 * 360.0, 35.0, 0.0)
 	sun.light_energy = daylight * 2.24 * (1.0 - 0.7 * rain_seen - 0.15 * storm_amount) * (1.0 - 0.5 * fog_amount)
 	sun.light_color = Color(1.0, 0.95, 0.86).lerp(Color(1.0, 0.55, 0.3), warmth)

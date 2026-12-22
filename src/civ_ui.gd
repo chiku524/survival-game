@@ -444,11 +444,20 @@ class MapView extends Control:
 	# A destination is only a local point, independent of saved markers.
 	var destination := Vector2.ZERO
 	var destination_name := ""
+	var tracking_day := -1
 
 	func guide_to(point: Vector2) -> void:
 		var world = ui.player.world
 		destination = (part_at(point) - Vector2(0.5, 0.5)) * ui.player.terrain.SIZE
 		destination_name = "Waypoint"
+		tracking_day = -1
+		var island = world.events
+		if island.active() and spot(island.point.x, island.point.z).distance_to(point) < 12.0:
+			tracking_day = island.stamp
+			destination = Vector2(island.point.x, island.point.z)
+			destination_name = island.NAMES[island.kind]
+			ui.mark_box.release_focus()
+			return
 		# Only snap to things already shown on the map, even under fog.
 		var candidates: Array = world.marks.duplicate()
 		if world.wake_bed:
@@ -674,6 +683,16 @@ class MapView extends Control:
 			draw_line(at, at + Vector2(0.0, -13.0), MARK, 2.0)
 			draw_colored_polygon(PackedVector2Array([at + Vector2(0.0, -13.5), at + Vector2(9.0, -10.0), at + Vector2(0.0, -6.5)]), MARK)
 			_label(at + Vector2(8.0, 5.0), mark[0], MARK)
+
+		var island = world.events
+		if island.active():
+			var beacon := spot(island.point.x, island.point.z)
+			draw_circle(beacon, 9, Color.BLACK)
+			draw_arc(beacon, 8, 0, TAU, 28, Ui.ACCENT, 2.5, true)
+			draw_circle(beacon, 3, Ui.ACCENT)
+			_label(Vector2(12, size.y - 36), island.NAMES[island.kind] + "   ·   " + island.hint(), Ui.ACCENT, 15)
+			if island.blood:
+				_label(Vector2(12, size.y - 58), "Blood Moon   ·   Hunt aggressive creatures for Star Filament", Color("ff8581"), 15)
 
 		# Give a regional clue without revealing an undiscovered hollow.
 		var site = world.moonfall_site()

@@ -264,6 +264,24 @@ Use **Equipment & forge** near the bench to work on the most worn copy. Reforge 
 
 Rarity runs from Common (white), Uncommon (green), Rare (blue), Epic (purple) and Legendary (gold) to Mythical (red) and Celestial (iridescent). The item description explains its effects.
 
+### The Living World • Phase 4 island events
+
+Look under the clock for the current event. Press **N** and **Shift-click** the gold ring to track it, including moving targets. **Shift-right-click** clears the guide. Face the beacon and press **E** to interact. Use **left click** for the two combat encounters. Events rotate at midnight on the island clock. Each lasts one game day (eight minutes at normal speed), even on servers using real days for wars.
+
+| Day of cycle | Event | What to do |
+| --- | --- | --- |
+| 1 | Falling Stars | Bring a pickaxe to a glowing impact site. Mine three Star Ore and one Aurorite. |
+| 2 | Wandering Caravan | Follow the merchant across a regional boundary. The bundle and price change every six game hours. Buy once per day. |
+| 3 | Ancient Awakening | Follow the beacon around a ruin and light three seals in sequence for two Lumen Crystals. |
+| 4 | Great Migration | Follow the twelve deer and elk. Record three sightings, letting the herd move at least 20 metres between each. |
+| 5 | Corrupted Forest | Bring two Fiber to each of three infected roots. Cleanse the grove for Glowcaps and Star Filament. |
+| 6 | Pirate Landing | Fight three raiders in succession at a coastal wreck for coins and a Sun Ruby. |
+| 7 | Celestial Eclipse | Defeat Nacre, the Hollow Sun, to restore daylight and recover Star Filament, a Tide Opal and Aurorite. |
+
+The seals, roots, raiders and eclipse boss share progress across players. Anyone who reaches a completed site can claim the reward once before midnight. A red ring warns of an incoming shockwave. Dodge or move more than six metres from the beacon. Mining, trade and sightings are personal. These events leave Moonfall and its rewards intact.
+
+**Blood Moon** runs independently every fourth night, starting on day two. Island predators see farther. Each character earns a bonus Star Filament on their first wild predator kill of the night. Midnight does not reset this bonus.
+
 ### Fighting and war
 
 Every blow is decided by the server, which knows where everyone is, what they carry, and whether they may fight at all.
@@ -797,7 +815,7 @@ A game started from the command line (`--solo`, `--host`) keeps no accounts unle
 
 ## Multiplayer
 
-This build uses network version 44. Use matching clients and servers for equipment, crafted variants, combat feedback, Moonfall rewards and underground vaults.
+This build uses network version 45. Use matching clients and servers for island events, equipment, crafted variants, combat feedback, Moonfall rewards and underground vaults.
 
 One player hosts and the others join.
 
@@ -1172,7 +1190,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-kinds` | Self-test: deer, rams, and elk are in herds and wolves in packs, each sharing its ground; a deer carried off thirty metres walks back to its herd; running at one deer makes the herd bolt; a bear is awake by day and asleep at its den by night and in winter, leaves alone a player standing beside it in the dark, and goes for them at noon; wolves range further by night; and every lot of tracks points nearer home |
 | `--test-weather` | Self-test: the seasons fall on the right days and move the snow; rain, storm, snow, and blizzard each cost the warmth they should, in the meadows and the red hills, in spring and winter; nights are colder in winter and milder in summer; a storm puts out a fire in the open and not one under a floor; a dead fire is not a fire, cannot be lit in the storm or without wood, and is lit with one piece; and fog halves what animals see |
 | `--test-raft` | Self-test: a raft needs a workbench and is made; the same stretch of deep water is swum, and then crossed with a raft and 80 stone at about twice the speed, standing above the water, without losing warmth, and without a step the server's check would refuse; and ashore it is only a load |
-| `--test-chart` | Self-test: vault travel, gates, seals, bell timing, linked braziers, shockwaves, first and repeat rewards, Moonfall eligibility, range, duplicate claims and daily rotation, guiding to a bag and a town, turning, clearing and arriving. The map starts with the country round the start seen and a far spot not; going there uncovers it for the game and the server alike; markers are named, trimmed to twenty letters, limited to twelve, refused off the island, and taken off; a bed built is marked as where you wake; and the bag left by dying is counted as yours |
+| `--test-chart` | Self-test: island events, daily claims, moving guides, vault travel, gates, seals, bell timing, linked braziers, shockwaves, first and repeat rewards, Moonfall eligibility, range, duplicate claims and daily rotation, guiding to a bag and a town, turning, clearing and arriving. The map starts with the country round the start seen and a far spot not; going there uncovers it for the game and the server alike; markers are named, trimmed to twenty letters, limited to twelve, refused off the island, and taken off; a bed built is marked as where you wake; and the bag left by dying is counted as yours |
 | `--test-gather` | Self-test: each region's own plant and mineral is found in that region and nowhere else; each is picked or mined bare handed and a pickaxe doubles a mineral; coal gives two bars for one, a flint ten arrows for five; the five new things are made; a poultice mends 90 and fireroot stew warms for ten minutes; and every item has a picture |
 | `--test-wilds` | Self-test: a chest in the wilds opens for its builder and their civilization and for nobody else, who cannot take it apart either; and with room for two more pieces a third is refused until one is taken apart |
 | `--test-skills` | Self-test: check that better trees and ore are locked, then smelt a bar and make a copper axe |
