@@ -43,12 +43,18 @@ def run(root, restart, recovery=False, blocked=False):
             except subprocess.TimeoutExpired:
                 raise RuntimeError("Shutdown timed out. " + log.read_text(errors="replace")[-500:]) from None
             output = log.read_text(errors="replace")
-            if (game.returncode or stop.exists() or "Saved. Stopping." not in output
-                    or not (root / "world.sav.d" / "world.dat").is_file()
-                    or (restart and "Loaded the saved world" not in output)
-                    or recovery != ("Recovered saved world from" in output)
-                    or "SCRIPT ERROR" in output):
-                raise RuntimeError(output[-1000:])
+            checks = {
+                f"unexpected exit code {game.returncode}": game.returncode == 0,
+                "stop file still present": not stop.exists(),
+                "missing shutdown confirmation": "Saved. Stopping." in output,
+                "world.dat missing": (root / "world.sav.d" / "world.dat").is_file(),
+                "save did not reload": not restart or "Loaded the saved world" in output,
+                "unexpected recovery state": recovery == ("Recovered saved world from" in output),
+                "script error": "SCRIPT ERROR" not in output,
+            }
+            failed = [reason for reason, passed in checks.items() if not passed]
+            if failed:
+                raise RuntimeError(", ".join(failed) + "\n" + output[-1000:])
             print(f"PASS restart={restart} exit in {time.monotonic()-started:.2f}s")
         finally:
             if game.poll() is None:

@@ -106,10 +106,14 @@ var listed_problem := ""
 var worlds_test := -1.0
 
 
+func _on_joy_connection_changed(device: int, connected: bool) -> void:
+	if not connected and Settings.pad == device:
+		Settings.pad = -1
+
+
 func _ready() -> void:
-	Input.joy_connection_changed.connect(func(device: int, connected: bool):
-		if not connected and Settings.pad == device:
-			Settings.pad = -1)
+	if DisplayServer.get_name() != "headless":
+		Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	(multiplayer as SceneMultiplayer).peer_packet.connect(_answer_count)
 	multiplayer.peer_disconnected.connect(func(id: int): queried.erase(id))
 	# An installed game first makes sure it is the newest; if it is not, the
