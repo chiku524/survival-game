@@ -1784,13 +1784,23 @@ func trodden(x: float, z: float) -> bool:
 	return false
 
 
+## The menu shares a short-lived result for each station in one refresh.
+## Requests always supply just the authoritative position and recheck it.
+func _station_near(kind: String, at: Vector3, stations: Variant) -> bool:
+	if stations == null:
+		return near_structure(kind, at, 6.0)
+	if not stations.has(kind):
+		stations[kind] = near_structure(kind, at, 6.0)
+	return stations[kind]
+
+
 ## Why something owned cannot be mended right now, or "" if it can.
-func repair_problem(recipe: Dictionary, inventory: Dictionary, wear: Dictionary, at: Vector3) -> String:
+func repair_problem(recipe: Dictionary, inventory: Dictionary, wear: Dictionary, at: Vector3, stations: Variant = null) -> String:
 	var item: String = recipe["item"]
 	var most: int = Items.max_uses(item)
 	if most == 0 or not Items.has(inventory, item) or int(wear.get(item, most)) >= most:
 		return "Not worn"
-	if recipe["station"] != "" and not near_structure(recipe["station"], at, 6.0):
+	if recipe["station"] != "" and not _station_near(recipe["station"], at, stations):
 		return "Needs a %s close by" % StructureScript.PIECES[recipe["station"]]["name"].to_lower()
 	if not Items.can_afford(inventory, Items.repair_cost(recipe)):
 		return "Not enough materials"
@@ -1808,14 +1818,14 @@ func rouse_pack(wolf) -> void:
 
 ## Why this recipe cannot be made right now, or "" if it can. Used by the
 ## menu to grey things out and by the server to decide.
-func craft_problem(recipe: Dictionary, inventory: Dictionary, skills: Dictionary, at: Vector3) -> String:
+func craft_problem(recipe: Dictionary, inventory: Dictionary, skills: Dictionary, at: Vector3, stations: Variant = null) -> String:
 	if recipe["once"] and Items.has(inventory, recipe["item"]):
 		return "Owned"
 	# Anyone can smelt; it is making tools from the bars that takes skill.
 	var need: int = Skills.CRAFT_LEVEL[recipe["tier"]] if recipe["once"] else 1
 	if Skills.level_of(skills, "Crafting") < need:
 		return "Needs Crafting level %d" % need
-	if recipe["station"] != "" and not near_structure(recipe["station"], at, 6.0):
+	if recipe["station"] != "" and not _station_near(recipe["station"], at, stations):
 		return "Needs a %s close by" % StructureScript.PIECES[recipe["station"]]["name"].to_lower()
 	if not Items.can_afford(inventory, recipe["cost"]):
 		return "Not enough materials"
@@ -2740,6 +2750,8 @@ func _turned_away(reason: String) -> void:
 
 ## Server: a player is who they say. Give them their character and the world.
 func _admit(id: int, clean: String, key: String) -> void:
+	# Zeroes restore ENet's normal timeout settings once the world is ready.
+	_join_timeout(id, 0)
 	var c: Dictionary = _enter(id, clean, key)
 	# From here on the server has its own word on where this player is.
 	if c["has_pos"] or not loose_start:
@@ -5868,6 +5880,10 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			# Others see it at once, not at the next half second.
 			if c["blocking"]:
 				guard_wait = 0.0
+			elif remote_players.has(peer):
+				# The host knows the guard dropped. Do not wait for the
+				# visual fallback timer meant for lost network updates.
+				remote_players[peer].guard_time = 0.0
 		"test_born":
 			# Command-line tests only: an old hand, not a newcomer.
 			if allow_tests:
@@ -6044,17 +6060,20 @@ func _wake_creatures() -> void:
 	for id in remote_players:
 		if remote_players[id].has_target:
 			lived_in[_cell(remote_players[id].global_position, CREATURE_VIEW)] = true
+	# Expand occupied squares once per distinct player cell. The same nine
+	# neighbours used to be checked separately for every animal, even at idle.
+	var awake_cells := {}
+	for cell: Vector2i in lived_in:
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				awake_cells[cell + Vector2i(dx, dz)] = true
 	herd_cells = {}
 	for animal in creatures:
 		var home: Vector2i = _cell(animal.global_position, CREATURE_VIEW)
 		if not herd_cells.has(home):
 			herd_cells[home] = []
 		herd_cells[home].append(animal)
-		var near := false
-		for dz in range(-1, 2):
-			for dx in range(-1, 2):
-				near = near or lived_in.has(home + Vector2i(dx, dz))
-		animal.awake = near
+		animal.awake = awake_cells.has(home)
 
 
 ## Server: tell each game where the players and animals near its own player
@@ -6212,6 +6231,11 @@ func _ensure_remote(id: int) -> Node3D:
 func _on_peer_connected(id: int) -> void:
 	if not multiplayer.is_server():
 		return
+	# A connecting game builds the island synchronously before its first
+	# join RPC. Let the admission deadline below govern that short window.
+	_join_timeout(id, ceili(join_seconds * 1000.0))
+	if testing:
+		print("TEST peer connected at %d ms" % Time.get_ticks_msec())
 	await get_tree().create_timer(join_seconds).timeout
 	if id in multiplayer.get_peers() and not peer_key.has(id):
 		admin.note("%s connected and was not let in within %d seconds, and was dropped" % [admin.address_of(id), int(join_seconds)])
@@ -6219,7 +6243,17 @@ func _on_peer_connected(id: int) -> void:
 		multiplayer.multiplayer_peer.disconnect_peer(id)
 
 
+func _join_timeout(id: int, milliseconds: int) -> void:
+	var transport := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if transport != null and id in multiplayer.get_peers():
+		var connection := transport.get_peer(id)
+		if connection != null:
+			connection.set_timeout(0, milliseconds, milliseconds)
+
+
 func _on_peer_disconnected(id: int) -> void:
+	if testing and multiplayer.is_server() and not peer_key.has(id):
+		print("TEST disconnected before admission at %d ms" % Time.get_ticks_msec())
 	peer_versions.erase(id)
 	struck.erase(id)
 	repass.erase(id)

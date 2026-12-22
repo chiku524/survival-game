@@ -561,6 +561,8 @@ func hurt(text: String, blocked: bool = false, stagger: bool = false) -> void:
 
 func _block(on: bool) -> void:
 	blocking = on
+	if not on and figure != null:
+		figure.guard_time = 0.0
 	world.request("block", on)
 
 

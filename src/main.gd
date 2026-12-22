@@ -14,6 +14,8 @@ const AccountsScript := preload("res://src/accounts.gd")
 const UpdaterScript := preload("res://src/updater.gd")
 
 const PORT := 24565
+# Only self-tests override this. Keep test hosts private to the local machine.
+var test_port := 0
 ## Hosts call out on this port every couple of seconds so that games on the
 ## same network can list them.
 const BEACON_PORT := 24566
@@ -194,6 +196,12 @@ func _ready() -> void:
 			list_chosen = true
 		elif arg.begins_with("--main="):
 			main_address = arg.trim_prefix("--main=").strip_edges()
+		elif arg.begins_with("--test-port="):
+			test_port = arg.trim_prefix("--test-port=").to_int()
+			if test_port < 1024 or test_port > 65535 or test_port == PORT:
+				push_error("Choose an unused test port above 1023, outside the live game port")
+				get_tree().quit(1)
+				return
 		elif arg.begins_with("--stop-file="):
 			stop_file = arg.trim_prefix("--stop-file=").strip_edges()
 		elif arg.begins_with("--world-name="):
@@ -214,7 +222,7 @@ func _ready() -> void:
 		menu.visible = false
 		var tester = AccountsTest.new()
 		tester.name = "Crowd"
-		tester.port = PORT
+		tester.port = test_port if test_port else PORT
 		tester.again = accounts_test == 2
 		tester.admin = accounts_test == 3
 		tester.save = test_save
@@ -226,7 +234,7 @@ func _ready() -> void:
 		var stand_ins = CrowdScript.new()
 		stand_ins.name = "Crowd"
 		stand_ins.address = ip_edit.text.strip_edges() if ip_edit.text.strip_edges() != "" else "127.0.0.1"
-		stand_ins.port = PORT
+		stand_ins.port = test_port if test_port else PORT
 		stand_ins.count = crowd
 		stand_ins.seconds = crowd_seconds
 		stand_ins.together = crowd_together
@@ -239,6 +247,8 @@ func _ready() -> void:
 			Engine.max_fps = 30
 			var keeper = ListingScript.new()
 			keeper.name = "Listing"
+			if test_port:
+				keeper.bind_address = "127.0.0.1"
 			for arg in OS.get_cmdline_user_args():
 				if arg.begins_with("--list-port="):
 					keeper.port = clampi(int(arg.trim_prefix("--list-port=")), 1024, 65535)
@@ -386,7 +396,7 @@ func _guard_close() -> void:
 
 func _process(delta: float) -> void:
 	# A host calls out; a game at the menu listens.
-	if hosting and world != null:
+	if hosting and world != null and not test_port:
 		beacon_timer -= delta
 		if beacon_timer <= 0.0:
 			beacon_timer = BEACON_SECONDS
@@ -634,9 +644,12 @@ func _start_host(dedicated: bool = false) -> void:
 	if max_players == 0:
 		max_players = SERVER_PLAYERS if dedicated else HOSTED_PLAYERS
 	var peer := ENetMultiplayerPeer.new()
-	if peer.create_server(PORT, max_players if dedicated else max_players - 1) != OK:
+	var port := test_port if test_port else PORT
+	if test_port:
+		peer.set_bind_ip("127.0.0.1")
+	if peer.create_server(port, max_players if dedicated else max_players - 1) != OK:
 		status.text = "Could not host. Is another game already hosting on this PC?"
-		if dedicated:
+		if dedicated or test_port:
 			print(status.text)
 			get_tree().quit(1)
 		return
@@ -654,8 +667,10 @@ func _start_host(dedicated: bool = false) -> void:
 	beacon.set_dest_address("255.255.255.255", BEACON_PORT)
 	beacon_timer = 0.0
 	hosting = true
-	_enter_world("%s:%d" % [_lan_address(), PORT], true, dedicated)
-	if dedicated:
+	_enter_world("%s:%d" % ["127.0.0.1" if test_port else _lan_address(), port], true, dedicated)
+	# The scheduled runner uses a stop file. Its stdin can stay open forever,
+	# so joining a blocking console reader would hang after saving.
+	if dedicated and stop_file == "":
 		print("Type help and press Enter to see what can be typed here; stop saves and ends the server.")
 		console = Thread.new()
 		console.start(_read_console)
@@ -670,7 +685,7 @@ func _start_join() -> void:
 		address = "127.0.0.1"
 	# "HOST:PORT" joins a world on another port than the usual one.
 	var host: String = address
-	var port: int = PORT
+	var port: int = test_port if test_port else PORT
 	if address.count(":") == 1:
 		host = address.get_slice(":", 0)
 		port = address.get_slice(":", 1).to_int()
@@ -685,18 +700,34 @@ func _start_join() -> void:
 
 
 func _on_connected() -> void:
+	if test_port:
+		print("TEST connected at %d ms. Loading world." % Time.get_ticks_msec())
+	# Finish the handshake before synchronous island generation blocks
+	# the next network poll. Otherwise the host can expire an unacked join.
+	var transport := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if transport != null:
+		var limit := ceili(WorldScript.Balance.JOIN_SECONDS * 1000.0)
+		transport.get_peer(1).set_timeout(0, limit, limit)
+		transport.host.flush()
 	# The world must exist before the server's first messages are read.
 	Settings.remember(joining)
 	_enter_world("", false)
+	if test_port:
+		print("TEST client world built at %d ms" % Time.get_ticks_msec())
 
 
 func _on_connection_failed() -> void:
+	if test_port:
+		print("TEST connection failed at %d ms" % Time.get_ticks_msec())
+		get_tree().quit(1)
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	status.text = "Could not connect. Check the address and that the host is running."
 	_set_buttons_enabled(true)
 
 
 func _on_server_lost() -> void:
+	if test_port:
+		print("TEST peer disconnected at %d ms" % Time.get_ticks_msec())
 	_leave_world("The host ended the game.")
 
 
@@ -1018,6 +1049,11 @@ func _show_signed() -> void:
 
 ## A world let the player in: an account just made is one to log in to now.
 func _on_admitted() -> void:
+	if not hosting and multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+		var transport := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+		transport.get_peer(1).set_timeout(0, 0, 0)
+	if test_port:
+		print("TEST %s ready at %d ms" % ["host" if hosting else "client", Time.get_ticks_msec()])
 	if account_mode == "create":
 		account_mode = "login"
 		sign_mode = "login"

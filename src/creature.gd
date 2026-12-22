@@ -205,10 +205,7 @@ func _ready() -> void:
 	# stands on it: buildings, trees, and other animals.
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	if puppet:
-		# Not there until the server first mentions it.
-		lost = true
-		visible = false
-		shape.disabled = true
+		_lose_target()
 
 	label = Label3D.new()
 	label.position.y = BODY_HEIGHT[kind] + 0.9
@@ -430,6 +427,15 @@ func take_damage(amount: float) -> bool:
 	return false
 
 
+## A dormant client copy needs no physics callbacks. Network snapshots reach
+## set_target directly, even while interpolation is asleep.
+func _lose_target() -> void:
+	lost = true
+	visible = false
+	shape.disabled = true
+	set_physics_process(false)
+
+
 ## Client: take the latest state from the server.
 func set_target(pos: Vector3, yaw: float, new_gait: int, new_health: float) -> void:
 	seen_ms = Time.get_ticks_msec()
@@ -437,6 +443,7 @@ func set_target(pos: Vector3, yaw: float, new_gait: int, new_health: float) -> v
 	if lost:
 		# Back in view: put it where it is now, as it is now.
 		lost = false
+		set_physics_process(true)
 		global_position = pos
 		rotation.y = yaw
 		health = new_health
@@ -470,9 +477,7 @@ func _physics_process(delta: float) -> void:
 			return
 		if Time.get_ticks_msec() - seen_ms > world.STALE_MS:
 			# Too far from this game's player for the server to mention it.
-			lost = true
-			visible = false
-			shape.disabled = true
+			_lose_target()
 			return
 		global_position = global_position.lerp(target_pos, minf(10.0 * delta, 1.0))
 		rotation.y = lerp_angle(rotation.y, target_yaw, 10.0 * delta)

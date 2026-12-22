@@ -3342,6 +3342,26 @@ func _test_animals() -> void:
 		parts.append("%s=%d" % [CreatureScript.NAME[kind].to_lower(), count])
 	print("TEST regions: %s astray=%d of %d animals" % [" ".join(parts), astray, creatures.filter(func(c): return c.realm == 0).size()])
 
+	# A client-side animal starts dormant, sleeps after stale data, then
+	# snaps directly to its next reported position without a frame of travel.
+	var copy := CreatureScript.new()
+	copy.world = self
+	copy.terrain = terrain
+	copy.puppet = true
+	copy.kind = CreatureScript.Kind.DEER
+	add_child(copy)
+	var dormant := copy.lost and not copy.is_physics_processing()
+	copy.set_target(player.global_position, 0.0, CreatureScript.Gait.IDLE, 10.0)
+	var live := copy.is_physics_processing() and copy.visible
+	copy.seen_ms -= STALE_MS + 1
+	copy._physics_process(0.016)
+	var asleep := copy.lost and not copy.visible and not copy.is_physics_processing()
+	var back: Vector3 = player.global_position + Vector3.RIGHT * 3.0
+	copy.set_target(back, 1.0, CreatureScript.Gait.IDLE, 10.0)
+	var resumed := copy.is_physics_processing() and copy.global_position.is_equal_approx(back)
+	print("TEST dormancy: initial=%s live=%s stale=%s resumed=%s" % [dormant, live, asleep, resumed])
+	copy.queue_free()
+
 	var ram = _test_lone(CreatureScript.Kind.RAM)
 	# This is about one ram: the rest of its herd is sent off out of the way.
 	var mates: Array = ram.group
@@ -4799,6 +4819,60 @@ func _test_pack(shot_path: String) -> void:
 	var kit := {"Wood": 40, "Stone": 12, "Copper Ore": 6, "Iron Bar": 3, "Fiber": 9, "Hide": 4, "Leather": 2, "Coins": 150, "Berries": 8, "Stew": 2, "Cooked Meat": 3, "Raw Meat": 2, "Raw Trout": 1, "Cooked Pike": 1, "Bandage": 2, "Salve": 1, "Full Waterskin": 1, "Copper Sword": 1, "Spear": 1, "Stone Axe": 1, "Iron Pickaxe": 1, "Bow": 1, "Arrow": 20, "Torch": 1, "Iron Armor": 1, "Fur Coat": 1, "Wooden Shield": 1, "Leather Pack": 1, "Knife": 1, "Fishing Rod": 1, "Great Tusk": 1}
 	request("test_set", kit)
 	await get_tree().create_timer(0.4).timeout
+	# Check the cell lookup against the original nine-cell wake rule.
+	_wake_creatures()
+	var home := _cell(player.global_position, CREATURE_VIEW)
+	var exact := true
+	for animal in creatures:
+		var offset := (_cell(animal.global_position, CREATURE_VIEW) - home).abs()
+		if animal.awake != (offset.x <= 1 and offset.y <= 1):
+			exact = false
+	print("TEST wake: exact=%s" % exact)
+	# Report timings for comparison, without enforcing a machine-specific limit.
+	var started := Time.get_ticks_usec()
+	for i in 80:
+		_wake_creatures()
+	var herd_us := (Time.get_ticks_usec() - started) / 80
+	hud.toggle_menu()
+	started = Time.get_ticks_usec()
+	for i in 40:
+		hud.refresh_menu()
+	var menu_us := (Time.get_ticks_usec() - started) / 40
+	var find_recipe := func(query: String) -> Array:
+		hud.craft_search.text = query
+		hud.craft_search.text_changed.emit(query)
+		var matches := []
+		for i in hud.craft_buttons.size():
+			if hud.craft_buttons[i].visible:
+				matches.append(Items.RECIPES[i]["item"])
+		return matches
+	var results: Array = find_recipe.call("  FLINT   sword  ")
+	var found: bool = results == ["Flintwake Sword"]
+	var card: Button = hud.craft_buttons[_recipe("Flintwake Sword")]
+	var counts: bool = card.tooltip_text.contains("0/3 Flint") and card.disabled
+	if shot_path != "":
+		await get_tree().create_timer(0.35).timeout
+		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-find.png"))
+	hud.craft_ready.button_pressed = true
+	var filtered: bool = hud.craft_none.visible and not card.visible
+	hud.craft_ready.button_pressed = false
+	var station: bool = find_recipe.call("campfire jam") == ["Bramble Jam"]
+	var restored: bool = find_recipe.call("").size() == Items.RECIPES.size()
+	player.wear["Stone Axe"] = 1
+	hud.refresh_menu()
+	hud.craft_ready.button_pressed = true
+	# Both Axe and Pickaxe match. Repairing only the axe must leave the pick.
+	var axes: Array = find_recipe.call("stone axe")
+	var axe_card: Button = hud.craft_buttons[_recipe("Stone Axe")]
+	var repair: bool = axes == ["Stone Axe", "Stone Pickaxe"] and axe_card.tooltip_text.contains("Repair: 40/2 Wood")
+	player.wear.erase("Stone Axe")
+	hud.refresh_menu()
+	var owned: bool = not axe_card.visible and hud.craft_buttons[_recipe("Stone Pickaxe")].visible
+	hud.craft_ready.button_pressed = false
+	print("TEST repair filter: worn=%s owned=%s" % [repair, owned])
+	print("TEST find: recipe=%s cost=%s ready=%s station=%s reset=%s" % [found, counts, filtered, station, restored])
+	hud.toggle_menu()
+	print("TEST timing: herd_us=%d menu_us=%d creatures=%d" % [herd_us, menu_us, creatures.size()])
 	print("TEST keys filled: %s" % [Settings.quick])
 	# A key holds what is on it, and pressed again puts it away.
 	player.use_quick(2)
@@ -4810,6 +4884,15 @@ func _test_pack(shot_path: String) -> void:
 	print("TEST key 3: held='%s' shows '%s', pressed again held='%s' shows '%s'" % [first, shown, player.held, player.hand_item])
 	# Food goes on a key from the screen; wood cannot.
 	hud.toggle_pack()
+	hud.pack_search.text = "  sWoRd "
+	hud.pack_search.text_changed.emit(hud.pack_search.text)
+	var sword_only: bool = hud.pack_slots[0].item == "Copper Sword" and not hud.pack_slots[1].visible
+	hud.pack_search.text = "unobtainium"
+	hud.pack_search.text_changed.emit(hud.pack_search.text)
+	var empty: bool = hud.pack_none.visible and not hud.pack_slots[0].visible
+	hud.pack_search.text = ""
+	hud.pack_search.text_changed.emit("")
+	print("TEST pack search: sword=%s empty=%s restored=%s" % [sword_only, empty, hud.pack_slots[1].visible])
 	hud.pack_pick("Berries")
 	hud.pack_key(6)
 	hud.pack_pick("Wood")

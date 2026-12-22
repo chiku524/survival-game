@@ -69,6 +69,10 @@ var skill_rows := {}
 var craft_kind := "All"
 var craft_ready: CheckBox
 var craft_none: Label
+var craft_search: LineEdit
+var pack_search: LineEdit
+var recipe_terms := PackedStringArray()
+var craft_scroll: ScrollContainer
 var menu_hint: Label
 ## The chest being looked into, or -1.
 var chest_id := -1
@@ -682,6 +686,7 @@ func toggle_menu() -> void:
 	else:
 		chest_panel.visible = false
 		menu_open = true
+		craft_search.text = ""
 		menu.visible = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		refresh_menu()
@@ -900,25 +905,27 @@ func refresh_menu() -> void:
 		_fill_pack()
 	market.refresh()
 	civ.refresh()
-	var any := false
+	if not menu.visible:
+		return
+	var stations := {}
 	for i in craft_buttons.size():
 		var recipe: Dictionary = Items.RECIPES[i]
 		var item: String = recipe["item"]
-		var problem: String = player.world.craft_problem(recipe, player.inventory, player.skills, player.global_position)
+		var problem: String = player.world.craft_problem(recipe, player.inventory, player.skills, player.global_position, stations)
 		var usable: bool = problem == ""
 		var tag := "Can make"
 		var color: Color = Ui.GOOD
-		var cost: String = Items.cost_text(recipe["cost"])
+		var cost := _cost_progress(recipe["cost"])
 		if problem == "Owned":
 			tag = "Owned"
 			color = Ui.DIM
 			# Something owned and worn can be mended for half the materials.
 			if player.condition(item) < 1.0:
-				var mend: String = player.world.repair_problem(recipe, player.inventory, player.wear, player.global_position)
+				var mend: String = player.world.repair_problem(recipe, player.inventory, player.wear, player.global_position, stations)
 				usable = mend == ""
 				tag = "Owned, %d%% left" % ceili(player.condition(item) * 100.0)
 				color = Ui.WARN
-				cost = "Repair: %s%s" % [Items.cost_text(Items.repair_cost(recipe)), "" if mend == "" else "  -  " + mend]
+				cost = "Repair: %s%s" % [_cost_progress(Items.repair_cost(recipe)), "" if mend == "" else "  -  " + mend]
 		elif problem == "Not enough materials":
 			tag = "Need materials"
 			color = Ui.DIM
@@ -926,9 +933,7 @@ func refresh_menu() -> void:
 			tag = problem
 			color = Ui.WARN
 		Ui.write_card(craft_buttons[i], item, tag, color, [cost, recipe["info"]], usable)
-		craft_buttons[i].visible = (craft_kind == "All" or kind_of(item) == craft_kind) and (usable or not craft_ready.button_pressed)
-		any = any or craft_buttons[i].visible
-	craft_none.visible = not any
+	_filter_recipes(false)
 	for i in build_buttons.size():
 		var piece: Dictionary = StructureScript.PIECES[StructureScript.ORDER[i]]
 		var can: bool = Items.can_afford(player.inventory, piece["cost"])
@@ -942,6 +947,42 @@ func refresh_menu() -> void:
 		skill_labels[skill].text = "%d" % Skills.level(xp)
 		skill_bars[skill].value = Skills.progress(xp) * 100.0
 		skill_rows[skill].tooltip_text = "%d xp. %s" % [xp, Skills.INFO[skill]]
+
+
+## Show what is in the pack alongside what the recipe actually consumes.
+func _cost_progress(cost: Dictionary) -> String:
+	var parts := PackedStringArray()
+	for item in cost:
+		parts.append("%d/%d %s" % [player.count(item), cost[item], item])
+	return ", ".join(parts)
+
+
+static func _search_box(parent: Control, hint: String) -> LineEdit:
+	var search := LineEdit.new()
+	search.placeholder_text = hint
+	search.clear_button_enabled = true
+	search.text_submitted.connect(func(_text: String): search.release_focus())
+	parent.add_child(search)
+	return search
+
+
+## Filtering reuses the visible menu's affordability and repair checks.
+func _filter_recipes(reset_scroll: bool = true) -> void:
+	var terms := craft_search.text.to_lower().split(" ", false)
+	var any := false
+	for i in craft_buttons.size():
+		var button := craft_buttons[i]
+		var category := craft_kind == "All" or kind_of(Items.RECIPES[i]["item"]) == craft_kind
+		var show_it := category and (not craft_ready.button_pressed or not button.disabled)
+		for term in terms:
+			if not recipe_terms[i].contains(term):
+				show_it = false
+				break
+		button.visible = show_it
+		any = any or show_it
+	craft_none.visible = not any
+	if reset_scroll:
+		craft_scroll.scroll_vertical = 0
 
 
 ## Which of the KINDS something made belongs to.
@@ -985,19 +1026,28 @@ func _build_menu() -> void:
 		c.button_pressed = kind == craft_kind
 		c.pressed.connect(func():
 			craft_kind = kind
-			refresh_menu())
+			_filter_recipes())
 	craft_ready = CheckBox.new()
 	craft_ready.text = "Only what I can make right now"
 	craft_ready.focus_mode = Control.FOCUS_NONE
 	craft_ready.add_theme_font_size_override("font_size", 14)
-	craft_ready.toggled.connect(func(_on: bool): refresh_menu())
+	craft_ready.toggled.connect(func(_on: bool): _filter_recipes())
 	craft_side.add_child(craft_ready)
-	var craft := Ui.list(craft_side, Vector2(450.0, 430.0))
+	craft_search = _search_box(craft_side, "Find a recipe, ingredient or station")
+	craft_search.tooltip_text = "Try iron sword, flint or campfire. Materials show carried / required."
+	var craft := Ui.list(craft_side, Vector2(450.0, 386.0))
+	craft_scroll = craft.get_parent()
 	for i in Items.RECIPES.size():
+		var recipe: Dictionary = Items.RECIPES[i]
+		var station: String = recipe["station"]
+		var label: String = StructureScript.PIECES[station]["name"] if station != "" else "by hand"
+		var boost: String = recipe["boost"][0] if recipe.has("boost") else ""
+		recipe_terms.append((" ".join(recipe["cost"].keys()) + " " + recipe["item"] + " " + label + " " + boost).to_lower())
 		var b := Ui.card(craft, 2, 74.0)
 		b.pressed.connect(_on_craft.bind(i))
 		craft_buttons.append(b)
-	craft_none = Ui.hint(craft, "  Nothing of this kind can be made right now.")
+	craft_none = Ui.hint(craft, "  No matches. Try another search or filter.")
+	craft_search.text_changed.connect(func(_text: String): _filter_recipes())
 
 	var build_side := Ui.column(columns, "Build", 390.0)
 	build_hint = Ui.hint(build_side, "Pick a piece, then click the ground to place it.")
@@ -1400,6 +1450,7 @@ func toggle_pack() -> void:
 	if pack_panel.visible:
 		toggle_menu()
 	else:
+		pack_search.text = ""
 		open_panel(pack_panel)
 		_fill_pack()
 
@@ -1432,14 +1483,22 @@ func _build_pack() -> void:
 	Ui.hint(worn, "Of each kind, the best you carry is the one in use.", 148.0)
 
 	var carried := Ui.column(columns, "Carried")
+	var controls := HBoxContainer.new()
+	controls.add_theme_constant_override("separation", 12)
+	carried.add_child(controls)
+	pack_search = _search_box(controls, "Find an item")
+	pack_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pack_weight = Ui.hint(controls, "")
 	var rows := Ui.list(carried, Vector2(8.0 * 64.0 + 7.0 * 6.0 + 12.0, 286.0))
+	pack_search.text_changed.connect(func(_text: String):
+		_fill_pack()
+		rows.get_parent().scroll_vertical = 0)
 	pack_grid = GridContainer.new()
 	pack_grid.columns = 8
 	pack_grid.add_theme_constant_override("h_separation", 6)
 	pack_grid.add_theme_constant_override("v_separation", 6)
 	rows.add_child(pack_grid)
 	pack_none = Ui.hint(rows, "  You carry nothing yet.")
-	pack_weight = Ui.hint(carried, "")
 
 	var about := Ui.column(columns, "Chosen", 250.0)
 	pack_name = Label.new()
@@ -1473,6 +1532,7 @@ func _build_pack() -> void:
 
 ## Choose a thing on the screen, to read about it or put it on a key.
 func pack_pick(item: String) -> void:
+	pack_search.release_focus()
 	pack_item = item
 	_fill_pack()
 
@@ -1516,6 +1576,12 @@ func in_use() -> Dictionary:
 
 func _fill_pack() -> void:
 	var items: Array = Items.sorted(player.inventory)
+	var query := pack_search.text.strip_edges()
+	if query != "":
+		items = items.filter(func(item): return item.findn(query) >= 0)
+		if not items.has(pack_item):
+			pack_item = ""
+	pack_none.text = "  No items match your search." if query != "" else "  You carry nothing yet."
 	if pack_item != "" and player.count(pack_item) == 0:
 		pack_item = ""
 	while pack_slots.size() < items.size():

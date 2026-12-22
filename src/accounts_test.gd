@@ -22,6 +22,11 @@ func _ready() -> void:
 	_run()
 
 
+func _exit_tree() -> void:
+	# This terrain is sampled for heights and never added to the scene tree.
+	land.free()
+
+
 ## Have the server do what would be typed into its window, and wait a moment.
 func _order(by: Node, line: String) -> String:
 	by.noted = ""
@@ -215,15 +220,10 @@ func _repass(bot: Node, old: String, new: String) -> String:
 ## Connect and never say who we are: [connected at first, still connected
 ## after the server's wait is over].
 func _silent() -> Array:
-	made += 1
-	var holder := Node.new()
-	holder.name = "S%d" % made
-	add_child(holder)
-	var api := SceneMultiplayer.new()
-	get_tree().set_multiplayer(api, holder.get_path())
-	var peer := ENetMultiplayerPeer.new()
-	peer.create_client("127.0.0.1", port)
-	api.multiplayer_peer = peer
+	# Keep the RPC receiver used by every client, but never call begin().
+	# A silent connection can still hear broadcasts before admission.
+	var bot := _connection("", "")
+	var peer := bot.multiplayer.multiplayer_peer
 	for wait in 30:
 		if peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
 			break
@@ -233,8 +233,7 @@ func _silent() -> Array:
 	return [was, peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED]
 
 
-## Join as one more player and wait to be let in or turned away.
-func _join(player_name: String, password: String) -> Node:
+func _connection(player_name: String, password: String) -> Node:
 	made += 1
 	var holder := Node.new()
 	holder.name = "S%d" % made
@@ -255,7 +254,13 @@ func _join(player_name: String, password: String) -> Node:
 	bot.called = player_name
 	bot.password = password
 	main.add_child(bot)
-	api.connected_to_server.connect(bot.begin)
+	return bot
+
+
+## Join as one more player and wait to be let in or turned away.
+func _join(player_name: String, password: String) -> Node:
+	var bot = _connection(player_name, password)
+	bot.multiplayer.connected_to_server.connect(bot.begin)
 	for wait in 100:
 		if bot.inside or bot.away != "":
 			break

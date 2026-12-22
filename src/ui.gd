@@ -374,6 +374,12 @@ static func card(parent: Control, lines: int, height: float) -> Button:
 
 ## Write a card: its name, its standing and that word's color, and its lines.
 static func write_card(b: Button, title: String, tag: String, tag_color: Color, lines: Array, usable: bool) -> void:
+	# Inventory and XP updates often arrive together. Avoid relaying out
+	# every unchanged card and reapplying its theme on the second refresh.
+	var content := [title, tag, tag_color, lines, usable]
+	if b.has_meta("card_content") and b.get_meta("card_content") == content:
+		return
+	b.set_meta("card_content", content)
 	b.get_meta("name").text = title
 	b.get_meta("tag").text = tag
 	b.get_meta("tag").add_theme_color_override("font_color", tag_color)

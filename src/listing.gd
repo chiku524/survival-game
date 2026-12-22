@@ -27,6 +27,7 @@ const MOST_BYTES := 4096
 const CALL_SECONDS := 5.0
 
 var port := PORT
+var bind_address := "*"
 var main_address := ""
 var trust_proxy := false
 var server := TCPServer.new()
@@ -38,7 +39,7 @@ var shown := -1
 
 
 func _ready() -> void:
-	if server.listen(port) != OK:
+	if server.listen(port, bind_address) != OK:
 		print("Could not keep the list on port %d. Is another one running on this PC?" % port)
 		get_tree().quit(1)
 		return

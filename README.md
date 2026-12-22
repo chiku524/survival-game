@@ -51,7 +51,7 @@ How the game got here is in the first [roadmap](docs/ROADMAP.md): saving, skills
 
 ## Surviving
 
-Press **Tab** for the craft and build menu.
+Press **Tab** for the craft and build menu. Search by item, ingredient or station. For example, `flint sword` finds the Flintwake Sword and `campfire jam` finds Bramble Jam. A cost of `2/3 Flint` means you have two of the three needed. The ready filter includes items you can repair. Press **I** to search your pack by item name. Enter leaves the text field, and reopening either panel clears its search.
 
 ![Craft and build menu](docs/crafting.png)
 
@@ -687,6 +687,10 @@ To export by hand, install Godot's export templates (Editor, Manage Export Templ
 .\test.cmd items,war
 ```
 
+The runners select loopback ports for the test game and its list of worlds so you can keep hosting on the regular ports. On Windows the two-player tests wait for the host to load before starting the client.
+
+Run `python tools/check_shutdown.py PATH_TO_GODOT` to test scheduled shutdown without touching a real save. It keeps stdin open, asks the server to stop by file, reloads its temporary world, then checks a second stop. Use the regular Windows executable for this test.
+
 The second form runs only the tests named. One of the tests, `crowd`, joins a server as 25 stand-in players. What each test must print is listed at the top of `tools/test.ps1`.
 
 On Linux or macOS, `tools/test.py` does the same, reading the same list from `tools/test.ps1`. Set `GODOT` to where Godot is if it is not on the path as `godot`. Without a screen, run it under `xvfb-run` with software OpenGL, as the GitHub workflow does; that is about three times slower, so `--limit-scale 4` gives each test longer:
@@ -1054,7 +1058,8 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-prices` | Self-test: nothing has sold at first; sales are made over six days and the window's days, words, chart, and rising and falling marks are read back; picking another thing shows its own days; days older than 14 are forgotten while the last price is kept; nothing is told from across the square or about coins; and what is kept survives being saved |
 | `--test-civ` | Self-test: founding a civilization, giving, an outpost, upkeep, and taking the hall down |
 | `--max-players=N` | With `--host` or `--server`: how many can play, from 2 to 500 (100 on a server and 32 hosted from the menu if not given) |
-| `--stop-file=PATH` | With `--server`: save and stop when this file appears |
+| `--stop-file=PATH` | Managed server mode. Save and exit when this file appears. Omit this option for interactive console commands. |
+| `--test-port=N` | Local multiplayer tests only. Use a private UDP port on loopback and suppress host announcements. |
 | `--main=ADDRESS` | The main world, shown first on the start menu, as `HOST` or `HOST:PORT` |
 | `--stats` | With `--host` or `--server`: print every five seconds how hard the server is working, and how many times it has put a player back |
 | `--crowd=N` | With `--join=ADDRESS`: join as N stand-in players and no real one. `--crowd-seconds=S` leaves after S seconds; `--crowd-together` starts them all in the first town. `crowd.cmd` does all of it |
