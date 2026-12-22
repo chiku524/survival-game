@@ -107,6 +107,8 @@ var worlds_test := -1.0
 
 
 func _ready() -> void:
+	(multiplayer as SceneMultiplayer).peer_packet.connect(_answer_count)
+	multiplayer.peer_disconnected.connect(func(id: int): queried.erase(id))
 	# An installed game first makes sure it is the newest; if it is not, the
 	# newest takes its place and starts, and this one ends here.
 	if UpdaterScript.wanted():
@@ -568,12 +570,15 @@ func _fill_games() -> void:
 		for w in listed:
 			if w.get("main", false) == true or w["address"] == main_address:
 				main = w
-		var under := "Always running, open to everyone"
+		var under := "Leave the address blank and press Check online"
 		var same := true
 		if not main.is_empty():
 			under = "%d of %d players   %s" % [int(main.get("players", 0)), int(main.get("max", 0)), "needs a password" if main.get("accounts", false) else "no password"]
 			same = int(main.get("version", 0)) == NET_VERSION
 			shown[main["address"]] = true
+		if not last_count.is_empty() and now - last_count.time < 30000:
+			under = last_count.detail + "  •  checked %ds ago" % ((now-last_count.time)/1000)
+			same = last_count.version == NET_VERSION
 		shown[main_address] = true
 		_join_button(str(main.get("name", "The main world")).left(40), under, "Main server" if same else "Needs another version of the game", Ui.GOOD if same else Ui.DIM, main_address)
 	for w in listed:
@@ -910,6 +915,9 @@ func _build_menu() -> void:
 	ip_edit.placeholder_text = "Their address, e.g. 192.168.1.20"
 	ip_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(ip_edit)
+	var count_button := _button("Check online", _check_address)
+	count_button.tooltip_text = "Check the entered address, or leave it blank for the main server"
+	row.add_child(count_button)
 	var join := _button("Join", _start_join)
 	join.custom_minimum_size = Vector2(90.0, 0.0)
 	row.add_child(join)
@@ -1081,3 +1089,82 @@ func _spacer(height: float) -> Control:
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(0.0, height)
 	return c
+
+
+# A menu check uses its own short-lived ENet connection to the normal game
+# port. No login, scene RPCs, world download or HTTP tunnel is required.
+const POPULATION := "HM/players/1"
+var checking := false
+var last_count := {}
+var queried := {}
+
+
+func _answer_count(id: int, request: PackedByteArray) -> void:
+	if not hosting or world == null or request.size() != POPULATION.length() or request != POPULATION.to_ascii_buffer():
+		return
+	if queried.has(id) or world.peer_key.has(id):
+		return
+	queried[id] = true
+	var reply := PackedByteArray()
+	reply.resize(12)
+	reply.encode_u32(0, NET_VERSION)
+	reply.encode_u32(4, world.peer_key.size())
+	reply.encode_u32(8, max_players)
+	(multiplayer as SceneMultiplayer).send_bytes(reply,id)
+
+
+func check_count(address: String) -> Dictionary:
+	var host := address.get_slice(":",0)
+	var port := address.get_slice(":",1).to_int() if address.count(":") == 1 else PORT
+	if host.is_empty() or port < 1 or port > 65535:
+		return {}
+	var transport := ENetMultiplayerPeer.new()
+	if transport.create_client(host,port) != OK:
+		return {}
+	var probe := SceneMultiplayer.new()
+	# Keep count traffic separate from any live gameplay RPCs.
+	var probe_root := Node.new()
+	add_child(probe_root)
+	probe.root_path = probe_root.get_path()
+	var result := {}
+	probe.peer_packet.connect(func(id: int, bytes: PackedByteArray):
+		if id == 1 and bytes.size() == 12 and bytes.decode_u32(4) <= bytes.decode_u32(8):
+			result.version = bytes.decode_u32(0)
+			result.players = bytes.decode_u32(4)
+			result.max = bytes.decode_u32(8))
+	probe.multiplayer_peer = transport
+	var deadline := Time.get_ticks_msec() + 4500
+	var sent := false
+	while result.is_empty() and Time.get_ticks_msec() < deadline:
+		probe.poll()
+		if transport.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
+			break
+		if not sent and transport.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+			sent = true
+			probe.send_bytes(POPULATION.to_ascii_buffer(),1)
+		await get_tree().process_frame
+	transport.close()
+	probe_root.queue_free()
+	return result
+
+
+func _check_address() -> void:
+	if checking:
+		return
+	var address := ip_edit.text.strip_edges()
+	if address == "":
+		address = main_address
+	checking = true
+	status.text = "Checking " + address
+	var result := await check_count(address)
+	checking = false
+	if not menu.visible or buttons[0].disabled:
+		return
+	if result.is_empty():
+		status.text = "Count unavailable • the server may be busy or running an older build"
+		return
+	var detail := "%d of %d online" % [result.players,result.max]
+	if address == main_address:
+		last_count = {"detail":detail,"time":Time.get_ticks_msec(),"version":result.version}
+		_fill_games()
+	status.text = "%s • %s • %s" % [address,detail,"Compatible" if result.version == NET_VERSION else "Different game version"]

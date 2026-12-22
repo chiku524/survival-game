@@ -426,7 +426,11 @@ func _update_guide() -> void:
 	var automatic: bool = view.destination_name.is_empty()
 	var point: Vector2 = view.destination
 	var title: String = view.destination_name
-	if automatic:
+	var shared: Dictionary = player.world.commons.marker
+	if automatic and not shared.is_empty():
+		point = Vector2(shared.point.x,shared.point.z)
+		title = shared.name + " • " + shared.progress
+	elif automatic:
 		var site = player.world.moonfall_site()
 		if site == null or player.world.moonfall_claimed >= player.world.day or at.distance_squared_to(site.position) > MOONFALL_RANGE * MOONFALL_RANGE:
 			guide.hide()
@@ -824,6 +828,7 @@ func close_menu() -> void:
 	chest_id = -1
 	market.close()
 	social.panel.visible = false
+	social.close_commons()
 	civ.close()
 	if settings.visible:
 		settings.visible = false

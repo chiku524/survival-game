@@ -620,6 +620,12 @@ class MapView extends Control:
 			_paint_fog()
 		draw_texture_rect(fog, whole, false)
 
+		var goal: Dictionary = ui.player.world.commons.marker
+		if not goal.is_empty():
+			var rally := spot(goal.point.x,goal.point.z)
+			draw_circle(rally,9.0,Color("123048"))
+			draw_arc(rally,7.0,0,TAU,24,Color("52ffed"),2.0)
+			_label(rally + Vector2(10,-9),goal.name + " • " + goal.progress,Color("52ffed"))
 		if destination_name != "":
 			var target := spot(destination.x, destination.y)
 			var origin: Vector3 = ui.player.global_position

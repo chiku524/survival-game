@@ -475,6 +475,7 @@ func _strike(peer: int, c: Dictionary, pos: Vector3, trial: Dictionary) -> void:
 	if first:
 		loot[TREASURE[number]] = 1
 	world._grant_all(peer, loot)
+	world.commons.completed(peer,number)
 	world.saving.soon(world.saving.char_part(world.peer_key[peer]))
 	world._notice(peer, WARDENS[number] + " falls!  " + (TREASURE[number] if first else "Glowcaps recovered"))
 

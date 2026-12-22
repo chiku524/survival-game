@@ -462,7 +462,7 @@ func batter(peer: int, c: Dictionary, node, damage: float) -> void:
 	# It comes down, and whatever was in it is there for the taking.
 	var gone: Array = [node.kind, node.civ, node.position]
 	if Items.weight(node.items) > 0.0:
-		world._drop_bag(node.position + Vector3(0.0, 0.3, 0.0), node.items, "Spoils", world.BAG_SECONDS)
+		world._drop_bag(node.position + Vector3(0.0, 0.3, 0.0), node.items, "Spoils", world.BAG_SECONDS,node.wear)
 	world.cl_structure_remove.rpc(node.id)
 	if gone[0] == "townhall" and world.civ.civs.has(gone[1]):
 		world.civ.conquered(gone[1], c["civ"], gone[2])

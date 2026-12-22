@@ -3,6 +3,15 @@
 Changes made since the last testing pass go here, for the next one. Clear an
 entry once a pass has covered it.
 
+## Multiplayer and economy
+
+- Host a private version 49 world. Check online from a second machine before joining. Check the capacity and confirm that the query leaves no character behind.
+- In O → Commons, queue for different vaults, cancel, then choose the same vault. Follow N, check both completions and try a leader's rally. Confirm that clearing the goal leaves a personal waypoint intact.
+- Contribute to a guild hall from two characters. Store a worn tool, restart, then withdraw it as the other member. Leave the civilization with the stores open and check that another transfer fails.
+- Mail an offline friend, reconnect, read and discard it. Repeat while muted. Check that only the recipient sees the letter.
+- Compare prices between towns and the moving caravan. Change a price from another client, try the old quote, seal a parcel, reconnect and finish the route once.
+- Fight a great beast together. Check both eligible inventories and Season totals, then verify that a bystander earned neither.
+
 ## Building and settlements
 
 - Extend a timber house with flagstone flooring, plaster walls and a tiled roof. Rotate the ridge and check shelter, stairs, lighting and doorway clearance.

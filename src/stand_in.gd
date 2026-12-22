@@ -130,7 +130,7 @@ func _new_goal() -> void:
 # real one would run and look for an island that was never built.
 
 func cl_world_state(state: Dictionary) -> void:
-	if state.has("homestead") or state.has("home_menu") or state.has("atlas") or state.has("journey") or state.has("myth_zone") or state.has("island") or state.has("event") or state.has("outfit") or state.has("impact"):
+	if state.has("commons") or state.has("homestead") or state.has("home_menu") or state.has("atlas") or state.has("journey") or state.has("myth_zone") or state.has("island") or state.has("event") or state.has("outfit") or state.has("impact"):
 		return
 	var you: Dictionary = state["you"]
 	inside = true

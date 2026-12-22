@@ -503,8 +503,31 @@ func _test_market(shot_path: String) -> void:
 	damage_player(multiplayer.get_unique_id(), 20.0, "Wolf")
 	await get_tree().create_timer(0.3).timeout
 	print("TEST outside: in_town='%s' health_change=%.0f" % [player.town, player.health - before])
+	_test_regional_trade()
 	save_world()
 	get_tree().quit()
+
+
+func _sync_test(stage: String) -> void:
+	# Join notices and region prompts can replace each other in one frame.
+	# Synchronize the two test peers independently of those temporary labels.
+	var api := multiplayer as SceneMultiplayer
+	var ready := {}
+	var sync := func(id: int, packet: PackedByteArray):
+		if packet == stage.to_ascii_buffer():
+			ready[id] = true
+	api.peer_packet.connect(sync)
+	if is_host:
+		var other: int = remote_players.keys()[0]
+		while not ready.has(other):
+			await get_tree().process_frame
+		await get_tree().create_timer(0.8).timeout
+		api.send_bytes(stage.to_ascii_buffer(),other)
+	else:
+		while not ready.has(1):
+			api.send_bytes(stage.to_ascii_buffer(),1)
+			await get_tree().create_timer(0.08).timeout
+	api.peer_packet.disconnect(sync)
 
 
 ## `--test-party`, with two players: they become friends, form a party, share
@@ -513,13 +536,7 @@ func _test_market(shot_path: String) -> void:
 func _test_party(shot_path: String) -> void:
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
-	# Both keep time from the same moment, which the host names.
-	if is_host:
-		await get_tree().create_timer(1.0).timeout
-		_notice(remote_players.keys()[0], "begin")
-	else:
-		while player.message != "begin":
-			await get_tree().process_frame
+	await _sync_test("party")
 	var began: int = Time.get_ticks_msec()
 	var until := func(t: float) -> void:
 		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
@@ -645,7 +662,33 @@ func _test_party(shot_path: String) -> void:
 			round.append(hud.chat_channel)
 		print("TEST after: listed '%s'; hunts '%s'; the button goes %s" % [listed, player.message, round])
 		print("TEST hunts shown: '%s' shown=%s" % [hud.hunt_label.text.replace("\n", " / "), hud.hunt_label.visible])
-	await get_tree().create_timer(1.2 if is_host else 0.2).timeout
+	hud.close_menu()
+	await _sync_test("commons")
+	request("commons",["match",0])
+	if is_host:
+		request("commons",["send",them,"Meet at the vault"])
+	await get_tree().create_timer(1.0).timeout
+	var matched: bool = not commons.marker.is_empty() and commons.marker.get("point") == vaults[0].hollow.position
+	if is_host:
+		var me = _char(1)
+		var ally = _char(other)
+		var inbox: Array = ally.get("inbox",[])
+		var mailed: bool = inbox.size() == 1 and inbox[0][2] == "Meet at the vault" and not me.has("inbox")
+		var team: int = social.party_of.get(peer_key[1],0)
+		commons.completed(1,0)
+		var shared: bool = commons.marker.get("progress") == "1/2"
+		commons.completed(other,0)
+		shared = shared and commons.marker.is_empty() and not commons.goals.has(team)
+		var before_me: int = me.inventory.get("Lumen Crystal",0)
+		var before_them: int = ally.inventory.get("Lumen Crystal",0)
+		commons.boss([1,other])
+		var loot: bool = me.inventory.get("Lumen Crystal",0) == before_me+1 and ally.inventory.get("Lumen Crystal",0) == before_them+1
+		print("TEST commons: match=%s mail=%s goal=%s loot=%s" % [matched,mailed,shared,loot])
+		await get_tree().create_timer(1.8).timeout
+	else:
+		request("commons",["tab",1])
+		await get_tree().create_timer(0.5).timeout
+		print("TEST post panel: %s" % (hud.social.commons_panel != null and hud.social.commons_panel.visible and hud.social.paper != null))
 	get_tree().quit()
 
 
@@ -1104,6 +1147,7 @@ func _test_civ(shot_path: String) -> void:
 		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-map.png"))
 	hud.toggle_menu()
 
+	_test_guild(site)
 	request("test_day", 6)
 	await get_tree().create_timer(0.5).timeout
 	print("TEST upkeep paid: coins=%d unpaid=%d message='%s'" % [hud.civ.state["coins"], hud.civ.state["unpaid"], player.message])
@@ -2093,6 +2137,7 @@ func _test_talk(shot_path: String) -> void:
 func _test_works(shot_path: String) -> void:
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
+	await _sync_test("works")
 	var began: int = Time.get_ticks_msec()
 	var until := func(t: float) -> void:
 		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
@@ -2536,6 +2581,9 @@ func _test_pieces() -> void:
 		request("homestead",[stall.id,"buy Stone 3"])
 		await get_tree().create_timer(0.7).timeout
 		print("TEST remote stall: menu=%s bought=%s" % [menu,player.count("Stone") == stone+1 and player.count("Coins") == balance-3])
+		var main = get_parent()
+		var result: Dictionary = await main.check_count("127.0.0.1:%d" % main.test_port)
+		print("TEST online count: %s" % (result.get("players") == 2 and result.get("max",0) >= 2 and result.get("version") == NET_VERSION))
 	get_tree().quit()
 
 
@@ -2561,6 +2609,7 @@ func _test_saving(stage: int) -> void:
 		return
 	if stage == 2:
 		var counters := structures.values().filter(func(s): return s.kind == "stall")
+		print("TEST economy restored: %s" % (commons.ledger.get("scores",{}).get(peer_key[1],{}).get("total") == 6 and _char(1).get("inbox",[]).size() == 1 and _char(1).get("cargo",{}).get("item") == "Wood"))
 		print("TEST stall restored: %s" % (counters.size() == 1 and counters[0].home == {"item":"Wood","stock":3,"price":5,"coins":17} and counters[0].owner_key == peer_key[1]))
 		print("TEST atlas restored: %s" % (atlas.progress.get(2) == 4 and atlas.progress.get(5) == 5))
 		print("TEST guardian restored: %s" % (myths.beasts[0].stage() == 2 and myths.beasts[0].health == 800.0 and myths.beasts[6].owner_id == 1))
@@ -2614,6 +2663,10 @@ func _test_saving(stage: int) -> void:
 	_add_structure(next_structure_id,"stall",camp + Vector3(0,0,3),0,1)
 	structures[next_structure_id].owner_key = peer_key[1]
 	structures[next_structure_id].home = {"item":"Wood","stock":3,"price":5,"coins":17}
+	commons.award(1,"route",6)
+	_char(1).inbox = [[1,"Mira","At the guild hall",day]]
+	_char(1).mail_number = 1
+	_char(1).cargo = {"start":0,"end":1,"day":day,"item":"Wood","pay":24}
 	next_structure_id += 1
 	request_place("floor", camp + Vector3(6.0, 0.3, 0.0), 0.0)
 	# A civilization's works, put up here without one: a site part filled
@@ -7489,4 +7542,83 @@ func _test_settlement(plot) -> void:
 	homes.tick(76)
 	watch = watch and homes.raids.is_empty() and player.count("Coins") == coins+25
 	print("TEST homestead: grid=%s stations=%s supply=%s crops=%s breeding=%s resident=%s shop=%s watch=%s" % [grid,stations,supply,crops,breeding,resident,shop,watch])
+	hud.close_menu()
+
+
+func _test_regional_trade() -> void:
+	var c = _char(1)
+	request("test_set",{"Coins":100,"Wood":12,"Fiber":12,"Leather":12,"Stone":12,"Squash":12})
+	player.global_position = towns[0].position
+	commons.refresh()
+	var stock: Array = commons.stock_at(0)
+	var price := commons.price(0,0,true)
+	var before: int = stock[0]
+	request("commons",["buy",0,0,price-1,day])
+	var prices: bool = stock[0] == before
+	player.global_position += Vector3.UP * 45
+	request("commons",["buy",0,0,price,day])
+	prices = prices and stock[0] == before
+	player.global_position = towns[0].position
+	request("commons",["buy",0,0,price,day])
+	prices = prices and stock[0] == before-1 and c.inventory.Coins == 100-price
+	request("commons",["sell",0,0,commons.price(0,0,false),day])
+	prices = prices and stock[0] == before and c.inventory.Coins < 100
+	var saved := [events.stamp,events.kind,events.origin,events.point]
+	events.stamp = 1
+	events.kind = events.CARAVAN
+	events.origin = player.global_position + Vector3.RIGHT
+	events.point = events.origin
+	var caravan := towns.size()
+	var supply := commons.stock_at(caravan)
+	var initial: int = supply[0]
+	request("commons",["buy",caravan,0,commons.price(caravan,0,true),day])
+	prices = prices and supply[0] == initial-1 and stock[0] == before
+	events.stamp = saved[0]
+	events.kind = saved[1]
+	events.origin = saved[2]
+	events.point = saved[3]
+	var job := commons.offer(0)
+	var start: int = c.inventory.Coins
+	request("commons",["accept",0,job.end,job.item,day])
+	request("commons",["deliver"])
+	var contract: bool = c.has("cargo") and c.inventory.Coins == start
+	player.global_position = towns[job.end].position
+	request("commons",["deliver"])
+	request("commons",["deliver"])
+	contract = contract and not c.has("cargo") and c.inventory.Coins == start+job.pay
+	request("commons",["tab",3])
+	var standings: bool = commons.standings().size() == 1 and commons.standings()[0][1] == 6
+	commons.ledger.season -= 1
+	commons.refresh()
+	standings = standings and commons.standings().is_empty()
+	print("TEST economy: prices=%s contract=%s standings=%s" % [prices,contract,standings])
+	hud.close_menu()
+
+
+func _test_guild(site: Vector3) -> void:
+	var c = _char(1)
+	var where := site + Vector3(9,0,4)
+	player.global_position = where + Vector3(0,0.6,3)
+	var old: Dictionary = c.inventory.duplicate()
+	var points: int = civ.civs[c.civ].points
+	request("test_set",{"Wood":86,"Stone":50,"Copper Bar":6})
+	var id := next_structure_id
+	request_place("guildsite",where,0)
+	request("work_give",id)
+	var hall = structures.get(id+1)
+	var made: bool = hall != null and hall.kind == "guildhall" and hall.civ == c.civ
+	if made:
+		_grant(1,"Fiber",2)
+		request("chest_put",[hall.id,"Fiber",2])
+		var guild: int = c.civ
+		c.civ = 0
+		request("chest_take",[hall.id,"Fiber",2])
+		made = hall.items.get("Fiber",0) == 2
+		c.civ = guild
+		request("chest_take",[hall.id,"Fiber",2])
+		made = made and player.count("Fiber") == 2
+		cl_structure_remove.rpc(hall.id)
+	print("TEST guild: %s" % made)
+	civ.civs[c.civ].points = points
+	request("test_set",old)
 	hud.close_menu()

@@ -167,10 +167,13 @@ func step(w, delta: float) -> void:
 
 func fallen(w, animal, killer: int) -> void:
 	var part: String = w.Items.Catalog.SPOILS[animal.legend]
+	var winners := []
 	for peer in w.peer_key:
 		var key: String = w.peer_key[peer]
 		if peer == killer or animal.harm.get(key, 0.0) >= animal.max_health() * w.Balance.GREAT_SHARE:
+			winners.append(peer)
 			w._grant(peer, part, 1)
 			w.saving.soon(w.saving.char_part(key))
+	w.commons.boss(winners)
 	w.saving.soon("animals")
 	w.announce(animal.creature_name() + " has fallen. The hunters recovered " + part + ".")

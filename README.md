@@ -161,7 +161,7 @@ By the banner in every town stands a notice board. **E** reads it. Each town pos
 
 ![The friends and party window](docs/party.png)
 
-**O** opens the window for both. Everything in it can also be typed where you talk.
+**O** opens the window for both. The original friend and party commands also work in chat. Choose **Commons** for dungeon parties, mail, regional trade and standings.
 
 - **Friends:** write the name of a player who is here and press **Befriend**, or type `/friend NAME`. They are asked, and you are friends when they agree. Friends are shown on each other's map in green wherever they are, and the window says where each one is: the town or region, how far, and which way. A friend is kept, on this world, until one of you removes the other (`/unfriend NAME`). You may have 50.
 - **A party** is up to five players who are out together. Anyone here can be asked, friend or not: **Invite** beside a friend, or `/party NAME`; they answer in the window or with `/join`. `/leave` leaves it. Whoever began it leads, and can put somebody out with `/putout NAME`. A party is shown on the map in gold, and listed at the top left with how far and which way each is.
@@ -323,6 +323,20 @@ Press **Tab** and use the search field under Build to find a piece by name, mate
 - **Residents.** Build a Hearth Lodge and a personal bed within 8 m. Use **E** at the lodge to spend 25 Coins and three Cooked Meat inviting one resident. Each needs a separate bed. Starting the next game day collect daily goods at the lodge. Mira supplies two Squash and two Seeds, Corin brings four Wood and two Fiber, and Tavi delivers three Stone and one Copper Ore.
 - **Shops.** Use **E** at a Market Awning to cycle through nine goods and six prices from 1 to 50 Coins. Stock up to 100 units of one good. Visitors buy one unit at the displayed price even while the owner is offline. Return to collect the proceeds or withdraw unsold stock. Empty the stall before dismantling it.
 - **Settlement watch.** Once per game day the owner of a staffed lodge can start a 75-second watch with three other homestead stations of their own within 24 m. Look for the purple shade and press **E** at its station with one Wood. Defend three stations in succession. Each connected helper earns 25 Coins and a Glowcap once per game day. A timeout costs the opportunity for that day and leaves buildings intact. A restart ends an active watch.
+
+### The Living World • Multiplayer and economy
+
+Press **O** and choose **Commons**. These activities use ordinary items and Coins. No wallet is required.
+
+- **Party** pairs two explorers looking for the same vault on this server. Travel to the cyan marker on **N** together. Each player searches the strongbox and clears their own puzzle and guardian. The goal tracks both completions. Existing party leaders can choose a vault or call a rally on the island. Come within 8 m to count towards the rally. Personal compass waypoints take priority.
+- **Post** sends a short letter to an online player or an existing friend, including offline friends. Inboxes hold 20 letters of up to 160 characters. Discard old letters to make room.
+- **Trade** near a town centre (26 m) or the Wandering Caravan (7 m). Each market has its own supply of Wood, Stone, Fiber, Squash and Leather. Buying depletes stock and selling replenishes it. Scarce goods fetch more. Stock resets daily. Refresh trade if a price changes.
+- **Seal parcel** commits three of your goods to a delivery. Choose **Guide me** for directions and **Deliver** at the destination for Coins and six renown. You can finish one contract per game day. Parcels and mail survive a restart.
+- **Season** lists the world's ten leading contributors. Earn renown for materials contributed to community works, deliveries and great or mythical boss victories. When at least two players qualify for a boss kill, each receives a bonus Lumen Crystal and Star Filament. The standings start over each season.
+
+A civilization is also its members' guild. An officer can stake one **Guild Hall Site** on claimed land for 6 Wood. Members press **E** to contribute 80 Wood, 50 Stone and 6 Copper Bars between them. Use **E** at the finished hall for shared stores with four times a chest's capacity. Every member can deposit and withdraw.
+
+On the start menu, **Check online** queries the entered game address, or the Main server if blank. It asks for the player count, capacity and game version over the game UDP port without logging in. A full, unreachable or older server may give no answer. This works independently of the HTTP world directory, which still needs its own public endpoint to list other internet worlds.
 
 ### Fighting and war
 
@@ -863,7 +877,7 @@ A game started from the command line (`--solo`, `--host`) keeps no accounts unle
 
 ## Multiplayer
 
-This build uses network version 48. Use matching clients and servers for settlements, regional expeditions, mythical creatures, island events, equipment, crafted variants, combat feedback, Moonfall rewards and underground vaults.
+This build uses network version 49. Use matching clients and servers for the Commons, guild halls, settlements, regional expeditions, mythical creatures, island events, equipment, crafted variants, combat feedback, Moonfall rewards and underground vaults.
 
 One player hosts and the others join.
 
@@ -1178,14 +1192,14 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--view-gate` | With `--screenshot`, show the starting town's north gate in third person |
 | `--region=N` | With `--screenshot`: stand in region 1 to 5 |
 | `--look=deer` | With `--screenshot`: stand beside the first deer, boar, wolf, or any other kind (`--look=emberdrake`), which holds still for it. Add `--walking` to see it stride |
-| `--test-market` | Self-test: the safe zone, selling to the town, offers, and the bank; an unused axe can be offered and a worn one cannot; and of two axes only the worn one breaks |
+| `--test-market` | Checks remote and stale quotes, caravan stock, delivery payouts and season rollover. Self-test: the safe zone, selling to the town, offers, and the bank; an unused axe can be offered and a worn one cannot; and of two axes only the worn one breaks |
 | `--test-trade` | Self-test for a host and a client together: an exchange deal, which both then see in the day's prices, and a hand-to-hand trade |
 | `--test-works` | Self-test with two players: works cannot be staked out off the civilization's land or by a member who is no officer; an officer stakes out a rampart, one player brings part of what it needs and the other the rest, and it stands; a gate aimed near its end joins the line, and one aimed on top of it is refused; the gate blocks the way when shut and not when open; a great forge is refused at level 1, raised at level 2, and smelts two bars without coal; a fourth unfinished site is refused; a site taken apart gives back half of what was brought; and someone who has left the civilization can neither open the gate nor add to a site |
 | `--test-ranks` | Self-test with two players: an invitation is gone after four days and joining on it is refused; a second one is taken up; the leader keeps a chest for officers and a member can neither open it nor open it up, nor take coins; made an officer, the same player opens it and takes 50 coins in a day and no more; the leader takes all but the next upkeep, and coins given back raise the level only past what was taken |
 | `--test-siege` | Self-test with two players: a ram is refused to a player with no civilization; one builds a ram and a catapult and the other cannot take the ram's shafts; with no war the ram stops at the edge of the other's land; once there is a war it is wheeled up to their hall and two blows take 300 from it; a stone thrown from 44 m takes 120 more, costs 6 stone, and a second throw at once is refused; the defender takes an axe to the ram; and the catapult taken apart gives materials back |
-| `--test-party` | Self-test with two players: a name nobody has is refused; one asks the other to be a friend, who sees it in the window and agrees, and each is then told where the other is; one asks the other into a party, who joins; experience earned by one is shared at 30% in Hunting and not at all in Crafting or when too little, and a kill counts towards the other's hunt; with the two 120 m apart neither is shared, and each sees the other on the map as friend and party; words to the party are heard; leaving ends the party, after which the party cannot be spoken to; and removing a friend removes it for both and from the map |
+| `--test-party` | Checks matching, mail, vault progress and individual cooperative rewards. Self-test with two players: a name nobody has is refused; one asks the other to be a friend, who sees it in the window and agrees, and each is then told where the other is; one asks the other into a party, who joins; experience earned by one is shared at 30% in Hunting and not at all in Crafting or when too little, and a kill counts towards the other's hunt; with the two 120 m apart neither is shared, and each sees the other on the map as friend and party; words to the party are heard; leaving ends the party, after which the party cannot be spoken to; and removing a friend removes it for both and from the map |
 | `--test-prices` | Self-test: nothing has sold at first; sales are made over six days and the window's days, words, chart, and rising and falling marks are read back; picking another thing shows its own days; days older than 14 are forgotten while the last price is kept; nothing is told from across the square or about coins; and what is kept survives being saved |
-| `--test-civ` | Self-test: founding a civilization, giving, an outpost, upkeep, and taking the hall down |
+| `--test-civ` | Checks guild construction and membership restrictions on shared storage. Self-test: founding a civilization, giving, an outpost, upkeep, and taking the hall down |
 | `--max-players=N` | With `--host` or `--server`: how many can play, from 2 to 500 (100 on a server and 32 hosted from the menu if not given) |
 | `--stop-file=PATH` | Managed server mode. Save and exit when this file appears. Omit this option for interactive console commands. |
 | `--test-port=N` | Local multiplayer tests only. Use a private UDP port on loopback and suppress host announcements. |
@@ -1193,12 +1207,12 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--stats` | With `--host` or `--server`: print every five seconds how hard the server is working, and how many times it has put a player back |
 | `--crowd=N` | With `--join=ADDRESS`: join as N stand-in players and no real one. `--crowd-seconds=S` leaves after S seconds; `--crowd-together` starts them all in the first town. Use `--crowd-assigned` for normal server spawns without `--crowd-start`. `crowd.cmd` does all of it |
 | `--test-far` | Self-test for a host and a client together: going out of view of each other and of animals, and coming back |
-| `--test-pieces` | Checks a remote stall purchase and repeated requests. Self-test for a host and a client together: trees are made and cleared as a player moves, and one cut by one player is cut for the other, also when they arrive later |
+| `--test-pieces` | Checks server population before joining. Checks a remote stall purchase and repeated requests. Self-test for a host and a client together: trees are made and cleared as a player moves, and one cut by one player is cut for the other, also when they arrive later |
 | `--test-settings` | Self-test: the first steps guide, changing keys, and the settings screen |
 | `--test-lan` | Self-test: sit at the menu for five seconds and report the games heard on the network |
 | `--test-speed` | Self-test for a client of a server that is not taking test requests: claim to jump 70 m and see whether the server puts you back |
 | `--test-moves` | Self-test for a host and a client together: the client walks, runs, jumps, and stands on a floor honestly and is left alone; it tries to walk through a wall, go three times too fast, and rise into the air, and is put back; and it falls nine metres and is hurt. It also follows a chart into a grotto and walks there under movement validation |
-| `--test-saving` | Checks restoration of stall ownership, stock, price and proceeds. Self-test: only the parts of the world that changed are written, and backups are made. Run again with `--test-saving-again` on the same `--save` to verify the world and regional chart progress are restored |
+| `--test-saving` | Checks letters, cargo and the Commons ledger. Checks restoration of stall ownership, stock, price and proceeds. Self-test: only the parts of the world that changed are written, and backups are made. Run again with `--test-saving-again` on the same `--save` to verify the world and regional chart progress are restored |
 | `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
 | `--test-weapons` | Self-test with two players: a sword swings faster than an axe, an axe is harder on a guard, a spear reaches further and can be thrown and taken back, a raised guard is seen, and clean blows stagger |

@@ -23,6 +23,13 @@ func _container(peer: int, id: int) -> Variant:
 		if not world._at_service(at, "bank"):
 			return null
 		return {"items": c["bank"], "wear": c["bank_wear"], "limit": _bank_room(c), "title": "Your bank box"}
+	var hall = world.structures.get(id)
+	if hall != null and hall.kind == "guildhall":
+		var guild: Dictionary = world.civ.civs.get(hall.civ, {})
+		if at.distance_to(hall.position) > 7.0 or guild.is_empty() or c.civ != hall.civ or not guild.members.has(world.peer_key[peer]):
+			world._notice(peer,"Only members at their guild hall can use its stores")
+			return null
+		return {"items":hall.items, "wear":hall.wear, "limit":world.CHEST_LIMIT * 4, "title":guild.name + " • Guild stores"}
 	if not world.structures.has(id) or world.structures[id].kind != "chest" or at.distance_to(world.structures[id].position) > 7.0:
 		return null
 	# A chest on a civilization's land is for its members only.

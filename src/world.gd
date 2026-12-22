@@ -155,7 +155,7 @@ var vaults: Array = []
 const Expedition := preload("res://src/expedition.gd")
 var atlas := Expedition.new()
 # New gear and dishes can appear in inventories and exchange offers.
-const NET_VERSION := 48
+const NET_VERSION := 49
 var peer_versions := {}
 ## The day the weathering on show was reckoned for.
 var weather_day := -1
@@ -242,6 +242,7 @@ var friend_sent := {}
 var social
 ## The exchange, bank boxes, chests, and trades, on the server (market.gd).
 var market
+var commons := preload("res://src/commons.gd").new()
 var homes := preload("res://src/settlement.gd").new()
 ## Star skiffs and the moons they fly to (voyage.gd).
 var voyage
@@ -761,6 +762,7 @@ func _ready() -> void:
 	market = MarketScript.new()
 	market.world = self
 	homes.world = self
+	commons.world = self
 	combat = CombatScript.new()
 	combat.world = self
 	accounts = AccountsScript.new()
@@ -3066,6 +3068,9 @@ func _admit(id: int, clean: String, key: String) -> void:
 		dropped.append([bag.id, bag.position, bag.label])
 	var you := {"atlas":c.get("atlas", {}), "island_claim": c.get("island_claim", -1), "mastery": c.get("mastery", {}), "moonfall_day": c.get("moonfall_day", -1), "inventory": c["inventory"], "wear": Wear.shown(c["wear"]), "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "marks": c["marks"], "bed": c["bed"], "chart": c["chart"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
 	cl_world_state.rpc_id(id, {"protocol": NET_VERSION, "island_state": events.snapshot(), "day": day, "time": time_of_day, "names": player_names, "shown": shown, "outfits": outfits, "built": built, "tamed": tamed, "weather": weather, "you": you, "civs": civ.public()})
+	var team: int = social.party_of.get(key,0)
+	if commons.goals.has(team):
+		commons.sync_goal(team)
 	for plot in plots.values():
 		cl_plot.rpc_id(id, plot.id, plot.planted, plot.growth, plot.wet > 0.0)
 	if c.get("meal", "") != "":
@@ -3104,6 +3109,9 @@ func _admit(id: int, clean: String, key: String) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func cl_world_state(state: Dictionary) -> void:
+	if state.has("commons"):
+		commons.receive(state.commons)
+		return
 	if state.has("homestead"):
 		homes.show(state.homestead[0],state.homestead[1])
 		return
@@ -4132,13 +4140,16 @@ func _hit_creature(peer: int, c: Dictionary, creature, damage: float, force: flo
 func _great_fallen(killer: int, creature) -> void:
 	var trophy: String = Balance.GREAT_TROPHY[creature.kind - CreatureScript.Kind.TUSK]
 	var names := PackedStringArray()
+	var winners := []
 	for id in peer_key:
 		if id == killer or creature.harm.get(peer_key[id], 0.0) >= creature.max_health() * Balance.GREAT_SHARE:
 			_grant_all(id, {trophy: 1, "Star Filament": 1, "Tide Opal": 1})
+			winners.append(id)
 			boing.award(peer_key[id], "slayer")
 			names.append(player_names.get(id, "Someone"))
 			if id != killer:
 				_xp(id, "Hunting", Balance.HUNT_XP[creature.kind] * (1.0 + 1.5 * (creature.tier - 1)))
+	commons.boss(winners)
 	creature.harm.clear()
 	var last: String = names[names.size() - 1]
 	names.remove_at(names.size() - 1)
@@ -4253,7 +4264,7 @@ func _chest_opens(node, key: String, c: Dictionary) -> bool:
 ## Check a build request and, if it fits and is paid for, build it for everyone.
 func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 	var c = _char(peer)
-	if c == null or not StructureScript.PIECES.has(kind) or vault_at(pos) != null:
+	if c == null or not StructureScript.PIECES.has(kind) or kind == "guildhall" or vault_at(pos) != null:
 		return
 	var piece: Dictionary = StructureScript.PIECES[kind]
 	var taken: bool = piece["grid"] and occupied.has(_slot_key(kind, pos))
@@ -4376,6 +4387,7 @@ func _work_give(peer: int, c: Dictionary, site) -> void:
 	_push_inventory(peer)
 	_xp(peer, "Building", count * Balance.BUILD_XP_EACH)
 	civ.credit(site.civ, points)
+	commons.award(peer,"build",count)
 	var more := 0
 	for item in left:
 		more += int(left[item])
@@ -5765,6 +5777,8 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 	var pos: Vector3 = at
 	var inv: Dictionary = c["inventory"]
 	match action:
+		"commons":
+			commons.use(peer,c,pos,arg)
 		"homestead":
 			homes.use(peer,c,pos,arg)
 		"expedition":
@@ -6467,6 +6481,7 @@ func _server_tick(delta: float) -> void:
 		_drain_joins()
 	age += delta
 	homes.tick(delta)
+	commons.tick(delta)
 	crop_wait += delta
 	if crop_wait >= 1.0:
 		_grow_crops(crop_wait)
@@ -6785,6 +6800,7 @@ func _join_timeout(id: int, milliseconds: int) -> void:
 
 
 func _on_peer_disconnected(id: int) -> void:
+	commons.depart(id)
 	atlas.cancel(id)
 	joining_peers.erase(id)
 	if testing and multiplayer.is_server() and not peer_key.has(id):

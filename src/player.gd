@@ -948,7 +948,7 @@ func _interact() -> void:
 					else:
 						world.request("light", obj.id)
 					return
-				"chest":
+				"chest", "guildhall":
 					world.request("chest_open", obj.id)
 					return
 				"bed":
@@ -972,7 +972,7 @@ func _interact() -> void:
 					if hit["distance"] <= REACH + 2.5:
 						world.request("door", obj.id)
 					return
-				"rampartsite", "gatesite", "forgesite":
+				"rampartsite", "gatesite", "forgesite", "guildsite":
 					if hit["distance"] <= REACH + 2.5:
 						world.request("work_give", obj.id)
 					return

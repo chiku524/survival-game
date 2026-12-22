@@ -32,22 +32,24 @@ const FOOT := 1.6
 
 ## The works a civilization raises together, and the sites they begin as.
 ## A site is staked out by an officer and filled by members until it is done.
-const WORKS := ["rampart", "gate", "forge"]
-const SITES := ["rampartsite", "gatesite", "forgesite"]
+const WORKS := ["guildhall", "rampart", "gate", "forge"]
+const SITES := ["rampartsite", "gatesite", "forgesite", "guildsite"]
 ## Works that stand in a line, so that a new one goes on the end of the last.
 const LINED := ["rampart", "gate", "rampartsite", "gatesite"]
 ## What a civilization keeps up itself, and so does not weather.
-const KEPT := ["townhall", "outpost", "rampart", "gate", "forge", "rampartsite", "gatesite", "forgesite"]
+const KEPT := ["guildhall", "townhall", "outpost", "rampart", "gate", "forge", "rampartsite", "gatesite", "forgesite", "guildsite"]
 ## How long, how high, and how thick each work is.
-const WORK_SIZE := {"rampart": Vector3(6.0, 4.2, 1.0), "gate": Vector3(6.0, 5.0, 1.2), "forge": Vector3(5.0, 3.6, 4.0)}
+const WORK_SIZE := {"guildhall": Vector3(5.4, 4.0, 4.4), "rampart": Vector3(6.0, 4.2, 1.0), "gate": Vector3(6.0, 5.0, 1.2), "forge": Vector3(5.0, 3.6, 4.0)}
 ## How far a rampart reaches below its foot, to cover sloping ground.
 const WORK_SKIRT := 2.0
 
 ## Siege engines stand on wheels, and are moved after they are built.
 const ENGINES := ["ram", "catapult"]
 
-const ORDER := ["floor", "wall", "window", "doorway", "door", "stairs", "roof", "stonewall", "stonedoorway", "irondoor", "campfire", "bed", "workbench", "furnace", "rack", "plot", "chest", "table", "sign", "townhall", "outpost", "rampartsite", "gatesite", "forgesite", "ram", "catapult", "skiff", "flagstone", "plaster", "ridge", "benchseat", "lantern", "kitchen", "workshop", "smithy", "cistern", "glasshouse", "warren", "lodge", "stall"]
+const ORDER := ["floor", "wall", "window", "doorway", "door", "stairs", "roof", "stonewall", "stonedoorway", "irondoor", "campfire", "bed", "workbench", "furnace", "rack", "plot", "chest", "table", "sign", "townhall", "outpost", "rampartsite", "gatesite", "forgesite", "guildsite", "ram", "catapult", "skiff", "flagstone", "plaster", "ridge", "benchseat", "lantern", "kitchen", "workshop", "smithy", "cistern", "glasshouse", "warren", "lodge", "stall"]
 const PIECES := {
+	"guildsite": {"name":"Guild Hall Site","work":"guildhall","cost":{"Wood":6},"grid":false,"info":"Officers stake one on claimed land. Members contribute with E."},
+	"guildhall": {"name":"Guild Hall","health":2600,"grid":false,"cost":{"Wood":80,"Stone":50,"Copper Bar":6},"info":"Shared civilization storage"},
 	"flagstone": {"health": 620, "name": "Flagstone Foundation", "cost": {"Stone": 6}, "grid": true, "info": "Interlocks with timber floors on the same grid"},
 	"plaster": {"health": 400, "name": "Reed Court Wall", "cost": {"Wood": 3, "Fiber": 3}, "grid": true, "info": "White plaster and red timber framing"},
 	"ridge": {"health": 490, "name": "Moon Tile Roof", "cost": {"Stone": 4, "Wood": 2}, "grid": true, "info": "Indigo tiles and gilt ridge caps. R rotates"},
@@ -400,7 +402,7 @@ func setup(k: String, ghost_material: Material = null) -> void:
 				name_label.font_size = 56
 				name_label.outline_size = 14
 				add_child(name_label)
-		"rampartsite", "gatesite", "forgesite":
+		"rampartsite", "gatesite", "forgesite", "guildsite":
 			_build_site(beam)
 		"rampart":
 			var size: Vector3 = WORK_SIZE[built_as]
@@ -441,6 +443,24 @@ func setup(k: String, ghost_material: Material = null) -> void:
 				leaf_shape.shape = slab
 				leaf_shape.position = Vector3(0.0, 1.7, 0.0)
 				add_child(leaf_shape)
+		"guildhall":
+			var base := _m(Mat.masonry())
+			var roof := _m(Mat.slates(Color("315377")))
+			var trim := _m(Mat.make(Color("e0b756")))
+			_box(Vector3(5.4,0.22+SKIRT,4.4),Vector3(0,0.11-SKIRT/2,0),base)
+			_box(Vector3(4.96,2.75,0.21),Vector3(0,1.55,-2.0),wood)
+			for side in [-1,1]:
+				for z in [-1.96,1.85]:
+					_box(Vector3(0.32,3.1,0.32),Vector3(side*2.42,1.62,z),beam)
+					_box(Vector3(0.42,0.22,0.42),Vector3(side*2.42,2.81,z),trim,false)
+				_box(Vector3(0.2,1.12,3.8),Vector3(side*2.43,0.66,0),base)
+				_box(Vector3(3.17,0.22,4.95),Vector3(side*1.46,3.55,0),roof,false).rotation.z = -side*0.32
+				_box(Vector3(1.27,0.73,0.84),Vector3(side*1.47,0.58,-1.21),beam)
+				_box(Vector3(1.34,0.14,0.90),Vector3(side*1.47,0.94,-1.21),trim,false)
+			_box(Vector3(0.24,0.22,5.1),Vector3(0,4.05,0),trim,false)
+			_box(Vector3(2.55,0.93,0.88),Vector3(0,0.66,0.26),wood)
+			_box(Vector3(2.72,0.1,0.98),Vector3(0,1.15,0.26),beam,false)
+			_flag(Vector3(-2.44,3.16,1.9),2.2)
 		"forge":
 			var size: Vector3 = WORK_SIZE[built_as]
 			var rock: Material = _m(Mat.masonry(Color(0.44, 0.43, 0.42)))
@@ -964,12 +984,14 @@ func prompt_text() -> String:
 			return "Tanning rack: stand here and press Tab to tan hides"
 		"townhall":
 			return "[E] Civilization"
-		"rampartsite", "gatesite", "forgesite":
+		"rampartsite", "gatesite", "forgesite", "guildsite":
 			return "%s%s, %d%% raised: it needs %s\n[E] Add what you carry of that" % [PIECES[kind]["name"], whose(), floori(work_done() * 100.0), needs_text()]
 		"gate":
 			return "Gate%s\n%s" % [whose(), "[E] Shut the gate" if open else "[E] Open the gate"]
 		"rampart":
 			return "Rampart%s" % whose()
+		"guildhall":
+			return "[E] Shared guild stores" + whose()
 		"forge":
 			return "Great forge%s: stand here and press Tab to smelt ore and to craft metal tools" % whose()
 		"ram", "catapult":
