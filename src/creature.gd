@@ -372,6 +372,8 @@ func set_owner_state(new_owner: int, new_staying: bool, owner_name: String) -> v
 		# Where it was told to stay is where it goes back to.
 		stay_at = global_position
 	owner_id = new_owner
+	if world.dedicated and new_owner > 0:
+		set_physics_process(true)
 	staying = new_staying
 	if new_owner != 0 and label == null:
 		_make_label()
@@ -417,6 +419,8 @@ func feed() -> String:
 func take_damage(amount: float) -> bool:
 	if gait >= Gait.DEAD:
 		return false
+	if world.dedicated:
+		set_physics_process(true)
 	health -= amount
 	alert = 8.0
 	reel = Balance.CREATURE_REEL
@@ -495,6 +499,8 @@ func _physics_process(delta: float) -> void:
 		# With nobody anywhere near, it is soon whole again.
 		health = max_health()
 		harm.clear()
+	if world.dedicated and not awake and gait < Gait.DEAD and owner_id <= 0:
+		set_physics_process(false)
 	# A server with nobody at it has nobody to see legs move or hear a growl.
 	if world.dedicated:
 		return

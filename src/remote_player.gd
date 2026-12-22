@@ -1003,7 +1003,7 @@ func _process(delta: float) -> void:
 	rotation.y = lerp_angle(rotation.y, target_yaw, 12.0 * delta)
 	# Nobody stands on deep water without a raft under them: a swimmer is
 	# up to the neck.
-	if terrain != null and terrain.has_method("height_at"):
+	if not quiet and terrain != null and terrain.has_method("height_at"):
 		afloat = target_pos.y > terrain.water_level - 0.3 and RaftScript.floats(terrain, target_pos, afloat)
 		if afloat and raft == null:
 			raft = RaftScript.new()
@@ -1017,6 +1017,12 @@ func _process(delta: float) -> void:
 
 
 func _stride(delta: float) -> void:
+	if quiet:
+		# A server keeps speed and action timers, without posing limbs.
+		swing_time = maxf(swing_time - delta, 0.0)
+		wind_time = maxf(wind_time - delta, 0.0)
+		guard_time = maxf(guard_time - delta, 0.0)
+		return
 	var stride: float = 0.0
 	if speed > 0.4:
 		var before_phase: float = phase

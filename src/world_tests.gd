@@ -1771,7 +1771,30 @@ func _test_town(shot_path: String) -> void:
 	var crowded := 0
 	var people: Array = []
 	var named := true
+	var matching := true
+	var paving := true
 	for town in towns:
+		# The dedicated path keeps every collision and villager identity.
+		var mirror := TownScript.new()
+		mirror.position = town.position
+		mirror.setup(town.town_name, terrain, true)
+		matching = matching and mirror.folk.size() == town.folk.size() and mirror.solid.get_child_count() == town.solid.get_child_count()
+		for i in mini(mirror.folk.size(), town.folk.size()):
+			var person = mirror.folk[i]
+			matching = matching and person.title == town.folk[i].title and person.position == town.folk[i].position and person.figure == null
+		for i in mini(mirror.solid.get_child_count(), town.solid.get_child_count()):
+			var a = mirror.solid.get_child(i)
+			var b = town.solid.get_child(i)
+			matching = matching and a.transform == b.transform and a.shape.size == b.shape.size
+		for kind in ["board", "smith", "carter", "bank", "exchange"]:
+			matching = matching and mirror.service(kind).position == town.service(kind).position
+		mirror.free()
+		var cells := {}
+		for x in range(-16, 17):
+			for z in range(-16, 17):
+				var px: float = town.position.x + x * 0.23
+				var pz: float = town.position.z + z * 0.27
+				paving = paving and terrain.ground_at(px, pz, cells) == terrain.ground_at(px, pz)
 		var mid: Vector3 = town.position
 		for i in 8:
 			# Between the gateways, a walker is stopped.
@@ -1819,6 +1842,7 @@ func _test_town(shot_path: String) -> void:
 		people.append(town.folk.size())
 		if names.size() != town.folk.size():
 			named = false
+	print("TEST town parity: dedicated=%s paving=%s" % [matching, paving])
 	print("TEST walls: %d towns; stopped at the wall %d of %d times; gateways clear %d of %d; places to stand that are taken %d" % [towns.size(), walls, towns.size() * 8, gates, towns.size() * 4, crowded])
 	print("TEST people: in each town %s; all named apart and with something to say=%s" % [people, named])
 

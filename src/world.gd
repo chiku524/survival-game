@@ -205,6 +205,8 @@ var live_rng := RandomNumberGenerator.new()
 var creature_timer := 0.0
 var player_timer := 0.0
 var player_ticks := 0
+var player_batch := 0
+var creature_batch := 0
 var wake_timer := 0.0
 var creature_ticks := 0
 var friend_timer := 0.0
@@ -301,6 +303,8 @@ var war_hours: Array = Balance.WAR_HOURS
 ## Hours to add to this PC's clock to have the server's. On the server,
 ## what a test has moved the clock on by.
 var clock_shift := 0.0
+var zone_second := -1
+var zone_seconds := 0.0
 var regrow_wait := 1.0
 ## Server: names and passwords, when the world keeps them (see accounts.gd).
 var accounts
@@ -314,6 +318,8 @@ var peak_join_us := 0
 var peak_waiting := 0
 var join_frame_us := 0
 var last_frame_us := 0
+var frame_samples := PackedInt64Array()
+var stats_boot_us := 0
 var join_frame_pending := false
 ## Server: the question put to each player who has asked to change their
 ## password, until they answer it.
@@ -416,6 +422,7 @@ var stats_worst := 0.0
 
 
 func _ready() -> void:
+	stats_boot_us = Time.get_ticks_usec()
 	rng.seed = 42
 	live_rng.randomize()
 	var shot_path := ""
@@ -668,7 +675,8 @@ func _ready() -> void:
 		elif arg == "--stats":
 			stats = true
 
-	_build_sky()
+	if not dedicated:
+		_build_sky()
 
 	terrain = TerrainScript.new()
 	add_child(terrain)
@@ -772,9 +780,8 @@ func _ready() -> void:
 				_build_den(home, kind)
 			if first == null and (together > 1 or kind == CreatureScript.Kind.BEAR):
 				_lay_tracks(kind, home, creatures.size(), creature.emberhide)
+			creature.position = to_local(home)
 			add_child(creature)
-			creature.global_position = home
-			creature.target_pos = creature.global_position
 			creatures.append(creature)
 	_moon_creatures()
 
@@ -782,12 +789,13 @@ func _ready() -> void:
 	hud.player = player
 	player.hud = hud
 	add_child(hud)
-	_build_rain()
-	_build_snow()
-	_update_sky()
-	ambience = AmbienceScript.new()
-	ambience.world = self
-	add_child(ambience)
+	if not dedicated:
+		_build_rain()
+		_build_snow()
+		_update_sky()
+		ambience = AmbienceScript.new()
+		ambience.world = self
+		add_child(ambience)
 
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.peer_connected.connect(_on_peer_connected)
@@ -839,9 +847,13 @@ func _ready() -> void:
 			# Nobody plays on this game; keep its player out of the world.
 			Engine.max_fps = 60
 			hud.set_process(false)
-			ambience.set_process(false)
+			# Start before the first physics step with an empty player grid.
+			# Otherwise every wild creature simulates while the world loads.
+			_wake_creatures()
 			player.set_physics_process(false)
 			player.global_position = Vector3(0.0, 500.0, 0.0)
+			if stats:
+				print("BOOT ready_ms=%d world_ms=%d nodes=%d" % [Time.get_ticks_msec(), (Time.get_ticks_usec() - stats_boot_us) / 1000, get_tree().get_node_count()])
 			print("Server ready on %s. The world is saved as it runs, a part at a time. %s" % [host_address, "It keeps accounts: every name needs a password." if accounts_on else "It keeps no accounts."])
 		elif accounts_on and _local_account() == "":
 			# Turned away: the start screen is shown again, with why.
@@ -868,7 +880,13 @@ func _ready() -> void:
 
 ## Hours by this PC's clock, where it is.
 func _real_hours() -> float:
-	return (Time.get_unix_time_from_system() + Time.get_time_zone_from_system()["bias"] * 60.0) / 3600.0
+	# Weather and upkeep share this offset. Look up the OS time zone
+	# once per wall second, including after a clock or daylight change.
+	var now := Time.get_unix_time_from_system()
+	if int(now) != zone_second:
+		zone_second = int(now)
+		zone_seconds = Time.get_time_zone_from_system()["bias"] * 60.0
+	return (now + zone_seconds) / 3600.0
 
 
 ## The time, in hours, on the calendar that wars and upkeep go by.
@@ -958,6 +976,10 @@ func _refresh_clock() -> void:
 func _count_stats(delta: float) -> void:
 	# A wall-clock frame with admission work, separate from cold startup.
 	var now := Time.get_ticks_usec()
+	if last_frame_us == 0:
+		print("BOOT first_frame_ms=%d first_delta_ms=%d" % [Time.get_ticks_msec(), int(delta * 1000.0)])
+	else:
+		frame_samples.append(now - last_frame_us)
 	if join_frame_pending and last_frame_us != 0:
 		join_frame_us = maxi(join_frame_us, now - last_frame_us)
 	last_frame_us = now
@@ -979,6 +1001,10 @@ func _count_stats(delta: float) -> void:
 			up += 1
 	print("STATS players=%d frames=%d a second, worst %d ms; animals awake %d of %d; sent %d KB a second, received %d; players put back %d; saved %d KB in %d parts" % [peer_key.size(), stats_frames / 5, int(stats_worst * 1000.0), up, creatures.size(), int(sent), int(received), refused["speed"] + refused["ground"] + refused["air"] + refused["wall"], saving.bytes_written / 1024, saving.parts_written])
 	print("JOIN peak_queue=%d peak_work_us=%d peak_frame_us=%d corrections=%s" % [peak_waiting, peak_join_us, join_frame_us, refused])
+	if not frame_samples.is_empty():
+		frame_samples.sort()
+		print("FRAMES p99_us=%d max_us=%d players=%d" % [frame_samples[ceili(frame_samples.size() * 0.99) - 1], frame_samples[-1], peer_key.size()])
+		frame_samples.clear()
 	join_frame_us = 0
 	peak_waiting = 0
 	peak_join_us = 0
@@ -1800,7 +1826,7 @@ func _build_towns() -> void:
 		var town = TownScript.new()
 		add_child(town)
 		town.position = Vector3(best.x, terrain.height_at(best.x, best.y), best.y)
-		town.setup(entry[0], terrain)
+		town.setup(entry[0], terrain, dedicated)
 		if entry[2] == 1:
 			starters.append(towns.size())
 		towns.append(town)
@@ -4821,7 +4847,7 @@ func _tick_characters(delta: float) -> void:
 		var meal: String = c.get("meal", "")
 		if speed > 6.0:
 			c["stamina"] = maxf(c["stamina"] - Balance.SPRINT_STAMINA * Items.sprint_cost(c["inventory"], meal) * delta, 0.0)
-		elif not c["blocking"]:
+		elif not c["blocking"] and c["stamina"] < 100.0:
 			c["stamina"] = minf(c["stamina"] + Balance.STAMINA_BACK * Items.breath_back(c["inventory"], meal) * delta, 100.0)
 		# The good of a meal wears off.
 		if c.get("meal", "") != "":
@@ -4888,12 +4914,15 @@ func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float) -> void:
 	if snowy and region < terrain.REGIONS:
 		harsh += Balance.COLD_SNOW_GROUND
 	cold += harsh * (Balance.SHELTER_FROM_REGION if c["sheltered"] else 1.0)
-	cold *= Items.protection(c["inventory"], "insulation")
+	if cold > 0.0:
+		cold *= Items.protection(c["inventory"], "insulation")
 	if c.get("meal", "") == "warm":
 		cold *= Balance.MEAL_WARM
 
 	var before: float = c["warmth"]
-	if near_fire(pos, Balance.FIRE_REACH):
+	if before >= 100.0 and cold <= 0.0:
+		return
+	if not fires.is_empty() and near_fire(pos, Balance.FIRE_REACH):
 		c["warmth"] = minf(before + Balance.FIRE_WARMTH * delta, 100.0)
 	elif cold > 0.0:
 		c["warmth"] = maxf(before - cold * delta, 0.0)
@@ -6171,7 +6200,11 @@ func _wake_creatures() -> void:
 		if not herd_cells.has(home):
 			herd_cells[home] = []
 		herd_cells[home].append(animal)
-		animal.awake = awake_cells.has(home)
+		var active := awake_cells.has(home)
+		if animal.awake != active:
+			animal.awake = active
+			if dedicated and active:
+				animal.set_physics_process(true)
 
 
 ## Server: tell each game where the players and animals near its own player
@@ -6198,9 +6231,16 @@ func _send_nearby(delta: float) -> void:
 			where[id] = avatar.target_pos
 			facing[id] = avatar.target_yaw
 
+	# Split dedicated sends into two groups while keeping the full player
+	# grid. Each recipient gets both near and distant updates on its own
+	# regular cycle. Do not use the low bits reserved for FAR_EVERY.
 	if players_due:
-		player_timer = PLAYER_SYNC_INTERVAL
-		player_ticks += 1
+		if dedicated:
+			player_timer = maxf(0.0, player_timer + PLAYER_SYNC_INTERVAL * 0.5)
+		else:
+			player_timer = PLAYER_SYNC_INTERVAL
+		if player_batch == 0:
+			player_ticks += 1
 		var cells := {}
 		for id in where:
 			var cell: Vector2i = _cell(where[id], PLAYER_VIEW)
@@ -6209,7 +6249,7 @@ func _send_nearby(delta: float) -> void:
 			cells[cell].append(id)
 		for id in where:
 			# The host's own game is this one and needs no message.
-			if id == 1:
+			if id == 1 or (dedicated and ((id / FAR_EVERY) & 1) != player_batch):
 				continue
 			var at: Vector3 = where[id]
 			var home: Vector2i = _cell(at, PLAYER_VIEW)
@@ -6235,13 +6275,20 @@ func _send_nearby(delta: float) -> void:
 			if not ids.is_empty():
 				cl_players.rpc_id(id, ids, data)
 
+		if dedicated:
+			player_batch ^= 1
+
 	if creatures_due:
-		creature_timer = CREATURE_SYNC_INTERVAL
-		creature_ticks += 1
+		if dedicated:
+			creature_timer = maxf(0.0, creature_timer + CREATURE_SYNC_INTERVAL * 0.5)
+		else:
+			creature_timer = CREATURE_SYNC_INTERVAL
+		if creature_batch == 0:
+			creature_ticks += 1
 		# The squares were sorted when the animals were last woken, a moment ago.
 		var herds: Dictionary = herd_cells
 		for id in where:
-			if id == 1:
+			if id == 1 or (dedicated and ((id / FAR_EVERY) & 1) != creature_batch):
 				continue
 			var at: Vector3 = where[id]
 			var home: Vector2i = _cell(at, CREATURE_VIEW)
@@ -6266,6 +6313,9 @@ func _send_nearby(delta: float) -> void:
 							data = PackedFloat32Array()
 			if not data.is_empty():
 				cl_creatures.rpc_id(id, data)
+
+		if dedicated:
+			creature_batch ^= 1
 
 	if friend_timer <= 0.0:
 		friend_timer = FRIEND_SYNC_INTERVAL
@@ -6958,9 +7008,8 @@ func _moon_creatures() -> void:
 				creature.group.append(creature)
 				if first == null and (kind == CreatureScript.Kind.WOLF or kind == CreatureScript.Kind.BEAR):
 					_build_den(home, kind)
+				creature.position = to_local(home)
 				add_child(creature)
-				creature.global_position = home
-				creature.target_pos = creature.global_position
 				creatures.append(creature)
 				if first == null and together > 1:
 					first = creature

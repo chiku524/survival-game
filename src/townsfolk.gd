@@ -14,9 +14,12 @@ var lines: Array = []
 var next_line := 0
 var home_yaw := 0.0
 var figure: Node3D
+var appearance := 0
+static var last_build := -1
+const MODEL_DISTANCE := 180.0
 
 
-func setup(look: int, person: String, what: String, yaw: float, says: Array) -> void:
+func setup(look: int, person: String, what: String, yaw: float, says: Array, bare: bool = false) -> void:
 	title = person
 	role = what
 	lines = says
@@ -29,9 +32,18 @@ func setup(look: int, person: String, what: String, yaw: float, says: Array) -> 
 	shape.shape = capsule
 	shape.position.y = 0.9
 	add_child(shape)
+	if bare:
+		set_process(false)
+		return
+	appearance = absi(look) % 100000 + 2000
+
+
+## Keep all dialogue and colliders from the start. Only build the detailed
+## model and label when the town is in view, one villager per frame.
+func _dress() -> void:
 	figure = FigureScript.new()
 	add_child(figure)
-	figure.setup(absi(look) % 100000 + 2000, "", true)
+	figure.setup(appearance, "", true)
 	var label := Label3D.new()
 	label.text = "%s\n%s" % [title, role]
 	label.position.y = 2.15
@@ -55,12 +67,21 @@ func prompt_text() -> String:
 func speak() -> String:
 	var line: String = lines[next_line % lines.size()]
 	next_line += 1
-	figure.speak_for(line)
+	if figure != null:
+		figure.speak_for(line)
 	return line
 
 
 func _process(delta: float) -> void:
 	var camera: Camera3D = get_viewport().get_camera_3d()
+	if figure == null:
+		if camera == null or camera.global_position.distance_squared_to(global_position) > MODEL_DISTANCE * MODEL_DISTANCE:
+			return
+		var frame := Engine.get_process_frames()
+		if last_build == frame:
+			return
+		last_build = frame
+		_dress()
 	var want: float = home_yaw
 	if camera != null:
 		var to: Vector3 = camera.global_position - global_position

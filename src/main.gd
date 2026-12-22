@@ -131,9 +131,12 @@ func _ready() -> void:
 	multiplayer.server_disconnected.connect(_on_server_lost)
 
 	# Make every sound now, so nothing stutters the first time it plays.
-	var began: int = Time.get_ticks_msec()
-	Sounds.build()
-	print("Made %d sounds in %d ms" % [Sounds.cache.size(), Time.get_ticks_msec() - began])
+	var args := OS.get_cmdline_user_args()
+	Sounds.silent = ("--server" in args or "--list-server" in args) and not Array(args).any(func(arg): return arg.begins_with("--dump-sounds="))
+	if not Sounds.silent:
+		var began: int = Time.get_ticks_msec()
+		Sounds.build()
+		print("Made %d sounds in %d ms" % [Sounds.cache.size(), Time.get_ticks_msec() - began])
 
 	# Command-line shortcuts: --solo, --host, --join=ADDRESS, --name=NAME,
 	# --server (host with nobody playing), --mute, and --dump-sounds=FOLDER

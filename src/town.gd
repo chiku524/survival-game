@@ -23,6 +23,8 @@ const HOUSE_OUT := 14.5
 const NAMES := ["Marta", "Orrin", "Hesk", "Lida", "Bram", "Sela", "Tobin", "Wren", "Ada", "Corwin", "Edda", "Falk", "Greta", "Ivo", "Jory", "Kesa", "Lorn", "Mirel", "Nessa", "Odo", "Perrin", "Runa", "Stell", "Tam"]
 
 var town_name := ""
+var bare := false
+var paving_cells := {}
 var exchange: StaticBody3D
 var bank: StaticBody3D
 var board: StaticBody3D
@@ -49,7 +51,8 @@ static func way_in(at: Vector2) -> bool:
 	return minf(absf(at.x), absf(at.y)) < WAY_HALF and maxf(absf(at.x), absf(at.y)) < RADIUS + WAY_OUT
 
 
-func setup(title: String, ground) -> void:
+func setup(title: String, ground, dedicated: bool = false) -> void:
+	bare = dedicated
 	town_name = title
 	terrain = ground
 	rng.seed = hash("town " + title)
@@ -89,8 +92,10 @@ func setup(title: String, ground) -> void:
 	carter = _service("carter", Vector3(6.6, 0.0, -5.4))
 
 	_build_wall()
-	_festival_lines()
-	_build_paving()
+	if not dedicated:
+		_festival_lines()
+	_build_paving(dedicated)
+	paving_cells.clear()
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			_build_house(Vector3(sx, 0.0, sz) * HOUSE_OUT * 0.7071)
@@ -194,7 +199,7 @@ func _person(title: String, role: String, at: Vector3, yaw: float, lines: Array)
 	var body = FolkScript.new()
 	add_child(body)
 	body.position = _on_ground(at)
-	body.setup(hash(town_name + title), title, role, yaw, lines)
+	body.setup(hash(town_name + title), title, role, yaw, lines, bare)
 	folk.append(body)
 
 
@@ -407,21 +412,22 @@ void fragment() {
 ## Flagstones over the square and along the four roads. They are drawn as
 ## one mesh that lies on the ground as it is drawn, each stone a little above
 ## it, so no stone sticks up or leaves a gap under it on a slope.
-func _build_paving() -> void:
+func _build_paving(dedicated: bool) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# Lay mortar in the square so bright turf does not show through the
-	# joints. Follow the terrain grid's diagonal in the same draw call.
-	st.set_color(Color("716678"))
-	for x in range(-9, 9):
-		for z in range(-9, 9):
-			if Vector2(x + 0.5, z + 0.5).length() >= SQUARE:
-				continue
-			var corner := Vector3(x, 0, z)
-			for offset in [Vector3.ZERO, Vector3.RIGHT, Vector3.BACK, Vector3.RIGHT, Vector3.RIGHT + Vector3.BACK, Vector3.BACK]:
-				var p: Vector3 = corner + offset
-				p.y = _ground(p) + 0.012
-				st.add_vertex(p)
+	if not dedicated:
+		# Lay mortar in the square so bright turf does not show through the
+		# joints. Follow the terrain grid's diagonal in the same draw call.
+		st.set_color(Color("716678"))
+		for x in range(-9, 9):
+			for z in range(-9, 9):
+				if Vector2(x + 0.5, z + 0.5).length() >= SQUARE:
+					continue
+				var corner := Vector3(x, 0, z)
+				for offset in [Vector3.ZERO, Vector3.RIGHT, Vector3.BACK, Vector3.RIGHT, Vector3.RIGHT + Vector3.BACK, Vector3.BACK]:
+					var p: Vector3 = corner + offset
+					p.y = _ground(p) + 0.012
+					st.add_vertex(p)
 	var sett_rng := RandomNumberGenerator.new()
 	sett_rng.seed = hash("setts " + town_name)
 	var lay := func(x: float, z: float) -> void:
@@ -431,7 +437,7 @@ func _build_paving() -> void:
 			return
 		# Pack the joints along the road too. Sample the surface under
 		# each half-metre of the bed, keeping the edges of the road ragged.
-		if x * x + z * z >= SQUARE * SQUARE:
+		if not dedicated and x * x + z * z >= SQUARE * SQUARE:
 			st.set_color(Color("76645f"))
 			var pitch := Vector3(0.50, 0, 0.55) if absf(x) > absf(z) else Vector3(0.55, 0, 0.50)
 			for dx in [-pitch.x, 0.0]:
@@ -444,6 +450,10 @@ func _build_paving() -> void:
 		var along := Vector3(cos(turn), 0.0, sin(turn)) * rng.randf_range(0.43, 0.52)
 		var across := Vector3(-sin(turn), 0.0, cos(turn)) * rng.randf_range(0.43, 0.52)
 		var shade: float = rng.randf_range(0.8, 1.15)
+		# Keep all draws from the town RNG above, so the same people
+		# receive the same names even when we omit the paving meshes.
+		if dedicated:
+			return
 		# Four setts to each place a stone was once laid, each its own size,
 		# turn, and shade of grey, warm or cool.
 		for k in 4:
@@ -470,6 +480,8 @@ func _build_paving() -> void:
 					var p: Vector2 = along * t + across * lane
 					lay.call(p.x, p.y)
 			t += 1.0
+	if dedicated:
+		return
 	st.generate_normals()
 	var paving := MeshInstance3D.new()
 	paving.mesh = st.commit()
@@ -489,12 +501,15 @@ const SLAB_POINTS := 2
 func _slab(st: SurfaceTool, mid: Vector3, along: Vector3, across: Vector3, color: Color) -> void:
 	var n: int = SLAB_POINTS
 	var top := []
+	var bottom := []
 	for j in n + 1:
 		for i in n + 1:
 			var p: Vector3 = mid + along * (2.0 * i / n - 1.0) + across * (2.0 * j / n - 1.0)
 			# The corners are worn a little lower than the middle.
 			var worn: float = 0.005 * (absf(2.0 * i / n - 1.0) + absf(2.0 * j / n - 1.0))
-			top.append(Vector3(p.x, _ground(p) + SLAB_PROUD - worn, p.z))
+			var y := _ground(p)
+			top.append(Vector3(p.x, y + SLAB_PROUD - worn, p.z))
+			bottom.append(Vector3(p.x, y - SLAB_SINK, p.z))
 	st.set_color(color)
 	for j in n:
 		for i in n:
@@ -518,15 +533,15 @@ func _slab(st: SurfaceTool, mid: Vector3, along: Vector3, across: Vector3, color
 	for k in ring.size():
 		var a: Vector3 = top[ring[k]]
 		var b: Vector3 = top[ring[(k + 1) % ring.size()]]
-		var a_low := Vector3(a.x, _ground(a) - SLAB_SINK, a.z)
-		var b_low := Vector3(b.x, _ground(b) - SLAB_SINK, b.z)
+		var a_low: Vector3 = bottom[ring[k]]
+		var b_low: Vector3 = bottom[ring[(k + 1) % ring.size()]]
 		for v in [a, a_low, b, b, a_low, b_low]:
 			st.add_vertex(v)
 
 
 ## The ground as drawn, in the town's own space.
 func _ground(p: Vector3) -> float:
-	return terrain.ground_at(position.x + p.x, position.z + p.z) - position.y
+	return terrain.ground_at(position.x + p.x, position.z + p.z, paving_cells) - position.y
 
 
 ## Stone with a faint mottle, the colour of each stone carried on its points.
