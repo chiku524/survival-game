@@ -70,6 +70,9 @@ var skill_rows := {}
 ## Which kind of thing the list of recipes is showing.
 var craft_kind := "All"
 var craft_ready: CheckBox
+var use_chests: CheckBox
+var home_box: VBoxContainer
+var sort_quantity := false
 var craft_none: Label
 var craft_search: LineEdit
 var pack_search: LineEdit
@@ -108,6 +111,7 @@ var chat_channel := 0
 var chat_lines: Array = []
 ## The line over the pieces to build, which also says how much room is left
 ## in the wilds once the server has answered.
+var search_build: LineEdit
 var build_hint: Label
 ## When each of those was heard, in seconds, and how many lines back from
 ## the latest the box is showing (Page Up and Page Down while typing).
@@ -761,6 +765,9 @@ func toggle_menu() -> void:
 		chest_panel.visible = false
 		menu_open = true
 		craft_search.text = ""
+		search_build.clear()
+		for button in build_buttons:
+			button.visible = true
 		menu.visible = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		refresh_menu()
@@ -805,6 +812,8 @@ func close_menu() -> void:
 	pause_panel.visible = false
 	help_panel.visible = false
 	chest_panel.visible = false
+	if home_box != null:
+		home_box.get_meta("root").hide()
 	pack_panel.visible = false
 	sign_panel.visible = false
 	note_panel.visible = false
@@ -854,6 +863,21 @@ func show_chest(id: int, items: Dictionary, title: String = "Chest", more: Dicti
 	_fill_chest()
 
 
+func homestead_menu(data: Array) -> void:
+	var id: int = data[0]
+	var site = player.world.structures.get(id)
+	if site == null or player.global_position.distance_to(site.position) > 6:
+		return
+	if home_box != null:
+		home_box.get_meta("root").hide()
+		home_box.get_meta("root").queue_free()
+	home_box = Ui.window(self, StructureScript.PIECES[site.kind].name, toggle_menu)
+	Ui.hint(home_box,data[1],430.0)
+	for action in data[2]:
+		Ui.small(home_box,data[2][action],player.world.request.bind("homestead",[id,action]))
+	open_panel(home_box.get_meta("root"))
+
+
 func _fill_chest() -> void:
 	var sides := [player.inventory, chest_items]
 	for side in 2:
@@ -861,7 +885,12 @@ func _fill_chest() -> void:
 		for old in column.get_children():
 			old.queue_free()
 		var any := false
-		for item in sides[side]:
+		var names: Array = sides[side].keys()
+		names.sort()
+		if sort_quantity:
+			var counts: Dictionary = sides[side]
+			names.sort_custom(func(a,b): return counts[a] > counts[b] if counts[a] != counts[b] else a < b)
+		for item in names:
 			var amount: int = sides[side][item]
 			if amount <= 0:
 				continue
@@ -881,6 +910,12 @@ func _build_chest() -> void:
 	var box := Ui.window(self, "Chest", toggle_menu)
 	chest_panel = box.get_meta("root")
 	chest_title = box.get_meta("title")
+	var sort := CheckBox.new()
+	sort.text = "Largest stacks first"
+	sort.toggled.connect(func(on: bool):
+		sort_quantity = on
+		_fill_chest())
+	box.add_child(sort)
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 26)
 	box.add_child(columns)
@@ -1006,6 +1041,10 @@ func refresh_menu() -> void:
 		elif problem == "Not enough materials":
 			tag = "Need materials"
 			color = Ui.DIM
+			if use_chests.button_pressed and not craft_ready.button_pressed:
+				tag = "Check chests"
+				color = Ui.ACCENT
+				usable = true
 		elif problem != "":
 			tag = problem
 			color = Ui.WARN
@@ -1105,11 +1144,19 @@ func _build_menu() -> void:
 			craft_kind = kind
 			_filter_recipes())
 	craft_ready = CheckBox.new()
-	craft_ready.text = "Only what I can make right now"
+	craft_ready.text = "Ready only"
 	craft_ready.focus_mode = Control.FOCUS_NONE
 	craft_ready.add_theme_font_size_override("font_size", 14)
-	craft_ready.toggled.connect(func(_on: bool): _filter_recipes())
-	craft_side.add_child(craft_ready)
+	craft_ready.toggled.connect(func(_on: bool): refresh_menu())
+	var controls := HBoxContainer.new()
+	craft_side.add_child(controls)
+	controls.add_child(craft_ready)
+	use_chests = CheckBox.new()
+	use_chests.text = "Use my chests within 7 m"
+	use_chests.add_theme_font_size_override("font_size", 14)
+	use_chests.tooltip_text = "Use carried materials first. The server checks your accessible personal chests on click."
+	use_chests.toggled.connect(func(_on: bool): refresh_menu())
+	controls.add_child(use_chests)
 	craft_search = _search_box(craft_side, "Find a recipe, ingredient or station")
 	craft_search.tooltip_text = "Try iron sword, flint or campfire. Materials show carried / required."
 	var craft := Ui.list(craft_side, Vector2(450.0, 386.0))
@@ -1128,7 +1175,14 @@ func _build_menu() -> void:
 
 	var build_side := Ui.column(columns, "Build", 390.0)
 	build_hint = Ui.hint(build_side, "Pick a piece, then click the ground to place it.")
-	var build := Ui.list(build_side, Vector2(390.0, 477.0))
+	search_build = _search_box(build_side, "Find a building, station or material")
+	var build := Ui.list(build_side, Vector2(390.0, 435.0))
+	search_build.text_changed.connect(func(query: String):
+		for i in build_buttons.size():
+			var piece: Dictionary = StructureScript.PIECES[StructureScript.ORDER[i]]
+			var terms: String = piece.name + " " + piece.info + " " + Items.cost_text(piece.cost)
+			build_buttons[i].visible = terms.to_lower().contains(query.strip_edges().to_lower())
+		build.get_parent().scroll_vertical = 0)
 	for kind in StructureScript.ORDER:
 		var b := Ui.card(build, 2, 74.0)
 		b.pressed.connect(_on_build.bind(kind))
@@ -1830,7 +1884,11 @@ func _column(parent: Control, heading: String) -> VBoxContainer:
 
 
 func _on_craft(index: int) -> void:
-	player.craft(index)
+	var recipe: Dictionary = Items.RECIPES[index]
+	if use_chests.button_pressed and player.world.craft_problem(recipe,player.inventory,player.skills,player.global_position) == "Not enough materials":
+		player.world.request("supply_craft",index)
+	else:
+		player.craft(index)
 	refresh_menu()
 
 

@@ -2495,6 +2495,13 @@ func _test_pieces() -> void:
 	var far_tree: Dictionary = field.nearest(towns[1].position, ResourceScript.Kind.TREE, 1)
 	var start: Vector3 = player.global_position
 	if is_host:
+		var visitor: int = remote_players.keys()[0]
+		var counter := next_structure_id
+		next_structure_id += 1
+		cl_structure_add.rpc(counter,"stall",player_position(visitor) + Vector3.RIGHT * 2.5,0.0,1)
+		structures[counter].owner_key = peer_key[1]
+		structures[counter].home = {"item":"Stone","price":3,"stock":1}
+		_grant(visitor,"Coins",3)
 		await _test_swing(far_tree, 2)
 		await _test_swing(near_tree, 1)
 		player.global_position = start
@@ -2518,6 +2525,17 @@ func _test_pieces() -> void:
 		player.global_position = start
 		await get_tree().create_timer(4.0).timeout
 		print("TEST back: far_made=%s near_made=%s pieces=%d" % [nodes.has(far_tree["id"]), nodes.has(near_tree["id"]), grown.size()])
+		var stall = structures.values().filter(func(n): return n.kind == "stall")[0]
+		var stone: int = player.count("Stone")
+		var balance: int = player.count("Coins")
+		request("homestead",[stall.id,"open"])
+		await get_tree().create_timer(0.5).timeout
+		var menu: bool = hud.home_box != null and hud.menu_open
+		request("homestead",[stall.id,"withdraw"])
+		request("homestead",[stall.id,"buy Stone 3"])
+		request("homestead",[stall.id,"buy Stone 3"])
+		await get_tree().create_timer(0.7).timeout
+		print("TEST remote stall: menu=%s bought=%s" % [menu,player.count("Stone") == stone+1 and player.count("Coins") == balance-3])
 	get_tree().quit()
 
 
@@ -2542,6 +2560,8 @@ func _test_saving(stage: int) -> void:
 		get_tree().quit()
 		return
 	if stage == 2:
+		var counters := structures.values().filter(func(s): return s.kind == "stall")
+		print("TEST stall restored: %s" % (counters.size() == 1 and counters[0].home == {"item":"Wood","stock":3,"price":5,"coins":17} and counters[0].owner_key == peer_key[1]))
 		print("TEST atlas restored: %s" % (atlas.progress.get(2) == 4 and atlas.progress.get(5) == 5))
 		print("TEST guardian restored: %s" % (myths.beasts[0].stage() == 2 and myths.beasts[0].health == 800.0 and myths.beasts[6].owner_id == 1))
 		print("TEST event restored: %s" % (events.kind == events.RUINS and events.progress == 2 and events.claimed == day - 1))
@@ -2591,6 +2611,10 @@ func _test_saving(stage: int) -> void:
 			request("sign", [piece.id, "Seeds"])
 	plots.values()[0].growth = 0.5
 	plots.values()[0].wet = 100.0
+	_add_structure(next_structure_id,"stall",camp + Vector3(0,0,3),0,1)
+	structures[next_structure_id].owner_key = peer_key[1]
+	structures[next_structure_id].home = {"item":"Wood","stock":3,"price":5,"coins":17}
+	next_structure_id += 1
 	request_place("floor", camp + Vector3(6.0, 0.3, 0.0), 0.0)
 	# A civilization's works, put up here without one: a site part filled
 	# and a gate left open.
@@ -5693,6 +5717,9 @@ func _test_farm(shot_path: String) -> void:
 	player._eat()
 	await get_tree().create_timer(0.3).timeout
 	print("TEST eaten: squash=%d" % player.count("Squash"))
+	_test_settlement(tended)
+	if shot_path != "":
+		await _settlement_view(tended.position,shot_path)
 	get_tree().quit()
 
 
@@ -7347,3 +7374,119 @@ func _test_house(shot_path: String) -> void:
 	hud.toggle_menu()
 	print("TEST history window: open=%s told=%s; shut=%s; the key is %s" % [shown, told, not hud.civ.annals_panel.visible, OS.get_keycode_string(Settings.ACTIONS.filter(func(a): return a[0] == "history")[0][2])])
 	get_tree().quit()
+
+
+func _settlement_view(at: Vector3, shot: String) -> void:
+	# A separate inspection camera leaves the player's position alone.
+	var camera := Camera3D.new()
+	add_child(camera)
+	camera.position = at + Vector3(1.6,4.1,10)
+	camera.fov = 53
+	camera.look_at(at+Vector3.UP,Vector3.UP)
+	camera.current = true
+	var homes_at := {"warren":Vector3(0.54,0,2.7),"stall":Vector3(-3,0,0.5),"lodge":Vector3(0,0,0.5),
+		"lantern":Vector3(1.55,0,1),"kitchen":Vector3(3.15,0,0.5),"cistern":Vector3(3.12,0,2.65),
+		"glasshouse":Vector3(-2.9,0,-3.6),"smithy":Vector3(2.0,0,-3),"benchseat":Vector3(-4.1,0,2.6)}
+	for node in structures.values():
+		if homes_at.has(node.kind):
+			node.position = at + homes_at[node.kind]
+			node.position.y = terrain.height_at(node.position.x,node.position.z)
+		elif node.kind != "plot":
+			node.hide()
+	hud.hide()
+	await get_tree().create_timer(0.45).timeout
+	get_viewport().get_texture().get_image().save_png(shot.replace(".png","-homes.png"))
+
+
+func _test_settlement(plot) -> void:
+	var at: Vector3 = plot.position
+	player.global_position = at + Vector3.UP
+	var town := {}
+	var pieces := ["flagstone","plaster","ridge","lantern","benchseat","bed","chest"] + StructureScript.HOMES
+	for i in pieces.size():
+		var kind: String = pieces[i]
+		var pos := at + Vector3.RIGHT.rotated(Vector3.UP, i * TAU / pieces.size()) * 3
+		_add_structure(next_structure_id,kind,at if kind == "glasshouse" else pos,0,1)
+		var node = structures[next_structure_id]
+		node.owner_key = peer_key[1]
+		town[kind] = node
+		next_structure_id += 1
+	hud.toggle_menu()
+	var find = hud.search_build
+	find.text = "flagstone"
+	find.text_changed.emit(find.text)
+	var grid: bool = hud.build_buttons.filter(func(b): return b.visible).size() == 1 and _slot_key("floor",at) == _slot_key("flagstone",at) and _slot_key("plaster",at) == _slot_key("wall",at) and _slot_key("ridge",at) == _slot_key("roof",at)
+	hud.close_menu()
+	var rock: Dictionary = field.nearest(at,ResourceScript.Kind.ROCK)
+	grid = grid and site_problem("warren",rock.pos,0) == "Leave room for the boulder"
+	var stations := near_structure("workbench",at,5) and near_structure("rack",at,5) and near_structure("furnace",at,5) and near_structure("campfire",at,5) and near_structure("table",at,5)
+	request("test_set", {"Wood":1,"Coins":100,"Squash":5,"Raw Meat":5,"Full Waterskin":1})
+	var c = _char(1)
+	var box = town.chest
+	box.items = {"Fiber":2,"Wood":2}
+	request("supply_craft",0)
+	var supply: bool = box.items.Wood == 2 and c.inventory.Wood == 1
+	box.items.Stone = 2
+	box.owner_key = "foreign"
+	request("supply_craft",0)
+	supply = supply and box.items.Wood == 2
+	box.owner_key = peer_key[1]
+	request("supply_craft",0)
+	supply = supply and box.items.Wood == 0 and box.items.Fiber == 0 and player.count("Stone Axe") == 1
+	plot.wet = 0
+	plot.planted = true
+	plot.growth = 0
+	request("homestead",[town.cistern.id,"water"])
+	_grow_crops(10)
+	var crops: bool = plot.wet > 0 and is_equal_approx(plot.growth,15.0/Balance.CROP_SECONDS) and player.count("Waterskin") == 1
+	homes.canopy(town.glasshouse,false)
+	crops = crops and not homes.sheltered(at)
+	homes.canopy(town.glasshouse,true)
+	request("homestead",[town.kitchen.id,"cook"])
+	stations = stations and player.count("Cooked Meat") == 5
+	var pen = town.warren
+	request("homestead",[pen.id,"pair"])
+	request("homestead",[pen.id,"breed"])
+	request("homestead",[pen.id,"litter"])
+	var breeding: bool = pen.home.get("count",0) == 2 and pen.home.has("due")
+	pen.home.due = day
+	request("homestead",[pen.id,"litter"])
+	request("homestead",[pen.id,"harvest"])
+	breeding = breeding and pen.home.get("count",0) == 3 and player.count("Leather") == 1
+	var inn = town.lodge
+	request("homestead",[inn.id,"invite9"])
+	var refused: bool = inn.home.is_empty()
+	request("homestead",[inn.id,"invite0"])
+	request("homestead",[inn.id,"garden"])
+	var resident: bool = refused and homes.free_bed(town.smithy) == -1 and inn.residents != null and player.count("Squash") == 3
+	inn.home.harvest = day-1
+	for i in 2:
+		request("homestead",[inn.id,"garden"])
+	resident = resident and player.count("Squash") == 5
+	_grant(1,"Wood",6)
+	var stall = town.stall
+	request("homestead",[stall.id,"stock"])
+	request("homestead",[stall.id,"price"])
+	var coins: int = player.count("Coins")
+	stall.owner_key = "foreign"
+	request("homestead",[stall.id,"withdraw"])
+	request("homestead",[stall.id,"buy Wood 1"])
+	var shop: bool = stall.home.get("stock",0) == 1 and player.count("Coins") == coins
+	for i in 2:
+		request("homestead",[stall.id,"buy Wood 3"])
+	shop = shop and player.count("Coins") == coins-3 and stall.home.get("coins",0) == 3
+	stall.owner_key = peer_key[1]
+	request("homestead",[stall.id,"collect"])
+	shop = shop and player.count("Coins") == coins and stall.home.get("coins",0) == 0
+	request("homestead",[inn.id,"watch"])
+	for i in 3:
+		if not homes.raids.is_empty():
+			request("homestead",[homes.raids.keys()[0],"open"])
+	request("homestead",[inn.id,"watch"])
+	var watch: bool = homes.raids.is_empty() and player.count("Coins") == coins+25
+	inn.home.watch = day-1
+	request("homestead",[inn.id,"watch"])
+	homes.tick(76)
+	watch = watch and homes.raids.is_empty() and player.count("Coins") == coins+25
+	print("TEST homestead: grid=%s stations=%s supply=%s crops=%s breeding=%s resident=%s shop=%s watch=%s" % [grid,stations,supply,crops,breeding,resident,shop,watch])
+	hud.close_menu()

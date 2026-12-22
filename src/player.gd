@@ -938,6 +938,9 @@ func _interact() -> void:
 					world.request("search", obj.place.title)
 			return
 		if obj.has_method("structure_kind"):
+			if obj.structure_kind() in StructureScript.HOMES:
+				world.request("homestead",[obj.id,"open"])
+				return
 			match obj.structure_kind():
 				"campfire":
 					if obj.lit:

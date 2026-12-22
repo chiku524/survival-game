@@ -231,7 +231,9 @@ func _make(part: String) -> Variant:
 		for node in built_now.get(area, []):
 			if is_instance_valid(node) and world.structures.get(node.id) == node:
 				var entry: Array = [node.id, node.kind, node.position, node.rotation.y, node.owner_key, node.items, node.wear, node.civ, node.health]
-				if node.kind in ["door", "irondoor", "gate", "chest"]:
+				if node.kind in node.HOMES:
+					entry.append(node.home.duplicate())
+				elif node.kind in ["door", "irondoor", "gate", "chest"]:
 					entry.append([node.open, node.locked])
 				elif not node.needs.is_empty():
 					entry.append([node.needs])
@@ -642,7 +644,10 @@ func _apply(head: Dictionary, characters: Dictionary, built: Array, stocks: Dict
 		node.health = entry[8]
 		# A world saved before pieces weathered: they are sound today.
 		node.since = entry[10] if entry.size() > 10 else world.cal_day()
-		if entry.size() > 9 and entry[9] != null and node.kind in world.StructureScript.SITES:
+		if node.kind in node.HOMES and entry.size() > 9 and entry[9] is Dictionary:
+			node.home = entry[9]
+			world.homes.show(node.id, world.homes.appearance(node))
+		elif entry.size() > 9 and entry[9] != null and node.kind in world.StructureScript.SITES:
 			node.needs = entry[9][0]
 			node.show_work()
 		elif entry.size() > 9 and entry[9] != null and node.kind in ["door", "irondoor", "gate", "chest"]:

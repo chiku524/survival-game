@@ -312,6 +312,18 @@ Open **N** and hover over a gold square to read the next objective. **Shift-clic
 3. Dig at the marked cache for local materials, coins and the flight route. At the settlement, climb the cliff (30 stamina), glide to the first floating island (12) and ride a sky ray to the shrine (18). Each leg follows a fixed route. Use the return marker to descend.
 4. Claim the shrine for coins, Star Filament and Lumen Crystal. Completed charts turn green. Each character keeps their progress and can claim each cache and shrine once. Rejoining during an expedition returns you to safe ground.
 
+### The Living World • Phase 8 building and settlements
+
+Press **Tab** and use the search field under Build to find a piece by name, material or purpose. Flagstone Foundations, Reed Court Walls and Moon Tile Roofs share the original 3 m floor, wall and roof slots. Mix them with timber pieces and turn a ridge with **R**. Moon Lanterns light rooms and a Cushioned Settle gives the table meal bonus.
+
+- **Crafting.** A Hearth Kitchen counts as a campfire for recipes. Press **E** there to roast up to five portions of meat or bake up to five squash. The Joinery Workshop combines a workbench and drying rack. A Village Smithy combines a workbench and furnace.
+- **Storage.** Chest and bank listings sort by name or largest stack. In the craft menu turn off **Ready only**, then enable **Use my chests within 7 m**. Click **Check chests** to try a recipe that needs more materials. The server uses your bag first and checks only personal chests you can open. Shared chests belonging to others, bank funds, repairs, optional boosts and equipment with durability stay out of the automatic draw. If supplies run short nothing is taken.
+- **Gardens.** Press **E** at an Irrigation Cistern with one Full Waterskin to refill plots within 7 m for a day. You keep the empty skin. Centre a Glasshouse over plots to speed growth by 50%. The glasshouse does not supply water.
+- **Hares.** A breeding pair costs 30 Coins at a Hare Warren. Feed two Squash and return the next game day to welcome up to two young. A pen holds six. Harvest a spare hare for two Raw Meat and one Leather. The original pair stays in the pen.
+- **Residents.** Build a Hearth Lodge and a personal bed within 8 m. Use **E** at the lodge to spend 25 Coins and three Cooked Meat inviting one resident. Each needs a separate bed. Starting the next game day collect daily goods at the lodge. Mira supplies two Squash and two Seeds, Corin brings four Wood and two Fiber, and Tavi delivers three Stone and one Copper Ore.
+- **Shops.** Use **E** at a Market Awning to cycle through nine goods and six prices from 1 to 50 Coins. Stock up to 100 units of one good. Visitors buy one unit at the displayed price even while the owner is offline. Return to collect the proceeds or withdraw unsold stock. Empty the stall before dismantling it.
+- **Settlement watch.** Once per game day the owner of a staffed lodge can start a 75-second watch with three other homestead stations of their own within 24 m. Look for the purple shade and press **E** at its station with one Wood. Defend three stations in succession. Each connected helper earns 25 Coins and a Glowcap once per game day. A timeout costs the opportunity for that day and leaves buildings intact. A restart ends an active watch.
+
 ### Fighting and war
 
 Every blow is decided by the server, which knows where everyone is, what they carry, and whether they may fight at all.
@@ -851,7 +863,7 @@ A game started from the command line (`--solo`, `--host`) keeps no accounts unle
 
 ## Multiplayer
 
-This build uses network version 47. Use matching clients and servers for regional expeditions, mythical creatures, island events, equipment, crafted variants, combat feedback, Moonfall rewards and underground vaults.
+This build uses network version 48. Use matching clients and servers for settlements, regional expeditions, mythical creatures, island events, equipment, crafted variants, combat feedback, Moonfall rewards and underground vaults.
 
 One player hosts and the others join.
 
@@ -1181,18 +1193,18 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--stats` | With `--host` or `--server`: print every five seconds how hard the server is working, and how many times it has put a player back |
 | `--crowd=N` | With `--join=ADDRESS`: join as N stand-in players and no real one. `--crowd-seconds=S` leaves after S seconds; `--crowd-together` starts them all in the first town. Use `--crowd-assigned` for normal server spawns without `--crowd-start`. `crowd.cmd` does all of it |
 | `--test-far` | Self-test for a host and a client together: going out of view of each other and of animals, and coming back |
-| `--test-pieces` | Self-test for a host and a client together: trees are made and cleared as a player moves, and one cut by one player is cut for the other, also when they arrive later |
+| `--test-pieces` | Checks a remote stall purchase and repeated requests. Self-test for a host and a client together: trees are made and cleared as a player moves, and one cut by one player is cut for the other, also when they arrive later |
 | `--test-settings` | Self-test: the first steps guide, changing keys, and the settings screen |
 | `--test-lan` | Self-test: sit at the menu for five seconds and report the games heard on the network |
 | `--test-speed` | Self-test for a client of a server that is not taking test requests: claim to jump 70 m and see whether the server puts you back |
 | `--test-moves` | Self-test for a host and a client together: the client walks, runs, jumps, and stands on a floor honestly and is left alone; it tries to walk through a wall, go three times too fast, and rise into the air, and is put back; and it falls nine metres and is hurt. It also follows a chart into a grotto and walks there under movement validation |
-| `--test-saving` | Self-test: only the parts of the world that changed are written, and backups are made. Run again with `--test-saving-again` on the same `--save` to verify the world and regional chart progress are restored |
+| `--test-saving` | Checks restoration of stall ownership, stock, price and proceeds. Self-test: only the parts of the world that changed are written, and backups are made. Run again with `--test-saving-again` on the same `--save` to verify the world and regional chart progress are restored |
 | `--test-oldsave` | Self-test: start from a world kept the old way, in one file |
 | `--test-accounts` | Self-test for a server that keeps accounts: a new name, a wrong password, the same name twice, and eight wrong guesses. Run again with `--test-accounts-again` after the server has been stopped and started |
 | `--test-weapons` | Self-test with two players: a sword swings faster than an axe, an axe is harder on a guard, a spear reaches further and can be thrown and taken back, a raised guard is seen, and clean blows stagger |
 | `--test-house` | Self-test: a stone wall, a window, and a stone doorway go on a floor; a door fits only in a doorway and only one to a doorway; a floor is laid above the room, but not with nothing under it and not over the stairs; a wall and roof go up there; the player walks up the stairs; the door opens, shuts, and locks, and stays shut to anyone else; the doorway cannot be taken out from round its door; a new builder is refused stone until Building 8; a practised one gets three of a wall's four wood back; a sign takes 24 letters from its builder and nothing from a stranger; and a wall weathers over ten days, is mended for 1 wood, and a door forty days old is mended and then rebuilt in iron still locked |
 | `--test-meals` | Self-test: cooked meat fills 40 and at a table 50, and a stew eaten there lasts 375 seconds; the four dishes are cooked only at a fire, the eat key leaves them alone, stew halves the cold, baked squash brings breath back faster, a hearty roast helps your breath too, and the help wears off and ends on dying |
-| `--test-farm` | Self-test: a bush gives a seed at the third picking, and a plot is planted, grows slowly dry and faster watered or rained on, and is harvested |
+| `--test-farm` | Checks settlement building search, grid compatibility, stations, storage payment, glasshouse growth, watering, breeding, residents, stalls and defense. Self-test: a bush gives a seed at the third picking, and a plot is planted, grows slowly dry and faster watered or rained on, and is harvested |
 | `--test-pack` | Checks cloak dyes, slope placement, swimming, climbing and tool poses. Self-test: tools go on the number keys by themselves, a key holds and puts away, a key eats or uses the very thing on it, and the screen of what is carried shows every thing and what is in use |
 | `--test-windup` | Self-test for two games: dodge acceptance, client feedback and round-trip vault travel and per-player gates. An axe blow is seen drawn back before it lands, stepping away in that time avoids it, and a sword landing first stops it |
 | `--test-warpets` | Self-test for two games: a tame boar leaves the other player alone and cannot be hurt until their civilizations are at war; then it attacks them and they kill it |

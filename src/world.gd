@@ -155,7 +155,7 @@ var vaults: Array = []
 const Expedition := preload("res://src/expedition.gd")
 var atlas := Expedition.new()
 # New gear and dishes can appear in inventories and exchange offers.
-const NET_VERSION := 47
+const NET_VERSION := 48
 var peer_versions := {}
 ## The day the weathering on show was reckoned for.
 var weather_day := -1
@@ -242,6 +242,7 @@ var friend_sent := {}
 var social
 ## The exchange, bank boxes, chests, and trades, on the server (market.gd).
 var market
+var homes := preload("res://src/settlement.gd").new()
 ## Star skiffs and the moons they fly to (voyage.gd).
 var voyage
 var clouds_node: MeshInstance3D
@@ -759,6 +760,7 @@ func _ready() -> void:
 	social.world = self
 	market = MarketScript.new()
 	market.world = self
+	homes.world = self
 	combat = CombatScript.new()
 	combat.world = self
 	accounts = AccountsScript.new()
@@ -1512,7 +1514,7 @@ func near_structure(kind: String, point: Vector3, radius: float) -> bool:
 	# A great forge is a furnace and a workbench both.
 	var forge: bool = kind in ["furnace", "workbench"]
 	for node in structures.values():
-		if (node.kind == kind or (forge and node.kind == "forge")) and node.position.distance_to(point) < radius:
+		if (node.kind == kind or (forge and node.kind == "forge") or kind in homes.STATIONS.get(node.kind,[])) and node.position.distance_to(point) < radius:
 			return true
 	return false
 
@@ -1589,6 +1591,25 @@ func relation_text(a: int, b: int) -> String:
 ## `mine` (0 for none), or "". Used for the placement preview and by the
 ## server.
 func site_problem(kind: String, pos: Vector3, mine: int) -> String:
+	if kind in StructureScript.HOMES:
+		# Check the small footprint on both the preview and the host. Resource
+		# locations are seeded, including temporarily depleted trees and rocks.
+		var radius := 3.2 if kind == "glasshouse" else 1.15
+		var reach := radius + 1.2
+		var lo: Vector2i = terrain.piece_at(pos.x-reach,pos.z-reach)
+		var hi: Vector2i = terrain.piece_at(pos.x+reach,pos.z+reach)
+		for x in range(lo.x,hi.x+1):
+			for z in range(lo.y,hi.y+1):
+				var index: int = terrain.piece_number(Vector2i(x,z))
+				if index < 0:
+					continue
+				for plant in field.in_piece(index):
+					if plant.kind == ResourceScript.Kind.BUSH:
+						continue
+					var offset: Vector3 = plant.pos-pos
+					var rock: bool = plant.kind == ResourceScript.Kind.ROCK
+					if absf(offset.y) < (1.5 if rock else 3.0) and Vector2(offset.x,offset.z).length() < radius + (1.2 if rock else 0.45):
+						return "Leave room for the boulder" if rock else "Leave room for the tree"
 	if town_at(pos, 3.0) != "":
 		return "Nothing can be built in a town"
 	for town in towns:
@@ -2376,7 +2397,7 @@ func snap_piece(kind: String, point: Vector3, forward: Vector3, has_hit: bool, n
 				yaw = PI * 0.5
 			else:
 				pos.z += g * 0.5 * (1.0 if dz >= 0.0 else -1.0)
-		elif kind == "roof":
+		elif kind in ["roof","ridge"]:
 			yaw = (turns % 2) * PI * 0.5
 		elif kind == "stairs":
 			yaw = turns * PI * 0.5
@@ -2384,7 +2405,7 @@ func snap_piece(kind: String, point: Vector3, forward: Vector3, has_hit: bool, n
 		# the storey above.
 		var base: float = build_level(pos)
 		var up: float = point.y - base if has_hit else 0.0
-		var storey: int = 1 if up > {"floor": 2.0, "roof": 3.6}.get(kind, 2.6) else 0
+		var storey: int = 1 if up > {"floor": 2.0, "flagstone": 2.0, "roof": 3.6, "ridge": 3.6}.get(kind, 2.6) else 0
 		# Standing upstairs and aiming out past the edge still builds up there.
 		if not has_hit and player.global_position.y - base > 2.0:
 			storey = 1
@@ -2417,7 +2438,7 @@ func fit_problem(kind: String, pos: Vector3, yaw: float) -> String:
 	var upper: bool = absf(pos.y - build_level(pos)) > 1.0
 	if not upper:
 		return ""
-	if kind == "floor":
+	if kind in ["floor","flagstone"]:
 		if occupied.has(_slot_key("stairs", below)):
 			return "The stairs come up here"
 		for side in [Vector3(g * 0.5, 0.0, 0.0), Vector3(-g * 0.5, 0.0, 0.0), Vector3(0.0, 0.0, g * 0.5), Vector3(0.0, 0.0, -g * 0.5)]:
@@ -2501,6 +2522,8 @@ func _add_structure(id: int, kind: String, pos: Vector3, yaw: float, owner_id: i
 		fires[id] = pos
 	if kind == "plot":
 		plots[id] = node
+	if kind == "glasshouse":
+		homes.canopy(node,true)
 	if StructureScript.PIECES[kind]["grid"]:
 		occupied[_slot_key(kind, pos)] = id
 
@@ -3036,6 +3059,8 @@ func _admit(id: int, clean: String, key: String) -> void:
 	var built: Array = []
 	for node in structures.values():
 		built.append([node.id, node.kind, node.position, node.rotation.y, node.owner_id, node.health, node.since, node.lit])
+		if node.kind in StructureScript.HOMES:
+			built.back().append(homes.appearance(node))
 	var dropped: Array = []
 	for bag in bags.values():
 		dropped.append([bag.id, bag.position, bag.label])
@@ -3079,6 +3104,12 @@ func _admit(id: int, clean: String, key: String) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func cl_world_state(state: Dictionary) -> void:
+	if state.has("homestead"):
+		homes.show(state.homestead[0],state.homestead[1])
+		return
+	if state.has("home_menu"):
+		hud.homestead_menu(state.home_menu)
+		return
 	if state.has("journey"):
 		atlas.begin_view(state.journey)
 		return
@@ -3124,6 +3155,8 @@ func cl_world_state(state: Dictionary) -> void:
 		_add_structure(entry[0], entry[1], entry[2], entry[3], entry[4])
 		structures[entry[0]].health = entry[5]
 		structures[entry[0]].since = entry[6]
+		if entry.size() > 8:
+			homes.show(entry[0],entry[8])
 		if not entry[7]:
 			cl_fire(entry[0], false)
 	for entry in state["tamed"]:
@@ -3728,7 +3761,10 @@ func cl_structure_add(id: int, kind: String, pos: Vector3, yaw: float, owner_id:
 func cl_structure_remove(id: int) -> void:
 	if structures.has(id):
 		var node = structures[id]
-		occupied.erase(_slot_key(node.kind, node.position))
+		if StructureScript.PIECES[node.kind].grid:
+			occupied.erase(_slot_key(node.kind, node.position))
+		if node.kind == "glasshouse":
+			homes.canopy(node,false)
 		structures.erase(id)
 		if player.hauling == id:
 			player.hauling = -1
@@ -4224,7 +4260,7 @@ func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
 	if taken or not _peer_within(peer, pos, MAX_BUILD_DISTANCE + 3.0):
 		return
 	var problem: String = site_problem(kind, pos, c["civ"])
-	if problem == "" and kind in StructureScript.DOORS:
+	if problem == "" and (kind in StructureScript.DOORS or kind in ["flagstone","ridge","plaster"]):
 		problem = fit_problem(kind, pos, yaw)
 	if problem == "" and kind == "outpost" and civ.rank(peer) < 1:
 		problem = "Only officers can build an outpost"
@@ -4561,7 +4597,7 @@ func _engine_use(peer: int, c: Dictionary, far: float) -> void:
 				continue
 			var problem: String = combat.siege_problem(c, other)
 			# A wall or a door before the floor under it or the roof over it.
-			if other.kind in ["floor", "roof", "stairs"]:
+			if other.kind in ["floor", "roof", "stairs", "flagstone", "ridge"]:
 				d += Balance.RAM_REACH
 			if problem == "" and d <= best_d:
 				best = other
@@ -4804,7 +4840,8 @@ func _grow_crops(step: float) -> void:
 		var wet_time: float = minf(plot.wet, step)
 		plot.wet = maxf(plot.wet - step, 0.0)
 		if plot.planted and plot.growth < 1.0:
-			plot.growth = minf(plot.growth + (wet_time + (step - wet_time) * Balance.CROP_DRY) / Balance.CROP_SECONDS, 1.0)
+			var rate := 1.5 if homes.sheltered(plot.position) else 1.0
+			plot.growth = minf(plot.growth + rate * (wet_time + (step - wet_time) * Balance.CROP_DRY) / Balance.CROP_SECONDS, 1.0)
 		if plot.crop_stage() != stage or (plot.wet > 0.0) != was_wet:
 			_tell_plot(plot)
 
@@ -4877,6 +4914,12 @@ func _remove(peer: int, id: int) -> void:
 		var blow: String = combat.siege(peer, _char(peer), node)
 		if blow != "hit":
 			_notice(peer, problem if blow == "" else blow)
+		return
+	if node.kind == "stall" and (node.home.get("stock",0) > 0 or node.home.get("coins",0) > 0):
+		_notice(peer,"Withdraw stock and collect proceeds before dismantling")
+		return
+	if node.kind in ["lodge","warren"] and node.home.get("count",0) > 0 and node.owner_key != peer_key[peer]:
+		_notice(peer,"Only its owner can dismantle an occupied home")
 		return
 	if Items.weight(node.items) > 0.0:
 		_notice(peer, "Empty the chest first")
@@ -5722,6 +5765,8 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 	var pos: Vector3 = at
 	var inv: Dictionary = c["inventory"]
 	match action:
+		"homestead":
+			homes.use(peer,c,pos,arg)
 		"expedition":
 			atlas.use(peer, c, pos, arg)
 		"vault":
@@ -5739,11 +5784,16 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			combat.techniques.strike(combat, peer, c, pos, arg)
 		"dodge":
 			combat.dodge(peer, c, pos)
-		"craft":
+		"craft", "supply_craft":
 			if typeof(arg) != TYPE_INT or arg < 0 or arg >= Items.RECIPES.size():
 				return
 			var recipe: Dictionary = Items.RECIPES[arg]
 			var problem: String = craft_problem(recipe, inv, c["skills"], pos)
+			if action == "supply_craft" and problem == "Not enough materials":
+				if homes.supply(peer,inv,recipe.cost):
+					problem = ""
+				else:
+					problem = "Not enough materials in your bag and nearby personal chests"
 			if problem != "":
 				_notice(peer, problem)
 				return
@@ -6416,6 +6466,7 @@ func _server_tick(delta: float) -> void:
 	if admitting:
 		_drain_joins()
 	age += delta
+	homes.tick(delta)
 	crop_wait += delta
 	if crop_wait >= 1.0:
 		_grow_crops(crop_wait)

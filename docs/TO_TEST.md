@@ -3,6 +3,13 @@
 Changes made since the last testing pass go here, for the next one. Clear an
 entry once a pass has covered it.
 
+## Building and settlements
+
+- Extend a timber house with flagstone flooring, plaster walls and a tiled roof. Rotate the ridge and check shelter, stairs, lighting and doorway clearance.
+- Try crafting with two personal chests, a locked officer chest and another player's chest nearby. Check stack sorting and confirm the server leaves inaccessible goods alone.
+- Put a plot close to the edge of a rotated glasshouse and another outside. Use the cistern, breed hares and try each profession with a separate bed.
+- Shop while the owner is offline. Change the price while a visitor has the old offer open. Test the watch with two helpers and a late joiner.
+
 ## Characters, animation and scenery
 
 - Compare third-person foot placement on a cross slope and flat decking. Try a short drop, swimming and the cliff ladder with a dyed cloak. Gather from a tree, bush and rock in both camera modes.
