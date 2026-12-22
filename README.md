@@ -227,6 +227,28 @@ Three things are too big for one backpack. An officer or the leader stakes one o
 - **Taking one down** is for officers. A finished work gives back half of what went into it, as other buildings do; a site gives back half of what had been brought.
 - A stone load is about 53, so a rampart is three full loads for one player, or one each for three.
 
+### The Living World • Phase 2 combat
+
+In the wild, **left click** for a quick attack. Hold **middle mouse** or **J** for at least 0.2 seconds and release for a heavy strike. A full gold ring at 0.85 seconds means the strike is charged. Release within four seconds. Mix light and heavy hits against the same creature with the same weapon. A heavy third hit gains a larger finishing bonus. Damage numbers show the actual damage after defenses.
+
+Aim at a wild creature and press **L** to lock on. Press it again to release. Free aim is best for high shots. Watch the incoming attack arc. When a second mint arc appears, face the blow and raise **right mouse** for a perfect parry. The server checks the first 190 ms of your guard and spends six stamina on a successful parry. Release guard to counter the same creature. Repeated taps cannot renew the timing window for 0.9 seconds.
+
+Pressure builds with hits and parries and fades between blows. At 100% posture, a beast loses its windup and staggers. New weapon hits and heavy strikes during the opening are critical. Great beasts resist posture damage and recover sooner.
+
+Craft the following weapons at a workbench and equip one with the wheel or a quick slot. **Q** activates its art against wildlife. The seven arts share a six-second cooldown. They respect town protection and cannot target another player or a tame animal. Existing PvP rules still govern normal player attacks.
+
+| Weapon | Art | How to use it |
+|---|---|---|
+| Dual Daggers | Slipcut | Evade briefly and cause three bleeding ticks. A third ordinary hit also causes bleeding. |
+| Greatsword | Skyfall | Break posture with one overhead strike, even against a great beast. |
+| Warhammer | Fault Line | Fracture armor for six seconds and shock nearby enemies. Follow up for 20% extra damage. |
+| Glaive | Harvest Moon | Sweep the forward arc and interrupt a pack. |
+| Longbow | Hawkeye | Aim high on a creature for a critical hit. Each shot takes one arrow and reaches up to 48 metres. |
+| Arcane Staff | Stormglass | Cast fire at up to 26 metres. Rain or a target standing in water turns the spell into lightning that can jump to nearby beasts. |
+| Chainblade | Undertow | Pull an ordinary enemy up to five metres toward you from within eleven metres. Great beasts hold their ground. |
+
+Each new class earns its own mastery from successful primary hits on wild creatures. Rank 1 takes five hits and rank 10 takes 500. Each rank adds 3% damage. Inspect a weapon in your pack to see progress. Old characters begin with zero mastery and keep their existing inventory.
+
 ### Fighting and war
 
 Every blow is decided by the server, which knows where everyone is, what they carry, and whether they may fight at all.
@@ -760,7 +782,7 @@ A game started from the command line (`--solo`, `--host`) keeps no accounts unle
 
 ## Multiplayer
 
-This build uses network version 40. Use matching clients and servers for combat feedback, Moonfall rewards and underground vaults.
+This build uses network version 43. Use matching clients and servers for the new weapons, combat feedback, Moonfall rewards and underground vaults.
 
 One player hosts and the others join.
 

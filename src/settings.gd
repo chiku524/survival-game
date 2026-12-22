@@ -13,6 +13,7 @@ const ACTIONS := [
 	["map", "Map", KEY_N], ["mute", "Sound on or off", KEY_M], ["view", "First or third person", KEY_V], ["chat", "Talk", KEY_ENTER],
 	["friends", "Friends and party", KEY_O], ["history", "History and standing", KEY_Y],
 	["dodge", "Dodge a wild attack", KEY_Z],
+	["charge", "Hold for heavy attack", KEY_J], ["focus", "Lock wild target", KEY_L],
 ]
 ## The letters written in prompts, and the action each stands for.
 const PROMPT_KEYS := {"E": "use", "X": "take_apart", "T": "trade", "R": "turn", "B": "mend", "Q": "shoot", "F": "eat", "H": "bandage", "C": "civ", "N": "map"}
@@ -72,9 +73,10 @@ static func load_file() -> void:
 			quick[i] = saved[i] if typeof(saved[i]) == TYPE_STRING else ""
 	for action in ACTIONS:
 		keys[action[0]] = int(config.get_value("keys", action[0], action[2]))
-	# Respect an existing binding to Z on upgrades.
-	if not config.has_section_key("keys", "dodge") and action_for(KEY_Z) != "dodge":
-		keys["dodge"] = 0
+	# An older save may already use one of the new default keys.
+	for action in ["dodge", "charge", "focus"]:
+		if not config.has_section_key("keys", action) and action_for(keys[action]) != action:
+			keys[action] = 0
 
 
 static func save_file() -> void:

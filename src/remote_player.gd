@@ -46,6 +46,7 @@ var body: StaticBody3D
 var own := false
 ## The right hand, and whatever is in it.
 var hand: Node3D
+var offhand: Node3D
 var tool: Node3D
 ## What is in the hand now, and the light of it if it is a torch.
 var shown := ""
@@ -59,6 +60,7 @@ var swing_time := 0.0
 var guard_time := 0.0
 ## Seconds left of drawing back to strike.
 var wind_time := 0.0
+var charging := false
 ## How far forward the arm that holds something is carried.
 var carry := 0.5
 ## When the server last said where this player is.
@@ -236,6 +238,9 @@ func detail() -> void:
 	roll_body.transform = old.transform
 	if tool != null:
 		tool.reparent(hand, false)
+	if offhand != null:
+		offhand.reparent(elbows[0], false)
+		offhand.position = hand.position
 	old.free()
 
 
@@ -915,6 +920,9 @@ func set_player_name(player_name: String) -> void:
 ## Put something in the right hand, or "" for nothing.
 func hold(item: String) -> void:
 	shown = item
+	if offhand != null:
+		offhand.queue_free()
+		offhand = null
 	if tool != null:
 		tool.queue_free()
 		tool = null
@@ -933,10 +941,16 @@ func hold(item: String) -> void:
 		glow.omni_attenuation = 1.3
 		add_child(glow)
 	tool = Held.make(item)
-	carry = 1.25 if item == "Torch" else (0.9 if item == "Bow" else 0.5)
+	if item == "Dual Daggers":
+		offhand = Held.make(item)
+		var wrist: Node3D = elbows[0] if not elbows.is_empty() else arms[0]
+		wrist.add_child(offhand)
+		offhand.position = hand.position
+		offhand.rotation.x = -1.5
+	carry = 1.25 if item == "Torch" else (0.9 if item in ["Bow", "Longbow"] else 0.5)
 	hand.add_child(tool)
 	# Things are made standing upright; lean them the way they are carried.
-	if item == "Bow":
+	if item in ["Bow", "Longbow"]:
 		tool.rotation.x = -0.9
 	elif item == "Torch":
 		tool.rotation.x = -1.25
@@ -970,6 +984,7 @@ func swing() -> void:
 ## Draw the arm back for a blow that is about to come.
 func wind(seconds: float) -> void:
 	wind_time = seconds + 0.1
+	charging = seconds >= 0.8
 
 
 ## Move the limbs of the player's own body, which is carried by the player.
@@ -1114,6 +1129,12 @@ func _stride(delta: float) -> void:
 		elif i == 1 and wind_time > 0.0:
 			# Up and back, over the shoulder.
 			arm = 2.9
+		if i == 0 and offhand != null:
+			arm = 1.75 if swing_time > 0.0 and swing_time < 0.17 else 0.52
+		if charging and wind_time > 0.0:
+			# Brace the free arm and draw the weapon back across the shoulders.
+			arm = 1.35 if i == 0 else 2.65
+			arms[i].rotation.z = lerpf(arms[i].rotation.z, side * 0.55, reach)
 		if i == 0 and guard_time > 0.0:
 			# The other arm is held up across the body.
 			arm = 1.4

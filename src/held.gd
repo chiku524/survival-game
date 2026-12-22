@@ -33,10 +33,12 @@ static func head_material(tier: int) -> StandardMaterial3D:
 
 
 static func make(want: String) -> Node3D:
-	var tool := Node3D.new()
-	var wood: Material = Mat.timber()
 	var tier: int = Items.ITEMS[want]["tier"]
 	var head_mat: Material = _head(tier)
+	if Items.ITEMS[want].has("art"):
+		return _discipline(want, head_mat)
+	var tool := Node3D.new()
+	var wood: Material = Mat.timber()
 	if want == "Flintwake Sword":
 		head_mat = Mat.make(Color("465068"), 0.34)
 		var spark := Mat.glowing(Color("ff934a"), 1.2)
@@ -295,3 +297,45 @@ static func _pitch() -> StandardMaterial3D:
 		m.uv1_scale = Vector3(5.0, 5.0, 5.0)
 		Mat._cache["held_pitch"] = m
 	return Mat._cache["held_pitch"]
+
+
+## Shared by first-person hands and the full traveller.
+static func _discipline(item: String, steel: Material) -> Node3D:
+	var root := make("Bow") if item == "Longbow" else Node3D.new()
+	var gilt := Mat.make(Color("deae67"), 0.28)
+	var light := Mat.glowing(Color("79f5e0"), 1.45)
+	if item == "Longbow":
+		root.scale.y = 1.38
+		for side in [-1, 1]:
+			Mat.add_mesh(root, Mat.sphere(), light, Vector3(0, side * 0.47, 0.17), Vector3(0.035, 0.055, 0.035))
+		return root
+	var length := 0.26 if item in ["Greatsword", "Dual Daggers", "Chainblade"] else 1.15
+	Mat.add_mesh(root, Mat.limb(), Mat.timber(), Vector3.UP * (length * 0.5 - 0.14), Vector3(0.043, length + 0.12, 0.043))
+	_wrap(root, -0.09, 0.09, 0.026)
+	var h := length - 0.07
+	Mat.add_mesh(root, Mat.limb(), gilt, Vector3.UP * h, Vector3(0.076, 0.09, 0.076))
+	match item:
+		"Warhammer":
+			Mat.add_mesh(root, Mat.box(Vector3(0.25,0.26,0.48)), steel, Vector3.UP * h)
+			for side in [-1, 1]:
+				Mat.add_mesh(root, Mat.box(Vector3(0.27,0.29,0.05)), gilt, Vector3(0,h,side * 0.2))
+			Mat.add_mesh(root, Mat.box(Vector3(0.26,0.12,0.12)), light, Vector3.UP * h, Vector3.ONE, Vector3(PI/4,0,0))
+		"Arcane Staff":
+			Mat.add_mesh(root, Mat.sphere(), light, Vector3.UP * (h + 0.2), Vector3(0.17,0.26,0.17))
+			for side in [-1, 1]:
+				Mat.add_mesh(root, Mat.cone(), gilt, Vector3(0,h+0.15,side*0.11), Vector3(0.09,0.4,0.09), Vector3(side*0.32,0,0))
+		_:
+			if item == "Chainblade":
+				for i in 6:
+					var link := Mat.add_mesh(root, Mat.box(Vector3(0.035,0.067,0.07)), gilt if i%2 else steel, Vector3.UP * (h + i*0.056))
+					link.rotation.y = i * PI/2
+				h += 0.32
+			var size := 1.14 if item == "Greatsword" else (0.39 if item == "Dual Daggers" else 0.66)
+			var bend := -0.18 if item in ["Glaive", "Chainblade"] else 0.0
+			Mat.add_mesh(root, Mat.box(Vector3(0.045,0.04,0.29)), gilt, Vector3.UP*h)
+			Mat.add_mesh(root, Mat.loft("discipline_" + item, [
+				[Vector3.ZERO, 0.022, size*0.065, Color.WHITE],
+				[Vector3(0,size*0.65,bend*0.2), 0.024, size*0.095, Color.WHITE],
+				[Vector3(0,size,bend), 0.002, 0.002, Color.WHITE]], 6), steel, Vector3.UP*h)
+			Mat.add_mesh(root, Mat.sphere(), light, Vector3.UP*h, Vector3(0.065,0.085,0.085))
+	return root

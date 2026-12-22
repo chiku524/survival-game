@@ -2542,6 +2542,7 @@ func _test_saving(stage: int) -> void:
 		get_tree().quit()
 		return
 	if stage == 2:
+		print("TEST mastery restored: %s" % (player.mastery.get("Longbow") == 20 and player.mastery.get("Glaive") == 5))
 		var note: Dictionary = FileAccess.open(note_path, FileAccess.READ).get_var()
 		var chest = structures.values().filter(func(piece): return piece.kind == "chest")
 		for piece in structures.values():
@@ -2600,6 +2601,7 @@ func _test_saving(stage: int) -> void:
 	await get_tree().create_timer(0.5).timeout
 	var chest = structures.values().filter(func(piece): return piece.kind == "chest")[0]
 	chest.items = {"Stone": 5}
+	_char(1)["mastery"] = {"Longbow": 20, "Glaive": 5}
 	saving.flush()
 	var first: int = saving.parts_written
 	# Nothing has happened since: nothing is written.
@@ -3612,23 +3614,52 @@ func _test_animals() -> void:
 	get_tree().quit()
 
 
+# UI notices can be replaced while the joining client loads. Wait for an
+# explicit ready message, then start both clocks on the same reliable event.
+var sparring_ready := false
+var sparring_start := false
+
+
+func _do(peer: int, action: String, arg: Variant) -> void:
+	if allow_tests and action == "test_sparring" and peer_key.has(peer):
+		sparring_ready = true
+		return
+	super._do(peer, action, arg)
+
+
+func _apply_field_event(kind: String, value: int) -> void:
+	if kind == "sparring":
+		sparring_start = true
+		return
+	super._apply_field_event(kind, value)
+
+
+func _combat_barrier() -> void:
+	while remote_players.is_empty():
+		await get_tree().process_frame
+	if is_host:
+		while not sparring_ready:
+			await get_tree().process_frame
+		sparring_ready = false
+		field_event(remote_players.keys()[0], "sparring", 1)
+	else:
+		sparring_start = false
+		request("test_sparring")
+		while not sparring_start:
+			await get_tree().process_frame
+
+
 ## `--test-windup` is run by a host and a client together. The host's axe is
 ## drawn back before it lands, and the client sees that before it is hurt.
 ## Stepping away while it is drawn back, the client is not hit. Struck with a
 ## sword while drawing the axe back, the host's blow never comes.
 func _test_windup() -> void:
-	while remote_players.is_empty():
-		await get_tree().create_timer(0.2).timeout
-	if is_host:
-		await get_tree().create_timer(1.0).timeout
-		_notice(remote_players.keys()[0], "begin")
-	else:
-		while player.message != "begin":
-			await get_tree().process_frame
+	await _combat_barrier()
 	var began: int = Time.get_ticks_msec()
 	var clock := func() -> float: return (Time.get_ticks_msec() - began) / 1000.0
 	var until := func(t: float) -> void:
-		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
+		while clock.call() < t:
+			await get_tree().process_frame
 	var other: int = remote_players.keys()[0]
 	request("test_set", {"Copper Sword": 1, "Copper Axe": 1})
 	request("test_born")
@@ -3679,6 +3710,7 @@ func _test_windup() -> void:
 
 	# The client's sword lands while the host's axe is still drawn back.
 	await until.call(8.5)
+	await _combat_barrier()
 	var mine: float = player.health
 	if is_host:
 		mark = _char(other)["health"]
@@ -4047,7 +4079,105 @@ func _test_beasts() -> void:
 			break
 	print("TEST Emberhide: trail=%s wild=%s prize=%s" % [trail_found, stronger, prize])
 	print("TEST evasion: tired=%s dodged=%s expired=%s combo=%s reset=%s" % [tired, evaded, expired, combo, changed and timeout])
+	_test_disciplines(foe, hunter)
+	await get_tree().create_timer(1.0).timeout
 	get_tree().quit()
+
+
+func _test_disciplines(foe, hunter: Dictionary) -> void:
+	var arts = combat.techniques
+	combat.clear_actions(1)
+	foe.health = 10000.0
+	foe.gait = CreatureScript.Gait.IDLE
+	foe.posture = 0.0
+	foe.stagger_left = 0.0
+	hunter.health = 100.0
+	hunter.stamina = 100.0
+	hunter.next_swing = 0
+	hunter.blocking = false
+	var centre: Vector3 = foe.shape.global_position
+	player.look_at(Vector3(centre.x, player.global_position.y, centre.z))
+	request("block", true)
+	damage_player(1, 15.0, "Beast", foe.global_position, foe.index)
+	var parried: bool = hunter.health == 100 and combat.take_counter(1, foe.index)
+	request("block", false)
+	player.rotate_y(PI)
+	arts.guard_ready.clear()
+	request("block", true)
+	damage_player(1, 15.0, "Beast", foe.global_position, foe.index)
+	var rear: bool = hunter.health < 100.0
+	request("block", false)
+	player.rotate_y(PI)
+	var count := 0
+	var reject := true
+	for item in Items.ITEMS:
+		if not Items.ITEMS[item].has("art"):
+			continue
+		request("test_set", {item: 1, "Arrow": 2})
+		player.hold(item)
+		hunter.next_swing = 0
+		hunter.stamina = 100.0
+		arts.recovery.clear()
+		var old: float = foe.health
+		request("technique", [foe.index, "heavy", centre])
+		request("technique", [foe.index, "art", Vector3.INF])
+		reject = reject and foe.health == old and hunter.stamina == 100.0
+		request("technique", [foe.index, "art", centre])
+		var after: float = foe.health
+		hunter.next_swing = 0
+		request("technique", [foe.index, "art", centre])
+		reject = reject and foe.health == after
+		if old > after and hunter.get("mastery", {}).get(item, 0) == 1 and (item != "Longbow" or hunter.inventory.Arrow == 1):
+			count += 1
+		else:
+			print("TEST missed art ", item, " held=", hunter.held, " target=", centre, " at=", player.global_position)
+	var broken: bool = foe.stagger_left > 0.0
+	foe.stagger_left = 0.0
+	hunter.stamina = 100.0
+	hunter.next_swing = 0
+	request("charge")
+	arts.charges[1].start -= 900
+	var hp: float = foe.health
+	request("technique", [foe.index, "heavy", centre])
+	var charged: bool = foe.health < hp and not arts.charges.has(1)
+	# A full charge can complete a light, light, heavy combo even when
+	# the charge used up the last of the chain window.
+	var combo: bool = hud.hit_count == 2
+	hunter.next_swing = 0
+	request("charge")
+	arts.charges[1].start -= 900
+	combat.chains[1].until = Time.get_ticks_msec() - 300
+	request("technique", [foe.index, "heavy", centre])
+	combo = combo and hud.hit_count == 3 and not combat.chains.has(1)
+	var wet_before := rain_amount
+	var wet_damage := 0.0
+	var dry_damage := 0.0
+	request("test_set", {"Arcane Staff": 1})
+	player.hold("Arcane Staff")
+	for wet in [false, true]:
+		rain_amount = 1.0 if wet else 0.0
+		hunter.next_swing = 0
+		hunter.stamina = 100.0
+		foe.stagger_left = 0.0
+		foe.posture = 0.0
+		hp = foe.health
+		request("technique", [foe.index, "light", centre])
+		if wet:
+			wet_damage = hp - foe.health
+		else:
+			dry_damage = hp - foe.health
+	rain_amount = wet_before
+	var elemental := wet_damage > dry_damage and dry_damage > 0.0
+	request("test_set", {"Longbow": 1})
+	player.hold("Longbow")
+	hunter.stamina = 100.0
+	hunter.next_swing = 0
+	hp = foe.health
+	request("technique", [foe.index, "light", centre])
+	reject = reject and foe.health == hp and hunter.stamina == 100.0 and hunter.mastery.Longbow == 1
+	var ranks: bool = arts.rank(4) == 0 and arts.rank(5) == 1 and arts.rank(500) == 10 and arts.rank(900) == 10
+	print("TEST disciplines: combo=%s elemental=%s ranks=%s" % [combo, elemental, ranks])
+	print("TEST disciplines: arts=%d rejected=%s parry=%s rear=%s break=%s charged=%s" % [count, reject, parried, rear, broken, charged])
 
 
 ## A place `far` metres from `from` with dry ground all the way between: an
@@ -4170,19 +4300,11 @@ func _test_torch() -> void:
 ## axe is harder on a raised guard, a spear reaches where a sword does not,
 ## and a thrown spear lands, lies there, and can be taken back.
 func _test_weapons() -> void:
-	while remote_players.is_empty():
-		await get_tree().create_timer(0.2).timeout
-	# Both keep time from the same moment, which the host names: each seeing
-	# the other is up to a second apart.
-	if is_host:
-		await get_tree().create_timer(1.0).timeout
-		_notice(remote_players.keys()[0], "begin")
-	else:
-		while player.message != "begin":
-			await get_tree().process_frame
+	await _combat_barrier()
 	var began: int = Time.get_ticks_msec()
 	var until := func(t: float) -> void:
-		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
+		while Time.get_ticks_msec() - began < t * 1000.0:
+			await get_tree().process_frame
 	var other: int = remote_players.keys()[0]
 	await until.call(1.0)
 	request("test_set", {"Copper Sword": 1, "Copper Spear": 1, "Copper Axe": 1} if is_host else {"Wooden Shield": 1, "Star Armor": 1})
@@ -4195,10 +4317,11 @@ func _test_weapons() -> void:
 		await until.call(at)
 		if is_host:
 			request("hold", weapon)
-			await get_tree().create_timer(0.2).timeout
+			# Weapon cooldowns use wall time. A scaled scene timer can drift
+			# far enough under load for the axe to allow an extra strike.
 			for i in 5:
+				await until.call(at + 0.2 + 0.3 * i)
 				request("hit", other)
-				await get_tree().create_timer(0.3).timeout
 		await until.call(at + 3.0)
 		if is_host:
 			print("TEST flurry with %s: uses=%s of %d stamina=%.0f" % [weapon, player.wear.get(weapon), Items.max_uses(weapon), player.stamina])
@@ -4217,10 +4340,11 @@ func _test_weapons() -> void:
 		if is_host:
 			request("hold", weapon)
 		await until.call(at + 0.5)
+		await _combat_barrier()
 		if is_host:
 			print("TEST guard seen before %s: %s" % [weapon, remote_players[other].guard_time > 0.0])
 			request("hit", other)
-		await until.call(at + 1.3)
+		await get_tree().create_timer(0.8).timeout
 		if not is_host:
 			print("TEST guard against %s: health_change=%.1f breath_change=%.0f shield_uses=%s message='%s'" % [weapon, player.health - health, player.stamina - breath, player.wear.get("Wooden Shield"), player.message])
 		at += 2.0
@@ -4237,10 +4361,11 @@ func _test_weapons() -> void:
 		if is_host:
 			request("hold", weapon)
 		await until.call(at + 0.5)
+		await _combat_barrier()
 		if is_host:
 			print("TEST guard seen after it dropped, before %s: %s" % [weapon, remote_players[other].guard_time > 0.0])
 			request("hit", other)
-		await until.call(at + 1.3)
+		await get_tree().create_timer(0.8).timeout
 		if not is_host:
 			print("TEST at five and a half metres with %s: health_change=%.0f" % [weapon, player.health - health])
 		at += 2.0
@@ -4250,9 +4375,15 @@ func _test_weapons() -> void:
 	await until.call(23.6)
 	var before: float = player.health
 	await until.call(24.2)
+	await _combat_barrier()
 	if is_host:
 		request("throw", CombatScript.aim(player.global_position + Vector3(0.0, 1.55, 0.0), remote_players[other].global_position + Vector3(0.0, 1.0, 0.0), Balance.SPEAR_SPEED))
-	await until.call(25.0)
+	# Inspect the throw after impact on both machines, before looting it.
+	if is_host:
+		await _wait_until(func(): return not bags.is_empty(), 3.0)
+	else:
+		await _wait_until(func(): return player.health < before - 2.0, 3.0)
+	await _combat_barrier()
 	if is_host:
 		print("TEST thrown: spears=%d bags=%d stamina=%.0f" % [player.count("Copper Spear"), bags.size(), player.stamina])
 		if not bags.is_empty():
@@ -4284,6 +4415,7 @@ func _test_weapons() -> void:
 			fell = Vector2(bags[id].position.x - player.global_position.x, bags[id].position.z - player.global_position.z).length()
 		print("TEST thrown level: fell=%.1f m off, spears=%d" % [fell, player.count("Copper Spear")])
 	await until.call(30.5)
+	await _combat_barrier()
 	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
 	get_tree().quit()
 

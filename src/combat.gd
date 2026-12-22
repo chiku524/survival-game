@@ -37,9 +37,11 @@ var blows: Array = []
 var dodges := {}
 var chains := {}
 var counters := {}
+var techniques := preload("res://src/techniques.gd").new()
 
 
 func clear_actions(peer: int) -> void:
+	techniques.clear(peer)
 	dodges.erase(peer)
 	counters.erase(peer)
 	chains.erase(peer)
@@ -70,6 +72,8 @@ func wild_hit(peer: int, damage: float, text: String, from: Variant, attacker: i
 			world._notice(peer, "Perfect dodge! Counter the %s" % world.creatures[attacker].creature_name().to_lower())
 		elif not counters.has(peer):
 			world._notice(peer, "Dodged!")
+		return
+	if techniques.parry(self, peer, attacker, from):
 		return
 	counters.erase(peer)
 	chains.erase(peer)
@@ -132,6 +136,7 @@ func ready(peer: int, c: Dictionary, cost: float, seconds: float) -> bool:
 	if c["stamina"] < cost:
 		world._notice(peer, "You are out of breath")
 		return false
+	techniques.charges.erase(peer)
 	c["stamina"] -= cost
 	c["next_swing"] = now + int(seconds * 1000.0)
 	return true

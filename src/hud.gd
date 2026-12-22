@@ -38,6 +38,7 @@ var guide_range: Label
 var direction := Vector2.UP
 var reticle: Control
 var hit_time := 0.0
+var art_cooling := false
 var hit_count := 0
 var cooling := false
 var threats := {}
@@ -189,6 +190,10 @@ func _ready() -> void:
 		if player.dodge_cooldown > 0:
 			var fraction: float = player.dodge_cooldown * 1000.0 / Balance.DODGE_RECOVERY_MS
 			crosshair.draw_arc(mid, 19, -PI / 2, -PI / 2 + TAU * fraction, 36, Ui.GOOD, 2.5, true)
+		var art_left: int = player.art_ready_ms - Time.get_ticks_msec()
+		if art_left > 0:
+			var fill: float = clampf(float(art_left) / player.Techniques.COOLDOWN, 0.0, 1.0)
+			crosshair.draw_arc(mid, 15, -PI/2, -PI/2 + TAU * fill, 32, Color("a9acff"), 2.5, true)
 		if hit_time > 0.0:
 			var power := hit_time / 0.42
 			var ink := Color(Ui.ACCENT if hit_count == 3 else Ui.TEXT, minf(1.0, power * 2))
@@ -282,6 +287,11 @@ func _update_threats(delta: float) -> void:
 func _draw_threats(mid: Vector2) -> void:
 	if menu_open or player.health <= 0:
 		return
+	if player.focus_target != null:
+		reticle.draw_arc(mid, 21, 0, TAU, 32, Color("7dffef"), 2, true)
+	if player.charge_start >= 0:
+		var fraction := clampf((Time.get_ticks_msec() - player.charge_start) / float(player.Techniques.CHARGE_MS), 0.0, 1.0)
+		reticle.draw_arc(mid, 28, -PI/2, -PI/2 + TAU*fraction, 40, Color("ffbd57") if fraction >= 1.0 else Ui.ACCENT, 4, true)
 	for animal in threats:
 		if not is_instance_valid(animal):
 			continue
@@ -293,12 +303,65 @@ func _draw_threats(mid: Vector2) -> void:
 		var left := maxf(threats[animal], 0.0)
 		var radius: float = 35.0 + 19.0 * left / animal.windup()
 		var tint := Color("ff6351") if left * 1000 <= Balance.DODGE_MS else Ui.ACCENT
+		if left * 1000 <= player.Techniques.PARRY_MS:
+			tint = Color("82ffec")
+			reticle.draw_arc(mid, radius + 5, angle - 0.35, angle + 0.35, 16, tint, 2, true)
 		reticle.draw_arc(mid, radius, angle - 0.4, angle + 0.4, 20, Ui.INK, 7, true)
 		reticle.draw_arc(mid, radius, angle - 0.4, angle + 0.4, 20, tint, 4, true)
 		var ray := Vector2.RIGHT.rotated(angle)
 		var tip_at := mid + ray * (radius + 10)
 		for side in [-1, 1]:
 			reticle.draw_line(tip_at, tip_at - ray * 6 + ray.orthogonal() * side * 5, tint, 2.5, true)
+
+
+func show_impact(data: Dictionary) -> void:
+	if data.progress > 0:
+		player.mastery[data.weapon] = data.progress
+	var label := Label3D.new()
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.fixed_size = true
+	label.pixel_size = 0.00085
+	label.font_size = 34 if data.crit or data.broken else 24
+	label.outline_size = 7
+	var tint := Color.WHITE
+	match data.tag:
+		"Fire": tint = Color("ff8f62")
+		"Lightning", "Shock": tint = Color("83dfff")
+		"Bleed", "Slipcut": tint = Color("ff727f")
+		"Undertow", "Harvest Moon": tint = Color("98efbb")
+	label.modulate = Color("ffbf53") if data.crit else (Color("76ffe1") if data.broken else tint)
+	if data.weapon in ["Longbow", "Arcane Staff"] or data.tag == "Undertow":
+		_trace_strike(data.at, label.modulate)
+	label.text = "%s%d  %s" % ["CRIT " if data.crit else "", data.amount, data.tag]
+	if data.broken:
+		label.text += "\nPOSTURE BREAK"
+	elif data.tag != "Bleed":
+		label.text += "\n%s%d%% posture" % ["M%d   " % data.mastery if data.mastery > 0 else "", data.posture]
+	player.world.add_child(label)
+	label.global_position = data.at + Vector3.UP * 0.45
+	var rise := label.create_tween().set_parallel()
+	rise.tween_property(label, "position:y", label.position.y + 1.1, 0.82).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	rise.tween_property(label, "modulate:a", 0.0, 0.4).set_delay(0.42)
+	rise.tween_property(label, "outline_modulate:a", 0.0, 0.4).set_delay(0.42)
+	rise.chain().tween_callback(label.queue_free)
+
+
+# A short tracer shows the actual server-confirmed endpoint, including a
+# lightning jump. It shares a mesh and never participates in collision.
+func _trace_strike(at: Vector3, color: Color) -> void:
+	var start: Vector3 = player.hand.global_position if not Settings.third else player.figure.hand.global_position
+	var distance := at.distance_to(start)
+	if distance < 0.1:
+		return
+	var mat := preload("res://src/materials.gd")
+	var trace := mat.add_mesh(player.world, mat.box(Vector3.ONE), mat.glowing(color, 1.6), Vector3.ZERO)
+	trace.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	trace.global_position = start.lerp(at, 0.5)
+	trace.look_at(at, Vector3.RIGHT if absf(start.direction_to(at).y) > 0.98 else Vector3.UP)
+	trace.scale = Vector3(0.025, 0.025, distance)
+	var fade := trace.create_tween()
+	fade.tween_property(trace, "scale", Vector3(0.001, 0.001, distance), 0.16)
+	fade.tween_callback(trace.queue_free)
 
 
 func confirm_hit(count: int) -> void:
@@ -383,7 +446,8 @@ func _update_guide() -> void:
 
 func _process(delta: float) -> void:
 	_update_threats(delta)
-	if hit_time > 0.0 or player.dodge_cooldown > 0.0 or cooling:
+	if hit_time > 0.0 or player.dodge_cooldown > 0.0 or cooling or art_cooling or player.art_ready_ms > Time.get_ticks_msec():
+		art_cooling = player.art_ready_ms > Time.get_ticks_msec()
 		hit_time = maxf(0.0, hit_time - delta)
 		cooling = player.dodge_cooldown > 0.0
 		reticle.queue_redraw()
@@ -484,6 +548,7 @@ func write_help() -> void:
 	help.text += "%s: civilization   %s: history   %s: map   %s: view   %s: sound on/off   %s: talk\n" % [k.call("civ"), k.call("history"), k.call("map"), k.call("view"), k.call("mute"), k.call("chat")]
 	help.text += "%s: what you carry   %s: friends and party   1 to 8: hold, eat, or use what is on that key\n" % [k.call("inventory"), k.call("friends")]
 	help.text += "Mouse wheel: change what you hold, or the piece being built\n"
+	help.text += "Middle mouse or %s: charge    %s: lock target    %s: weapon art    Right click before impact: parry\n" % [k.call("charge"), k.call("focus"), k.call("shoot")]
 	help.text += "Esc: this menu, or close whatever is open"
 	if menu_hint != null:
 		menu_hint.text = "%s beside another player: trade      %s: your civilization      %s: map      Better trees and ore lie further from the middle of the island." % [k.call("trade"), k.call("civ"), k.call("map")]
@@ -1637,7 +1702,12 @@ func describe(item: String) -> String:
 	lines.append("You carry %d, weighing %s." % [amount, String.num(Items.weight_of(item) * amount, 1)])
 	if player.condition(item) < 1.0:
 		lines.append("%d%% of its life is left." % ceili(player.condition(item) * 100.0))
-	if info.has("damage"):
+	if info.has("art"):
+		var hits: int = player.mastery.get(item, 0)
+		var level: int = player.Techniques.rank(hits)
+		lines.append("%s • %s. %s" % [Settings.key_name("shoot"), info.art, info.detail])
+		lines.append("Mastery %d/10 • +%d%% damage%s" % [level, 3 * level, " • %d hits to next rank" % (5 * (level + 1) * (level + 1) - hits) if level < 10 else ""])
+	elif info.has("damage"):
 		lines.append("A blow does %d, from %s m." % [info["damage"], String.num(info.get("reach", 3.5), 1)])
 	if info.has("food"):
 		lines.append("Eating one: +%d hunger%s." % [info["food"], ", +%d thirst" % info["water"] if info.has("water") else ""])

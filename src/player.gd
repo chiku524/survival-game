@@ -96,6 +96,11 @@ var net_timer := 0.0
 var swing_timer := 0.0
 ## Seconds left of reeling from a blow, and how many blows have done it.
 var stagger_timer := 0.0
+const Techniques := preload("res://src/techniques.gd")
+var mastery := {}
+var focus_target: Node3D
+var charge_start := -1
+var art_ready_ms := 0
 var dodge_left := 0.0
 var dodge_cooldown := 0.0
 var staggers := 0
@@ -201,6 +206,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	var captured: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if fishing != Fishing.NONE and _fishing_input(event, captured):
 		return
+	var charge_button: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_MIDDLE
+	if charge_button and event.pressed:
+		if captured:
+			_begin_charge()
+		return
+	if (charge_button or (event is InputEventKey and event.physical_keycode == Settings.key("charge"))) and not event.pressed and charge_start >= 0:
+		var elapsed := Time.get_ticks_msec() - charge_start
+		_cancel_charge()
+		if captured and elapsed >= 200 and elapsed <= 4000:
+			_technique("heavy")
+		return
 	if event is InputEventMouseMotion and captured:
 		rotate_y(-event.relative.x * MOUSE_SENS * Settings.sensitivity)
 		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * MOUSE_SENS * Settings.sensitivity, -1.5, 1.5)
@@ -259,6 +275,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			"eat":
 				if captured:
 					_eat()
+			"focus":
+				if captured:
+					_toggle_focus()
+			"charge":
+				if captured:
+					_begin_charge()
 			"dodge":
 				if captured and dodge_cooldown <= 0.0 and not blocking and not aboard and fishing == Fishing.NONE:
 					world.request("dodge")
@@ -288,7 +310,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					world.request("trade_ask")
 			"shoot":
 				if captured:
-					_shoot()
+					if Items.ITEMS.get(held, {}).has("art"):
+						_technique("art")
+					else:
+						_shoot()
 			"history":
 				if hud.civ.annals_panel.visible:
 					hud.toggle_menu()
@@ -332,6 +357,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if focus_target != null or charge_start >= 0:
+		_update_combat(delta)
 	var input := Vector2.ZERO
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if Settings.down("forward"):
@@ -708,7 +735,83 @@ func _update_prompt() -> void:
 
 
 ## Left click: place, attack, or gather.
+func _can_technique() -> bool:
+	return not blocking and not aboard and hauling < 0 and fishing == Fishing.NONE and swing_timer <= 0.0 and build_kind == "" and health > 0.0
+
+
+func _begin_charge() -> void:
+	if _can_technique() and charge_start < 0 and Items.striking(inventory, held) != "":
+		charge_start = Time.get_ticks_msec()
+		world.request("charge")
+
+
+func _cancel_charge() -> void:
+	charge_start = -1
+	figure.wind_time = 0.0
+	figure.charging = false
+	hand.rotation.x = 0.0
+	hud.reticle.queue_redraw()
+
+
+func _toggle_focus() -> void:
+	if focus_target != null:
+		focus_target = null
+		hud.reticle.queue_redraw()
+		return
+	var hit := _aim(48.0)
+	var obj = hit.get("collider")
+	if obj != null and obj.has_method("creature_name") and obj.is_alive() and not obj.is_tame():
+		focus_target = obj
+	else:
+		show_message("Aim at a wild creature to lock on")
+
+
+func _update_combat(delta: float) -> void:
+	if charge_start >= 0:
+		if not _can_technique() or hud.menu_open or Time.get_ticks_msec() - charge_start > 4000:
+			_cancel_charge()
+		else:
+			figure.wind(0.08)
+			figure.charging = true
+			hand.rotation.x = lerpf(hand.rotation.x, 0.92, minf(1.0, 7.0 * delta))
+	if is_instance_valid(focus_target):
+		if hud.menu_open or not focus_target.is_alive() or focus_target.is_tame() or global_position.distance_to(focus_target.global_position) > 48.0 or focus_target.lost:
+			focus_target = null
+		else:
+			var look: Vector3 = Techniques.aim_point(focus_target) - _eye()
+			var follow := 1.0 - exp(-14.0 * delta)
+			rotation.y = lerp_angle(rotation.y, atan2(-look.x, -look.z), follow)
+			camera.rotation.x = lerpf(camera.rotation.x, atan2(look.y, Vector2(look.x, look.z).length()), follow)
+	hud.reticle.queue_redraw()
+
+
+func _technique(move: String) -> void:
+	if not _can_technique() or charge_start >= 0:
+		return
+	var cooldown := art_ready_ms - Time.get_ticks_msec()
+	if move == "art" and cooldown > 0:
+		show_message("Ability ready in %d s" % ceili(cooldown / 1000.0))
+		return
+	var reach := _weapon_reach() + 0.8
+	if held == "Longbow":
+		reach = 48.0
+	elif held == "Arcane Staff":
+		reach = 26.0
+	elif held == "Chainblade" and move == "art":
+		reach = 11.0
+	var hit := _aim(reach)
+	var obj = hit.get("collider")
+	if obj == null or not obj.has_method("creature_name") or not obj.is_alive() or obj.is_tame():
+		show_message("Aim at a wild creature in reach")
+		return
+	world.request("technique", [obj.index, move, hit.position])
+	swing_timer = Items.swing_seconds(Items.striking_info(inventory, held))
+	_show_swing()
+
+
 func _primary() -> void:
+	if charge_start >= 0:
+		return
 	if build_kind != "":
 		_place()
 		return
@@ -719,6 +822,9 @@ func _primary() -> void:
 			world.request("engine_use", throw_reach())
 		return
 	var hit: Dictionary = _aim(AIM_REACH)
+	if Items.ITEMS.get(held, {}).has("art") and (hit.is_empty() or (hit.collider.has_method("creature_name") and hit.collider.is_alive() and not hit.collider.is_tame())):
+		_technique("light")
+		return
 	# With the bow in hand a click looses an arrow, unless it is aimed at
 	# something to gather or use.
 	if held == "Bow" and (hit.is_empty() or hit["collider"].has_meta("peer") or (hit["collider"].has_method("creature_name") and hit["collider"].is_alive() and (not hit["collider"].is_tame() or world.pet_is_foe(hit["collider"])))):
@@ -1015,11 +1121,15 @@ func cycle_held(step: int) -> void:
 
 ## Choose what to hold; "" leaves the game to pick whatever suits the job.
 func hold(item: String) -> void:
+	if charge_start >= 0:
+		_cancel_charge()
 	held = item
 	world.request("hold", held)
 	_update_hand()
 	if held == "":
 		show_message("Holding whatever suits the job")
+	elif Items.ITEMS[held].has("art"):
+		show_message("%s  •  %s %s  •  Hold %s to charge  •  %s lock" % [held, Settings.key_name("shoot"), Items.ITEMS[held].art, Settings.key_name("charge"), Settings.key_name("focus")], 5.0)
 	elif held == "Bow":
 		show_message("Holding your bow: click to loose an arrow")
 	elif held == "Torch":
@@ -1113,7 +1223,13 @@ func _update_hand() -> void:
 		tool.position = Vector3(0.12, 0.0, -0.2)
 		tool.rotation = Vector3(-0.8, 0.0, -0.35)
 		rod_tip = tool.get_node("Tip")
-	elif want == "Bow":
+	elif want == "Dual Daggers":
+		var left := Held.make(want)
+		hand.add_child(left)
+		left.position.x = -2.0 * HAND_REST.x
+		left.rotation.z = -0.36
+		tool.rotation.z = 0.36
+	elif want in ["Bow", "Longbow"]:
 		# Keep the first-person sight line with the grip now at the origin.
 		tool.rotation = Vector3(0.0, 1.0, 0.12)
 		tool.position = Vector3(-0.02, 0.12, -0.3) + tool.basis * Vector3(0, 0, -0.17)
@@ -1242,6 +1358,9 @@ func _keep_in_bounds() -> void:
 
 ## The server has put this player back at their bed or starting point.
 func respawned(at: Vector3, reason: String) -> void:
+	focus_target = null
+	art_ready_ms = 0
+	_cancel_charge()
 	dodge_left = 0.0
 	dodge_cooldown = 0.0
 	global_position = at

@@ -106,6 +106,13 @@ var bite_timer := 0.0
 ## Seconds left of drawing back before a strike, and of flinching from a blow.
 var wind := 0.0
 var reel := 0.0
+var posture := 0.0
+var stagger_left := 0.0
+var fracture := 0.0
+var bleed_left := 0
+var bleed_wait := 0.0
+var bleed_peer := 0
+var bleed_key := ""
 var respawn_timer := 0.0
 var body_timer := 0.0
 ## Seconds left of being on edge after getting hurt.
@@ -348,7 +355,7 @@ func facing(point: Vector3) -> bool:
 ## Server: what is left of a blow struck at a great beast from `from`, and a
 ## note of who struck it.
 func turned(from: Variant, damage: float, who: String) -> float:
-	if from != null and facing(from):
+	if fracture <= 0.0 and from != null and facing(from):
 		damage *= Balance.GREAT_FRONT
 	harm[who] = harm.get(who, 0.0) + minf(damage, health)
 	return damage
@@ -448,6 +455,10 @@ func take_damage(amount: float) -> bool:
 	_cry()
 	if health <= 0.0:
 		health = 0.0
+		posture = 0.0
+		stagger_left = 0.0
+		fracture = 0.0
+		bleed_left = 0
 		gait = Gait.DEAD
 		respawn_timer = Balance.GREAT_RESPAWN if kind in GREAT else RESPAWN_SECONDS
 		body_timer = BODY_SECONDS
@@ -549,8 +560,45 @@ func _pose_visible(delta: float) -> void:
 	pose_elapsed = 0.0
 
 
+func pressure(force: float) -> bool:
+	if force <= 0 or stagger_left > 0.0 or not is_alive() or is_tame():
+		return false
+	posture += force / (1.5 if kind in GREAT else 1.0)
+	if posture < 100.0:
+		return false
+	posture = 0.0
+	stagger_left = 0.7 if kind in GREAT else 1.15
+	wind = 0.0
+	gait = Gait.IDLE
+	velocity = Vector3.ZERO
+	bite_timer = maxf(bite_timer, 0.55)
+	return true
+
+
+func bleed(peer: int, key: String) -> void:
+	bleed_peer = peer
+	bleed_key = key
+	bleed_left = 3
+	bleed_wait = 0.6
+
+
 func _simulate(delta: float) -> void:
 	if gait < Gait.DEAD:
+		posture = maxf(0.0, posture - 6.0 * delta)
+		fracture = maxf(0.0, fracture - delta)
+		if bleed_left:
+			bleed_wait -= delta
+			if is_tame() or world.peer_key.get(bleed_peer) != bleed_key:
+				bleed_left = 0
+			elif bleed_wait <= 0.0:
+				bleed_wait += 0.6
+				bleed_left -= 1
+				world._hit_creature(bleed_peer, world._char(bleed_peer), self, 7.0, 0.0, "Bleed")
+				if not is_alive():
+					return
+		if stagger_left > 0.0:
+			stagger_left = maxf(0.0, stagger_left - delta)
+			return
 		think_time += delta
 		if far and (Engine.get_physics_frames() + index) % 3 != 0:
 			return

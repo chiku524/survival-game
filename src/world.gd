@@ -151,7 +151,7 @@ var moonfall_shown := -1
 var moonfall_hollows: Array = []
 var vaults: Array = []
 # New gear and dishes can appear in inventories and exchange offers.
-const NET_VERSION := 42
+const NET_VERSION := 43
 var peer_versions := {}
 ## The day the weathering on show was reckoned for.
 var weather_day := -1
@@ -898,6 +898,7 @@ func _ready() -> void:
 			admitted.emit.call_deferred()
 			player.global_position = mine["pos"] if mine["has_pos"] else mine["spawn"]
 			player.set_inventory(mine["inventory"], {}, Wear.shown(mine["wear"]))
+			player.mastery = mine.get("mastery", {})
 			moonfall_claimed = mine.get("moonfall_day", -1)
 			_set_found(mine["found"], mine["known"])
 			_set_map(mine["marks"], mine["spawn"], mine["bed"])
@@ -1233,10 +1234,8 @@ func _is_local(id: int) -> bool:
 	return not dedicated and id == multiplayer.get_unique_id()
 
 
-## The closest wild boar or wolf within `radius`, for tame animals to fight.
-func nearest_threat(from: Vector3, radius: float) -> Variant:
-	var best = null
-	var best_dist: float = radius
+## Candidates only. Callers check exact range and eligibility.
+func nearby_herds(from: Vector3, radius: float) -> Array:
 	var among: Array = creatures
 	if radius <= CREATURE_VIEW and not herd_cells.is_empty():
 		# Only the animals in the squares around the place need looking at.
@@ -1245,7 +1244,14 @@ func nearest_threat(from: Vector3, radius: float) -> Variant:
 		for dz in range(-1, 2):
 			for dx in range(-1, 2):
 				among.append_array(herd_cells.get(home + Vector2i(dx, dz), []))
-	for c in among:
+	return among
+
+
+## The closest wild boar or wolf within `radius`, for tame animals to fight.
+func nearest_threat(from: Vector3, radius: float) -> Variant:
+	var best = null
+	var best_dist: float = radius
+	for c in nearby_herds(from, radius):
 		# A tame animal will not go near a great beast.
 		if c.kind in CreatureScript.PREY or c.kind in CreatureScript.GREAT or c.is_tame() or not c.is_alive():
 			continue
@@ -2985,7 +2991,7 @@ func _admit(id: int, clean: String, key: String) -> void:
 	var dropped: Array = []
 	for bag in bags.values():
 		dropped.append([bag.id, bag.position, bag.label])
-	var you := {"moonfall_day": c.get("moonfall_day", -1), "inventory": c["inventory"], "wear": Wear.shown(c["wear"]), "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "marks": c["marks"], "bed": c["bed"], "chart": c["chart"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
+	var you := {"mastery": c.get("mastery", {}), "moonfall_day": c.get("moonfall_day", -1), "inventory": c["inventory"], "wear": Wear.shown(c["wear"]), "bags": dropped, "skills": c["skills"], "found": c["found"], "known": c["known"], "marks": c["marks"], "bed": c["bed"], "chart": c["chart"], "has_pos": c["has_pos"], "pos": c["pos"], "spawn": c["spawn"], "needs": [c["health"], c["hunger"], c["thirst"], c["warmth"]]}
 	cl_world_state.rpc_id(id, {"protocol": NET_VERSION, "day": day, "time": time_of_day, "names": player_names, "shown": shown, "built": built, "tamed": tamed, "weather": weather, "you": you, "civs": civ.public()})
 	for plot in plots.values():
 		cl_plot.rpc_id(id, plot.id, plot.planted, plot.growth, plot.wet > 0.0)
@@ -3024,6 +3030,9 @@ func _admit(id: int, clean: String, key: String) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func cl_world_state(state: Dictionary) -> void:
+	if state.has("impact"):
+		hud.show_impact(state.impact)
+		return
 	if state.has("event"):
 		_apply_field_event(state["event"], state["value"])
 		return
@@ -3053,6 +3062,7 @@ func cl_world_state(state: Dictionary) -> void:
 		cl_creature_owner(entry[0], entry[1], entry[2], entry[3])
 	cl_civs(state["civs"])
 	var you: Dictionary = state["you"]
+	player.mastery = you.get("mastery", {})
 	moonfall_claimed = you.get("moonfall_day", -1)
 	_refresh_moonfall()
 	player.global_position = you["pos"] if you["has_pos"] else you["spawn"]
@@ -3384,6 +3394,8 @@ func _apply_field_event(kind: String, value: int) -> void:
 				remote_players[value].dodge()
 		"hit":
 			hud.confirm_hit(value)
+		"art_ready":
+			player.art_ready_ms = Time.get_ticks_msec() + value
 		"vault0", "vault1":
 			vaults[0 if kind == "vault0" else 1].show_state(value)
 		"moonfall":
@@ -3908,6 +3920,9 @@ func _attack(peer: int, index: int) -> void:
 	if not creature.is_alive() or (creature.is_tame() and not _pet_foe(peer, creature)) or not _peer_within(peer, creature.global_position, MAX_ATTACK_DISTANCE):
 		return
 	var struck_with: Dictionary = Items.striking_info(c["inventory"], c.get("held", ""))
+	if struck_with.has("art"):
+		combat.techniques.strike(combat, peer, c, player_position(peer), [index, "light", creature.shape.global_position])
+		return
 	if not combat.ready_with(peer, c, struck_with):
 		return
 	var weapon: String = Items.striking(c["inventory"], c.get("held", ""))
@@ -3938,13 +3953,25 @@ func _attack(peer: int, index: int) -> void:
 
 
 ## Server: a blow or an arrow has landed on an animal.
-func _hit_creature(peer: int, c: Dictionary, creature, damage: float) -> void:
+func _hit_creature(peer: int, c: Dictionary, creature, damage: float, force: float = 18.0, tag: String = "", crit: bool = false, mastery: int = 0, weapon: String = "") -> void:
+	if creature.fracture > 0.0:
+		damage *= 1.2
 	var great: bool = creature.kind in CreatureScript.GREAT
 	if great:
 		var whole: float = damage
 		damage = creature.turned(player_position(peer), damage, peer_key.get(peer, ""))
 		if damage < whole and creature.tell(peer, "turned", 8.0):
 			_notice(peer, "Its hide turns your blow. Strike from the side or from behind")
+	var broken: bool = creature.pressure(force)
+	var impact := {
+		"weapon": weapon, "progress": c.get("mastery", {}).get(weapon, 0),
+		"at": creature.shape.global_position, "amount": roundi(minf(damage, creature.health)),
+		"tag": tag, "crit": crit, "mastery": mastery, "posture": roundi(creature.posture), "broken": broken,
+	}
+	if _is_local(peer):
+		hud.show_impact(impact)
+	elif peer_key.has(peer):
+		cl_world_state.rpc_id(peer, {"impact": impact})
 	_xp(peer, "Combat", minf(damage, creature.health) * 0.5)
 	var master: int = creature.owner_id
 	if creature.take_damage(damage):
@@ -5577,6 +5604,10 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				vaults[arg[0]].use(peer, c, pos, arg[1])
 		"moonfall":
 			_claim_moonfall(peer, c, pos, arg)
+		"charge":
+			combat.techniques.start(self, peer, c)
+		"technique":
+			combat.techniques.strike(combat, peer, c, pos, arg)
 		"dodge":
 			combat.dodge(peer, c, pos)
 		"craft":
@@ -6134,6 +6165,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 			if typeof(arg) == TYPE_VECTOR3:
 				combat.throw(peer, arg)
 		"hold":
+			combat.techniques.charges.erase(peer)
 			# What the player has chosen to hold; "" lets the game choose.
 			c["held"] = arg if typeof(arg) == TYPE_STRING and Items.has(c["inventory"], arg) else ""
 		"show":
@@ -6144,7 +6176,7 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 		"swing":
 			_tell_swing(peer)
 		"block":
-			c["blocking"] = typeof(arg) == TYPE_BOOL and arg and c["stamina"] > 5.0
+			combat.techniques.guard(peer, c, typeof(arg) == TYPE_BOOL and arg and c["stamina"] > 5.0)
 			# Others see it at once, not at the next half second.
 			if c["blocking"]:
 				guard_wait = 0.0
