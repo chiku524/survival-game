@@ -51,7 +51,7 @@ How the game got here is in the first [roadmap](docs/ROADMAP.md): saving, skills
 
 ## Surviving
 
-Press **Tab** for the craft and build menu. Search by item, ingredient or station. For example, `flint sword` finds the Flintwake Sword and `campfire jam` finds Bramble Jam. A cost of `2/3 Flint` means you have two of the three needed. The ready filter includes items you can repair. Press **I** to search your pack by item name. Enter leaves the text field, and reopening either panel clears its search.
+Press **Tab** for the craft and build menu. Search by item, ingredient or station. For example, `flint sword` finds the Flintwake Sword and `campfire jam` finds Bramble Jam. A cost of `2/3 Flint` means you have two of the three needed. The ready filter includes items you can repair. Press **I** to search your pack by item name. Search words can be in any order. Use the dropdown to put the heaviest stacks or largest quantities first, sort alphabetically, or return to the default gear order. Sorting keeps your selected item and quick keys. Enter leaves the text field, and reopening either panel clears its search.
 
 ![Craft and build menu](docs/crafting.png)
 
@@ -728,7 +728,9 @@ The save is a folder of small files, each a part of the world: one for the day, 
 
 Once a minute the server goes round every part, one each step, and writes a part only if it differs from what is already on disk. Nobody waits while the whole world is written, a quiet corner of the map costs nothing, and a server with thousands of characters writes only those who are playing. A character who leaves is written at once. With 200 stand-in players a round wrote about 170 files and 130 KB.
 
-- **Backups:** a copy of the whole folder is made each time the world is loaded, before it is erased for a new one, and every two hours while it runs. The newest six are kept, in `world.sav.backups` beside the save. To go back to one, stop the game and copy its files over those in `world.sav.d`.
+- **Backups:** a copy of the whole folder is made each time the world is loaded, before it is erased for a new one, and every two hours while it runs. The newest six completed snapshots are kept in `world.sav.backups` beside the save. Each new snapshot ends with a `snapshot.json` file listing the SHA-256 checksum of every copied part. Older backups without a manifest remain available for manual recovery.
+- **Automatic recovery.** On startup, if an existing part fails decoding or basic shape checks, or the world header is missing while animal data exists, the game checks completed snapshots newest first. It verifies the file list, checksums and save version, and requires identical account files. It stages a full copy and keeps the damaged folder at `world.sav.d.damaged-DATE`. Progress and world settings since the snapshot may be lost. Check the startup log for the snapshot and original paths.
+- **If recovery stops.** A newer save, unreadable file, interrupted restore (`world.sav.d.restoring`) or lack of a safe matching backup blocks loading. Stop the server runner before manual recovery. Preserve all folders, inspect the log, and restore a complete matching set of `.dat` files to a fresh `world.sav.d` directory. Check accounts and world state before restarting the runner. Never mix parts from separate snapshots.
 - **Updates:** the save carries a version number. A newer game reads an older save; an older game that meets a newer save leaves it alone and saves nothing.
 - **What can go wrong:** each file is written whole or not at all, but a server that is cut off (not stopped) in the middle of a round can leave two files a minute apart. If two players traded in that minute, one side of the trade may be kept and not the other.
 
@@ -803,6 +805,8 @@ Each game tells only the server where its player is. The server tells each game 
 The island is cut into pieces 64 m square. Each game makes the ground, trees, rocks, and bushes of the pieces around its own player (ground to about 320 m, the rest to 250 m) and clears them away behind; one coarse sheet stands in for the land further off. Where everything grows is worked out from each piece's number, so no game has to be told. The server keeps no tree or rock at all, only what is left of each one that has been cut, and tells a game about those in the pieces near its player. A swing or an arrow is told to the games within 120 m. Buildings and bags are still told to everyone.
 
 ### Trying a crowd
+
+On Windows, run `test.cmd crowd -Stress -Keep` to simulate 100 players for 40 seconds on a temporary loopback server. Add `-Together` to start everyone in the first town. The stress test requires traffic, at least one 55-60 FPS server sample at capacity, and all 100 players connected for the last three client samples. Inspect `crowd-host.out` for slow frames during the join surge. These tests do not measure internet latency or the public tunnel.
 
 `crowd.cmd` finds out how many players a server can hold without gathering them. It starts a server with nobody at it and one more program that joins as a hundred stand-in players, who walk about and swing their arms, then prints what the server said.
 

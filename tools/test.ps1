@@ -12,7 +12,9 @@
 param(
     [string[]]$Only = @(),
     [int]$Jobs = 3,
-    [switch]$Keep
+    [switch]$Keep,
+    [switch]$Stress,
+    [switch]$Together
 )
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -55,7 +57,7 @@ $tests = @(
     @{ Name = "market"; Expect = @("TEST safe: in_town='Southport' health_change=0 structures=0", 'TEST cancelled: .*offers=1', "TEST gear: unused: axes=0 offers=2; worn: axes=1 offers=1 message='Only an unused one can be sold here\. Mend it first'; two, and one breaks: axes=1 worn=false", 'TEST bank: .*banked=\{ "Coins": 8, "Stone Axe": 1 \}', "TEST outside: in_town='' health_change=-") }
     @{ Name = "civ"; Expect = @("TEST banner: \[5, 3, 4\] 'Cross, tower'; corner=336bd8 arm=e5bf26 middle=1e1e23; on the flag=true", "TEST founded: .*land='Player's Hold'", "TEST outpost: .*land_here='Northwatch'", 'TEST lapsed: unpaid=2 lapsed=true', 'TEST paid late: .*unpaid=0', 'TEST hall down: civs=0 my_civ=0') }
     @{ Name = "settings"; Expect = @("TEST keys: G is 'use', E is 'take_apart', X is ''", 'TEST help: G: use', 'TEST closed: menu_open=false settings_visible=false', 'TEST esc menu: menu=true controls=true then open=false') }
-    @{ Name = "speed"; Expect = @('TEST walked: ', 'TEST jumped 70 m: ') }
+    @{ Name = "speed"; Expect = @('TEST terrain: exact=true', 'TEST walked: ', 'TEST jumped 70 m: ') }
     @{ Name = "signin"; Menu = $true; Limit = 300; Expect = @("TEST signin form: at start sign=true play=false tab=create; mismatch 'The two passwords are not the same\.'; short name 'A name here needs at least three letters\.'; then sign=false play=true 'New account: Tester\. It is made in the world you play now\.'", "TEST signin made: in; account true key 'account:tester'; now 'Logged in as Tester' mode login; esc menu open=true coins '\d+ coins' wallets shown=false; new password 'That is not your password as it stands\. Nothing was changed' then 'Your password is changed\. Type the new one on the start screen next time'", "TEST signin again: login Tester: away: Wrong password for Tester in this world\.; create Tester: away: The name Tester already has an account in this world\. Log in instead, or choose another name\.; login Nobody: away: There is no account named Nobody in this world yet\. Choose Create account on the start screen to make one\.; login tester: away: Wrong password for Tester in this world\.; login tester: in as 'Tester'") }
     @{ Name = "lan"; Menu = $true; Expect = @('TEST lan: listening=(true|false)') }
     @{ Name = "prices"; Expect = @("TEST pointed at: '3 days ago: no sales'; '2 days ago: 20 sold at 3'; 'Today: 10 sold, from 7 to 9, about 7'; off the chart ''", "TEST before: history of Stone=\[\] words='Not sold between players in the last 14 days\.' list=''", 'TEST sold: stone 50, coins 4723; history of Stone=\[\[5, 4, 4, 4, 10\], \[4, 5, 6, 6, 10\], \[2, 3, 3, 3, 20\], \[0, 7, 9, 7, 10\]\]; book stone=\{ "last": 9, "trend": 1 \} wood=\{ "last": 3, "trend": -1 \}', "TEST words: 'In 14 days: 50 sold, for 3 to 9 each\. / Today: 10 sold, for 7 to 9, 7 on average\.'; in the list stone 'you have 50   last 9, rising', wood 'you have 15   last 3, falling'; chart rows 4 over 14 days", "TEST picked: Wood=\[\[1, 5, 5, 5, 6\], \[0, 3, 3, 3, 6\]\] 'In 14 days: 12 sold, for 3 to 5 each\. / Today: 6 sold, for 3 each\.'; then Iron Bar=\[\] 'Not sold between players in the last 14 days\.'", "TEST later: after 16 days \[\[13, 3, 3, 3, 20\], \[11, 7, 9, 7, 10\]\]; after 30 \[\] 'Not sold between players in the last 14 days\.', last still 9; a sale then \[\[0, 8, 8, 8, 1\]\], kept on the server 1", 'TEST refused: for coins and from 16 m off the answer was \["nothing"\]; saved and read the same=true') }
@@ -71,7 +73,7 @@ $tests = @(
     @{ Name = "pieces"; Pair = $true; Expect = @('TEST cut: near=3 far=2 of 4, [5-9]\d\d m apart'); Client = @('TEST told: near=3 near_shown=3 far_known=false far_made=false', 'TEST arrived: far=2 far_shown=2 near_made=false', 'TEST client cut: wood=[1-9] stock=1', 'TEST back: far_made=false near_made=true') }
     @{ Name = "moves"; Pair = $true; Expect = @('TEST built: pieces=2', 'TEST put back: speed=[1-9]\d* air=[1-9]\d* wall=[1-9]\d* ground=0'); Client = @('TEST honest: put_back=0, 0\.\d m', 'TEST wall: side=south put_back=[1-9]', 'TEST fast: went (\d|1[0-4]) m of 75, put_back=[1-9]', 'TEST flew: height=0 put_back=[1-9]', 'TEST fell: health_change=-[34]\d height=0', 'TEST ran: [3-9]\d m out, put_back=0', 'TEST deck: above_it=0\.0 over_ground=1\.\d, then off it: over_ground=0\.\d put_back=0', 'TEST hill: slope=\d\.\d\d went down \d+ m, put_back=0') }
     @{ Name = "animals"; Expect = @("TEST dormancy: initial=true live=true stale=true resumed=true", 'TEST regions: hare=120 bear=50 ram=70 elk=60 snowcat=30 .*astray=0 of 1155 animals', 'TEST ram at a distance: .*health_change=0 charging=false', "TEST ram too close: health_change=-[1-9].*A \w* ?ram attacks you", 'TEST bear: .*drew_back_ms=([5-9]\d\d) windup=0\.70 .*health_change=-[1-9]', 'TEST snowcat by day: .*hour=12 health_change=-[1-9]', 'TEST hare: .*alive=false .*"Raw Meat": [1-9]') }
-    @{ Name = "pack"; Expect = @("TEST wake: exact=true", "TEST repair filter: worn=true owned=true", "TEST find: recipe=true cost=true ready=true station=true reset=true", "TEST pack search: sword=true empty=true restored=true", "TEST empty key: held='' message='Nothing is on key 1", 'TEST keys filled: \["Copper Sword", "Spear", "Stone Axe", "Iron Pickaxe", "Bow", "Torch", "", ""\]', "TEST key 3: held='Stone Axe' shows 'Stone Axe', pressed again held='' shows 'Copper Sword'", "TEST put on keys: key7='Berries' key8='' message='Wood is only carried", 'TEST eating: key 7 left berries=7 stew=2, the eat key left berries=7 stew=2 pike=0', 'TEST dressing: health=6[5-9] bandages=1 salve=1', "TEST screen: open=true squares=30 of 30 things, first='Copper Sword' last='Wood'", '"insulation": "Fur Coat", "block": "Wooden Shield"', "TEST chosen: name='Copper Sword' button='Hold'", "TEST keys pressed: key6='Salve' closed=true reopened=true mouse_caught=true held='Copper Sword'", "TEST replaced: key1 was 'Copper Sword x0', now 'Iron Sword'") }
+    @{ Name = "pack"; Expect = @("TEST sort: order=true terms=true", "TEST wake: exact=true", "TEST repair filter: worn=true owned=true", "TEST find: recipe=true cost=true ready=true station=true reset=true", "TEST pack search: sword=true empty=true restored=true", "TEST empty key: held='' message='Nothing is on key 1", 'TEST keys filled: \["Copper Sword", "Spear", "Stone Axe", "Iron Pickaxe", "Bow", "Torch", "", ""\]', "TEST key 3: held='Stone Axe' shows 'Stone Axe', pressed again held='' shows 'Copper Sword'", "TEST put on keys: key7='Berries' key8='' message='Wood is only carried", 'TEST eating: key 7 left berries=7 stew=2, the eat key left berries=7 stew=2 pike=0', 'TEST dressing: health=6[5-9] bandages=1 salve=1', "TEST screen: open=true squares=30 of 30 things, first='Copper Sword' last='Wood'", '"insulation": "Fur Coat", "block": "Wooden Shield"', "TEST chosen: name='Copper Sword' button='Hold'", "TEST keys pressed: key6='Salve' closed=true reopened=true mouse_caught=true held='Copper Sword'", "TEST replaced: key1 was 'Copper Sword x0', now 'Iron Sword'") }
     @{ Name = "farm"; Expect = @('TEST seeds: after two pickings 0, after three 1', "TEST built: plots=2 wood_left=0 prompt='\[E\] Plant seeds'", "TEST planted: planted=true seeds=0 prompt='\[E\] Water it", "TEST no seeds: planted=false message='You need seeds", 'TEST dry half day: growth=0\.10 stage=1; watered: wet=true full=0 empty=1', 'TEST wet half day: growth=0\.35 stage=2', 'TEST then a day and a half: growth=0\.80 wet=false; half a day of rain: growth=1\.00 wet=true stage=4', 'TEST harvest: squash=4 seeds=2 planted=false', 'TEST eaten: squash=3') }
     @{ Name = "meals"; Expect = @("TEST table: built=true; cooked meat fills 40, at a table 50 message='You eat cooked meat at the table'; stew there lasts 37[45]: 'You eat stew at the table: for 6\.3 minutes ", 'TEST cooked: without a fire 0; at one \[1, 1, 1, 1\]; left meat=0 squash=0 berries=1', "TEST eat key: berries=0 dishes=4 meal=''", "TEST stew: meal='warm' left=300 message='You eat stew: for 5 minutes the cold bites half as hard' cold in ten seconds 4\.0, with stew 2\.0", 'TEST baked squash: .* times 1\.[3-6]', "TEST hearty roast: meal='stamina' breath back times 1\.50; the server agrees=true", "TEST worn off: meal='' breath back times 1\.00 message='The good of your meal has worn off'", "TEST died: meal before='warm' after=''") }
     @{ Name = "places"; Expect = @('TEST visitors: sunfins=10 veilwings=40 misplaced=0', 'TEST places: 20; by region \[4, 4, 4, 4, 4\]; kinds \{ "camp": 5, "ruin": 5, "wreck": 5, "hollow": 5 \}; misplaced 0; wrecks on a shore 5; nearest two 1[1-9]\d m apart; nearest to a town [7-9]\d', "TEST search: Oldwall: 'Oldwall, a ruin' aimed=true prompt='\[E\] Search the strongbox' got=\{ `"Wood`": 10, `"Stone`": 17, `"Coins`": 30, `"Old Compass`": 1 \} message='Under everything else in the strongbox at Oldwall: old compass' prompt after='\[E\] Read what is written here' on the map=true; again and from afar: coins=30 message='You have already searched here' found=\[`"Oldwall`"\]; building there: pieces=0 message='Nothing can be built at Oldwall'; clock='Oldwall'", 'TEST leads: growing through them 0; a newcomer has heard of \["Oldwall"\], the nearest=true; north of here is north, east east, south-west south-west', "TEST note: open=true title='Oldwall' text='A stone by the door .+ A note in the strongbox tells of The Heron, a wreck to the south-east\. It is marked on your map\.'; known=\[`"Oldwall`", `"The Heron`"\], nearer ones passed over 0, on the map: searched=true lead=true outline only=true; read again: open=true lead told again=false", "TEST second: theirs: coins=30 stone=12 found=\[`"Oldwall`"\] message='You search the strongbox at Oldwall'; the first still has coins=30 found=\[`"Oldwall`"\]", 'TEST walked up: Tinker.s Rest known=true outline on the map=true; one claimed from afar known=false') }
@@ -107,6 +109,12 @@ $tests = @(
     @{ Name = "crowd"; Pair = $true; Crowd = 25; Expect = @('STATS players=25 frames=(5[5-9]|60) a second'); Client = @('CROWD: joined=25 of 25  each hears of [1-9]') }
     @{ Name = "seen"; Pair = $true; Expect = @("TEST seen: .*now='Torch' lit=true swings=3", "after losing it: now='' lit=false"); Client = @("TEST seen: .*now='Iron Sword' lit=false swings=3", "after losing it: now='' lit=false") }
 )
+if ($Stress) {
+    $crowd = $tests | Where-Object { $_.Name -eq "crowd" }
+    $crowd.Crowd = 100
+    $crowd.Expect = @('STATS players=100 frames=(5[5-9]|60) a second')
+    $crowd.Client = @('CROWD: joined=100 of 100  each hears of [1-9]', 'CROWD: done')
+}
 if ($Only.Count -gt 0) {
     $wanted = @($Only | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() })
     $unknown = @($wanted | Where-Object { $_ -notin ($tests | ForEach-Object { $_.Name }) })
@@ -139,7 +147,10 @@ function Start-Test($test) {
         # The server never ends by itself; it is stopped when the crowd has gone.
         $run.Helpers += Start-Game "$name-host" @("--server", "--new-world", "--mute", "--stats", "--crowd-start", "--max-players=200", "--save=`"$work\$name.sav`"") -Headless
         Start-Sleep -Seconds 6
-        $run.Games += Start-Game "$name-client" @("--join=127.0.0.1", "--mute", "--crowd=$($test.Crowd)", "--crowd-seconds=22", "--password=stand-in-pass") -Headless
+        $duration = if ($Stress) { 40 } else { 22 }
+        $options = @("--join=127.0.0.1", "--mute", "--crowd=$($test.Crowd)", "--crowd-seconds=$duration", "--password=stand-in-pass")
+        if ($Together) { $options += "--crowd-together" }
+        $run.Games += Start-Game "$name-client" $options -Headless
     } elseif ($test.Worlds) {
         # The keeper of the list, a server that tells it, and a game at the menu that asks it.
         $run.Helpers += Start-Game "$name-list" @("--list-server", "--list-port=$listPort", "--mute", "--main-address=main.test:24565") -Headless
@@ -208,6 +219,12 @@ function Get-Problems($run, [bool]$timedOut) {
         if ($test.Pair) { $side = @("host: ", "client: ", "")[$i] }
         if ($tags[$i] -like "*-again") { $side = "second run: " }
         $lines = @(Get-Content "$work\$($tags[$i]).out" -ErrorAction SilentlyContinue)
+        if ($Stress -and $test.Crowd -and $i -eq 1) {
+            $reports = @($lines -match '^CROWD: joined=' | Select-Object -Last 3)
+            if ($reports.Count -lt 3 -or ($reports -notmatch '^CROWD: joined=100 of 100 ')) {
+                $problems += "100 players did not stay connected through the last three samples"
+            }
+        }
         foreach ($pattern in $wants[$i]) {
             if (-not ($lines -match $pattern)) { $problems += "${side}no line matching  $pattern" }
         }

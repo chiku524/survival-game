@@ -2,6 +2,7 @@
 Run with python tools/check_shutdown.py PATH_TO_GODOT. Uses only a temporary world.
 """
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import sys
@@ -9,7 +10,7 @@ import tempfile
 import time
 
 
-def run(root, restart):
+def run(root, restart, recovery=False, blocked=False):
     stop = root / "stop"
     log = root / ("restart.log" if restart else "first.log")
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
@@ -23,6 +24,13 @@ def run(root, restart):
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
     ) as game:
         try:
+            if blocked:
+                code = game.wait(timeout=120)
+                output = log.read_text(errors="replace")
+                if code != 1 or "Save blocked:" not in output or "Server ready" in output or "SCRIPT ERROR" in output:
+                    raise RuntimeError(output[-1000:])
+                print("PASS unsafe restore refused")
+                return
             deadline = time.monotonic() + 120
             while "Server ready on 127.0.0.1:" not in log.read_text(errors="replace"):
                 if time.monotonic() > deadline or game.poll() is not None:
@@ -38,6 +46,7 @@ def run(root, restart):
             if (game.returncode or stop.exists() or "Saved. Stopping." not in output
                     or not (root / "world.sav.d" / "world.dat").is_file()
                     or (restart and "Loaded the saved world" not in output)
+                    or recovery != ("Recovered saved world from" in output)
                     or "SCRIPT ERROR" in output):
                 raise RuntimeError(output[-1000:])
             print(f"PASS restart={restart} exit in {time.monotonic()-started:.2f}s")
@@ -50,4 +59,24 @@ def run(root, restart):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="hollowmere-stop-") as folder:
         run(Path(folder), False)
-        run(Path(folder), True)
+        root = Path(folder)
+        run(root, True)
+
+        # A newer, corrupted backup must be skipped. Keep the original
+        # damaged bytes and verify the replacement on another clean boot.
+        backups = root / "world.sav.backups"
+        newest = backups / "9999-broken"
+        shutil.copytree(next(backups.iterdir()), newest)
+        (newest / "animals.dat").write_bytes(b"bad")
+        live = root / "world.sav.d"
+        (live / "world.dat").write_bytes(b"bad")
+        run(root, True, recovery=True)
+        damaged = next(root.glob("world.sav.d.damaged-*"))
+        assert (damaged / "world.dat").read_bytes() == b"bad"
+        run(root, True)
+        # A missing account in a snapshot must prevent rollback.
+        (live / "animals.dat").write_bytes(b"bad")
+        (live / "names-001.dat").write_bytes(b"new account")
+        run(root, False, blocked=True)
+        assert (live / "names-001.dat").read_bytes() == b"new account"
+        assert (live / "animals.dat").read_bytes() == b"bad"

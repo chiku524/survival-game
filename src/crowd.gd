@@ -33,6 +33,7 @@ var heard_before := 0
 func _ready() -> void:
 	# Heights only; the island itself is never built.
 	land = TerrainScript.new()
+	add_child(land)
 	print("CROWD: %d stand-ins joining %s" % [count, address])
 
 

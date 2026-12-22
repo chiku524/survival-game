@@ -2573,7 +2573,7 @@ func _test_saving(stage: int) -> void:
 	# Copies are named by the second they are made in, so the one made on the
 	# spot below has to fall in a later second.
 	await get_tree().create_timer(1.2).timeout
-	var in_turn: String = "%d of %d files" % [DirAccess.get_files_at(saving._backup_folder().path_join(DirAccess.get_directories_at(saving._backup_folder())[0])).size(), DirAccess.get_files_at(saving.folder).size()] if saving.backups_made == 1 and saving.copying.is_empty() else "not made"
+	var in_turn: String = "%d of %d files" % [saving._files(saving._backup_folder().path_join(DirAccess.get_directories_at(saving._backup_folder())[0])).size(), DirAccess.get_files_at(saving.folder).size()] if saving.backups_made == 1 and saving.copying.is_empty() else "not made"
 	# And one made on the spot.
 	saving.backup_now()
 	print("TEST saved: parts=%d files=%d written_again_at_once=%d after_one_cut=%s backup_in_turn=%s backups=%d" % [first, DirAccess.get_files_at(saving.folder).size(), idle, after_cut, in_turn, DirAccess.get_directories_at(saving._backup_folder()).size()])
@@ -4533,6 +4533,18 @@ func _test_hold(shot_path: String) -> void:
 ## whether the server put it back. It does not count as a test on the
 ## server, so it is checked like any player.
 func _test_speed() -> void:
+	# Compare every distant island vertex with the original nine samples.
+	var points: PackedVector3Array = terrain.get_child(0).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var exact := points.size() == 129 * 129
+	for p in points:
+		var low := INF
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				low = minf(low, terrain.height_at(p.x + dx * 10.0, p.z + dz * 10.0))
+		if absf(p.y - (low - terrain.FAR_SINK)) > 0.0001:
+			exact = false
+			break
+	print("TEST terrain: exact=%s" % exact)
 	await get_tree().create_timer(3.0).timeout
 	var start: Vector3 = player.global_position
 	for i in 10:
@@ -4894,7 +4906,29 @@ func _test_pack(shot_path: String) -> void:
 	hud.pack_search.text_changed.emit("")
 	print("TEST pack search: sword=%s empty=%s restored=%s" % [sword_only, empty, hud.pack_slots[1].visible])
 	hud.pack_pick("Berries")
+	var ordered := true
+	for mode in [1, 2, 3, 0]:
+		hud.pack_sort.select(mode)
+		hud.pack_sort.item_selected.emit(mode)
+		var last := INF
+		var previous := ""
+		for slot in hud.pack_slots:
+			if not slot.visible:
+				continue
+			var value: float = player.count(slot.item)
+			if mode == 1:
+				value *= Items.weight_of(slot.item)
+			if (mode in [1, 2] and value > last) or (mode == 3 and slot.item < previous):
+				ordered = false
+			previous = slot.item
+			last = value
+		ordered = ordered and hud.pack_item == "Berries"
 	hud.pack_key(6)
+	hud.pack_search.text = "sword  COP"
+	hud.pack_search.text_changed.emit(hud.pack_search.text)
+	print("TEST sort: order=%s terms=%s" % [ordered, hud.pack_slots[0].item == "Copper Sword" and hud.pack_slots[0].visible and not hud.pack_slots[1].visible])
+	hud.pack_search.clear()
+	hud._fill_pack()
 	hud.pack_pick("Wood")
 	hud.pack_key(7)
 	print("TEST put on keys: key7='%s' key8='%s' message='%s'" % [Settings.quick[6], Settings.quick[7], player.message])

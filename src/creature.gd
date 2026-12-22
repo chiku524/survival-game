@@ -207,6 +207,9 @@ func _ready() -> void:
 	if puppet:
 		_lose_target()
 
+
+## Wild creatures never need an ownership label.
+func _make_label() -> void:
 	label = Label3D.new()
 	label.position.y = BODY_HEIGHT[kind] + 0.9
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -370,8 +373,11 @@ func set_owner_state(new_owner: int, new_staying: bool, owner_name: String) -> v
 		stay_at = global_position
 	owner_id = new_owner
 	staying = new_staying
-	label.visible = new_owner != 0
-	label.text = "%s's %s%s" % [owner_name, NAME[kind].to_lower(), "  (staying)" if new_staying else ""]
+	if new_owner != 0 and label == null:
+		_make_label()
+	if label != null:
+		label.visible = new_owner != 0
+		label.text = "%s's %s%s" % [owner_name, NAME[kind].to_lower(), "  (staying)" if new_staying else ""]
 	if new_owner == 0:
 		feeds = 0
 		owner_key = ""
@@ -1026,7 +1032,8 @@ func _show_state() -> void:
 		visible = true
 	elif gait == Gait.DEAD:
 		visible = true
-		label.visible = false
+		if label != null:
+			label.visible = false
 		collapse = create_tween()
 		collapse.tween_property(model, "rotation:z", PI * 0.5, 0.35)
 	else:

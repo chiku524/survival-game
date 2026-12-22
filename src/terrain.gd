@@ -55,6 +55,8 @@ var woods := FastNoiseLite.new()
 var follow: Node3D
 ## Pieces of ground made so far, by where they are: the mesh and its shape.
 var ground := {}
+var ground_order: Array[Vector2i] = []
+var grass_order: Array[Vector2i] = []
 var soil: ShaderMaterial
 var piece_indices := PackedInt32Array()
 ## Grass chunks made so far, by grid cell. Empty cells are kept as null.
@@ -302,6 +304,8 @@ func first_ground(from: Vector3, to: Vector3) -> Vector3:
 
 ## Make what can be seen. A server with nobody at it never calls this.
 func build() -> void:
+	ground_order = _nearest_first(GROUND_REACH)
+	grass_order = _nearest_first(ceili((GRASS_VIEW_DISTANCE + 12.0) / GRASS_CELL))
 	soil = Mat.shader("res://shaders/terrain.gdshader")
 	soil.set_shader_parameter("normal_a", Mat.normal_texture(1))
 	soil.set_shader_parameter("normal_b", Mat.normal_texture(2))
@@ -329,14 +333,24 @@ func _build_far(middle: Vector2, half: float, step: float) -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var count: int = int(half * 2.0 / step)
 	var near: float = step * 0.5
+	# Adjacent 3x3 footprints share a border. Reuse the last row and
+	# column, retaining the exact minimum without a full height map.
+	var edge := PackedFloat64Array()
+	edge.resize(2 * count + 3)
+	edge.fill(INF)
 	for zi in count + 1:
+		var z: float = middle.y - half + zi * step
+		var previous := INF
 		for xi in count + 1:
 			var x: float = middle.x - half + xi * step
-			var z: float = middle.y - half + zi * step
-			var low: float = INF
-			for dz in range(-1, 2):
-				for dx in range(-1, 2):
-					low = minf(low, height_at(x + dx * near, z + dz * near))
+			var low: float = previous
+			for dx in range(-1 if xi == 0 else 0, 2):
+				var at: int = xi * 2 + dx + 1
+				var sample_x: float = x + dx * near
+				var top: float = height_at(sample_x, z - near) if zi == 0 else edge[at]
+				edge[at] = height_at(sample_x, z + near)
+				previous = minf(top, minf(height_at(sample_x, z), edge[at]))
+				low = minf(low, previous)
 			st.set_color(Color(region_value(x, z) / 10.0, 0.0, 0.0))
 			st.add_vertex(Vector3(x, low - FAR_SINK, z))
 	for zi in count:
@@ -479,19 +493,26 @@ func _process(delta: float) -> void:
 	_update_meadow(delta, tidy)
 
 
+## Bucket once by squared distance, preserving row order for ties.
+static func _nearest_first(reach: int) -> Array[Vector2i]:
+	var rings := {}
+	for dz in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var offset := Vector2i(dx, dz)
+			rings.get_or_add(offset.length_squared(), []).append(offset)
+	var order: Array[Vector2i] = []
+	for d in 2 * reach * reach + 1:
+		if rings.has(d):
+			order.append_array(rings[d])
+	return order
+
+
 func _fill_ground(middle: Vector2i) -> bool:
-	var next := Vector2i.ZERO
-	var next_d: int = 1 << 30
-	for dz in range(-GROUND_REACH, GROUND_REACH + 1):
-		for dx in range(-GROUND_REACH, GROUND_REACH + 1):
-			var d: int = dx * dx + dz * dz
-			var cell: Vector2i = middle + Vector2i(dx, dz)
-			if d < next_d and not ground.has(cell) and piece_number(cell) >= 0:
-				next_d = d
-				next = cell
-	if next_d != 1 << 30:
-		_build_piece(next)
-		return false
+	for offset in ground_order:
+		var cell := middle + offset
+		if not ground.has(cell) and piece_number(cell) >= 0:
+			_build_piece(cell)
+			return false
 	return true
 
 
@@ -506,21 +527,17 @@ func _update_meadow(delta: float, tidy: bool) -> void:
 	if grass_centre != here:
 		grass_centre = here
 		grass_ready = false
-	for n in 2:
-		if grass_ready:
-			break
-		var best := Vector2i.ZERO
-		var best_d: int = 1 << 30
-		for dz in range(-reach, reach + 1):
-			for dx in range(-reach, reach + 1):
-				var d: int = dx * dx + dz * dz
-				if d < best_d and not grass_cells.has(here + Vector2i(dx, dz)):
-					best_d = d
-					best = here + Vector2i(dx, dz)
-		if best_d == 1 << 30:
-			grass_ready = true
-			break
-		grass_cells[best] = _build_grass_cell(best)
+	if not grass_ready:
+		var built := 0
+		for offset in grass_order:
+			var cell := here + offset
+			if grass_cells.has(cell):
+				continue
+			grass_cells[cell] = _build_grass_cell(cell)
+			built += 1
+			if built == 2:
+				break
+		grass_ready = built < 2
 
 	# Instances are distributed randomly within a cell. Draw a shorter
 	# prefix in the distance, keeping the same seed as we approach.

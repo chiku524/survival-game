@@ -351,6 +351,7 @@ var towns: Array = []
 var places: Array = []
 var place_near := ""
 var place_timer := 0.0
+var clock_wait := 0.0
 ## This game: the player's own markers on the map, each [name, x, z]; where
 ## they wake and whether that is a bed; and which of the island they have
 ## seen (see chart.gd), with a count that goes up whenever more is.
@@ -813,8 +814,13 @@ func _ready() -> void:
 			var found: String = saving.load_world()
 			if found != "":
 				print(found)
-			if saving.newer and dedicated:
-				get_tree().quit(1)
+			if saving.blocked:
+				process_mode = Node.PROCESS_MODE_DISABLED
+				if dedicated:
+					get_tree().quit(1)
+				else:
+					turned_away.emit.call_deferred("Cannot safely load this save. Check the game log and backups.")
+				return
 		if time_arg >= 0.0:
 			time_of_day = time_arg
 		if weather_arg > 0:
@@ -898,22 +904,14 @@ func _process(delta: float) -> void:
 		_update_sky()
 		if player != null:
 			voyage.keep_stone(terrain.realm_at(player.global_position.x, player.global_position.z))
-		var land: Dictionary = claim_at(player.global_position)
-		var place: String = terrain.place_name(player.global_position.x, player.global_position.z)
 		if moonfall_shown != day:
 			_refresh_moonfall()
 		_near_places(delta)
-		if player.town != "":
-			place = player.town + " (safe)"
-		elif place_near != "":
-			place = place_near
-		elif not land.is_empty():
-			place = "Land of %s" % land["name"]
-		var below = vault_at(player.global_position)
-		if below != null:
-			place = below.title
-		var where: String = "%s   facing %s" % [place, player.heading()]
-		hud.set_clock(day, time_of_day, (where + "\n" + status_line()).strip_edges(), Balance.SEASONS[season()])
+		# Place names and clock text need no per-frame geometry queries.
+		clock_wait -= delta
+		if clock_wait <= 0.0:
+			clock_wait = 0.1
+			_refresh_clock()
 		_grow_pieces(delta)
 
 	if is_host:
@@ -928,6 +926,22 @@ func _process(delta: float) -> void:
 		for id in remote_players:
 			if remote_players[id].has_target and now - remote_players[id].seen_ms > STALE_MS:
 				remote_players[id].lose()
+
+
+func _refresh_clock() -> void:
+	var land: Dictionary = claim_at(player.global_position)
+	var place: String = terrain.place_name(player.global_position.x, player.global_position.z)
+	if player.town != "":
+		place = player.town + " (safe)"
+	elif place_near != "":
+		place = place_near
+	elif not land.is_empty():
+		place = "Land of %s" % land["name"]
+	var below = vault_at(player.global_position)
+	if below != null:
+		place = below.title
+	var where: String = "%s   facing %s" % [place, player.heading()]
+	hud.set_clock(day, time_of_day, (where + "\n" + status_line()).strip_edges(), Balance.SEASONS[season()])
 
 
 ## Print how hard the server is working: how many frames it manages (fewer

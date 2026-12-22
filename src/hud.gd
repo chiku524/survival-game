@@ -71,6 +71,7 @@ var craft_ready: CheckBox
 var craft_none: Label
 var craft_search: LineEdit
 var pack_search: LineEdit
+var pack_sort: OptionButton
 var recipe_terms := PackedStringArray()
 var craft_scroll: ScrollContainer
 var menu_hint: Label
@@ -1488,8 +1489,17 @@ func _build_pack() -> void:
 	carried.add_child(controls)
 	pack_search = _search_box(controls, "Find an item")
 	pack_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pack_sort = OptionButton.new()
+	for title in ["Default", "Heaviest", "Most held", "Name"]:
+		pack_sort.add_item(title)
+	pack_sort.tooltip_text = "Sort by gear type, total stack weight, quantity or name"
+	controls.add_child(pack_sort)
 	pack_weight = Ui.hint(controls, "")
 	var rows := Ui.list(carried, Vector2(8.0 * 64.0 + 7.0 * 6.0 + 12.0, 286.0))
+	pack_sort.item_selected.connect(func(_index: int):
+		pack_sort.release_focus()
+		_fill_pack()
+		rows.get_parent().scroll_vertical = 0)
 	pack_search.text_changed.connect(func(_text: String):
 		_fill_pack()
 		rows.get_parent().scroll_vertical = 0)
@@ -1578,9 +1588,17 @@ func _fill_pack() -> void:
 	var items: Array = Items.sorted(player.inventory)
 	var query := pack_search.text.strip_edges()
 	if query != "":
-		items = items.filter(func(item): return item.findn(query) >= 0)
+		for term in query.split(" ", false):
+			items = items.filter(func(item): return item.findn(term) >= 0)
 		if not items.has(pack_item):
 			pack_item = ""
+	if pack_sort.selected == 3:
+		items.sort()
+	elif pack_sort.selected in [1, 2]:
+		var score := {}
+		for item in items:
+			score[item] = player.count(item) * (Items.weight_of(item) if pack_sort.selected == 1 else 1.0)
+		items.sort_custom(func(a, b): return a < b if score[a] == score[b] else score[a] > score[b])
 	pack_none.text = "  No items match your search." if query != "" else "  You carry nothing yet."
 	if pack_item != "" and player.count(pack_item) == 0:
 		pack_item = ""
