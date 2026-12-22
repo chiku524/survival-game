@@ -19,6 +19,8 @@ def run(root):
 
     def start(name, *args):
         graphics = ["--rendering-driver", "d3d12"] if name == "player" else ["--headless"]
+        if name == "player" and "--reduced-gpu" in sys.argv:
+            args = (*args, "--test-reduced-gpu")
         cmd = [engine, "--path", str(project), "--audio-driver", "Dummy",
                *graphics, "--", "--mute", "--no-update", f"--test-port={port}", *args]
         startup = subprocess.STARTUPINFO()
@@ -63,7 +65,9 @@ def run(root):
             if children["host"].poll() is not None or time.monotonic() >= deadline:
                 raise RuntimeError(read("host")[-600:])
             time.sleep(0.2)
-        print(read("player")[-900:], flush=True)
+        print(read("player")[-1600:], flush=True)
+        if "--reduced-gpu" in sys.argv and "TEST reduced_gpu=true fps_cap=60" not in read("player"):
+            raise RuntimeError("The reduced GPU setting did not take effect")
         for phase in ("active", "settled"):
             active = re.search(rf"TEST {phase} metres=(\d+) swings=(\d+)", read("player"))
             if not active or int(active[1]) < 10 or int(active[2]) < 8:
@@ -101,8 +105,8 @@ def run(root):
 
 
 if __name__ == "__main__":
-    if sys.platform != "win32" or len(sys.argv) != 2:
-        sys.exit("On Windows run python tools/check_shared_pc.py PATH_TO_GODOT.exe")
+    if sys.platform != "win32" or len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--reduced-gpu"]):
+        sys.exit("On Windows run python tools/check_shared_pc.py PATH_TO_GODOT.exe [--reduced-gpu]")
     engine = sys.argv[1].replace("_console.exe", ".exe")
     with tempfile.TemporaryDirectory(prefix="hollowmere-shared-") as folder:
         run(Path(folder))

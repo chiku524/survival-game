@@ -207,6 +207,9 @@ const HAZE := 0.00165
 const MIST := 0.0015
 var moon: DirectionalLight3D
 var env: Environment
+var reduced_rendering := false
+var original_fps := 0
+var original_msaa: Viewport.MSAA
 var sky_mat: ProceduralSkyMaterial
 var cloud_mat: ShaderMaterial
 var rng := RandomNumberGenerator.new()
@@ -948,6 +951,8 @@ func _process(delta: float) -> void:
 			node.show_wear(weather_day)
 	# A server with nobody at it has no sky, rain, or display to keep up.
 	if not dedicated:
+		if Settings.reduce_gpu_load != reduced_rendering:
+			_set_render_load(Settings.reduce_gpu_load)
 		var lit := flash > 0.0
 		_show_weather(delta)
 		# Keep particles and lightning tied to frames. The day advances
@@ -1094,6 +1099,9 @@ func _notification(what: int) -> void:
 
 
 func _exit_tree() -> void:
+	if reduced_rendering:
+		Engine.max_fps = original_fps
+		get_viewport().msaa_3d = original_msaa
 	save_world()
 
 
@@ -6569,6 +6577,17 @@ func _on_peer_disconnected(id: int) -> void:
 
 # --- World building ---------------------------------------------------------
 
+func _set_render_load(reduce: bool) -> void:
+	reduced_rendering = reduce
+	Engine.max_fps = 60 if reduce and (original_fps == 0 or original_fps > 60) else original_fps
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if reduce else original_msaa
+	env.ssil_enabled = not reduce
+	env.volumetric_fog_enabled = not reduce
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if reduce else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_blend_splits = not reduce
+	sun.directional_shadow_max_distance = 85.0 if reduce else 150.0
+
+
 func _build_sky() -> void:
 	sky_mat = ProceduralSkyMaterial.new()
 	var sky := Sky.new()
@@ -6593,7 +6612,6 @@ func _build_sky() -> void:
 	env.ssao_radius = 0.74
 	env.ssao_intensity = 1.45
 	env.ssao_power = 1.3
-	env.ssil_enabled = true
 	env.glow_enabled = true
 	env.glow_intensity = 0.35
 	env.glow_bloom = 0.02
@@ -6603,7 +6621,6 @@ func _build_sky() -> void:
 	env.fog_aerial_perspective = 0.75
 	env.fog_sun_scatter = 0.12
 	# Thin mist that the sun's rays show up in, under trees and at dawn.
-	env.volumetric_fog_enabled = true
 	env.volumetric_fog_density = MIST
 	env.volumetric_fog_albedo = Color(0.9, 0.93, 1.0)
 	env.volumetric_fog_anisotropy = 0.5
@@ -6615,9 +6632,9 @@ func _build_sky() -> void:
 
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_blend_splits = true
-	sun.directional_shadow_max_distance = 150.0
+	original_fps = Engine.max_fps
+	original_msaa = get_viewport().msaa_3d
+	_set_render_load(Settings.reduce_gpu_load)
 	sun.shadow_blur = 1.48
 	# The sun is a disc, not a point: shadows soften with distance.
 	sun.light_angular_distance = 0.62

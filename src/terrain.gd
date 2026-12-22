@@ -64,6 +64,7 @@ var grass_cells := {}
 ## Asked of each blade: true where no grass is to grow, as in a town.
 var bare := Callable()
 var tuft: ArrayMesh
+var mid_tuft: ArrayMesh
 var far_tuft: ArrayMesh
 # A completed neighbourhood stays loaded until its centre changes.
 var ground_ready := false
@@ -333,6 +334,7 @@ func build() -> void:
 		_build_far(Realms.CENTER[r], Realms.RADIUS, FAR_STEP * 0.6)
 		_build_water(r)
 	tuft = _tuft_mesh()
+	mid_tuft = _tuft_mesh(false, true)
 	far_tuft = _tuft_mesh(true)
 	blossom = _blossom_mesh()
 	grass_mat = Mat.shader("res://shaders/grass.gdshader")
@@ -589,20 +591,30 @@ func _update_meadow(delta: float, tidy: bool) -> void:
 			var offset: Vector3 = chunk.position - camera.global_position
 			var mm: MultiMesh = chunk.multimesh
 			var distance := Vector2(offset.x, offset.z).length()
-			# Keep a six metre overlap so the mesh stays stable near the boundary.
-			if distance > 62.0 and mm.mesh == tuft:
-				mm.mesh = far_tuft
-			elif distance < 56.0 and mm.mesh == far_tuft:
-				mm.mesh = tuft
-			var visible_count := _grass_count(mm.instance_count, distance)
-			if mm.visible_instance_count != visible_count:
-				mm.visible_instance_count = visible_count
+			_grass_detail(mm, distance)
 	if tidy:
 		for cell in grass_cells.keys():
 			if absi(cell.x - here.x) > reach + 2 or absi(cell.y - here.y) > reach + 2:
 				if grass_cells[cell] != null:
 					grass_cells[cell].queue_free()
 				grass_cells.erase(cell)
+
+
+## Keep the same roots, height and colour as detail falls away. Overlap
+## the ranges so small camera movements do not keep swapping the meshes.
+func _grass_detail(mm: MultiMesh, distance: float) -> void:
+	var next: Mesh = mm.mesh
+	if distance > 62.0 or (next == far_tuft and distance >= 56.0):
+		next = far_tuft
+	elif distance > 39.0 or (next != tuft and distance >= 33.0):
+		next = mid_tuft
+	else:
+		next = tuft
+	if mm.mesh != next:
+		mm.mesh = next
+	var visible_count := _grass_count(mm.instance_count, distance)
+	if mm.visible_instance_count != visible_count:
+		mm.visible_instance_count = visible_count
 
 
 static func _grass_count(total: int, distance: float) -> int:
@@ -656,6 +668,10 @@ func _build_grass_cell(cell: Vector2i) -> MultiMeshInstance3D:
 	for i in xforms.size():
 		mm.set_instance_transform(i, xforms[i])
 		mm.set_instance_color(i, colors[i])
+	var camera := get_viewport().get_camera_3d()
+	if camera != null:
+		var relative := origin - camera.global_position
+		_grass_detail(mm, Vector2(relative.x, relative.z).length())
 	var chunk := MultiMeshInstance3D.new()
 	chunk.multimesh = mm
 	chunk.material_override = grass_mat
@@ -795,7 +811,7 @@ func _build_glow_plants(cell: Vector2i, origin: Vector3, chunk: Node3D) -> void:
 ## One tuft: a handful of narrow blades that curve outwards as they rise,
 ## each a little different in shade, as real grass is, with a few dead ones
 ## among them.
-func _tuft_mesh(distant: bool = false) -> ArrayMesh:
+func _tuft_mesh(distant: bool = false, medium: bool = false) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
@@ -825,7 +841,7 @@ func _tuft_mesh(distant: bool = false) -> ArrayMesh:
 		var p3: Vector3 = mid + crown
 		# Which shade this blade is: most are green, some dry, a few dead.
 		var shade: float = rng.randf()
-		if distant:
+		if distant or (medium and not broad):
 			# The same roots, tips and colours, without the middle bend.
 			_blade_vertex(st, base - side * 1.32, 1.0, shade)
 			_blade_vertex(st, base + side * 1.32, 1.0, shade)

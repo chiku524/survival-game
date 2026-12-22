@@ -123,6 +123,8 @@ func _ready() -> void:
 		if arg.begins_with("--test-") or arg.begins_with("--screenshot=") or arg.begins_with("--shot-menu="):
 			Settings.frozen = true
 	Settings.load_file()
+	if Settings.frozen and "--test-reduced-gpu" in OS.get_cmdline_user_args():
+		Settings.reduce_gpu_load = true
 	Settings.apply()
 	_build_menu()
 	_listen()

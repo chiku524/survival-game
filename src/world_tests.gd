@@ -2632,6 +2632,12 @@ func _test_saving(stage: int) -> void:
 
 var pipeline_counters := {}
 var draw_start_ms := 0
+var measuring := RID()
+var peak_cpu_ms := 0.0
+var peak_gpu_ms := 0.0
+var peak_calls := 0
+var peak_primitives := 0
+var long_draws := 0
 var draw_end_ms := 0
 var world_end_ms := 0
 
@@ -2647,6 +2653,14 @@ func _before_draw() -> void:
 
 func _after_draw() -> void:
 	draw_end_ms = Time.get_ticks_msec()
+	# GPU timestamps can arrive several frames late. Keep window peaks,
+	# rather than attributing a delayed value to a particular frame.
+	peak_cpu_ms = maxf(peak_cpu_ms, RenderingServer.viewport_get_measured_render_time_cpu(measuring))
+	peak_gpu_ms = maxf(peak_gpu_ms, RenderingServer.viewport_get_measured_render_time_gpu(measuring))
+	peak_calls = maxi(peak_calls, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+	peak_primitives = maxi(peak_primitives, int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
+	if draw_start_ms > 0 and draw_end_ms - draw_start_ms >= 100:
+		long_draws += 1
 
 
 ## Loopback benchmark only. Use ordinary movement, stamina and swing requests.
@@ -2655,6 +2669,9 @@ func exercise_player() -> void:
 		if "PIPELINE_COMPILATIONS" in counter:
 			var monitor := ClassDB.class_get_integer_constant("Performance", counter)
 			pipeline_counters[monitor] = counter.get_slice("COMPILATIONS_", 1)
+	print("TEST reduced_gpu=%s fps_cap=%d" % [reduced_rendering, Engine.max_fps])
+	measuring = get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(measuring, true)
 	RenderingServer.frame_pre_draw.connect(_before_draw)
 	RenderingServer.frame_post_draw.connect(_after_draw)
 	var worst := 0
@@ -2701,10 +2718,17 @@ func exercise_player() -> void:
 			intervals.sort()
 			print("TEST %s metres=%d swings=%d frames=%d p99_ms=%d max_ms=%d" % ["settled" if settled else "active", int(path), hits, intervals.size(), intervals[ceili(intervals.size() * 0.99) - 1], intervals[-1]])
 			print("TEST longest interval in ms: ", breakdown)
+			print("TEST render cpu_ms=%.2f gpu_ms=%.2f calls=%d primitives=%d draws_at_least_100ms=%d" % [peak_cpu_ms, peak_gpu_ms, peak_calls, peak_primitives, long_draws])
+			peak_cpu_ms = 0.0
+			peak_gpu_ms = 0.0
+			peak_calls = 0
+			peak_primitives = 0
+			long_draws = 0
 			worst = 0
 			if settled:
 				RenderingServer.frame_pre_draw.disconnect(_before_draw)
 				RenderingServer.frame_post_draw.disconnect(_after_draw)
+				RenderingServer.viewport_set_measure_render_time(measuring, false)
 				return
 			settled = true
 			intervals.clear()
@@ -4642,6 +4666,15 @@ func _test_hold(shot_path: String) -> void:
 	var far_count := TerrainScript._grass_count(1000, 90.0)
 	print("TEST grass detail: full=%s graded=%s distant=%s" % [near_count == 1000, near_count > mid_count and mid_count > far_count, far_count in [220, 221]])
 	var grass: ArrayMesh = terrain._tuft_mesh()
+	var meadow := MultiMesh.new()
+	meadow.transform_format = MultiMesh.TRANSFORM_3D
+	meadow.mesh = terrain.tuft
+	meadow.instance_count = 1
+	var stable_detail := true
+	for step in [[20, terrain.tuft], [40, terrain.mid_tuft], [36, terrain.mid_tuft], [63, terrain.far_tuft], [57, terrain.far_tuft], [55, terrain.mid_tuft], [32, terrain.tuft]]:
+		terrain._grass_detail(meadow, step[0])
+		stable_detail = stable_detail and meadow.mesh == step[1]
+	print("TEST meadow transitions: stable=%s middle_triangles=%d" % [stable_detail, terrain.mid_tuft.surface_get_array_index_len(0) / 3])
 	print("TEST walking: bounded=%s attached=%s settled=%s tuft=%d/%d" % [bounded, attached, settled, grass.surface_get_array_len(0), grass.surface_get_array_index_len(0)])
 	await get_tree().create_timer(2.0).timeout
 	player.cycle_held(1)
@@ -4756,6 +4789,13 @@ func _test_settings(shot_path: String) -> void:
 	print("TEST help: %s" % hud.help.text.split("\n")[2])
 	hud.open_panel(hud.settings)
 	hud.settings.open()
+	hud.settings.gpu_box.button_pressed = true
+	await get_tree().create_timer(0.2).timeout
+	var lighter := Engine.max_fps > 0 and Engine.max_fps <= 60 and not env.ssil_enabled and not env.volumetric_fog_enabled and get_viewport().msaa_3d == Viewport.MSAA_DISABLED
+	hud.settings.gpu_box.button_pressed = false
+	await get_tree().create_timer(0.2).timeout
+	var restored := Engine.max_fps == original_fps and env.ssil_enabled and env.volumetric_fog_enabled and get_viewport().msaa_3d == original_msaa
+	print("TEST render settings: lighter=%s restored=%s" % [lighter, restored])
 	hud.settings.sliders["fov"].value = 90.0
 	hud.settings.sliders["sensitivity"].value = 1.5
 	await get_tree().create_timer(0.5).timeout
@@ -6144,7 +6184,7 @@ func _test_vaults(shot_path: String) -> void:
 ## `--test-gather`: what grows or lies in one region only, and what it is
 ## good for.
 func _test_gather(shot_path: String) -> void:
-	var clusters_ok := true
+	var clusters_ok := ResourceScript._berry_bunch().surface_get_array_index_len(0) > 0
 	for variety in ["", "Mushrooms", "Glowcap", "Rimeberry", "Fireroot", "Cinderbloom", "Moorflax", "Frostbloom"]:
 		var plant := ResourceScript.new()
 		var local_rng := RandomNumberGenerator.new()
@@ -6155,6 +6195,7 @@ func _test_gather(shot_path: String) -> void:
 		clusters_ok = clusters_ok and plant.berries.get_child_count() == groups
 		for cluster in plant.berries.get_children():
 			clusters_ok = clusters_ok and cluster is MultiMeshInstance3D and cluster.multimesh.instance_count == 12 and cluster.visibility_range_end == RESOURCE_VIEW_DISTANCE
+			clusters_ok = clusters_ok and cluster.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		plant.set_stock(0, false)
 		clusters_ok = clusters_ok and not plant.berries.visible
 		plant.set_stock(1, false)

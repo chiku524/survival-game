@@ -707,6 +707,8 @@ Every push and pull request runs a quick set of nine tests on GitHub (`.github/w
 
 ![The settings screen](docs/settings.png)
 
+If frames hitch when sharing the PC with a busy server or another graphics application, try **Reduce GPU load (60 FPS cap)** in Settings. It limits gameplay to at most 60 frames per second, shortens sun shadows, and disables multisample anti-aliasing, indirect screen-space lighting and volumetric mist. Regular fog, screen-space anti-aliasing and full-resolution menus remain. Turn it off to restore the usual effects and frame limit.
+
 **Settings** is on the start menu, and in the game at the bottom of the Tab menu. It has mouse speed, sound level, field of view, full screen, and every key. To change a key, click it and press the one you want; if another action had that key, the two swap. Prompts and the list of keys in the corner follow your choices. The settings are kept in `settings.cfg` beside the saved world.
 
 ![The first steps guide](docs/first-steps.png)
@@ -806,7 +808,9 @@ The island is cut into pieces 64 m square. Each game makes the ground, trees, ro
 
 ### Trying a crowd
 
-On Windows, run `python tools/check_shared_pc.py Godot_v4.7.2-stable_win64.exe` to measure hosting and playing on one PC. Use the full path if Godot is outside PATH. The test uses a temporary loopback world, 99 walking stand-ins and one D3D12 client walking, sprinting and swinging. It reports two consecutive 20-second intervals starting at admission. Each must include at least 10 metres of movement and eight swings. The last three server samples must show all 100 connections. Close other benchmarks first.
+On Windows, run `python tools/check_shared_pc.py Godot_v4.7.2-stable_win64.exe` to measure hosting and playing on one PC. Use the full path if Godot is outside PATH. The test uses a temporary loopback world, 99 walking stand-ins and one D3D12 client walking, sprinting and swinging. It reports two consecutive 20-second intervals starting at admission. Each must include at least 10 metres of movement and eight swings. The last three server samples must show all 100 connections. Close other benchmarks first. Append `--reduced-gpu` to exercise the lower GPU setting without changing saved preferences.
+
+Each interval prints a `TEST render` line with peak viewport CPU and GPU render times in milliseconds, peak frame draw calls and primitives, and the number of draw callbacks spanning at least 100 ms. These peaks can come from different frames. GPU timings arrive late, and the elapsed time between pre-draw and post-draw can include waits. Compare repeated runs under similar system load.
 
 With `--stats`, compare `BOOT ready_ms` and `first_frame_ms` from engine startup. The difference includes the work before the first world update. The engine's first delta can be capped. Each `FRAMES` line shows the 99th percentile and longest wall time between updates in microseconds. Compare these with peak server update time (`tick_us`) and its save and resource subscription work (`save_us` and `watch_us`). These peaks may occur in different frames. The server update excludes engine processing, physics and time waiting for the next frame. The peak nearby broadcast time is `send_us`. The world's own physics callback is timed separately as `physics_us`. The benchmark reports server intervals overlapping D3D12 startup, including partial intervals on either end.
 
