@@ -201,6 +201,11 @@ func _person(title: String, role: String, at: Vector3, yaw: float, lines: Array)
 	body.position = _on_ground(at)
 	body.setup(hash(town_name + title), title, role, yaw, lines, bare)
 	folk.append(body)
+	# The stallkeepers trade a glance and a greeting across the aisle.
+	if not bare and folk.size() == 4:
+		folk[2].neighbour = folk[3]
+		folk[3].neighbour = folk[2]
+		folk[3].responds = true
 
 
 ## A mesh with something solid where it is. `shape_size` and `shape_shift`

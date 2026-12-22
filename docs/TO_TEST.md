@@ -3,6 +3,12 @@
 Changes made since the last testing pass go here, for the next one. Clear an
 entry once a pass has covered it.
 
+## Characters, animation and scenery
+
+- Compare third-person foot placement on a cross slope and flat decking. Try a short drop, swimming and the cliff ladder with a dyed cloak. Gather from a tree, bush and rock in both camera modes.
+- Watch the two stallkeepers from outside greeting range, then walk up and talk. Check gesture transitions, eye reflections and the return to idle.
+- At the waterline, compare ripples and bent grass with a second player standing still and moving. Check dawn and dusk, autumn leaves, masonry moss and a relit campfire. Toggle reduced GPU load during autumn.
+
 ## Regional expeditions
 
 - On an existing world, check the gold squares at different map zoom levels. Walk from a chart to its waterfall and inspect how the structures meet the slope and nearby trees.

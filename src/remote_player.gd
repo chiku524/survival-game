@@ -41,6 +41,16 @@ var jaw := 0.0
 var blink_in := 2.0
 var blink_period := 4.0
 var cloak: MeshInstance3D
+var original_dye: Color
+var motion := ""
+var equipment_pose := ""
+var gather_pose := ""
+var landing := 0.0
+var slope := 0.0
+var cycle := 0.0
+var stride_weight := 0.0
+var swim_weight := 0.0
+var climb_weight := 0.0
 ## Something solid to aim at; its "peer" meta says whose body it is.
 var body: StaticBody3D
 ## True for the body of the player at this PC, seen in third person: it has
@@ -151,7 +161,8 @@ void fragment() {
 	vec2 p = eye_uv - gaze;
 	float r = length(p * vec2(1.62, 1.05));
 	float aa = clamp(fwidth(r), 0.018, 0.45);
-	float pupil = 1.0 - smoothstep(0.37 - aa, 0.37 + aa, r);
+	float aperture = 0.35 + 0.045 * cos(TIME * 1.8);
+	float pupil = 1.0 - smoothstep(aperture - aa, aperture + aa, r);
 	vec3 iris = dye * mix(1.6, 0.24, smoothstep(-0.64, 0.42, p.y));
 	iris += (0.14 + dye) * (1.0 - smoothstep(0.07, 0.19, abs(r - 0.68))) * smoothstep(0.0, 0.52, -p.y);
 	// Illuminate the lower iris and fade the radial fibres at distance.
@@ -165,6 +176,11 @@ void fragment() {
 	vec3 col = mix(iris, white, smoothstep(0.94 - aa, 0.94 + aa, r));
 	float gleam = 1.0 - smoothstep(0.13, 0.16 + aa, length(p - vec2(-0.19, 0.34)));
 	gleam += 1.0 - smoothstep(0.05, 0.08 + aa, length(p - vec2(0.28, -0.38)));
+	// A soft window reflection slides over the cornea as the gaze moves.
+	vec2 reflected = eye_uv - 0.35 * gaze;
+	float arc = abs(reflected.y - 0.22 + 0.54 * reflected.x * reflected.x);
+	col += vec3(0.21, 0.31, 0.40) * (1.0 - smoothstep(0.02, 0.09 + aa, arc))
+		* (1.0 - smoothstep(0.38, 0.59, abs(reflected.x))) * (1.0 - aa * 2.0);
 	float recess = smoothstep(0.42, 1.0, length(eye_uv));
 	col *= mix(vec3(1.0), vec3(0.78, 0.65, 0.71), recess * 0.72);
 	col *= 1.0 - smoothstep(0.22, 0.82, eye_uv.y) * 0.35;
@@ -267,6 +283,9 @@ func _plate(parent: Node3D, key: String, rings: Array) -> void:
 
 
 func _build_outfit() -> void:
+	if cloak != null:
+		var shade: int = outfit.get("dye", 0)
+		cloak.set_instance_shader_parameter("cloth_dye", Color(Catalog.DYES[shade]) if shade > 0 else original_dye)
 	if outfit.is_empty():
 		return
 	var dye: int = outfit.get("dye", 0)
@@ -492,6 +511,13 @@ func _dress(id: int) -> void:
 		[Vector3(0.0, 1.701, -0.106), 0.007, 0.004, skin],
 		[Vector3(0.0, 1.699, -0.104), 0.003, 0.002, skin],
 	], 12)
+	# Taper the wings of the nose into the cheeks.
+	for side in [-1.0, 1.0]:
+		skin_head.add([
+			[Vector3(0.003*side,1.705,-0.109),0.002,0.003,skin],
+			[Vector3(0.007*side,1.702,-0.107),0.003,0.004,skin],
+			[Vector3(0.011*side,1.701,-0.104),0.001,0.001,skin],
+		], 6)
 	var lips: float = -0.109 if beard else -0.101
 	var face := Mat.LoftBatch.new()
 	face.add([
@@ -585,6 +611,12 @@ func _dress(id: int) -> void:
 		# Stagger the fingertips and curl them slightly toward the palm.
 		for finger in 4:
 			var z := -0.028 + finger * 0.017
+			# A warm pad across each knuckle, batched into the forearm.
+			skin_elbow.add([
+				[Vector3(0.008*side,-0.286,z),0.008,0.008,skin],
+				[Vector3(0.011*side,-0.297,z),0.009,0.009,skin],
+				[Vector3(0.006*side,-0.308,z),0.006,0.007,skin],
+			], 6)
 			var end: float = [-0.353, -0.361, -0.355, -0.342][finger]
 			skin_elbow.add([
 				[Vector3(0, -0.295, z), 0.013, 0.01, skin],
@@ -657,6 +689,15 @@ func _dress(id: int) -> void:
 			[Vector3(0, -0.366, 0), 0.049, 0.057, braid],
 			[Vector3(0, -0.379, 0), 0.046, 0.054, leather],
 		], 10)
+		# Cross-lacing over the instep.
+		for row in 3:
+			var y := -0.385 - row * 0.017
+			for dir in [-1,1]:
+				skin_knee.add([
+					[Vector3(-0.029*dir,y,-0.043),0.003,0.003,braid],
+					[Vector3(0,y-0.008,-0.06),0.003,0.003,braid],
+					[Vector3(0.029*dir,y-0.016,-0.043),0.003,0.003,braid],
+				], 5)
 		legs.append(hip)
 		Mat.add_mesh(knee, skin_knee.commit(), look, Vector3.ZERO)
 		knees.append(knee)
@@ -820,7 +861,8 @@ void fragment() {
 	ember = max(ember, 1.0 - smoothstep(0.038,0.044,span + abs(UV.y - 0.696)));
 	vec3 dye = mix(cloth_dye.rgb, vec3(0.026,0.043,0.14), smoothstep(0.36,0.93,UV.y)*0.78);
 	ALBEDO = mix(dye, vec3(1.0, 0.59, 0.14), max(trim, moon));
-	EMISSION = vec3(0.08, 0.88, 0.73) * ember;
+	float pulse = 0.82 + 0.27 * sin(TIME * 2.3 + offset_phase + UV.y * 13.0);
+	EMISSION = vec3(0.08, 0.88, 0.73) * ember * pulse;
 	ROUGHNESS = 0.92;
 }
 """
@@ -839,7 +881,8 @@ func _add_cloak(dye: Color, id: int) -> void:
 		Mat._cache["cloak_panel"] = panel
 		Mat._cache["cloak_fabric"] = fabric
 	cloak = Mat.add_mesh(roll_body, Mat._cache["cloak_panel"], Mat._cache["cloak_fabric"], Vector3(0, 1.408, 0.116))
-	cloak.set_instance_shader_parameter("cloth_dye", Color(dye.r, dye.g, dye.b))
+	original_dye = Color(dye.r, dye.g, dye.b)
+	cloak.set_instance_shader_parameter("cloth_dye", original_dye)
 	cloak.set_instance_shader_parameter("offset_phase", float(posmod(id, 31)))
 
 
@@ -981,6 +1024,7 @@ func set_player_name(player_name: String) -> void:
 ## Put something in the right hand, or "" for nothing.
 func hold(item: String) -> void:
 	shown = item
+	equipment_pose = Items.ITEMS.get(item, {}).get("tool", "")
 	if offhand != null:
 		offhand.queue_free()
 		offhand = null
@@ -1010,6 +1054,12 @@ func hold(item: String) -> void:
 		offhand.position = hand.position
 		offhand.rotation.x = -1.5
 	carry = 1.25 if item == "Torch" else (0.9 if style in ["Bow", "Longbow"] else 0.5)
+	if equipment_pose == "spear":
+		carry = 1.02
+	elif style == "Dual Daggers":
+		carry = 0.21
+	elif equipment_pose in ["axe", "pick"]:
+		carry = 0.67
 	hand.add_child(tool)
 	# Things are made standing upright; lean them the way they are carried.
 	if style in ["Bow", "Longbow"]:
@@ -1038,6 +1088,7 @@ func guard() -> void:
 
 
 func swing() -> void:
+	gather_pose = ""
 	swing_time = 0.3
 	wind_time = 0.0
 	swings += 1
@@ -1128,6 +1179,9 @@ func _process(delta: float) -> void:
 		if raft != null:
 			raft.ride(afloat, global_position, rotation.y, terrain.water_level, delta)
 
+	if not quiet and terrain != null and "water_level" in terrain:
+		var depth: float = terrain.water_level - global_position.y
+		motion = "swim" if not afloat and depth > 1.4 and depth < 5.0 else ""
 	var step := Vector2(global_position.x - before.x, global_position.z - before.z)
 	speed = lerpf(speed, step.length() / maxf(delta, 0.0001), minf(8.0 * delta, 1.0))
 	# Interpolation, hitboxes and actions stay live. Only the distant
@@ -1157,9 +1211,17 @@ func _stride(delta: float) -> void:
 		var before_phase: float = phase
 		phase += delta * (5.0 + speed)
 		# A footfall each time a leg swings through.
-		if not own and not quiet and floori(phase / PI) != floori(before_phase / PI):
+		if motion == "" and not own and not quiet and floori(phase / PI) != floori(before_phase / PI):
 			Sounds.play_at(self, global_position, "step", -12.0 if speed > 2.5 else -24.0, 1.0, 25.0, 0.12)
 		stride = lerpf(0.27, 0.68, smoothstep(0.4, 6.5, speed))
+	var blend := 1.0 - exp(-10.0 * delta)
+	stride_weight = lerpf(stride_weight, stride, blend)
+	stride = stride_weight if stride_weight > 0.002 else 0.0
+	swim_weight = lerpf(swim_weight, 1.0 if motion == "swim" else 0.0, blend)
+	climb_weight = lerpf(climb_weight, 1.0 if motion == "climb" else 0.0, blend)
+	cycle = fmod(cycle + delta * (3.2 + minf(speed, 5.0) * 0.55), TAU)
+	landing = maxf(0.0, landing - delta * 3.5)
+	var compress := sin(PI * landing)
 	# The neck absorbs each step. Bare server figures have no head mesh.
 	if head != null:
 		_expression(delta)
@@ -1167,7 +1229,7 @@ func _stride(delta: float) -> void:
 		breath = fmod(breath + delta * 1.9, TAU)
 		var settle := 1.0 - exp(-10.0 * delta)
 		var lift := 0.004 * sin(breath) + stride * 0.015 * cos(phase * 2.0)
-		head.position.y = lerpf(head.position.y, HEAD_PIVOT + lift, settle)
+		head.position.y = lerpf(head.position.y, HEAD_PIVOT + lift - compress * 0.047, settle)
 		head.rotation.z = lerpf(head.rotation.z, 0.012 * sin(breath) - stride * 0.046 * sin(phase), settle)
 		var nod := smoothstep(0.0, 0.24, speech_left) * sin(syllable * 7.5) * 0.065
 		head.rotation.x = lerpf(head.rotation.x, -stride * 0.09 + 0.012 * cos(breath) + nod - 0.6 * sin(PI * roll_left * 1000.0 / Balance.DODGE_MS), settle)
@@ -1180,14 +1242,25 @@ func _stride(delta: float) -> void:
 		# Each arm swings against the leg on its own side.
 		var arm: float = -sin(phase + i * PI) * stride * 0.7
 		var side := -1.0 if i == 0 else 1.0
-		var gesture := smoothstep(0.0, 0.28, speech_left) if i == 0 and stride == 0.0 else 0.0
+		var gesture := smoothstep(0.0, 0.28, speech_left) * (1.0 - smoothstep(0.03, 0.28, stride)) if i == 0 else 0.0
 		arm += tuck * 1.0 + gesture * (0.36 + 0.12 * sin(syllable * 5.0))
 		arms[i].rotation.z = lerpf(arms[i].rotation.z, side * (0.07 + gesture * 0.19 + stride * 0.09), follow)
 		if i == 1 and tool != null:
 			# The hand that holds something is carried a little forward.
 			arm = carry + arm * 0.3
 		if i == 1 and swing_time > 0.0:
-			arm = 1.9 if swing_time > 0.17 else 0.2
+			var stroke := smoothstep(0.03, 0.25, swing_time)
+			arm = lerpf(0.2, 1.9, stroke)
+			var stroke_kind := equipment_pose if gather_pose == "" else gather_pose
+			if stroke_kind == "pluck":
+				arm = 0.47 + 0.76 * sin(PI * swing_time / 0.3)
+			elif stroke_kind == "pick":
+				arm = lerpf(0.36, 2.75, stroke)
+			elif stroke_kind == "axe":
+				arm = 1.04 + 0.48 * stroke
+				arms[i].rotation.y = lerpf(arms[i].rotation.y, lerpf(0.82, -0.88, stroke), reach)
+		elif i == 1 and wind_time <= 0.0:
+			arms[i].rotation.y = lerpf(arms[i].rotation.y, 0.0, follow)
 		elif i == 1 and wind_time > 0.0:
 			# Up and back, over the shoulder.
 			arm = 2.9
@@ -1200,13 +1273,25 @@ func _stride(delta: float) -> void:
 		if i == 0 and guard_time > 0.0:
 			# The other arm is held up across the body.
 			arm = 1.4
+		var beat := sin(cycle + i * PI)
+		var free := swing_time <= 0 and wind_time <= 0 and guard_time <= 0
+		if free:
+			arm = lerpf(arm, 1.24 + beat * 0.65, swim_weight)
+			arm = lerpf(arm, 2.28 + beat * 0.7, climb_weight)
+			arm += compress * 0.48
+			arms[i].rotation.z += side * swim_weight * (0.74 + 0.39 * cos(cycle + i * PI)) * follow
 		arms[i].rotation.x = lerp_angle(arms[i].rotation.x, arm, reach)
 		if i < knees.size():
 			# The knee folds as the leg swings through, and the foot comes
 			# down on a straighter leg; the elbow is never quite straight,
 			# and bends more as the arm swings forward or holds something.
 			var swing_through: float = maxf(cos(phase + i * PI), 0.0) if stride > 0.0 else 0.0
-			knees[i].rotation.x = lerp_angle(knees[i].rotation.x, -(0.08 + swing_through * stride * 1.4 + 1.8 * tuck), follow)
+			var plant := clampf(slope * legs[i].position.x, -0.075, 0.075)
+			legs[i].position.y = lerpf(legs[i].position.y, 0.92 + plant - 0.055 * compress, follow)
+			legs[i].rotation.x += (0.38 * compress + (0.68 - beat * 0.55) * climb_weight - beat * 0.46 * swim_weight) * follow
+			var fold := 0.08 + swing_through * stride * 1.4 + 1.8 * tuck
+			fold += compress * 0.74 + climb_weight * (0.84 - beat * 0.66) + swim_weight * (0.46 + beat * 0.3)
+			knees[i].rotation.x = lerp_angle(knees[i].rotation.x, -fold, follow)
 			var bend: float = 0.12 + maxf(arm, 0.0) * 0.35 + gesture * 0.68 + stride * 0.38
 			if i == 1 and tool != null:
 				bend = 0.3

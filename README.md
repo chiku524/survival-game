@@ -788,6 +788,12 @@ GODOT=~/godot/godot TEST_RENDERING_DRIVER=opengl3 xvfb-run -a python3 tools/test
 
 Every push and pull request runs a quick set of nine tests on GitHub (`.github/workflows/tests.yml`). The whole suite runs each night, or from the Actions tab with "Run workflow".
 
+## Character and landscape detail
+
+A gear dye also colours the travel cloak. Clearing the dye restores the character's original cloth colour. In third person the traveller settles into a walk, adjusts foot height across a slope and bends on landing. Swimming and the expedition climb use alternating strokes. Gathering uses a cross-body chop for trees, an overhead strike for stone and a short reach for bushes. These poses leave tool selection, stamina and server hit timing unchanged.
+
+Island vegetation changes with the season. Look for spring pollen, copper autumn leaves, pale winter crowns and fireflies at dusk. Grass parts around you and the nearest visible traveller within 22 metres, and moving through the shallows leaves rings in the foam. Dawn has a peach haze and sunset a deeper coral glow. Reduced GPU load disables falling leaves along with volumetric mist.
+
 ## Settings and first steps
 
 ![The settings screen](docs/settings.png)
@@ -1187,7 +1193,7 @@ Pass these after `--`, for example `.\play.cmd -- --host --name=Sam`.
 | `--test-house` | Self-test: a stone wall, a window, and a stone doorway go on a floor; a door fits only in a doorway and only one to a doorway; a floor is laid above the room, but not with nothing under it and not over the stairs; a wall and roof go up there; the player walks up the stairs; the door opens, shuts, and locks, and stays shut to anyone else; the doorway cannot be taken out from round its door; a new builder is refused stone until Building 8; a practised one gets three of a wall's four wood back; a sign takes 24 letters from its builder and nothing from a stranger; and a wall weathers over ten days, is mended for 1 wood, and a door forty days old is mended and then rebuilt in iron still locked |
 | `--test-meals` | Self-test: cooked meat fills 40 and at a table 50, and a stew eaten there lasts 375 seconds; the four dishes are cooked only at a fire, the eat key leaves them alone, stew halves the cold, baked squash brings breath back faster, a hearty roast helps your breath too, and the help wears off and ends on dying |
 | `--test-farm` | Self-test: a bush gives a seed at the third picking, and a plot is planted, grows slowly dry and faster watered or rained on, and is harvested |
-| `--test-pack` | Self-test: tools go on the number keys by themselves, a key holds and puts away, a key eats or uses the very thing on it, and the screen of what is carried shows every thing and what is in use |
+| `--test-pack` | Checks cloak dyes, slope placement, swimming, climbing and tool poses. Self-test: tools go on the number keys by themselves, a key holds and puts away, a key eats or uses the very thing on it, and the screen of what is carried shows every thing and what is in use |
 | `--test-windup` | Self-test for two games: dodge acceptance, client feedback and round-trip vault travel and per-player gates. An axe blow is seen drawn back before it lands, stepping away in that time avoids it, and a sword landing first stops it |
 | `--test-warpets` | Self-test for two games: a tame boar leaves the other player alone and cannot be hurt until their civilizations are at war; then it attacks them and they kill it |
 | `--test-hunt` | Self-test for two games: one player alone, in front of Old Tusk, loses ground to its mending; with a second striking from behind it dies, and both have a tusk |

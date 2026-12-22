@@ -10,6 +10,7 @@ const Skills := preload("res://src/skills.gd")
 const StructureScript := preload("res://src/structure.gd")
 const Sounds := preload("res://src/sounds.gd")
 const Settings := preload("res://src/settings.gd")
+const Gatherable := preload("res://src/resource_node.gd")
 const Held := preload("res://src/held.gd")
 const RaftScript := preload("res://src/raft.gd")
 const RemotePlayerScript := preload("res://src/remote_player.gd")
@@ -444,7 +445,12 @@ func _physics_process(delta: float) -> void:
 	# The ground is made a piece at a time; be sure of the piece underfoot.
 	terrain.stand_on(global_position)
 	move_and_slide()
+	figure.motion = "swim" if dive or (floating and not aboard) else ""
+	# Reuse the character's contact plane. No extra raycasts or body movement.
+	figure.slope = -get_floor_normal().dot(global_basis.x) / maxf(0.5, get_floor_normal().y) if is_on_floor() else 0.0
+	figure.landing = maxf(0.0, figure.landing - delta * 3.5) if not third else figure.landing
 	if is_on_floor() and not was_on_floor and fall_speed > 3.0:
+		figure.landing = 1.0 if not wading else 0.0
 		_footstep(-8.0)
 	if is_on_floor() and not was_on_floor and fall_speed > SAFE_FALL_SPEED and not wading:
 		Sounds.play(self, "hit", -4.0)
@@ -978,7 +984,10 @@ func _interact() -> void:
 					return
 		elif obj.has_method("prompt_text") and not obj.has_method("creature_name"):
 			if hit["distance"] <= REACH and obj.prompt_text() != "" and swing_timer <= 0.0:
-				_swing()
+				var gesture := ""
+				if obj is Gatherable:
+					gesture = ["axe", "pick", "pluck"][obj.kind]
+				_swing(gesture)
 				world.request_harvest(obj.id)
 			return
 	var cast = _cast_point()
@@ -1295,17 +1304,31 @@ func _wind_up(seconds: float) -> void:
 	t.tween_callback(_show_swing)
 
 
-func _swing() -> void:
+func _swing(gesture := "") -> void:
 	swing_timer = SWING_INTERVAL
 	world.request("swing")
-	_show_swing()
+	_show_swing(gesture)
 
 
-func _show_swing() -> void:
+func _show_swing(gesture := "") -> void:
 	Sounds.play(self, "swing", -11.0)
 	figure.swing()
+	figure.gather_pose = gesture
 	var t := create_tween()
-	if hand_item.ends_with("Spear"):
+	if gesture == "axe":
+		t.tween_property(hand, "rotation:y", -0.44, 0.065)
+		t.tween_property(hand, "rotation:y", 0.62, 0.105)
+		t.parallel().tween_property(hand, "rotation:x", -0.61, 0.105)
+		t.tween_property(hand, "rotation:y", 0.0, 0.14)
+		t.parallel().tween_property(hand, "rotation:x", 0.0, 0.14)
+	elif gesture == "pick":
+		t.tween_property(hand, "rotation:x", 0.54, 0.09)
+		t.tween_property(hand, "rotation:x", -1.24, 0.09)
+		t.tween_property(hand, "rotation:x", 0.0, 0.13)
+	elif gesture == "pluck":
+		t.tween_property(hand, "position", HAND_REST + Vector3(-0.14,-0.09,-0.24), 0.16)
+		t.tween_property(hand, "position", HAND_REST, 0.15)
+	elif hand_item.ends_with("Spear"):
 		t.tween_property(hand, "position:z", HAND_REST.z - 0.45, 0.08)
 		t.tween_property(hand, "position:z", HAND_REST.z, 0.22)
 	else:

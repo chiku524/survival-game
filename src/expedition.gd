@@ -365,10 +365,10 @@ func ride_frame(delta: float) -> void:
 	p.global_position = sample(local_trip)
 	p.velocity = Vector3.ZERO
 	p.third = true
+	p.figure.motion = "climb" if local_trip.action == "climb" else ""
+	p.figure.slope = 0.0
 	p._update_camera(delta, 0.0, false)
-	if local_trip.action == "climb":
-		p.figure.walk(2.4, delta)
-	else:
+	if local_trip.action != "climb":
 		transport.rotation.z = 0.08 * sin(local_trip.time * 1.6)
 		if local_trip.action == "fly":
 			for wing in transport.get_children():

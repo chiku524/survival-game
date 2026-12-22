@@ -1077,11 +1077,14 @@ func _animate(delta: float, voice_delta: float = delta) -> void:
 		offsets = GALLOP_FEET if kind != Kind.DRAKE else TROT_FEET
 	for i in legs.size():
 		var offset: float = offsets[i] * TAU
-		legs[i].rotation.x = lerp_angle(legs[i].rotation.x, sin(phase + offset) * stride, 12.0 * delta)
+		# Forelegs catch the landing while the rear hocks push off.
+		var drive := sin(phase + offset)
+		var extension := 1.0 + 0.19 * running * drive * (1.0 if i < 2 else -1.0)
+		legs[i].rotation.x = lerp_angle(legs[i].rotation.x, drive * stride * extension, 1.0 - exp(-12.0 * delta))
 		# The lower leg folds back as the leg swings forward, and further
 		# at a gallop, where each foot is snatched up off the ground.
 		var fold: float = 1.5 if gait != Gait.RUN else 2.0
-		knees[i].rotation.x = lerp_angle(knees[i].rotation.x, -maxf(cos(phase + offset), 0.0) * stride * fold, 12.0 * delta)
+		knees[i].rotation.x = lerp_angle(knees[i].rotation.x, -maxf(cos(phase + offset), 0.0) * stride * fold, 1.0 - exp(-12.0 * delta))
 	if gait >= Gait.DEAD:
 		return
 	# A bear at its den in den time, standing still, is asleep: it lies
@@ -1099,6 +1102,7 @@ func _animate(delta: float, voice_delta: float = delta) -> void:
 	# front legs. Galloping, it bounds once a stride, rocking nose-down as
 	# the front feet land and nose-up as the hind feet drive it on.
 	var bob: float = absf(sin(phase)) * 0.035 * moving * (1.0 - running) + (0.5 + 0.5 * sin(phase - 0.4)) * 0.07 * running
+	model.rotation.z = lerpf(model.rotation.z, 0.038 * sin(phase) * moving * (1.0-running), 1.0-exp(-8.0*delta))
 	model.position.y = bob - down * 0.5 * model.scale.y
 	if kind == Kind.DRAKE:
 		# No gallop: the body swings from side to side with each pair of legs.
@@ -1348,6 +1352,7 @@ func _add_legs(key: String, coat: Color, sock: Color, foot: Color, hip_y: float,
 			[Vector3(0.0, 0.03, 0.0), thick * 0.7 * mid, thick * 0.82 * mid, coat],
 			[Vector3(0.0, -lower * 0.25, -kz * 0.3), thick * 0.55 * stout, thick * 0.66 * stout, coat],
 			[Vector3(0.0, -lower * 0.6, -kz * 0.6), thick * 0.44 * stout, thick * 0.52 * stout, sock],
+			[Vector3(0.0, -lower * 0.75, -kz * 0.84), thick * 0.39 * stout, thick * 0.47 * stout, sock],
 			# The fetlock or wrist: a small knot above the foot.
 			[Vector3(0.0, ankle + 0.02, -kz - 0.005), thick * 0.5 * stout, thick * 0.6 * stout, sock],
 			[Vector3(0.0, ankle - 0.005, -kz - 0.015), thick * 0.46 * stout, thick * 0.56 * stout, sock],

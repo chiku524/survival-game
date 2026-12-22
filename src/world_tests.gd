@@ -5550,7 +5550,41 @@ func _test_pack(shot_path: String) -> void:
 	await get_tree().create_timer(0.4).timeout
 	print("TEST replaced: key1 was '%s', now '%s'; held='%s'" % [faded, Settings.quick[0], player.held])
 	_test_equipment()
+	_test_poses()
 	get_tree().quit()
+
+
+func _test_poses() -> void:
+	var actor = RemotePlayerScript.new()
+	add_child(actor)
+	actor.setup(17, "", true)
+	actor.dress_gear({"dye":2})
+	var dyed: bool = actor.cloak.get_instance_shader_parameter("cloth_dye").is_equal_approx(Color("258f92"))
+	actor.dress_gear({})
+	dyed = dyed and actor.cloak.get_instance_shader_parameter("cloth_dye").is_equal_approx(actor.original_dye)
+	actor.slope = 0.55
+	for i in 30:
+		actor.walk(0.0, 0.016)
+	var planted: bool = actor.legs[1].position.y - actor.legs[0].position.y > 0.08
+	actor.motion = "swim"
+	for i in 30:
+		actor.walk(0.0, 0.016)
+	var swim: bool = actor.swim_weight > 0.98 and actor.arms[1].rotation.z > 0.25
+	actor.motion = "climb"
+	for i in 30:
+		actor.walk(0.0, 0.016)
+	var climb: bool = actor.swim_weight < 0.02 and actor.arms[0].rotation.x > 1.3
+	actor.motion = ""
+	actor.hold("Stone Pickaxe")
+	actor.swing()
+	actor.walk(0.0, 0.05)
+	var tools: bool = actor.equipment_pose == "pick" and actor.arms[1].rotation.x > 2.0
+	actor.hold("Stone Axe")
+	actor.swing()
+	actor.walk(0.0, 0.05)
+	tools = tools and actor.arms[1].rotation.y < -0.3
+	print("TEST poses: dye=%s planted=%s swim=%s climb=%s tools=%s" % [dyed, planted, swim, climb, tools])
+	actor.queue_free()
 
 
 func _test_equipment() -> void:

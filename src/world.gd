@@ -301,6 +301,29 @@ var testing := false
 var allow_tests := false
 ## Motes of light adrift round the player, and what they are drawn with.
 var motes: GPUParticles3D
+var leaf_fall: GPUParticles3D
+const NO_WALKER := Vector4(0,-1000,0,0)
+
+func _field_contacts() -> void:
+	var local := NO_WALKER
+	var friend := NO_WALKER
+	if player != null:
+		var at: Vector3 = player.global_position
+		local = Vector4(at.x, at.y, at.z, clampf(Vector2(player.velocity.x, player.velocity.z).length() / 3.0, 0.0, 1.0))
+		var nearest := 22.0 * 22.0
+		for id in remote_players:
+			var other = remote_players[id]
+			if not other.visible or not other.has_target:
+				continue
+			var there: Vector3 = other.global_position
+			var d := at.distance_squared_to(there)
+			if d < nearest:
+				nearest = d
+				friend = Vector4(there.x, there.y, there.z, clampf(other.speed / 3.0, 0.0, 1.0))
+	RenderingServer.global_shader_parameter_set("field_walker", local)
+	RenderingServer.global_shader_parameter_set("field_friend", friend)
+
+
 var mote_mat: StandardMaterial3D
 ## Command line: stand in this region for a screenshot.
 var look_region := 0
@@ -6858,6 +6881,14 @@ func _update_sky() -> void:
 	# On a moon the sky is the moon's own, and on the Ember Moon no rain falls.
 	var realm: int = terrain.realm_at(player.global_position.x, player.global_position.z) if player != null else 0
 	var look: int = Realms.look(realm)
+	_field_contacts()
+	var cycle := Vector3.ZERO
+	if realm == 0:
+		match season():
+			0: cycle.x = 1
+			2: cycle.y = 1
+			3: cycle.z = 1
+	RenderingServer.global_shader_parameter_set("leaf_cycle", cycle)
 	var rain_seen: float = rain_amount * (1.0 if Realms.WET[look] else 0.0)
 	if clouds_node != null:
 		clouds_node.position.x = Realms.center(realm).x
@@ -6888,9 +6919,14 @@ func _update_sky() -> void:
 	# By day, a deep clear blue overhead paling to near white at the
 	# horizon; at dusk, peach and rose low down.
 	sky_mat.sky_top_color = Color(0.055, 0.048, 0.16).lerp(Color(0.055, 0.29, 0.81), daylight)
-	var horizon: Color = Color(0.68, 0.87, 0.99).lerp(Color(1.0, 0.58, 0.45), warmth * 0.9)
+	var dawn := time_of_day < 12.0
+	var sunset := Color("ffb687") if dawn else Color("ff795e")
+	var horizon: Color = Color(0.68, 0.87, 0.99).lerp(sunset, warmth * 0.96)
+	env.volumetric_fog_albedo = Color("c8dcff").lerp(Color.WHITE, daylight).lerp(sunset, warmth * daylight * 0.48)
+	env.volumetric_fog_anisotropy = 0.28 + warmth * daylight * 0.34
 	sky_mat.sky_top_color = sky_mat.sky_top_color.lerp(Color(0.22, 0.12, 0.49), warmth * daylight * 0.88)
-	sky_mat.sky_horizon_color = Color(0.105, 0.16, 0.32).lerp(horizon, daylight)
+	sky_mat.sky_horizon_color = Color("21355c").lerp(horizon, smoothstep(0.0,0.8,daylight))
+	sky_mat.sky_horizon_color = sky_mat.sky_horizon_color.lerp(sunset, warmth * 0.36 * sin(PI * daylight))
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
 	sky_mat.ground_bottom_color = Color(0.02, 0.03, 0.05).lerp(Color(0.2, 0.3, 0.36), daylight)
 	env.fog_light_color = sky_mat.sky_horizon_color
@@ -7151,6 +7187,40 @@ func _build_motes() -> void:
 	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(motes)
 
+	# A single small emitter follows the camera, never one per tree.
+	leaf_fall = GPUParticles3D.new()
+	leaf_fall.emitting = false
+	leaf_fall.amount = 46
+	leaf_fall.lifetime = 6.0
+	leaf_fall.visibility_aabb = motes.visibility_aabb
+	leaf_fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var fall := drift.duplicate() as ParticleProcessMaterial
+	fall.emission_box_extents = Vector3(13,1,13)
+	fall.direction = Vector3(0.6,-1,0.2)
+	fall.spread = 25
+	fall.initial_velocity_min = 0.8
+	fall.initial_velocity_max = 1.5
+	fall.gravity = Vector3(0.14,-0.21,0.0)
+	fall.angular_velocity_min = -155
+	fall.angular_velocity_max = 155
+	leaf_fall.process_material = fall
+	var blade := QuadMesh.new()
+	blade.size = Vector2(0.065,0.145)
+	var autumn := StandardMaterial3D.new()
+	autumn.albedo_color = Color("eb8532")
+	autumn.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	autumn.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var shape := Gradient.new()
+	shape.colors = PackedColorArray([Color.WHITE,Color("ffc167"),Color.TRANSPARENT])
+	shape.offsets = PackedFloat32Array([0.0,0.68,0.97])
+	var oval := dot.duplicate() as GradientTexture2D
+	oval.gradient = shape
+	autumn.albedo_texture = oval
+	autumn.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	blade.material = autumn
+	leaf_fall.draw_pass_1 = blade
+	add_child(leaf_fall)
+
 
 ## Keep the motes round the player, in the region's colour, and thicker
 ## and brighter the darker it is. Rain and storms beat them down.
@@ -7159,6 +7229,12 @@ func _show_motes(dark: float) -> void:
 		return
 	motes.global_position = player.global_position + Vector3(0.0, 2.2, 0.0)
 	var hue: Color = Mat.REGION_GLOW[clampi(player.region, 1, Mat.REGION_GLOW.size() - 1)]
+	var outdoors: bool = player.realm == 0 and player.global_position.y >= terrain.water_level and vault_at(player.global_position) == null
+	leaf_fall.global_position = player.global_position + Vector3.UP * 6.0
+	leaf_fall.emitting = outdoors and season() == 2 and not reduced_rendering and rain_amount < 0.7
+	if outdoors:
+		var pollen := Color("ffd57a") if season() == 0 else Color("ffa35b")
+		hue = pollen.lerp(hue, smoothstep(0.08,0.9,dark))
 	var bright: float = lerpf(0.3, 1.0, dark) * (1.0 - 0.8 * rain_amount)
 	mote_mat.albedo_color = Color(hue.r * 1.6, hue.g * 1.6, hue.b * 1.6, bright)
 	motes.amount_ratio = lerpf(0.25, 1.0, dark) * (1.0 - 0.7 * rain_amount)

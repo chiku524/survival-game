@@ -109,6 +109,7 @@ var light: OmniLight3D
 ## A campfire: whether it is burning. A storm puts out one in the open.
 var lit := true
 var smoke: CPUParticles3D
+var sparks: CPUParticles3D
 var crackle: AudioStreamPlayer3D
 var flicker := 0.0
 ## A garden plot: whether something is planted, how far it has grown (0 to
@@ -960,6 +961,7 @@ func set_lit(on: bool) -> void:
 	flame.visible = on
 	light.visible = on
 	smoke.emitting = on
+	sparks.emitting = on
 	crackle.stream_paused = not on
 	set_process(on)
 
@@ -1030,6 +1032,21 @@ func _build_campfire() -> void:
 	smoke.scale_amount_max = 1.5
 	smoke.color_ramp = fade
 	add_child(smoke)
+	sparks = CPUParticles3D.new()
+	sparks.mesh = Mat.sphere()
+	sparks.material_override = Mat.glowing(Color("ff9539"), 2.6)
+	sparks.amount = 9
+	sparks.lifetime = 1.75
+	sparks.direction = Vector3.UP
+	sparks.spread = 23.0
+	sparks.initial_velocity_min = 0.55
+	sparks.initial_velocity_max = 1.2
+	sparks.gravity = Vector3(0.19,0.12,0)
+	sparks.scale_amount_min = 0.012
+	sparks.scale_amount_max = 0.031
+	sparks.visibility_range_end = 30.0
+	sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flame.add_child(sparks)
 
 	crackle = Sounds.loop_at(self, "fire", -5.0, 28.0)
 	crackle.position.y = 0.4

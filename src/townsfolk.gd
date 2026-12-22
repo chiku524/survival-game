@@ -13,6 +13,9 @@ var lines: Array = []
 ## Which line comes next.
 var next_line := 0
 var home_yaw := 0.0
+var neighbour: Node3D
+var responds := false
+var last_exchange := -1
 var figure: Node3D
 var appearance := 0
 static var last_build := -1
@@ -87,6 +90,16 @@ func _process(delta: float) -> void:
 		var to: Vector3 = camera.global_position - global_position
 		if Vector2(to.x, to.z).length() < NOTICE:
 			want = atan2(-to.x, -to.z)
+		elif is_instance_valid(neighbour) and to.length_squared() < 26.0 * 26.0:
+			var clock := Time.get_ticks_msec() * 0.001
+			var moment := fmod(clock, 21.0)
+			if moment < 5.6:
+				var across := neighbour.global_position - global_position
+				want = atan2(-across.x,-across.z)
+				var turn := floori(clock / 21.0)
+				if turn != last_exchange and absf(moment - (3.2 if responds else 1.0)) < 0.35:
+					last_exchange = turn
+					figure.speak_for("Good morning." if not responds else "Welcome back.")
 		# Let a blink finish if the visitor steps out of range.
 		if to.length_squared() < NOTICE * NOTICE or figure.blink_in < 0.21 or figure.speech_left > 0.0 or figure.jaw > 0.001:
 			figure.walk(0.0, delta)
