@@ -2620,8 +2620,30 @@ func _test_saving(stage: int) -> void:
 	get_tree().quit()
 
 
+var draw_start_ms := 0
+var draw_end_ms := 0
+var world_end_ms := 0
+
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	world_end_ms = Time.get_ticks_msec()
+
+
+func _before_draw() -> void:
+	draw_start_ms = Time.get_ticks_msec()
+
+
+func _after_draw() -> void:
+	draw_end_ms = Time.get_ticks_msec()
+
+
 ## Loopback benchmark only. Use ordinary movement, stamina and swing requests.
 func exercise_player() -> void:
+	RenderingServer.frame_pre_draw.connect(_before_draw)
+	RenderingServer.frame_post_draw.connect(_after_draw)
+	var worst := 0
+	var breakdown := ""
 	var start := Time.get_ticks_msec()
 	var last := start
 	var path := 0.0
@@ -2641,6 +2663,13 @@ func exercise_player() -> void:
 			return
 		var now := Time.get_ticks_msec()
 		intervals.append(now - last)
+		if now - last > worst:
+			worst = now - last
+			if last <= world_end_ms and world_end_ms <= draw_start_ms and draw_start_ms <= draw_end_ms and draw_end_ms <= now:
+				breakdown = "elapsed=%d world=%d nodes=%d draw=%d next=%d" % [now - start, world_end_ms - last, draw_start_ms - world_end_ms, draw_end_ms - draw_start_ms, now - draw_end_ms]
+			else:
+				breakdown = "no complete draw"
+
 		last = now
 		var here: Vector3 = player.global_position
 		path += Vector2(here.x - before.x, here.z - before.z).length()
@@ -2649,7 +2678,11 @@ func exercise_player() -> void:
 			player.driven = {}
 			intervals.sort()
 			print("TEST %s metres=%d swings=%d frames=%d p99_ms=%d max_ms=%d" % ["settled" if settled else "active", int(path), hits, intervals.size(), intervals[ceili(intervals.size() * 0.99) - 1], intervals[-1]])
+			print("TEST longest interval in ms: ", breakdown)
+			worst = 0
 			if settled:
+				RenderingServer.frame_pre_draw.disconnect(_before_draw)
+				RenderingServer.frame_post_draw.disconnect(_after_draw)
 				return
 			settled = true
 			intervals.clear()
@@ -4634,6 +4667,22 @@ func _test_speed() -> void:
 			exact = false
 			break
 	print("TEST terrain: exact=%s" % exact)
+	# Verify both windings and coordinates on the tile under the player.
+	terrain.stand_on(player.global_position)
+	var tile: Array = terrain.ground[terrain.piece_at(player.global_position.x, player.global_position.z)]
+	var faces: PackedVector3Array = tile[1].shape.get_faces()
+	var arrays: Array = tile[0].mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	# Godot's previous trimesh conversion rounds vertex positions.
+	var old: PackedVector3Array = tile[0].mesh.create_trimesh_shape().get_faces()
+	var matches := faces.size() == indices.size() and old.size() == faces.size() and not faces.is_empty()
+	if matches:
+		for i in faces.size():
+			if faces[i] != verts[indices[i]] or faces[i].distance_to(old[i]) > 0.0001:
+				matches = false
+				break
+	print("TEST ground collision: identical=%s" % matches)
 	await get_tree().create_timer(3.0).timeout
 	var start: Vector3 = player.global_position
 	for i in 10:
@@ -6057,6 +6106,23 @@ func _test_vaults(shot_path: String) -> void:
 ## `--test-gather`: what grows or lies in one region only, and what it is
 ## good for.
 func _test_gather(shot_path: String) -> void:
+	var clusters_ok := true
+	for variety in ["", "Mushrooms", "Glowcap", "Rimeberry", "Fireroot", "Cinderbloom", "Moorflax", "Frostbloom"]:
+		var plant := ResourceScript.new()
+		var local_rng := RandomNumberGenerator.new()
+		local_rng.seed = 811
+		plant.setup(ResourceScript.Kind.BUSH, local_rng, 4.0, 1, variety)
+		plant.cull_beyond(RESOURCE_VIEW_DISTANCE)
+		var groups := 2 if variety in ["Mushrooms", "Glowcap"] else 1
+		clusters_ok = clusters_ok and plant.berries.get_child_count() == groups
+		for cluster in plant.berries.get_children():
+			clusters_ok = clusters_ok and cluster is MultiMeshInstance3D and cluster.multimesh.instance_count == 12 and cluster.visibility_range_end == RESOURCE_VIEW_DISTANCE
+		plant.set_stock(0, false)
+		clusters_ok = clusters_ok and not plant.berries.visible
+		plant.set_stock(1, false)
+		clusters_ok = clusters_ok and plant.berries.visible
+		plant.free()
+	print("TEST crop clusters: %s" % clusters_ok)
 	await get_tree().create_timer(2.0).timeout
 	# Every third piece of the map: what is where.
 	var where := {}

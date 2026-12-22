@@ -67,6 +67,11 @@ var tuft: ArrayMesh
 var far_tuft: ArrayMesh
 # A completed neighbourhood stays loaded until its centre changes.
 var ground_ready := false
+var standing_cell := Vector2i.MAX
+## Shared with the world's resource and character builders. The closest
+## ground and resource tile always progress, even on slow frames.
+var stream_deadline := 0
+const STREAM_US := 6000
 var ground_centre := Vector2i.ZERO
 var grass_ready := false
 var grass_centre := Vector2i.ZERO
@@ -422,7 +427,15 @@ func _build_piece(cell: Vector2i) -> void:
 	drawn.material_override = soil
 	add_child(drawn)
 	var shape := CollisionShape3D.new()
-	shape.shape = mesh.create_trimesh_shape()
+	# The CPU already has the exact triangles. Asking the renderer for
+	# them again can block streaming until D3D12 finishes an upload.
+	var faces := PackedVector3Array()
+	faces.resize(piece_indices.size())
+	for i in piece_indices.size():
+		faces[i] = points[piece_indices[i]]
+	var collision := ConcavePolygonShape3D.new()
+	collision.set_faces(faces)
+	shape.shape = collision
 	add_child(shape)
 	ground[cell] = [drawn, shape]
 
@@ -434,6 +447,10 @@ func stand_on(at: Vector3) -> void:
 	if soil == null:
 		return
 	var here: Vector2i = piece_at(at.x, at.z)
+	# Tidy retains at least the inner 3x3 around the player.
+	if here == standing_cell:
+		return
+	standing_cell = here
 	for dz in range(-1, 2):
 		for dx in range(-1, 2):
 			var cell: Vector2i = here + Vector2i(dx, dz)
@@ -476,8 +493,16 @@ func _build_planet(r: int) -> void:
 	_build_water(r)
 
 
-## Ground and grass are made as the player comes near and dropped when they
-## have gone: one piece of ground and two chunks of grass each frame.
+## Start timing before the world builds resources. Terrain runs next
+## and can postpone grass until the more important work is done.
+func begin_stream_frame() -> void:
+	stream_deadline = Time.get_ticks_usec() + STREAM_US
+
+
+func stream_busy() -> bool:
+	return stream_deadline > 0 and Time.get_ticks_usec() >= stream_deadline
+
+
 func _process(delta: float) -> void:
 	if soil == null or follow == null:
 		return
@@ -498,6 +523,7 @@ func _process(delta: float) -> void:
 				for part in ground[cell]:
 					part.queue_free()
 				ground.erase(cell)
+				standing_cell = Vector2i.MAX
 	_update_meadow(delta, tidy)
 
 
@@ -537,15 +563,20 @@ func _update_meadow(delta: float, tidy: bool) -> void:
 		grass_ready = false
 	if not grass_ready:
 		var built := 0
+		# Yield to terrain and nearby resources when they took this
+		# frame's budget, but guarantee progress every third frame.
+		var limit := 2
+		if stream_busy():
+			limit = 1 if Engine.get_process_frames() % 3 == 0 else 0
 		for offset in grass_order:
+			if built >= limit:
+				break
 			var cell := here + offset
 			if grass_cells.has(cell):
 				continue
 			grass_cells[cell] = _build_grass_cell(cell)
 			built += 1
-			if built == 2:
-				break
-		grass_ready = built < 2
+		grass_ready = built < limit
 
 	# Instances are distributed randomly within a cell. Draw a shorter
 	# prefix in the distance, keeping the same seed as we approach.

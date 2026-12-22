@@ -67,6 +67,10 @@ const PLAYER_SYNC_INTERVAL := 0.066
 ## in every FAR_EVERY.
 const NEAR_VIEW := 70.0
 const FAR_EVERY := 4
+## More batches than two smooth out the cost of a crowded spawn. Leave
+## enough room below 60 Hz for the send timers to absorb frame jitter.
+const PLAYER_BATCHES := 3
+const CREATURE_BATCHES := 4
 const PLAYERS_PER_MESSAGE := 40
 ## Members of a civilization are told where the others are this often,
 ## however far apart, for the map.
@@ -321,6 +325,8 @@ var received_spawn := false
 var peak_join_us := 0
 var peak_watch_us := 0
 var peak_tick_us := 0
+var peak_send_us := 0
+var peak_physics_us := 0
 var peak_save_us := 0
 var peak_waiting := 0
 var join_frame_us := 0
@@ -945,6 +951,7 @@ func _process(delta: float) -> void:
 		if clock_wait <= 0.0:
 			clock_wait = 0.1
 			_refresh_clock()
+		terrain.begin_stream_frame()
 		_grow_pieces(delta)
 
 	if is_host:
@@ -971,7 +978,7 @@ func _process(delta: float) -> void:
 				if distance < best:
 					best = distance
 					closest = avatar
-		if closest != null:
+		if closest != null and (best < 12.0 * 12.0 or not terrain.stream_busy() or Engine.get_process_frames() % 3 == 1):
 			closest.detail()
 
 
@@ -1024,7 +1031,9 @@ func _count_stats(delta: float) -> void:
 	print("JOIN peak_queue=%d peak_work_us=%d peak_frame_us=%d corrections=%s" % [peak_waiting, peak_join_us, join_frame_us, refused])
 	if not frame_samples.is_empty():
 		frame_samples.sort()
-		print("FRAMES p99_us=%d max_us=%d players=%d watch_us=%d tick_us=%d save_us=%d" % [frame_samples[ceili(frame_samples.size() * 0.99) - 1], frame_samples[-1], peer_key.size(), peak_watch_us, peak_tick_us, peak_save_us])
+		print("FRAMES p99_us=%d max_us=%d players=%d watch_us=%d tick_us=%d save_us=%d send_us=%d physics_us=%d" % [frame_samples[ceili(frame_samples.size() * 0.99) - 1], frame_samples[-1], peer_key.size(), peak_watch_us, peak_tick_us, peak_save_us, peak_send_us, peak_physics_us])
+		peak_send_us = 0
+		peak_physics_us = 0
 		peak_tick_us = 0
 		peak_save_us = 0
 		peak_watch_us = 0
@@ -1038,6 +1047,7 @@ func _count_stats(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	var began := Time.get_ticks_usec() if stats else 0
 	_fly_shots(delta)
 	if is_host:
 		combat.step(delta)
@@ -1046,6 +1056,8 @@ func _physics_process(delta: float) -> void:
 		_tick_characters(delta)
 		_tick_fishing(delta)
 		_tick_engines()
+		if stats:
+			peak_physics_us = maxi(peak_physics_us, Time.get_ticks_usec() - began)
 
 
 func _notification(what: int) -> void:
@@ -3444,6 +3456,8 @@ func _grow_pieces(delta: float) -> void:
 			nodes[node.id] = node
 			made.append(node)
 		grown[next] = made
+		if terrain.stream_busy():
+			break
 
 	grow_tidy -= delta
 	if grow_tidy <= 0.0:
@@ -4913,11 +4927,14 @@ func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float, current_
 		c["shelter_timer"] = 0.5
 		# What they have seen of the island is kept with them.
 		Chart.uncover(c["chart"], pos, terrain.SIZE, Chart.SIGHT * (Balance.COMPASS_REACH if Items.has(c["inventory"], "Old Compass") else 1.0))
-		var from: Vector3 = pos + Vector3(0.0, 1.7, 0.0)
-		var query := PhysicsRayQueryParameters3D.create(from, from + Vector3(0.0, 7.0, 0.0))
-		query.exclude = [player.get_rid()]
-		var above: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
-		c["sheltered"] = not above.is_empty() and above["collider"].has_method("structure_kind")
+		if structures.is_empty():
+			c["sheltered"] = false
+		else:
+			var from: Vector3 = pos + Vector3(0.0, 1.7, 0.0)
+			var query := PhysicsRayQueryParameters3D.create(from, from + Vector3(0.0, 7.0, 0.0))
+			query.exclude = [player.get_rid()]
+			var above: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+			c["sheltered"] = not above.is_empty() and above["collider"].has_method("structure_kind")
 
 	var cold: float = 0.0
 	var region: int = terrain.region_at(pos.x, pos.z)
@@ -6207,7 +6224,10 @@ func _server_tick(delta: float) -> void:
 
 	if multiplayer.get_peers().is_empty():
 		return
+	var send_start := Time.get_ticks_usec() if stats else 0
 	_send_nearby(delta)
+	if stats:
+		peak_send_us = maxi(peak_send_us, Time.get_ticks_usec() - send_start)
 	time_timer -= delta
 	if time_timer <= 0.0:
 		time_timer = TIME_SYNC_INTERVAL
@@ -6275,12 +6295,12 @@ func _send_nearby(delta: float) -> void:
 			where[id] = avatar.target_pos
 			facing[id] = avatar.target_yaw
 
-	# Split dedicated sends into two groups while keeping the full player
+	# Split dedicated sends across frames while keeping the full player
 	# grid. Each recipient gets both near and distant updates on its own
 	# regular cycle. Do not use the low bits reserved for FAR_EVERY.
 	if players_due:
 		if dedicated:
-			player_timer = maxf(0.0, player_timer + PLAYER_SYNC_INTERVAL * 0.5)
+			player_timer = maxf(0.0, player_timer + PLAYER_SYNC_INTERVAL / PLAYER_BATCHES)
 		else:
 			player_timer = PLAYER_SYNC_INTERVAL
 		if player_batch == 0:
@@ -6293,38 +6313,49 @@ func _send_nearby(delta: float) -> void:
 			cells[cell].append(id)
 		for id in where:
 			# The host's own game is this one and needs no message.
-			if id == 1 or (dedicated and ((id / FAR_EVERY) & 1) != player_batch):
+			if id == 1 or (dedicated and (id / FAR_EVERY) % PLAYER_BATCHES != player_batch):
 				continue
 			var at: Vector3 = where[id]
 			var home: Vector2i = _cell(at, PLAYER_VIEW)
 			# Each game gets the far ones on a different turn, to even the work out.
 			var reach: float = PLAYER_VIEW if (player_ticks + id) % FAR_EVERY == 0 else NEAR_VIEW
+			# Allocate a packet once per viewer, then reuse it until the
+			# final partial packet. RPC serializes each full packet here.
 			var ids := PackedInt32Array()
 			var data := PackedFloat32Array()
+			var used := 0
+			var capacity := mini(PLAYERS_PER_MESSAGE, where.size())
+			ids.resize(capacity)
+			data.resize(capacity * 4)
 			for dz in range(-1, 2):
 				for dx in range(-1, 2):
-					for other in cells.get(home + Vector2i(dx, dz), []):
+					var cell := home + Vector2i(dx, dz)
+					if not cells.has(cell):
+						continue
+					for other in cells[cell]:
 						var p: Vector3 = where[other]
 						if other == id or p.distance_squared_to(at) > reach * reach:
 							continue
-						ids.append(other)
-						data.append(p.x)
-						data.append(p.y)
-						data.append(p.z)
-						data.append(facing[other])
-						if ids.size() >= PLAYERS_PER_MESSAGE:
+						ids[used] = other
+						data[used * 4] = p.x
+						data[used * 4 + 1] = p.y
+						data[used * 4 + 2] = p.z
+						data[used * 4 + 3] = facing[other]
+						used += 1
+						if used == capacity:
 							cl_players.rpc_id(id, ids, data)
-							ids = PackedInt32Array()
-							data = PackedFloat32Array()
-			if not ids.is_empty():
+							used = 0
+			if used > 0:
+				ids.resize(used)
+				data.resize(used * 4)
 				cl_players.rpc_id(id, ids, data)
 
 		if dedicated:
-			player_batch ^= 1
+			player_batch = (player_batch + 1) % PLAYER_BATCHES
 
 	if creatures_due:
 		if dedicated:
-			creature_timer = maxf(0.0, creature_timer + CREATURE_SYNC_INTERVAL * 0.5)
+			creature_timer = maxf(0.0, creature_timer + CREATURE_SYNC_INTERVAL / CREATURE_BATCHES)
 		else:
 			creature_timer = CREATURE_SYNC_INTERVAL
 		if creature_batch == 0:
@@ -6335,7 +6366,7 @@ func _send_nearby(delta: float) -> void:
 		var records := {}
 		var herds: Dictionary = herd_cells
 		for id in where:
-			if id == 1 or (dedicated and ((id / FAR_EVERY) & 1) != creature_batch):
+			if id == 1 or (dedicated and (id / FAR_EVERY) % CREATURE_BATCHES != creature_batch):
 				continue
 			var at: Vector3 = where[id]
 			var home: Vector2i = _cell(at, CREATURE_VIEW)
@@ -6358,7 +6389,7 @@ func _send_nearby(delta: float) -> void:
 				cl_creatures.rpc_id(id, data)
 
 		if dedicated:
-			creature_batch ^= 1
+			creature_batch = (creature_batch + 1) % CREATURE_BATCHES
 
 	if friend_timer <= 0.0:
 		friend_timer = FRIEND_SYNC_INTERVAL

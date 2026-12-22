@@ -47,17 +47,22 @@ def run(root):
         start("bots", *opts, "--crowd=99", "--crowd-assigned")
         wait("bots", "joined=99 of 99")
         wait("host", "STATS players=99 ")
+        before_load = read("host").count("FRAMES p99_us=")
         start("player", *opts, "--name=Benchmark", "--profile=shared-pc-test", "--active-test")
         wait("player", "TEST client ready", 145)
+        # Include the partial five-second sample spanning client readiness.
+        after_load = read("host").count("FRAMES p99_us=") + 1
         wait("host", "STATS players=100 ", 20)
         wait("player", "TEST active metres=", 60)
         wait("player", "TEST settled metres=", 60)
-        print(read("player")[-500:], flush=True)
+        print(read("player")[-700:], flush=True)
         for phase in ("active", "settled"):
             active = re.search(rf"TEST {phase} metres=(\d+) swings=(\d+)", read("player"))
             if not active or int(active[1]) < 10 or int(active[2]) < 8:
                 raise RuntimeError(read("player")[-600:])
         lines = [s for s in read("host").splitlines() if s.startswith(("BOOT", "FRAMES", "JOIN", "STATS"))]
+        peaks = [int(value) for value in re.findall(r"FRAMES p99_us=\d+ max_us=(\d+)", read("host"))]
+        print("Host max_us in intervals overlapping client launch:", peaks[before_load:after_load])
         for line in lines:
             print(line.split("; animals")[0])
         samples = [s for s in lines if s.startswith("STATS ")]

@@ -653,18 +653,18 @@ static func _lamps(st: SurfaceTool, rng: RandomNumberGenerator, centre: Vector3,
 
 ## Merge flared roots into each cached trunk. Leave the generator for
 ## branch shapes untouched so existing trees retain their silhouettes.
-static func _roots(wood: SurfaceTool, key: String, variant: int, reach: float) -> void:
+static func _roots(wood: LoftBatch, variant: int, reach: float) -> void:
 	for i in 4:
 		var angle := i * PI * 0.5 + variant * 0.81 + sin(i * 2.5) * 0.18
 		var axis := Vector3(cos(angle), 0, sin(angle))
 		var tip := axis * reach * (0.89 + 0.12 * sin(angle * 3.0))
 		var bend := Vector3(-axis.z, 0, axis.x) * 0.08
-		wood.append_from(loft(key + "_root%d" % i, [
+		wood.add([
 			[axis * 0.12 + Vector3.UP * 0.61, 0.09, 0.095, Color.WHITE],
 			[axis * 0.26 + Vector3.UP * 0.21, 0.134, 0.16, Color.WHITE],
 			[tip * 0.72 + bend + Vector3.UP * 0.025, 0.083, 0.091, Color.WHITE],
 			[tip + Vector3.DOWN * 0.16, 0.025, 0.021, Color.WHITE],
-		], 5, false), 0, Transform3D.IDENTITY)
+		], 5, false)
 
 
 ## A broadleaf tree: [trunk and branches, crown of leaves]. Four variants.
@@ -677,9 +677,8 @@ static func tree(variant: int) -> Array:
 	var height: float = rng.randf_range(3.7, 4.75)
 	var bend := Vector3(rng.randf_range(-0.57, 0.57), 0.0, rng.randf_range(-0.57, 0.57))
 	var white := Color.WHITE
-	var wood := SurfaceTool.new()
-	wood.begin(Mesh.PRIMITIVE_TRIANGLES)
-	wood.append_from(loft(key + "_trunk", [
+	var wood := LoftBatch.new()
+	wood.add([
 		[Vector3(0.0, -0.4, 0.0), 0.46, 0.46, white],
 		[Vector3(0.0, 0.08, 0.0), 0.3, 0.3, white],
 		[Vector3(0.0, 0.6, 0.0) + bend * 0.15, 0.22, 0.22, white],
@@ -687,8 +686,8 @@ static func tree(variant: int) -> Array:
 		[Vector3(0.0, 2.6, 0.0) + bend, 0.16, 0.16, white],
 		[Vector3(0.0, height - 0.3, 0.0) + bend * 0.8, 0.1, 0.1, white],
 		[Vector3(0.0, height + 0.5, 0.0) + bend * 0.7, 0.03, 0.03, white],
-	], 10), 0, Transform3D.IDENTITY)
-	_roots(wood, key, variant % 4, 0.92)
+	], 10)
+	_roots(wood, variant % 4, 0.92)
 	var leaves := SurfaceTool.new()
 	leaves.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var round: Vector3 = Vector3(0.0, height - 0.6, 0.0) + bend * 0.8
@@ -699,11 +698,11 @@ static func tree(variant: int) -> Array:
 		var size: float = rng.randf_range(0.8, 1.15)
 		var at: Vector3 = Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(1.0, 1.5) + Vector3(0.0, height - rng.randf_range(0.3, 1.0), 0.0) + bend * 0.8
 		var fork: Vector3 = Vector3(0.0, height - rng.randf_range(1.5, 2.1), 0.0) + bend * 0.9
-		wood.append_from(loft("%s_bough_%d" % [key, i], [
+		wood.add([
 			[fork, 0.1, 0.1, white],
 			[fork.lerp(at, 0.5) + Vector3(0.0, 0.12, 0.0), 0.07, 0.07, white],
 			[at, 0.03, 0.03, white],
-		], 7), 0, Transform3D.IDENTITY)
+		], 7)
 		_leaf_mass(leaves, rng, at, Vector3(size * 1.16, size * 0.84, size * 1.16), int(72.0 * size * size), 0.49, round)
 	var lamp_rng := RandomNumberGenerator.new()
 	lamp_rng.seed = 150 + variant % 4
@@ -721,7 +720,8 @@ static func pine(variant: int) -> Array:
 	rng.seed = 200 + variant % 3
 	var height: float = rng.randf_range(6.2, 7.4)
 	var white := Color.WHITE
-	var trunk: ArrayMesh = loft(key + "_trunk", [
+	var wood := LoftBatch.new()
+	wood.add([
 		[Vector3(0.0, -0.4, 0.0), 0.44, 0.44, white],
 		[Vector3(0.0, 0.1, 0.0), 0.28, 0.28, white],
 		[Vector3(0.0, 1.6, 0.0), 0.2, 0.2, white],
@@ -760,10 +760,7 @@ static func pine(variant: int) -> Array:
 	for k in 3:
 		var a: float = k * TAU / 6.0
 		_card(st, Vector3(0.0, height - 0.15, 0.0), Vector3.UP * 0.5, Vector3(cos(a), 0.0, sin(a)) * 0.24, Vector3(0.0, height - 1.5, 0.0), 1.0)
-	var wood := SurfaceTool.new()
-	wood.begin(Mesh.PRIMITIVE_TRIANGLES)
-	wood.append_from(trunk, 0, Transform3D.IDENTITY)
-	_roots(wood, key, variant % 3, 0.74)
+	_roots(wood, variant % 3, 0.74)
 	_cache[key] = [wood.commit(), st.commit()]
 	return _cache[key]
 

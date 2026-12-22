@@ -155,11 +155,16 @@ func cl_respawn(to: Vector3, _reason: String) -> void:
 	goal = here
 
 
-func cl_players(ids: PackedInt32Array, _data: PackedFloat32Array) -> void:
+func cl_players(ids: PackedInt32Array, data: PackedFloat32Array) -> void:
+	# Catch unused slots in a partial packet and mismatched position arrays.
+	assert(ids.size() > 0 and ids.size() <= PLAYERS_PER_MESSAGE)
+	assert(data.size() == ids.size() * 4 and not ids.has(0))
 	heard += ids.size()
 
 
 func cl_creatures(data: PackedFloat32Array) -> void:
+	assert(data.size() > 0 and data.size() % CREATURE_FLOATS == 0)
+	assert(data.size() <= CREATURES_PER_MESSAGE * CREATURE_FLOATS)
 	heard += data.size() / CREATURE_FLOATS
 
 
