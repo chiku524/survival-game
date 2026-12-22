@@ -93,6 +93,7 @@ var far := false
 var think_time := 0.0
 ## The body is only made once somebody could see it.
 var dressed := false
+static var last_distant_frame := -1
 var look_wait := 0.0
 
 var health := 30.0
@@ -219,6 +220,19 @@ func _make_label() -> void:
 	label.modulate = Color(0.75, 1.0, 0.75)
 	label.visible = false
 	add_child(label)
+
+
+## A snapshot can contain a whole herd. Load nearby threats, pets and
+## bosses immediately, then build one distant model per rendered frame.
+func _dress_visible() -> void:
+	if dressed or gait == Gait.GONE:
+		return
+	if not is_tame() and not kind in GREAT and global_position.distance_squared_to(world.player.global_position) > 45.0 * 45.0:
+		var frame := Engine.get_process_frames()
+		if frame == last_distant_frame:
+			return
+		last_distant_frame = frame
+	_dress()
 
 
 ## Make the body, the first time somebody is near enough to see it.
@@ -372,6 +386,11 @@ func set_owner_state(new_owner: int, new_staying: bool, owner_name: String) -> v
 		# Where it was told to stay is where it goes back to.
 		stay_at = global_position
 	owner_id = new_owner
+	if world.is_host:
+		if new_owner == 0:
+			world.tame_animals.erase(index)
+		else:
+			world.tame_animals[index] = self
 	if world.dedicated and new_owner > 0:
 		set_physics_process(true)
 	staying = new_staying
@@ -449,7 +468,6 @@ func _lose_target() -> void:
 ## Client: take the latest state from the server.
 func set_target(pos: Vector3, yaw: float, new_gait: int, new_health: float) -> void:
 	seen_ms = Time.get_ticks_msec()
-	_dress()
 	if lost:
 		# Back in view: put it where it is now, as it is now.
 		lost = false
@@ -491,7 +509,10 @@ func _physics_process(delta: float) -> void:
 			return
 		global_position = global_position.lerp(target_pos, minf(10.0 * delta, 1.0))
 		rotation.y = lerp_angle(rotation.y, target_yaw, 10.0 * delta)
-		_animate(delta)
+		if not dressed:
+			_dress_visible()
+		if dressed:
+			_animate(delta)
 		return
 	if awake or gait >= Gait.DEAD or owner_id > 0:
 		_simulate(delta)
@@ -509,8 +530,8 @@ func _physics_process(delta: float) -> void:
 	if look_wait <= 0.0:
 		look_wait = 0.5
 		model.visible = global_position.distance_to(world.player.global_position) < world.CREATURE_VIEW
-		if model.visible:
-			_dress()
+	if model.visible and not dressed:
+		_dress_visible()
 	if model.visible and dressed:
 		_animate(delta)
 

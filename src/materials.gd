@@ -418,93 +418,105 @@ static func _lumpy_sphere(seed_value: int, radius: float, lumpiness: float, segm
 static func loft(key: String, rings: Array, sides: int = 14, smooth_path: bool = true) -> ArrayMesh:
 	if _cache.has(key):
 		return _cache[key]
-	if smooth_path:
-		rings = _smooth_rings(rings)
-	var count: int = rings.size()
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var colors := PackedColorArray()
-	var indices := PackedInt32Array()
-	var up := Vector3.UP
-	var first := Vector3.ZERO
-	var last := Vector3.ZERO
-	for i in count:
-		var centre: Vector3 = rings[i][0]
-		var along: Vector3 = (rings[mini(i + 1, count - 1)][0] - rings[maxi(i - 1, 0)][0]).normalized()
-		if i == 0:
-			# A skin that starts out climbing has its top at the back.
-			up = Vector3.UP if absf(along.y) < 0.9 else Vector3.BACK * signf(along.y)
-			first = along
-		# Carry the ring's "up" along the path so the skin never twists.
-		up = (up - along * up.dot(along)).normalized()
-		var right: Vector3 = along.cross(up)
-		last = along
-		var top: Color = rings[i][3]
-		var under: Color = rings[i][4] if rings[i].size() > 4 else top
-		for j in sides:
-			var a: float = TAU * j / sides
-			colors.append(top.lerp(under, clampf((0.15 - cos(a)) / 0.8, 0.0, 1.0)))
-			verts.append(centre + right * sin(a) * rings[i][1] + up * cos(a) * rings[i][2])
-	# Each normal comes from the skin's own slope around and along.
-	for i in count:
-		for j in sides:
-			var around: Vector3 = verts[i * sides + (j + 1) % sides] - verts[i * sides + (j + sides - 1) % sides]
-			var along: Vector3 = verts[mini(i + 1, count - 1) * sides + j] - verts[maxi(i - 1, 0) * sides + j]
-			var n: Vector3 = around.cross(along).normalized()
-			if n.dot(verts[i * sides + j] - rings[i][0]) < 0.0:
-				n = -n
-			normals.append(n)
-	# Rounded ends.
-	var head: Array = rings[0]
-	var tail: Array = rings[count - 1]
-	verts.append(head[0] - first * minf(head[1], head[2]) * 0.45)
-	normals.append(-first)
-	colors.append(head[3])
-	verts.append(tail[0] + last * minf(tail[1], tail[2]) * 0.45)
-	normals.append(last)
-	colors.append(tail[3])
-	for i in count - 1:
-		for j in sides:
-			var a: int = i * sides + j
-			var b: int = i * sides + (j + 1) % sides
-			indices.append_array([a, a + sides, b, b, a + sides, b + sides])
-	for j in sides:
-		indices.append_array([count * sides, j, (j + 1) % sides])
-		indices.append_array([count * sides + 1, (count - 1) * sides + (j + 1) % sides, (count - 1) * sides + j])
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var skin := LoftBatch.new()
+	skin.add(rings, sides, smooth_path)
+	var mesh := skin.commit()
 	_cache[key] = mesh
 	return mesh
 
 
-## Put two more rings between each pair, on a curve through them all, so a
-## skin described by a few rings comes out rounded rather than angular.
-static func _smooth_rings(rings: Array) -> Array:
-	var out: Array = []
-	var n: int = rings.size()
-	for i in n - 1:
-		var a: Array = rings[maxi(i - 1, 0)]
-		var b: Array = rings[i]
-		var c: Array = rings[i + 1]
-		var d: Array = rings[mini(i + 2, n - 1)]
-		for step in 3:
-			var w: float = step / 3.0
-			var top: Color = (b[3] as Color).lerp(c[3], smoothstep(0.0, 1.0, w))
-			var b_under: Color = b[4] if b.size() > 4 else b[3]
-			var c_under: Color = c[4] if c.size() > 4 else c[3]
-			out.append([
-				(b[0] as Vector3).cubic_interpolate(c[0], a[0], d[0], w),
-				maxf(cubic_interpolate(b[1], c[1], a[1], d[1], w), 0.001),
-				maxf(cubic_interpolate(b[2], c[2], a[2], d[2], w), 0.001),
-				top, b_under.lerp(c_under, smoothstep(0.0, 1.0, w))])
-	out.append(rings[n - 1])
-	return out
+## Combine parts in CPU memory. Each rigid joint needs only one mesh upload.
+class LoftBatch:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+
+	func add(rings: Array, sides: int = 14, smooth_path: bool = true) -> void:
+		var base := verts.size()
+		if smooth_path:
+			rings = _smooth_rings(rings)
+		var count: int = rings.size()
+		var up := Vector3.UP
+		var first := Vector3.ZERO
+		var last := Vector3.ZERO
+		for i in count:
+			var centre: Vector3 = rings[i][0]
+			var along: Vector3 = (rings[mini(i + 1, count - 1)][0] - rings[maxi(i - 1, 0)][0]).normalized()
+			if i == 0:
+				# A skin that starts out climbing has its top at the back.
+				up = Vector3.UP if absf(along.y) < 0.9 else Vector3.BACK * signf(along.y)
+				first = along
+			# Carry the ring's "up" along the path so the skin never twists.
+			up = (up - along * up.dot(along)).normalized()
+			var right: Vector3 = along.cross(up)
+			last = along
+			var top: Color = rings[i][3]
+			var under: Color = rings[i][4] if rings[i].size() > 4 else top
+			for j in sides:
+				var a: float = TAU * j / sides
+				colors.append(top.lerp(under, clampf((0.15 - cos(a)) / 0.8, 0.0, 1.0)))
+				verts.append(centre + right * sin(a) * rings[i][1] + up * cos(a) * rings[i][2])
+		# Each normal comes from the skin's own slope around and along.
+		for i in count:
+			for j in sides:
+				var around: Vector3 = verts[base + i * sides + (j + 1) % sides] - verts[base + i * sides + (j + sides - 1) % sides]
+				var along: Vector3 = verts[base + mini(i + 1, count - 1) * sides + j] - verts[base + maxi(i - 1, 0) * sides + j]
+				var n: Vector3 = around.cross(along).normalized()
+				if n.dot(verts[base + i * sides + j] - rings[i][0]) < 0.0:
+					n = -n
+				normals.append(n)
+		# Rounded ends.
+		var head: Array = rings[0]
+		var tail: Array = rings[count - 1]
+		verts.append(head[0] - first * minf(head[1], head[2]) * 0.45)
+		normals.append(-first)
+		colors.append(head[3])
+		verts.append(tail[0] + last * minf(tail[1], tail[2]) * 0.45)
+		normals.append(last)
+		colors.append(tail[3])
+		for i in count - 1:
+			for j in sides:
+				var a: int = base + i * sides + j
+				var b: int = base + i * sides + (j + 1) % sides
+				indices.append_array([a, a + sides, b, b, a + sides, b + sides])
+		for j in sides:
+			indices.append_array([base + count * sides, base + j, base + (j + 1) % sides])
+			indices.append_array([base + count * sides + 1, base + (count - 1) * sides + (j + 1) % sides, base + (count - 1) * sides + j])
+
+	func commit() -> ArrayMesh:
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_COLOR] = colors
+		arrays[Mesh.ARRAY_INDEX] = indices
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		return mesh
+
+	## Put two more rings between each pair, on a curve through them all, so a
+	## skin described by a few rings comes out rounded rather than angular.
+	static func _smooth_rings(rings: Array) -> Array:
+		var out: Array = []
+		var n: int = rings.size()
+		for i in n - 1:
+			var a: Array = rings[maxi(i - 1, 0)]
+			var b: Array = rings[i]
+			var c: Array = rings[i + 1]
+			var d: Array = rings[mini(i + 2, n - 1)]
+			for step in 3:
+				var w: float = step / 3.0
+				var top: Color = (b[3] as Color).lerp(c[3], smoothstep(0.0, 1.0, w))
+				var b_under: Color = b[4] if b.size() > 4 else b[3]
+				var c_under: Color = c[4] if c.size() > 4 else c[3]
+				out.append([
+					(b[0] as Vector3).cubic_interpolate(c[0], a[0], d[0], w),
+					maxf(cubic_interpolate(b[1], c[1], a[1], d[1], w), 0.001),
+					maxf(cubic_interpolate(b[2], c[2], a[2], d[2], w), 0.001),
+					top, b_under.lerp(c_under, smoothstep(0.0, 1.0, w))])
+		out.append(rings[n - 1])
+		return out
 
 
 ## A sprig of broad leaves, drawn in greys for the leaf shader to colour.

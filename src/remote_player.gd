@@ -65,24 +65,24 @@ var carry := 0.5
 var seen_ms := 0
 ## A body on a server with nobody watching: nothing to see or hear.
 var quiet := false
+var compact_id := 0
 ## How much larger than life heads are drawn, about where they meet the neck.
 const HEAD_SCALE := 1.12
 const HEAD_PIVOT := 1.64
 
 
-func setup(id: int, player_name: String, mine: bool = false, bare: bool = false) -> void:
+func setup(id: int, player_name: String, mine: bool = false, bare: bool = false, compact: bool = false) -> void:
 	own = mine
 	quiet = bare
 	if bare:
 		hand = Node3D.new()
 		add_child(hand)
 	else:
-		_dress(id)
-		# Rotate only the model. The collision body, name and chat stay upright.
+		if compact:
+			compact_id = id
+		# Build off tree so only finished meshes reach the renderer.
 		roll_body = Node3D.new()
-		for part in get_children():
-			remove_child(part)
-			roll_body.add_child(part)
+		_dress(id)
 		add_child(roll_body)
 	if own:
 		# One's own body has no name over it, but what one says shows.
@@ -181,7 +181,60 @@ static func _eye_material(id: int) -> ShaderMaterial:
 	return Mat._cache[key]
 
 
-## The body itself: torso, head, arms, and legs.
+## Five meshes keep the same dyes, stride, equipment and guard at a distance.
+func _silhouette(key: String, cloth: Color, pants: Color, skin: Color, hair: Color, boot: Color) -> void:
+	var look := Mat.person()
+	Mat.add_mesh(roll_body, Mat.loft(key + "_far", [
+		[Vector3.UP * 0.78, 0.17, 0.12, cloth], [Vector3.UP * 1.03, 0.14, 0.10, cloth],
+		[Vector3.UP * 1.36, 0.21, 0.13, cloth], [Vector3.UP * 1.47, 0.16, 0.11, cloth],
+		[Vector3.UP * 1.52, 0.07, 0.07, skin], [Vector3.UP * 1.57, 0.10, 0.11, skin],
+		[Vector3.UP * 1.72, 0.14, 0.14, skin], [Vector3.UP * 1.74, 0.15, 0.15, hair],
+		[Vector3.UP * 1.83, 0.13, 0.13, hair], [Vector3.UP * 1.88, 0.04, 0.04, hair],
+	], 8, false), look, Vector3.ZERO)
+	for side in [-1.0, 1.0]:
+		var leg := Node3D.new()
+		leg.position = Vector3(0.09 * side, 0.86, 0)
+		roll_body.add_child(leg)
+		legs.append(leg)
+		Mat.add_mesh(leg, Mat.loft(key + "_far_leg", [
+			[Vector3(0, -0.85, -0.05), 0.063, 0.12, boot], [Vector3.DOWN * 0.74, 0.056, 0.065, boot],
+			[Vector3.DOWN * 0.55, 0.063, 0.07, boot], [Vector3.DOWN * 0.5, 0.067, 0.075, pants],
+			[Vector3.ZERO, 0.084, 0.09, pants],
+		], 6, false), look, Vector3.ZERO)
+		var arm := Node3D.new()
+		arm.position = Vector3(0.207 * side, 1.41, 0)
+		roll_body.add_child(arm)
+		arms.append(arm)
+		Mat.add_mesh(arm, Mat.loft(key + "_far_arm", [
+			[Vector3.DOWN * 0.69, 0.04, 0.05, skin], [Vector3.DOWN * 0.55, 0.045, 0.05, skin],
+			[Vector3.DOWN * 0.51, 0.06, 0.06, cloth], [Vector3.ZERO, 0.073, 0.08, cloth],
+			[Vector3.UP * 0.055, 0.047, 0.05, cloth],
+		], 6, false), look, Vector3.ZERO)
+	# These transient meshes already belong to the rig. Do not retain a
+	# second reference for each peer ID after the model is replaced.
+	for suffix in ["_far", "_far_leg", "_far_arm"]:
+		Mat._cache.erase(key + suffix)
+	hand = Node3D.new()
+	hand.position = Vector3.DOWN * 0.61
+	arms[1].add_child(hand)
+
+
+## Replace only the visual rig. Keep collision, labels, interpolation and held gear.
+func detail() -> void:
+	var id := compact_id
+	compact_id = 0
+	var old := roll_body
+	arms.clear()
+	legs.clear()
+	roll_body = Node3D.new()
+	_dress(id)
+	add_child(roll_body)
+	roll_body.transform = old.transform
+	if tool != null:
+		tool.reparent(hand, false)
+	old.free()
+
+
 func _dress(id: int) -> void:
 	# Each player gets their own clothes, hair, and skin, with dyes inspired
 	# by the island's flowers, sea glass and mineral pigments.
@@ -225,15 +278,21 @@ func _dress(id: int) -> void:
 	blink_period = 3.1 + posmod(id, 13) * 0.13
 	blink_in = 1.0 + posmod(id, 19) * 0.14
 
+	if compact_id != 0:
+		_silhouette(key, shirt, trousers, skin, hair, boot)
+		return
+
+	var skin_roll_body := Mat.LoftBatch.new()
+	var skin_head := Mat.LoftBatch.new()
 	# Hips and seat, under the shirt.
-	Mat.add_mesh(self, Mat.loft(key + "_hips", [
+	skin_roll_body.add([
 		[Vector3(0.0, 0.8, 0.0), 0.135, 0.1, trousers],
 		[Vector3(0.0, 0.88, 0.005), 0.1404, 0.104, trousers],
 		[Vector3(0.0, 0.98, 0.0), 0.1305, 0.095, trousers],
-	]), look, Vector3.ZERO)
+	])
 	# The shirt hangs to below the belt and is drawn in at the waist; the
 	# chest is deeper than the back, and the shoulders fall away to the arms.
-	Mat.add_mesh(self, Mat.loft(key + "_torso", [
+	skin_roll_body.add([
 		[Vector3(0.0, 0.8, 0.002), 0.1584, 0.12, shirt],
 		[Vector3(0.0, 0.9, 0.0), 0.1494, 0.11, shirt],
 		[Vector3(0.0, 1.02, 0.0), 0.1368, 0.098, shirt],
@@ -244,10 +303,10 @@ func _dress(id: int) -> void:
 		[Vector3(0.0, 1.49, 0.008), 0.117, 0.084, shirt],
 		[Vector3(0.0, 1.535, 0.01), 0.0738, 0.072, shirt],
 		[Vector3(0.0, 1.565, 0.012), 0.0621, 0.067, shirt],
-	]), look, Vector3.ZERO)
+	])
 	if jerkin:
 		# A sleeveless leather jerkin over the shirt.
-		Mat.add_mesh(self, Mat.loft(key + "_jerkin", [
+		skin_roll_body.add([
 			[Vector3(0.0, 0.86, 0.002), 0.1584, 0.12, leather],
 			[Vector3(0.0, 1.02, 0.0), 0.1422, 0.104, leather],
 			[Vector3(0.0, 1.16, -0.004), 0.1548, 0.114, leather],
@@ -255,7 +314,7 @@ func _dress(id: int) -> void:
 			[Vector3(0.0, 1.38, -0.004), 0.1782, 0.116, leather],
 			[Vector3(0.0, 1.44, 0.004), 0.1512, 0.098, leather],
 			[Vector3(0.0, 1.48, 0.008), 0.081, 0.075, leather],
-		]), look, Vector3.ZERO)
+		])
 	# A folded travelling mantle with a woven border. All the coloured
 	# bands share a single mesh and follow the torso during animation.
 	var braid := _stuff(Color("ffcb71"), Mat.PERSON_CLOTH)
@@ -263,16 +322,16 @@ func _dress(id: int) -> void:
 	var mantle := _stuff(shirt.darkened(0.36), Mat.PERSON_CLOTH)
 	# Two flared coat panels leave a gap for a full stride. The raised
 	# seam, the lining and the hip pouch join the torso in one draw.
-	Mat.add_mesh(self, _coat_panels(shirt, mantle, braid, id), look, Vector3.ZERO)
-	Mat.add_mesh(self, Mat.loft(key + "_pouch", [
+	Mat.add_mesh(roll_body, _coat_panels(shirt, mantle, braid, id), look, Vector3.ZERO)
+	skin_roll_body.add([
 		[Vector3(-0.129, 0.791, -0.094), 0.047, 0.029, boot],
 		[Vector3(-0.13, 0.806, -0.095), 0.06, 0.036, leather],
 		[Vector3(-0.13, 0.871, -0.095), 0.058, 0.034, leather],
 		[Vector3(-0.13, 0.878, -0.095), 0.06, 0.041, braid],
 		[Vector3(-0.13, 0.89, -0.095), 0.061, 0.041, boot],
 		[Vector3(-0.13, 0.933, -0.095), 0.054, 0.032, leather],
-	], 10), look, Vector3.ZERO)
-	Mat.add_mesh(self, Mat.loft(key + "_mantle", [
+	], 10)
+	skin_roll_body.add([
 		[Vector3(0, 1.354, 0), 0.196, 0.132, mantle],
 		[Vector3(0, 1.365, 0), 0.201, 0.135, braid],
 		[Vector3(0, 1.377, 0), 0.204, 0.135, braid],
@@ -293,46 +352,46 @@ func _dress(id: int) -> void:
 		[Vector3(0, 1.558, 0), 0.101, 0.088, shirt],
 		[Vector3(0, 1.57, 0), 0.092, 0.084, mantle],
 		[Vector3(0, 1.58, 0), 0.065, 0.064, braid],
-	]), look, Vector3.ZERO)
+	])
 	# Gold seams from the brooch to the belt.
 	for side in [-1, 1]:
-		Mat.add_mesh(self, Mat.loft(key + "_seam%d" % side, [
+		skin_roll_body.add([
 			[Vector3(0.025 * side, 0.97, -0.109), 0.008, 0.005, braid],
 			[Vector3(0.055 * side, 1.08, -0.106), 0.005, 0.006, braid],
 			[Vector3(0.067 * side, 1.23, -0.116), 0.006, 0.006, braid],
 			[Vector3(0.032 * side, 1.31, -0.13), 0.006, 0.006, braid],
 			[Vector3(0, 1.36, -0.133), 0.005, 0.005, braid],
-		], 6), look, Vector3.ZERO)
+		], 6)
 	_add_cloak(shirt, id)
 	var clasp := Vector3(0, 1.439, -0.13)
 	var tilt := Vector3(-0.34, 0, PI / 4)
-	Mat.add_mesh(self, Mat.box(Vector3(0.072, 0.072, 0.014)), Mat.make(Color("ffc067"), 0.32), clasp, Vector3.ONE, tilt)
-	Mat.add_mesh(self, Mat.box(Vector3(0.046, 0.046, 0.016)), Mat.glowing(Color("36dcca"), 0.48), clasp + Vector3.FORWARD * 0.009, Vector3.ONE, tilt)
+	Mat.add_mesh(roll_body, Mat.box(Vector3(0.072, 0.072, 0.014)), Mat.make(Color("ffc067"), 0.32), clasp, Vector3.ONE, tilt)
+	Mat.add_mesh(roll_body, Mat.box(Vector3(0.046, 0.046, 0.016)), Mat.glowing(Color("36dcca"), 0.48), clasp + Vector3.FORWARD * 0.009, Vector3.ONE, tilt)
 	# A belt of leather with a buckle.
-	Mat.add_mesh(self, Mat.loft(key + "_belt", [
+	skin_roll_body.add([
 		[Vector3(0.0, 0.925, 0.0), 0.1539, 0.115, leather],
 		[Vector3(0.0, 0.95, 0.0), 0.1548, 0.116, leather],
 		[Vector3(0.0, 0.975, 0.0), 0.1521, 0.113, leather],
-	]), look, Vector3.ZERO)
-	Mat.add_mesh(self, Mat.box(Vector3(0.05, 0.04, 0.012)), Mat.make(Color(0.96, 0.68, 0.29), 0.35), Vector3(0.0, 0.95, -0.117))
+	])
+	Mat.add_mesh(roll_body, Mat.box(Vector3(0.05, 0.04, 0.012)), Mat.make(Color(0.96, 0.68, 0.29), 0.35), Vector3(0.0, 0.95, -0.117))
 	# The neck, and the head, drawn as in a 3D anime: a slim neck, and a
 	# large round head with a small pointed chin, so the face is mostly
 	# eyes. Drawn at life size it runs from the chin at 1.62 m to the crown
 	# at 1.92 m; it is then scaled up about the neck (HEAD_SCALE).
-	Mat.add_mesh(self, Mat.loft(key + "_neck", [
+	skin_roll_body.add([
 		[Vector3(0.0, 1.5, 0.012), 0.056, 0.058, skin],
 		[Vector3(0.0, 1.6, 0.016), 0.043, 0.046, skin],
 		[Vector3(0.0, 1.67, 0.022), 0.045, 0.048, skin],
-	], 10), look, Vector3.ZERO)
+	], 10)
 	# The head is drawn larger than life, as an anime draws it, swelling
 	# out from the top of the neck.
 	head = Node3D.new()
 	breath = posmod(id, 17) * TAU / 17.0
 	head.position = Vector3(0.0, HEAD_PIVOT, 0.0)
 	head.scale = Vector3.ONE * HEAD_SCALE
-	add_child(head)
+	roll_body.add_child(head)
 	var at := Vector3(0.0, -HEAD_PIVOT, 0.0)
-	Mat.add_mesh(head, Mat.loft(key + "_head", [
+	skin_head.add([
 		[Vector3(0.0, 1.616, -0.063), 0.014, 0.014, skin],
 		[Vector3(0.0, 1.626, -0.058), 0.034, 0.034, skin],
 		[Vector3(0.0, 1.644, -0.044), 0.055, 0.055, skin],
@@ -344,35 +403,34 @@ func _dress(id: int) -> void:
 		[Vector3(0.0, 1.86, 0.008), 0.074, 0.09, skin],
 		[Vector3(0.0, 1.9, 0.008), 0.044, 0.054, skin],
 		[Vector3(0.0, 1.918, 0.008), 0.012, 0.016, skin],
-	], 24), look, at)
+	], 24)
 	# Hair in locks, as an anime draws it; a shaved head has none.
 	if style != 3:
-		Mat.add_mesh(head, _hair(key, style, hair, pick), look, at)
+		_hair(skin_head, style, hair, pick)
 	if beard:
-		Mat.add_mesh(head, Mat.loft(key + "_beard", [
+		skin_head.add([
 			[Vector3(0.0, 1.612, -0.066), 0.03, 0.026, hair],
 			[Vector3(0.0, 1.64, -0.048), 0.064, 0.06, hair],
 			[Vector3(0.0, 1.675, -0.024), 0.084, 0.089, hair],
 			[Vector3(0.0, 1.692, -0.015), 0.089, 0.098, hair],
-		], 16), look, at)
+		], 16)
 	# A small nose and mouth, low on the face.
-	Mat.add_mesh(head, Mat.loft(key + "_nose", [
+	skin_head.add([
 		[Vector3(0.0, 1.733, -0.103), 0.004, 0.003, skin],
 		[Vector3(0.0, 1.714, -0.106), 0.005, 0.005, skin],
 		[Vector3(0.0, 1.706, -0.109), 0.006, 0.006, skin],
 		[Vector3(0.0, 1.701, -0.106), 0.007, 0.004, skin],
 		[Vector3(0.0, 1.699, -0.104), 0.003, 0.002, skin],
-	], 12), look, at)
+	], 12)
 	var lips: float = -0.109 if beard else -0.101
-	var face := SurfaceTool.new()
-	face.begin(Mesh.PRIMITIVE_TRIANGLES)
-	face.append_from(Mat.loft(key + "_mouth", [
+	var face := Mat.LoftBatch.new()
+	face.add([
 		[Vector3(-0.014, 1.672, lips + 0.003), 0.0007, 0.001, lip],
 		[Vector3(-0.007, 1.669, lips + 0.001), 0.002, 0.003, lip],
 		[Vector3(0.0, 1.668, lips), 0.002, 0.003, lip],
 		[Vector3(0.007, 1.669, lips + 0.001), 0.002, 0.003, lip],
 		[Vector3(0.014, 1.672, lips + 0.003), 0.0007, 0.001, lip],
-	], 6), 0, Transform3D.IDENTITY)
+	], 6)
 	# Big eyes: a tall iris in a clear colour with a dark pupil, a heavy
 	# line of lashes over it that flicks out at the corner, and sparks of
 	# light, a big one high and a small one low.
@@ -380,41 +438,41 @@ func _dress(id: int) -> void:
 	var lash: Color = _stuff(Color(hair.r, hair.g, hair.b).darkened(0.55), Mat.PERSON_HAIR)
 	for side in [-1.0, 1.0]:
 		var turn := Vector3(0.0, -0.42 * side, 0.0)
-		Mat.add_mesh(head, _ear(key, skin, side), look, at)
+		_ear(skin_head, skin, side)
 		eyes.append(Mat.add_mesh(head, Mat.sphere(), eye, at + Vector3(0.036 * side, 1.744, -0.099), Vector3(0.044, 0.034, 0.012), turn))
-		face.append_from(Mat.loft(key + "_lash_%d" % side, [
+		face.add([
 			[Vector3(0.012 * side, 1.756, -0.104), 0.003, 0.003, lash],
 			[Vector3(0.034 * side, 1.762, -0.103), 0.0045, 0.004, lash],
 			[Vector3(0.054 * side, 1.757, -0.094), 0.004, 0.0035, lash],
 			[Vector3(0.061 * side, 1.753, -0.088), 0.0027, 0.0021, lash],
 			[Vector3(0.067 * side, 1.755, -0.081), 0.0006, 0.0007, lash],
-		], 6), 0, Transform3D.IDENTITY)
+		], 6)
 		# Tapered outer lid and lashes stay in the existing animated surface.
 		var rim := lip.lerp(lash, 0.32)
-		face.append_from(Mat.loft(key + "_lower_%d" % side, [
+		face.add([
 			[Vector3(0.031 * side, 1.727, -0.102), 0.0003, 0.0004, rim],
 			[Vector3(0.046 * side, 1.729, -0.096), 0.0009, 0.001, rim],
 			[Vector3(0.055 * side, 1.736, -0.091), 0.001, 0.001, rim],
 			[Vector3(0.058 * side, 1.743, -0.088), 0.0003, 0.0003, rim],
-		], 5), 0, Transform3D.IDENTITY)
-		face.append_from(Mat.loft(key + "_wing_%d" % side, [
+		], 5)
+		face.add([
 			[Vector3(0.052 * side, 1.757, -0.095), 0.0015, 0.0015, lash],
 			[Vector3(0.059 * side, 1.758, -0.091), 0.001, 0.001, lash],
 			[Vector3(0.063 * side, 1.762, -0.087), 0.0002, 0.0002, lash],
-		], 5), 0, Transform3D.IDENTITY)
-		face.append_from(Mat.loft(key + "_brow_%d" % side, [
+		], 5)
+		face.add([
 			[Vector3(0.016 * side, 1.781, -0.106), 0.0025, 0.0025, hair],
 			[Vector3(0.036 * side, 1.787, -0.103), 0.004, 0.0035, hair],
 			[Vector3(0.056 * side, 1.783, -0.093), 0.002, 0.0017, hair],
 			[Vector3(0.062 * side, 1.779, -0.087), 0.0004, 0.0006, hair],
-		], 6), 0, Transform3D.IDENTITY)
+		], 6)
 
 		# Arms: an upper arm from the shoulder, and a forearm and hand that
 		# bend at the elbow.
 		var shoulder := Node3D.new()
 		shoulder.position = Vector3(0.178 * side, 1.4, 0.006)
 		shoulder.rotation.z = 0.07 * side
-		add_child(shoulder)
+		roll_body.add_child(shoulder)
 		Mat.add_mesh(shoulder, Mat.loft(key + "_upper_arm", [
 			[Vector3(0.0, 0.0, 0.0), 0.048, 0.055, mantle],
 			[Vector3(0, -0.047, 0), 0.062, 0.065, mantle],
@@ -424,11 +482,12 @@ func _dress(id: int) -> void:
 			[Vector3(0.0, -0.2, 0.0), 0.0414, 0.044, shirt],
 			[Vector3(0.0, -0.3, 0.0), 0.037, 0.0396, shirt],
 		], 10), look, Vector3.ZERO)
+		var skin_elbow := Mat.LoftBatch.new()
 		var elbow := Node3D.new()
 		elbow.position = Vector3(0.0, -0.3, 0.0)
 		shoulder.add_child(elbow)
 		var cuff: Color = shirt if long_sleeves else skin
-		Mat.add_mesh(elbow, Mat.loft(key + "_forearm", [
+		skin_elbow.add([
 			[Vector3(0.0, 0.02, 0.0), 0.0378, 0.0405, shirt],
 			[Vector3(0.0, -0.05, -0.004), 0.0387, 0.0414, cuff if not long_sleeves else shirt],
 			[Vector3(0, -0.095, 0), 0.035, 0.036, cuff],
@@ -440,46 +499,47 @@ func _dress(id: int) -> void:
 			[Vector3(0, -0.213, 0), 0.032, 0.031, braid],
 			[Vector3(0, -0.222, 0), 0.029, 0.027, leather],
 			[Vector3(0.0, -0.235, 0.0), 0.0255, 0.0229, skin],
-		], 10), look, Vector3.ZERO)
+		], 10)
 		if not long_sleeves:
 			# Sleeves rolled to the elbow.
-			Mat.add_mesh(elbow, Mat.loft(key + "_roll", [
+			skin_elbow.add([
 				[Vector3(0.0, 0.01, 0.0), 0.0431, 0.0458, shirt],
 				[Vector3(0.0, -0.035, 0.0), 0.044, 0.0466, shirt],
-			], 10), look, Vector3.ZERO)
+			], 10)
 		# A hand with the thumb forward.
-		Mat.add_mesh(elbow, Mat.loft(key + "_hand", [
+		skin_elbow.add([
 			[Vector3(0.0, -0.235, 0.0), 0.02, 0.027, skin],
 			[Vector3(0.0, -0.28, -0.004), 0.019, 0.04, skin],
 			[Vector3(0.0, -0.303, -0.002), 0.016, 0.037, skin],
-		], 9), look, Vector3.ZERO)
+		], 9)
 		# Stagger the fingertips and curl them slightly toward the palm.
 		for finger in 4:
 			var z := -0.028 + finger * 0.017
 			var end: float = [-0.353, -0.361, -0.355, -0.342][finger]
-			Mat.add_mesh(elbow, Mat.loft(key + "_finger_%d_%d" % [side, finger], [
+			skin_elbow.add([
 				[Vector3(0, -0.295, z), 0.013, 0.01, skin],
 				[Vector3(0, -0.32, z), 0.01, 0.0086, skin],
 				[Vector3(-0.009 * side, end + 0.008, z), 0.008, 0.008, skin],
 				[Vector3(-0.014 * side, end, z), 0.005, 0.006, skin],
-			], 6), look, Vector3.ZERO)
-		Mat.add_mesh(elbow, Mat.loft(key + "_wrist_trim", [
+			], 6)
+		skin_elbow.add([
 			[Vector3(0, -0.226, 0), 0.031, 0.034, leather],
 			[Vector3(0, -0.237, 0), 0.031, 0.034, braid],
 			[Vector3(0, -0.245, 0), 0.028, 0.03, leather],
-		], 9), look, Vector3.ZERO)
-		Mat.add_mesh(elbow, Mat.loft(key + "_thumb_%d" % side, [
+		], 9)
+		skin_elbow.add([
 			[Vector3(0.004 * side, -0.255, -0.022), 0.011, 0.011, skin],
 			[Vector3(0.002 * side, -0.29, -0.04), 0.009, 0.009, skin],
 			[Vector3(0.0, -0.31, -0.044), 0.007, 0.007, skin],
-		], 7), look, Vector3.ZERO)
+		], 7)
 		arms.append(shoulder)
+		Mat.add_mesh(elbow, skin_elbow.commit(), look, Vector3.ZERO)
 		elbows.append(elbow)
 
 		# Legs: thigh from the hip, and shin and boot that bend at the knee.
 		var hip := Node3D.new()
 		hip.position = Vector3(0.088 * side, 0.92, 0.0)
-		add_child(hip)
+		roll_body.add_child(hip)
 		Mat.add_mesh(hip, Mat.loft(key + "_thigh", [
 			[Vector3(0.0, 0.04, 0.0), 0.0756, 0.0828, trousers],
 			[Vector3(0.0, -0.18, -0.006), 0.069, 0.076, trousers],
@@ -487,18 +547,19 @@ func _dress(id: int) -> void:
 			[Vector3(0.0, -0.36, 0.0), 0.0522, 0.0558, trousers],
 			[Vector3(0.0, -0.44, 0.0), 0.052, 0.056, trousers],
 		], 10), look, Vector3.ZERO)
+		var skin_knee := Mat.LoftBatch.new()
 		var knee := Node3D.new()
 		knee.position = Vector3(0.0, -0.43, 0.0)
 		hip.add_child(knee)
-		Mat.add_mesh(knee, Mat.loft(key + "_shin", [
+		skin_knee.add([
 			[Vector3(0.0, 0.02, -0.004), 0.0497, 0.0534, trousers],
 			[Vector3(0, -0.055, 0.004), 0.05, 0.053, trousers],
 			[Vector3(0, -0.125, 0.012), 0.057, 0.061, trousers],
 			[Vector3(0, -0.19, 0.009), 0.051, 0.054, trousers],
 			[Vector3(0.0, -0.26, 0.0), 0.0386, 0.0414, trousers],
-		], 10), look, Vector3.ZERO)
+		], 10)
 		# A boot: a turned-down cuff, the ankle, and a foot with a heel and toe.
-		Mat.add_mesh(knee, Mat.loft(key + "_boot", [
+		skin_knee.add([
 			[Vector3(0.0, -0.2, 0.004), 0.058, 0.066, leather],
 			[Vector3(0, -0.215, 0.004), 0.059, 0.066, braid],
 			[Vector3(0, -0.225, 0.004), 0.059, 0.066, leather],
@@ -506,27 +567,28 @@ func _dress(id: int) -> void:
 			[Vector3(0.0, -0.33, 0.0), 0.043, 0.048, boot],
 			[Vector3(0, -0.38, 0), 0.044, 0.051, leather],
 			[Vector3(0.0, -0.42, -0.004), 0.045, 0.054, boot],
-		], 10), look, Vector3.ZERO)
-		Mat.add_mesh(knee, Mat.loft(key + "_foot", [
+		], 10)
+		skin_knee.add([
 			[Vector3(0.0, -0.445, 0.04), 0.04, 0.035, boot],
 			[Vector3(0.0, -0.455, -0.02), 0.046, 0.04, boot],
 			[Vector3(0.0, -0.47, -0.09), 0.047, 0.028, boot],
 			[Vector3(0.0, -0.475, -0.135), 0.034, 0.02, boot],
-		], 10), look, Vector3.ZERO)
+		], 10)
 		# A raised heel and a slim welt under the toe.
-		Mat.add_mesh(knee, Mat.loft(key + "_sole", [
+		skin_knee.add([
 			[Vector3(0, -0.477, 0.064), 0.035, 0.013, leather],
 			[Vector3(0, -0.477, 0.022), 0.046, 0.014, leather],
 			[Vector3(0, -0.471, -0.038), 0.045, 0.009, leather],
 			[Vector3(0, -0.481, -0.1), 0.05, 0.011, leather],
 			[Vector3(0, -0.48, -0.148), 0.028, 0.01, leather],
-		], 10), look, Vector3.ZERO)
-		Mat.add_mesh(knee, Mat.loft(key + "_ankle_strap", [
+		], 10)
+		skin_knee.add([
 			[Vector3(0, -0.353, 0), 0.045, 0.051, leather],
 			[Vector3(0, -0.366, 0), 0.049, 0.057, braid],
 			[Vector3(0, -0.379, 0), 0.046, 0.054, leather],
-		], 10), look, Vector3.ZERO)
+		], 10)
 		legs.append(hip)
+		Mat.add_mesh(knee, skin_knee.commit(), look, Vector3.ZERO)
 		knees.append(knee)
 	# Both brows, lashes and the lip line share one deformable mesh per face.
 	if not Mat._cache.has("expression_ink"):
@@ -542,10 +604,8 @@ func _dress(id: int) -> void:
 	hand = Node3D.new()
 	hand.position = Vector3(0.0, -0.3, -0.02)
 	elbows[1].add_child(hand)
-	_join_rigid(self, Vector3.ZERO)
-	_join_rigid(head, at)
-	for limb in elbows + knees:
-		_join_rigid(limb, Vector3.ZERO)
+	Mat.add_mesh(roll_body, skin_roll_body.commit(), look, Vector3.ZERO)
+	Mat.add_mesh(head, skin_head.commit(), look, at)
 
 
 # The split follows the front of the thighs. Give the outer folds
@@ -575,24 +635,6 @@ static func _coat_panels(dye: Color, shade: Color, trim: Color, id: int) -> Arra
 	st.generate_normals()
 	st.index()
 	return st.commit()
-
-
-# Combine only pieces with the same joint, material and local coordinates.
-func _join_rigid(joint: Node3D, offset: Vector3) -> void:
-	var parts: Array[MeshInstance3D] = []
-	for child in joint.get_children():
-		if not child is MeshInstance3D or child.material_override != Mat.person():
-			continue
-		if child.position == offset and child.basis == Basis.IDENTITY:
-			parts.append(child)
-	if parts.size() < 2:
-		return
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for part in parts:
-		st.append_from(part.mesh, 0, Transform3D.IDENTITY)
-		part.free()
-	Mat.add_mesh(joint, st.commit(), Mat.person(), offset)
 
 
 const EXPRESSION_SHADER := """
@@ -726,7 +768,7 @@ func _add_cloak(dye: Color, id: int) -> void:
 		fabric.shader = shader
 		Mat._cache["cloak_panel"] = panel
 		Mat._cache["cloak_fabric"] = fabric
-	cloak = Mat.add_mesh(self, Mat._cache["cloak_panel"], Mat._cache["cloak_fabric"], Vector3(0, 1.408, 0.116))
+	cloak = Mat.add_mesh(roll_body, Mat._cache["cloak_panel"], Mat._cache["cloak_fabric"], Vector3(0, 1.408, 0.116))
 	cloak.set_instance_shader_parameter("cloth_dye", Color(dye.r, dye.g, dye.b))
 	cloak.set_instance_shader_parameter("offset_phase", float(posmod(id, 31)))
 
@@ -747,10 +789,7 @@ static func _stuff(color: Color, stuff: float) -> Color:
 ## and more fall behind. `style` 0 is short and spiked at the crown, 1 has
 ## a long sweeping fringe, 2 falls past the shoulders, 4 is tied high and 5 has two coiled knots. All of it is one
 ## mesh, so a head of hair costs one draw.
-static func _hair(key: String, style: int, color: Color, pick: RandomNumberGenerator) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var parts: Array = []
+static func _hair(batch: Mat.LoftBatch, style: int, color: Color, pick: RandomNumberGenerator) -> void:
 	# The cap: an egg over the top and back of the skull, clear of the face.
 	var cap: Array = []
 	for i in 8:
@@ -758,7 +797,7 @@ static func _hair(key: String, style: int, color: Color, pick: RandomNumberGener
 		var y: float = 1.835 - cos(t) * 0.097
 		cap.append([Vector3(0.0, y, 0.026), maxf(sin(t) * 0.099, 0.004), maxf(sin(t) * 0.116, 0.004), color])
 	cap.reverse()
-	parts.append(Mat.loft(key + "_cap", cap, 16))
+	batch.add(cap, 16)
 	var locks: Array = []
 	var long_fringe: bool = style == 1 or style == 4
 	# The fringe, across the brow.
@@ -799,28 +838,28 @@ static func _hair(key: String, style: int, color: Color, pick: RandomNumberGener
 		var gilt := _stuff(Color("ffcc78"), Mat.PERSON_CLOTH)
 		for side in [-1, 1]:
 			var x: float = side * 0.095
-			parts.append(Mat.loft(key + "_knot%d" % side, [
+			batch.add([
 				[Vector3(x,1.84,0.035),0.029,0.028,ribbon],
 				[Vector3(x,1.854,0.035),0.048,0.048,gilt],
 				[Vector3(x,1.866,0.035),0.049,0.049,ribbon],
 				[Vector3(x,1.888,0.035),0.055,0.054,color],
 				[Vector3(x,1.922,0.035),0.047,0.044,color],
 				[Vector3(x,1.941,0.035),0.019,0.018,color],
-			], 12))
-			parts.append(Mat.loft(key + "_ribbon%d" % side, [
+			], 12)
+			batch.add([
 				[Vector3(x,1.858,0.058),0.012,0.007,gilt],
 				[Vector3(x*1.39,1.81,0.087),0.017,0.006,ribbon],
 				[Vector3(x*1.32,1.70,0.087),0.013,0.005,ribbon],
 				[Vector3(x*1.54,1.648,0.108),0.015,0.005,gilt],
 				[Vector3(x*1.55,1.63,0.112),0.004,0.003,ribbon],
-			], 6))
+			], 6)
 	# The high tail fans out from a brass clasp and curls back in at the tips.
 	if style == 4:
 		var band := _stuff(Color("eeb44c"), Mat.PERSON_CLOTH)
-		parts.append(Mat.loft(key + "_tie", [
+		batch.add([
 			[Vector3(0, 1.866, 0.099), 0.047, 0.043, band],
 			[Vector3(0, 1.89, 0.145), 0.041, 0.037, band],
-		], 10))
+		], 10)
 		for i in 7:
 			var spread := (i - 3) / 3.0
 			var root := Vector3(spread * 0.016, 1.89, 0.144)
@@ -852,15 +891,11 @@ static func _hair(key: String, style: int, color: Color, pick: RandomNumberGener
 			var dye := color.lightened(0.065 * t * t + 0.025 * sin(float(n)) + 0.025)
 			dye.a = color.a
 			rings.append([at, d if l[5] else w, w if l[5] else d, dye])
-		parts.append(Mat.loft(key + "_lock%d" % n, rings, 6))
-	for part in parts:
-		st.append_from(part, 0, Transform3D.IDENTITY)
-	return st.commit()
+		batch.add(rings, 6)
 
 
-## An ear: a curled rim standing out from the side of the head.
-static func _ear(key: String, skin: Color, side: float) -> ArrayMesh:
-	return Mat.loft(key + "_ear_%d" % side, [
+static func _ear(batch: Mat.LoftBatch, skin: Color, side: float) -> void:
+	batch.add([
 		[Vector3(0.088 * side, 1.775, 0.02), 0.008, 0.012, skin],
 		[Vector3(0.096 * side, 1.757, 0.026), 0.012, 0.02, skin],
 		[Vector3(0.098 * side, 1.733, 0.024), 0.011, 0.018, skin],

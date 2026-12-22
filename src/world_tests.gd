@@ -331,6 +331,7 @@ func _test_taming() -> void:
 		player.global_position = wolf.global_position + Vector3(1.6, 0.4, 0.0)
 		request_feed(wolf.index)
 		await get_tree().create_timer(CreatureScript.CHEW_SECONDS + 0.3).timeout
+	print("TEST pet index: %s" % (tame_animals.get(wolf.index) == wolf))
 	print("TEST tame: owner=%d me=%d label='%s' health=%.0f meat_left=%d" % [wolf.owner_id, multiplayer.get_unique_id(), wolf.label.text, player.health, player.inventory["Raw Meat"]])
 
 	# Walk off; it should come along. The rest of its pack is still wild and
@@ -2619,11 +2620,64 @@ func _test_saving(stage: int) -> void:
 	get_tree().quit()
 
 
+## Loopback benchmark only. Use ordinary movement, stamina and swing requests.
+func exercise_player() -> void:
+	var start := Time.get_ticks_msec()
+	var last := start
+	var path := 0.0
+	var settled := false
+	var hits := 0
+	var intervals := PackedInt32Array()
+	var before: Vector3 = player.global_position
+	while is_inside_tree():
+		var elapsed := last - start
+		var leg := (elapsed / 2000) % 4
+		player.driven = {"move": [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT][leg], "sprint": (elapsed / 8000) % 2 == 0}
+		if elapsed >= (hits + 1) * 1500 and player.swing_timer <= 0.0:
+			player._swing()
+			hits += 1
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+		var now := Time.get_ticks_msec()
+		intervals.append(now - last)
+		last = now
+		var here: Vector3 = player.global_position
+		path += Vector2(here.x - before.x, here.z - before.z).length()
+		before = here
+		if now - start >= 20000:
+			player.driven = {}
+			intervals.sort()
+			print("TEST %s metres=%d swings=%d frames=%d p99_ms=%d max_ms=%d" % ["settled" if settled else "active", int(path), hits, intervals.size(), intervals[ceili(intervals.size() * 0.99) - 1], intervals[-1]])
+			if settled:
+				return
+			settled = true
+			intervals.clear()
+			hits = 0
+			path = 0.0
+			start = now
+
+
 ## `--test-moves` is run by a host and a client together. The host builds a
 ## wall; the client walks honestly, then tries to walk through the wall, to go
 ## three times as fast as anyone can, and to rise into the air, and is put
 ## back each time. Then it falls nine metres and the server takes the cost.
 func _test_moves() -> void:
+	if not is_host:
+		var actor := RemotePlayerScript.new()
+		actor.setup(17, "Traveller", false, false, true)
+		add_child(actor)
+		actor.hold("Torch")
+		actor.set_target(Vector3(11, 4, 12), 0.4)
+		actor.swing()
+		actor.walk(4.0, 0.016)
+		var body := actor.body
+		var torch := actor.tool
+		var compact := actor.head == null and actor.legs.size() == 2
+		actor.detail()
+		actor.walk(4.0, 0.016)
+		print("TEST crowd detail: %s" % (compact and actor.head != null and actor.body == body and actor.tool == torch and torch.get_parent() == actor.hand and actor.swing_time > 0.0 and actor.position == Vector3(11, 4, 12)))
+		actor.free()
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
 	await get_tree().create_timer(2.0).timeout

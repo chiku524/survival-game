@@ -1053,6 +1053,8 @@ func _show_signed() -> void:
 
 ## A world let the player in: an account just made is one to log in to now.
 func _on_admitted() -> void:
+	if test_port and not hosting and "--active-test" in OS.get_cmdline_user_args():
+		world.exercise_player()
 	if not hosting and multiplayer.multiplayer_peer is ENetMultiplayerPeer:
 		var transport := multiplayer.multiplayer_peer as ENetMultiplayerPeer
 		transport.get_peer(1).set_timeout(0, 0, 0)

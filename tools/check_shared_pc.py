@@ -1,5 +1,6 @@
 """Run a private dedicated server with 99 bots and a D3D12 client on Windows."""
 from pathlib import Path
+import re
 import socket
 import subprocess
 import sys
@@ -34,7 +35,7 @@ def run(root):
     def wait(name, token, seconds=120):
         end = time.monotonic() + seconds
         while token not in read(name):
-            if time.monotonic() > end or any(p.poll() is not None for p in children.values()):
+            if "SCRIPT ERROR" in read(name) or time.monotonic() > end or any(p.poll() is not None for p in children.values()):
                 raise RuntimeError({n: read(n)[-600:] for n in children})
             time.sleep(0.2)
 
@@ -46,12 +47,17 @@ def run(root):
         start("bots", *opts, "--crowd=99", "--crowd-assigned")
         wait("bots", "joined=99 of 99")
         wait("host", "STATS players=99 ")
-        start("player", *opts, "--name=Benchmark", "--profile=shared-pc-test")
+        start("player", *opts, "--name=Benchmark", "--profile=shared-pc-test", "--active-test")
         wait("player", "TEST client ready", 145)
         wait("host", "STATS players=100 ", 20)
-        time.sleep(20)
-        print(read("player")[-500:])
-        lines = [s for s in read("host").splitlines() if s.startswith(("BOOT", "FRAMES", "STATS"))]
+        wait("player", "TEST active metres=", 60)
+        wait("player", "TEST settled metres=", 60)
+        print(read("player")[-500:], flush=True)
+        for phase in ("active", "settled"):
+            active = re.search(rf"TEST {phase} metres=(\d+) swings=(\d+)", read("player"))
+            if not active or int(active[1]) < 10 or int(active[2]) < 8:
+                raise RuntimeError(read("player")[-600:])
+        lines = [s for s in read("host").splitlines() if s.startswith(("BOOT", "FRAMES", "JOIN", "STATS"))]
         for line in lines:
             print(line.split("; animals")[0])
         samples = [s for s in lines if s.startswith("STATS ")]

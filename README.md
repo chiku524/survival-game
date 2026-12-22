@@ -806,11 +806,11 @@ The island is cut into pieces 64 m square. Each game makes the ground, trees, ro
 
 ### Trying a crowd
 
-On Windows, run `python tools/check_shared_pc.py Godot_v4.7.2-stable_win64.exe` to measure hosting and playing on one PC. Use the full path if Godot is outside PATH. The test uses a temporary loopback world, 99 walking stand-ins and one D3D12 client standing at spawn. It requires the last three server samples to show all 100 connections. Close other benchmarks first.
+On Windows, run `python tools/check_shared_pc.py Godot_v4.7.2-stable_win64.exe` to measure hosting and playing on one PC. Use the full path if Godot is outside PATH. The test uses a temporary loopback world, 99 walking stand-ins and one D3D12 client walking, sprinting and swinging. It reports two consecutive 20-second intervals starting at admission. Each must include at least 10 metres of movement and eight swings. The last three server samples must show all 100 connections. Close other benchmarks first.
 
-With `--stats`, compare `BOOT ready_ms` and `first_frame_ms` from engine startup. The difference includes the work before the first world update. The engine's first delta can be capped. Each `FRAMES` line shows the 99th percentile and longest wall time between updates in microseconds. Check these alongside FPS to spot short stalls during joining and play.
+With `--stats`, compare `BOOT ready_ms` and `first_frame_ms` from engine startup. The difference includes the work before the first world update. The engine's first delta can be capped. Each `FRAMES` line shows the 99th percentile and longest wall time between updates in microseconds. Compare these with peak server update time (`tick_us`) and its save and resource subscription work (`save_us` and `watch_us`). These peaks may occur in different frames. The server update excludes engine processing, physics and time waiting for the next frame.
 
-Dedicated servers process at most two admissions per frame in arrival order. If the first takes 3 ms or longer, the second waits until the next frame. Disconnected players leave the queue. A joining game waits for its character position before reporting movement, then the server checks movement as usual.
+Dedicated servers process one admission at a time in arrival order. The next frame runs the save step before another admission can begin. This keeps snapshot construction and saving new accounts on separate frames. Shutdown still flushes pending saves. Disconnected players leave the queue. A joining game waits for its character position before reporting movement, then the server checks movement as usual.
 
 With `--stats`, the `JOIN` line shows the peak number waiting, the longest batch of admissions and the longest frame containing that work (both in microseconds) over each reporting interval. Correction counts by reason accumulate since startup. Compare the first full sample with later samples to distinguish join spikes from persistent movement issues.
 

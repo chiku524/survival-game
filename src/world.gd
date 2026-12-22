@@ -164,6 +164,7 @@ var stocks := {}
 var nodes := {}
 var grown := {}
 var grow_tidy := 0.0
+var filled_center := Vector2i.MAX
 ## Server: which pieces each game is told about, the games told about each
 ## piece, and the piece each player was in when that was last worked out.
 var watching := {}
@@ -177,6 +178,8 @@ var fires := {}
 ## The towns new characters begin in, as places in `towns`.
 var starters: Array = []
 var creatures: Array = []
+## Includes pets waiting for offline owners. Updated on restore and ownership changes.
+var tame_animals := {}
 ## Other players' avatars, by network id.
 var remote_players := {}
 ## What each player has in their hand, by network id, for everyone to see.
@@ -313,8 +316,12 @@ var accounts_on := false
 var pending := {}
 ## At most one admission per connected peer, in arrival order.
 var joining_peers := {}
+var deferred_save_time := 0.0
 var received_spawn := false
 var peak_join_us := 0
+var peak_watch_us := 0
+var peak_tick_us := 0
+var peak_save_us := 0
 var peak_waiting := 0
 var join_frame_us := 0
 var last_frame_us := 0
@@ -920,7 +927,7 @@ func _process(delta: float) -> void:
 	storm_amount = move_toward(storm_amount, 1.0 if weather == W_STORM else 0.0, delta / 10.0)
 	fog_amount = move_toward(fog_amount, 1.0 if weather == W_FOG else 0.0, delta / 20.0)
 	# A new day, or pieces newly here: show how weathered each one is.
-	if weather_day != cal_day() and not dedicated:
+	if not dedicated and weather_day != cal_day():
 		weather_day = cal_day()
 		for node in structures.values():
 			node.show_wear(weather_day)
@@ -941,17 +948,31 @@ func _process(delta: float) -> void:
 		_grow_pieces(delta)
 
 	if is_host:
+		var tick_start := Time.get_ticks_usec() if stats else 0
 		_server_tick(delta)
 		for vault in vaults:
 			vault.tick(delta)
 		if stats:
+			peak_tick_us = maxi(peak_tick_us, Time.get_ticks_usec() - tick_start)
 			_count_stats(delta)
 	else:
 		# Players the server has stopped mentioning have gone out of view.
 		var now: int = Time.get_ticks_msec()
+		var closest: Node3D
+		var best := 48.0 * 48.0
 		for id in remote_players:
-			if remote_players[id].has_target and now - remote_players[id].seen_ms > STALE_MS:
-				remote_players[id].lose()
+			var avatar = remote_players[id]
+			if not avatar.has_target:
+				continue
+			if now - avatar.seen_ms > STALE_MS:
+				avatar.lose()
+			elif avatar.compact_id != 0:
+				var distance: float = player.global_position.distance_squared_to(avatar.target_pos)
+				if distance < best:
+					best = distance
+					closest = avatar
+		if closest != null:
+			closest.detail()
 
 
 func _refresh_clock() -> void:
@@ -1003,7 +1024,10 @@ func _count_stats(delta: float) -> void:
 	print("JOIN peak_queue=%d peak_work_us=%d peak_frame_us=%d corrections=%s" % [peak_waiting, peak_join_us, join_frame_us, refused])
 	if not frame_samples.is_empty():
 		frame_samples.sort()
-		print("FRAMES p99_us=%d max_us=%d players=%d" % [frame_samples[ceili(frame_samples.size() * 0.99) - 1], frame_samples[-1], peer_key.size()])
+		print("FRAMES p99_us=%d max_us=%d players=%d watch_us=%d tick_us=%d save_us=%d" % [frame_samples[ceili(frame_samples.size() * 0.99) - 1], frame_samples[-1], peer_key.size(), peak_watch_us, peak_tick_us, peak_save_us])
+		peak_tick_us = 0
+		peak_save_us = 0
+		peak_watch_us = 0
 		frame_samples.clear()
 	join_frame_us = 0
 	peak_waiting = 0
@@ -1061,14 +1085,19 @@ func nearest_player(from: Vector3) -> Dictionary:
 	var home: Vector2i = _cell(from, NEAR_CELL)
 	for dz in range(-1, 2):
 		for dx in range(-1, 2):
-			for entry in near_cells.get(home + Vector2i(dx, dz), []):
+			var cell := home + Vector2i(dx, dz)
+			if not near_cells.has(cell):
+				continue
+			for entry in near_cells[cell]:
 				# Wildlife pursues in the horizontal plane. A vault has a roof.
 				if entry[3]:
 					continue
 				var d: float = from.distance_squared_to(entry[1])
 				if d < best_dist:
 					best_dist = d
-					best = {"id": entry[0], "pos": entry[1], "speed": entry[2]}
+					best["id"] = entry[0]
+					best["pos"] = entry[1]
+					best["speed"] = entry[2]
 	return best
 
 
@@ -2519,14 +2548,12 @@ func _schedule_join(id: int, finish: Callable) -> void:
 func _drain_joins() -> void:
 	join_frame_pending = true
 	var start := Time.get_ticks_usec()
-	for n in 2:
-		var id: int = joining_peers.keys()[0]
-		var finish: Callable = joining_peers[id]
-		joining_peers.erase(id)
-		if id in multiplayer.get_peers() and not peer_key.has(id):
-			finish.call()
-		if joining_peers.is_empty() or Time.get_ticks_usec() - start >= 3000:
-			break
+	# One snapshot per frame bounds the work even when many arrive together.
+	var id: int = joining_peers.keys()[0]
+	var finish: Callable = joining_peers[id]
+	joining_peers.erase(id)
+	if id in multiplayer.get_peers() and not peer_key.has(id):
+		finish.call()
 	peak_join_us = maxi(peak_join_us, Time.get_ticks_usec() - start)
 
 
@@ -2956,7 +2983,8 @@ func cl_player_joined(id: int, player_name: String) -> void:
 			_ensure_remote(id).set_player_name(_display_name(id))
 		elif remote_players.has(id):
 			remote_players[id].set_player_name(_display_name(id))
-		player.show_message("%s joined" % player_name)
+		if not dedicated:
+			player.show_message("%s joined" % player_name)
 
 
 ## A game tells the server where its player is. Only the server hears it;
@@ -3384,7 +3412,8 @@ func _watch_pieces() -> void:
 ## the player has left behind.
 func _grow_pieces(delta: float) -> void:
 	var middle: Vector2i = terrain.piece_at(player.global_position.x, player.global_position.z)
-	for n in 2:
+	for n in (0 if middle == filled_center else 2):
+		filled_center = Vector2i.MAX
 		var next := Vector2i.ZERO
 		var next_d: int = 1 << 30
 		for dz in range(-GROW_REACH, GROW_REACH + 1):
@@ -3395,6 +3424,7 @@ func _grow_pieces(delta: float) -> void:
 					next_d = d
 					next = cell
 		if next_d == 1 << 30:
+			filled_center = middle
 			break
 		var made: Array = []
 		for record in field.in_piece(terrain.piece_number(next)):
@@ -3406,9 +3436,9 @@ func _grow_pieces(delta: float) -> void:
 			own.seed = record["id"] * 7919 + 13
 			node.setup(record["kind"], own, record["pos"].y, record["tier"], record["special"], terrain.region_at(record["pos"].x, record["pos"].z))
 			node.cull_beyond(RESOURCE_VIEW_DISTANCE)
-			add_child(node)
 			node.position = record["pos"]
 			node.rotation.y = own.randf() * TAU
+			add_child(node)
 			if stocks.has(node.id):
 				node.set_stock(stocks[node.id], false)
 			nodes[node.id] = node
@@ -4801,7 +4831,7 @@ func _enter(peer: int, player_name: String, key: String, tamed: Variant = null) 
 	civ.enter(c, key)
 	player_names[peer] = player_name
 	# Their animals have been waiting for them.
-	for animal in creatures:
+	for animal in tame_animals.values():
 		if animal.owner_key == key:
 			cl_creature_owner.rpc(animal.index, peer, animal.staying, player_name)
 		if tamed != null and animal.is_tame():
@@ -4815,6 +4845,7 @@ func _tick_characters(delta: float) -> void:
 	var send: bool = needs_timer <= 0.0
 	if send:
 		needs_timer = NEEDS_SYNC_INTERVAL
+	var current_season := season()
 	for peer in peer_key.keys():
 		var c: Dictionary = _char(peer)
 		var at = player_position(peer)
@@ -4842,7 +4873,7 @@ func _tick_characters(delta: float) -> void:
 		var effort: float = Balance.RUNNING_EFFORT if speed > 6.0 else 1.0
 		c["hunger"] = maxf(c["hunger"] - Balance.HUNGER_PER_SECOND * effort * delta, 0.0)
 		c["thirst"] = maxf(c["thirst"] - Balance.THIRST_PER_SECOND * effort * delta, 0.0)
-		_tick_warmth(peer, c, pos, delta)
+		_tick_warmth(peer, c, pos, delta, current_season)
 		# Sprinting spends stamina; a raised guard keeps it from coming back.
 		var meal: String = c.get("meal", "")
 		if speed > 6.0:
@@ -4872,7 +4903,7 @@ func _tick_characters(delta: float) -> void:
 
 ## Cold comes from the night, the rain, and the water. A campfire warms you
 ## quickly, a roof keeps the rain off, and hide armor halves the chill.
-func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float) -> void:
+func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float, current_season: int = season()) -> void:
 	if vault_at(pos) != null:
 		c["sheltered"] = true
 		c["shelter_timer"] = 0.0
@@ -4890,11 +4921,11 @@ func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float) -> void:
 
 	var cold: float = 0.0
 	var region: int = terrain.region_at(pos.x, pos.z)
-	var snowy: bool = snowy_region(region)
 	var realm: int = Realms.realm_of_region(region)
+	var snowy: bool = Realms.SNOWY[realm] if region >= Realms.FIRST_REGION else region >= Balance.SNOW_LINE[current_season]
 	# The Ember Moon's nights are as warm as its days.
 	if is_night() and realm != 1:
-		cold += (Balance.COLD_NIGHT_SHELTERED if c["sheltered"] else Balance.COLD_NIGHT) * Balance.SEASON_NIGHT[season()]
+		cold += (Balance.COLD_NIGHT_SHELTERED if c["sheltered"] else Balance.COLD_NIGHT) * Balance.SEASON_NIGHT[current_season]
 	if rain_amount > 0.3 and Realms.WET[realm] and not c["sheltered"] and not Items.has(c["inventory"], "Ember Stone"):
 		if weather == W_STORM:
 			cold += Balance.COLD_BLIZZARD if snowy else Balance.COLD_STORM
@@ -6106,7 +6137,10 @@ func save_world() -> void:
 
 
 func _server_tick(delta: float) -> void:
-	if not joining_peers.is_empty():
+	# Keep snapshot construction and the new account's disk write on
+	# separate frames. Never defer a save twice, even with a full queue.
+	var admitting := not joining_peers.is_empty() and deferred_save_time == 0.0
+	if admitting:
 		_drain_joins()
 	age += delta
 	crop_wait += delta
@@ -6140,7 +6174,14 @@ func _server_tick(delta: float) -> void:
 	civ.tick()
 	combat.tick()
 
-	saving.step(delta)
+	if admitting:
+		deferred_save_time = delta
+	else:
+		var save_start := Time.get_ticks_usec() if stats else 0
+		saving.step(delta + deferred_save_time)
+		deferred_save_time = 0.0
+		if stats:
+			peak_save_us = maxi(peak_save_us, Time.get_ticks_usec() - save_start)
 
 	weather_timer -= delta
 	if weather_timer <= 0.0:
@@ -6159,7 +6200,10 @@ func _server_tick(delta: float) -> void:
 	watch_timer -= delta
 	if watch_timer <= 0.0:
 		watch_timer = WATCH_INTERVAL
+		var began := Time.get_ticks_usec() if stats else 0
 		_watch_pieces()
+		if stats:
+			peak_watch_us = maxi(peak_watch_us, Time.get_ticks_usec() - began)
 
 	if multiplayer.get_peers().is_empty():
 		return
@@ -6286,6 +6330,9 @@ func _send_nearby(delta: float) -> void:
 		if creature_batch == 0:
 			creature_ticks += 1
 		# The squares were sorted when the animals were last woken, a moment ago.
+		# A crowded square may have dozens of viewers. Pack each visible
+		# animal once per send pass, never across simulation steps.
+		var records := {}
 		var herds: Dictionary = herd_cells
 		for id in where:
 			if id == 1 or (dedicated and ((id / FAR_EVERY) & 1) != creature_batch):
@@ -6300,13 +6347,9 @@ func _send_nearby(delta: float) -> void:
 						var p: Vector3 = c.global_position
 						if p.distance_squared_to(at) > reach * reach:
 							continue
-						data.append(float(c.index))
-						data.append(p.x)
-						data.append(p.y)
-						data.append(p.z)
-						data.append(c.rotation.y)
-						data.append(float(c.gait))
-						data.append(c.health)
+						if not records.has(c):
+							records[c] = PackedFloat32Array([c.index, p.x, p.y, p.z, c.rotation.y, c.gait, c.health])
+						data.append_array(records[c])
 						# A herd at a time, so each message travels in one piece.
 						if data.size() >= CREATURES_PER_MESSAGE * CREATURE_FLOATS:
 							cl_creatures.rpc_id(id, data)
@@ -6365,7 +6408,7 @@ func _ensure_remote(id: int) -> Node3D:
 	var known_name: String = _display_name(id)
 	var avatar = RemotePlayerScript.new()
 	# A server with nobody at it needs something to hit and nothing to look at.
-	avatar.setup(id, known_name, false, dedicated)
+	avatar.setup(id, known_name, false, dedicated, not is_host)
 	avatar.terrain = terrain
 	add_child(avatar)
 	avatar.hold(shown.get(id, ""))
@@ -6418,7 +6461,7 @@ func _on_peer_disconnected(id: int) -> void:
 	friends.erase(id)
 	# Animals whose owner has gone wait where they are until the owner is back.
 	if is_host:
-		for animal in creatures:
+		for animal in tame_animals.values():
 			if animal.owner_id == id:
 				cl_creature_owner.rpc(animal.index, -1, animal.staying, player_names.get(id, "Someone"))
 		if peer_key.has(id):
