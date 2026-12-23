@@ -1689,6 +1689,7 @@ func _test_view(from: Vector3, target: Vector3, hour: float, path: String) -> vo
 func _test_ride() -> void:
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
+	await _sync_test("ride")
 	var began: int = Time.get_ticks_msec()
 	var until := func(t: float) -> void:
 		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
@@ -1701,10 +1702,10 @@ func _test_ride() -> void:
 	if is_host:
 		# As if the other had walked to Westmere once.
 		_char(other)["towns"].append("Westmere")
-		await until.call(15.0)
+		await _sync_test("ride/arrived", 0.3)
 		var them: Dictionary = _char(other)
 		print("TEST seen: the other is in '%s' with %d coins, an axe worn=%s, a box paid for %d days" % [town_at(player_position(other)), int(them["inventory"].get("Coins", 0)), them["wear"].has("Stone Axe"), int(them.get("bank_rent", 0)) - cal_day()])
-		await until.call(17.5)
+		await _sync_test("ride/done", 0.5)
 		get_tree().quit()
 		return
 	_test_go(town.smith.global_position + Vector3(0.0, 0.0, 2.0))
@@ -1735,7 +1736,8 @@ func _test_ride() -> void:
 	request("carter_do", "Westmere")
 	await until.call(14.0)
 	print("TEST rode: could ride to %s; now in '%s'; coins %d; panel open=%s; put back %d times" % [rides, town_at(player.global_position), player.count("Coins"), hud.menu_open, corrections - put_back])
-	await until.call(17.0)
+	await _sync_test("ride/arrived")
+	await _sync_test("ride/done")
 	get_tree().quit()
 
 
@@ -1968,11 +1970,14 @@ func _test_town(shot_path: String) -> void:
 func _test_talk(shot_path: String) -> void:
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
+	await _sync_test("talk")
 	var began: int = Time.get_ticks_msec()
 	var until := func(t: float) -> void:
 		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
 	var other: int = remote_players.keys()[0]
-	var mark := [0]
+	# Isolate player chat from the rotating island announcement.
+	events.enabled = false
+	var mark := [hud.chat_lines.size()]
 	# What has been heard since this was last asked, in a settled order.
 	var heard := func() -> Array:
 		var lines: Array = hud.chat_lines.slice(mark[0]).map(func(l): return "%s %s: %s" % [hud.CHAT_NAMES[l[0]], l[1], l[2]])
@@ -2369,17 +2374,10 @@ func _test_works(shot_path: String) -> void:
 func _test_civs(shot_path: String) -> void:
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
-	# A host creates the remote avatar before the client has built its
-	# vaults. Start the timed course only once the client's kit arrived.
+	# Signal after both inventory requests, independently of transient notices.
 	var other: int = remote_players.keys()[0]
 	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 300})
-	if is_host:
-		while _char(other)["inventory"].get("Wood", 0) != 200:
-			await get_tree().process_frame
-		_notice(other, "begin")
-	else:
-		while player.message != "begin":
-			await get_tree().process_frame
+	await _sync_test("civs")
 	var began: int = Time.get_ticks_msec()
 	var until := func(t: float) -> void:
 		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
@@ -3108,13 +3106,9 @@ func _test_ranks(shot_path: String) -> void:
 	await get_tree().create_timer(1.0).timeout
 	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 400} if is_host else {"Wood": 5})
 	var site: Vector3 = _test_site(towns[0].position, 100.0)
-	# Each game tells the other it is ready for the next step by where it
-	# stands: neither goes by the clock.
+	await _sync_test("ranks")
 	var mark := func(step: int) -> Vector3:
 		return site + Vector3(-3.0 if is_host else 3.0, 0.0, 7.0 + step * 0.8)
-	var theirs := func(step: int) -> bool:
-		var at: Vector3 = remote_players[other].global_position - (site + Vector3(3.0 if is_host else -3.0, 0.0, 7.0 + step * 0.8))
-		return remote_players.has(other) and Vector2(at.x, at.z).length() < 0.35
 	_test_go(mark.call(0))
 	await get_tree().create_timer(1.5).timeout
 	if is_host:
@@ -3123,6 +3117,7 @@ func _test_ranks(shot_path: String) -> void:
 		request("civ_name", "Northwatch")
 		request("civ_give", ["Coins", 300])
 		request("civ_invite", other)
+		await _sync_test("ranks/issued")
 		var at: Vector3 = site + Vector3(0.0, 0.0, 10.0)
 		request_place("chest", Vector3(at.x, terrain.height_at(at.x, at.z), at.z), 0.0)
 		request("civ_open")
@@ -3130,7 +3125,7 @@ func _test_ranks(shot_path: String) -> void:
 		print("TEST asked: message='%s' still to ask %d" % [player.message, hud.civ.state["free"].size()])
 		hud.toggle_menu()
 		# Four days go by, and the invitation with them.
-		await _test_until(func(): return theirs.call(1))
+		await _sync_test("ranks/invited")
 		request("test_day", 4)
 		await get_tree().create_timer(0.8).timeout
 		request("civ_open")
@@ -3138,21 +3133,22 @@ func _test_ranks(shot_path: String) -> void:
 		print("TEST to ask again: %d" % hud.civ.state["free"].size())
 		hud.toggle_menu()
 		_test_go(mark.call(1))
-		await _test_until(func(): return theirs.call(2))
+		await _sync_test("ranks/day")
+		await _sync_test("ranks/expired")
 		request("civ_invite", other)
-		await _test_until(func(): return theirs.call(3))
+		await _sync_test("ranks/joined")
 		var box = chest.call()
 		request("door_lock", box.id)
 		await _test_until(func(): return player.message.begins_with("This chest"))
 		print("TEST kept: locked=%s message='%s'" % [box.locked, player.message])
-		await _test_until(func(): return theirs.call(4))
+		await _sync_test("ranks/member")
 		request("civ_open")
 		await get_tree().create_timer(0.5).timeout
 		for m in hud.civ.state["members"]:
 			if not m[4]:
 				request("civ_rank", [m[0], 1])
 		hud.toggle_menu()
-		await _test_until(func(): return theirs.call(5))
+		await _sync_test("ranks/officer")
 		# The leader: everything but the next upkeep.
 		request("civ_open")
 		await get_tree().create_timer(0.5).timeout
@@ -3182,13 +3178,14 @@ func _test_ranks(shot_path: String) -> void:
 		await get_tree().create_timer(2.0).timeout
 		get_tree().quit()
 		return
-	await _test_until(func(): return player.message.contains("invites you"))
+	await _sync_test("ranks/issued")
 	request("civ_open")
 	await get_tree().create_timer(0.5).timeout
 	print("TEST invited: %s message='%s'" % [hud.civ.state["invites"], player.message])
 	hud.toggle_menu()
 	_test_go(mark.call(1))
-	await _test_until(func(): return theirs.call(1))
+	await _sync_test("ranks/invited")
+	await _sync_test("ranks/day")
 	request("civ_open")
 	await get_tree().create_timer(0.5).timeout
 	var had: Array = hud.civ.state["invites"]
@@ -3197,6 +3194,7 @@ func _test_ranks(shot_path: String) -> void:
 	await _test_until(func(): return player.message.contains("run out"))
 	print("TEST run out: shown after four days %s; my_civ=%d message='%s'" % [had, my_civ(), player.message])
 	_test_go(mark.call(2))
+	await _sync_test("ranks/expired")
 	await _test_until(func(): return player.message.contains("invites you"))
 	request("civ_join", civ_public["civs"][0]["id"])
 	await _test_until(func(): return my_civ() != 0)
@@ -3205,6 +3203,7 @@ func _test_ranks(shot_path: String) -> void:
 	print("TEST joined: my_civ=%d rank=%s" % [my_civ(), hud.civ.state.get("rank")])
 	hud.toggle_menu()
 	_test_go(mark.call(3))
+	await _sync_test("ranks/joined")
 	var box = chest.call()
 	await _test_until(func(): return box.locked)
 	# A member: the chest is shut to them, and so is the treasury.
@@ -3219,6 +3218,7 @@ func _test_ranks(shot_path: String) -> void:
 	print("TEST banded: %s" % box.band.visible)
 	print("TEST a member: chest '%s' open=%s; unlocking it '%s'; coins '%s' have %d; prompt '%s'" % [first, hud.chest_panel.visible, second, player.message, player.count("Coins"), box.prompt_text()])
 	_test_go(mark.call(4))
+	await _sync_test("ranks/member")
 	await _test_until(func(): return player.message.contains("is now officer"))
 	# An officer: the chest opens, and fifty coins a day come out.
 	request("chest_open", box.id)
@@ -3240,6 +3240,7 @@ func _test_ranks(shot_path: String) -> void:
 	await get_tree().create_timer(0.4).timeout
 	print("TEST an officer: chest open=%s; may take %d; coins %d then %d then %d; message='%s'; may take now %d" % [opened, may, one, two, player.count("Coins"), player.message, hud.civ.state["draw"]])
 	_test_go(mark.call(5))
+	await _sync_test("ranks/officer")
 	await _test_until(func(): return player.message.contains("took 230"))
 	await get_tree().create_timer(0.5).timeout
 	get_tree().quit()
@@ -3252,9 +3253,7 @@ func _test_ranks(shot_path: String) -> void:
 func _test_siege(shot_path: String) -> void:
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
-	var began: int = Time.get_ticks_msec()
-	var until := func(t: float) -> void:
-		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
+	await _sync_test("siege")
 	var find := func(kind: String):
 		for node in structures.values():
 			if node.kind == kind:
@@ -3279,7 +3278,7 @@ func _test_siege(shot_path: String) -> void:
 			player.look_at_point(to + Vector3(0.0, 1.5, 0.0))
 			_test_go(player.global_position + left.normalized() * minf(0.8, left.length() - stop))
 			await get_tree().create_timer(0.07).timeout
-	await until.call(1.0)
+	await _sync_test("siege/kit")
 	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 300, "Stone Axe": 1, "Hardwood": 80, "Iron Bar": 20, "Fiber": 40, "Hide": 6})
 	request("test_xp", {"Building": Skills.xp_for(8)})
 	request("test_born")
@@ -3295,18 +3294,18 @@ func _test_siege(shot_path: String) -> void:
 	var radius: float = CivScript.hall_radius(1)
 	var park: Vector3 = ground.call(site + out * (radius + 8.0))
 	_test_go(home + Vector3(0.0, 0.0, 7.0))
-	await until.call(2.5)
+	await _sync_test("siege/homes", 1.0)
 	if not is_host:
 		request_place("ram", ground.call(home + Vector3(4.0, 0.0, 9.0)), 0.0)
-	await until.call(3.3)
+	await _sync_test("siege/rejected")
 	if not is_host:
 		print("TEST no civilization: '%s' engines=%s" % [player.message, engines.call()])
 	request_place("townhall", home, 0.0)
-	await until.call(4.5)
+	await _sync_test("siege/halls", 0.6)
 	request("civ_give", ["Coins", 200])
 	if not is_host:
 		_test_go(park + out * 3.0)
-	await until.call(6.0)
+	await _sync_test("siege/park", 1.0)
 	var theirs: int = 0
 	for entry in civ_public["civs"]:
 		if entry["id"] != my_civ():
@@ -3320,66 +3319,70 @@ func _test_siege(shot_path: String) -> void:
 		request_place("catapult", ground.call(park + side * 6.0), 0.0)
 	else:
 		_test_go(park + side * -2.5)
-	await until.call(7.5)
+	await _sync_test("siege/engines", 0.4)
 	var ram = find.call("ram")
 	var cat = find.call("catapult")
+	if ram == null or cat == null or hall == null:
+		push_error("Siege setup missing hall or engines: %s" % [engines.call()])
+		get_tree().quit(1)
+		return
 	if is_host:
 		request("haul", ram.id)
 	else:
 		print("TEST built: engines=%s hardwood=%d whose=%s prompt='%s'" % [engines.call(), player.count("Hardwood"), ram.civ == my_civ(), ram.prompt_text().replace("\n", " | ")])
-	await until.call(8.5)
+	await _sync_test("siege/ownership", 0.4)
 	if is_host:
 		print("TEST not theirs: '%s' in hand=%d" % [player.message, player.hauling])
 		_test_go(site + side * 9.0)
 	else:
 		player.look_at_point(site + Vector3(0.0, 1.5, 0.0))
 		request("haul", ram.id)
-	await until.call(9.3)
+	await _sync_test("siege/held", 0.4)
 	if not is_host:
 		print("TEST in hand: %s holder=%s solid=%s" % [player.hauling == ram.id, ram.holder == multiplayer.get_unique_id(), ram.collision_layer == 1])
 		# Towards the hall with no war on: it stops at the edge of their land.
 		await walk.call(site, radius - 9.0)
-	await until.call(12.0)
+	await _sync_test("siege/border", 0.3)
 	if not is_host:
 		print("TEST no war: the ram is %s their land, %.0f m from where it was built; in hand=%d; message='%s'" % ["outside" if claim_at(ram.position).is_empty() else "inside", ram.position.distance_to(park), player.hauling, player.message])
 		request("civ_rel", [theirs, "war"])
-	await until.call(12.6)
+	await _sync_test("siege/challenge")
 	if is_host:
 		request("test_day", 4)
-	await until.call(13.6)
+	await _sync_test("siege/grace", 0.4)
 	if not is_host:
 		request("civ_rel", [theirs, "war"])
-	await until.call(14.6)
+	await _sync_test("siege/declaration")
 	if is_host:
 		request("test_day", 1)
-	await until.call(16.2)
+	await _sync_test("siege/war", 0.6)
 	if not is_host:
 		print("TEST at war: relation='%s'" % relation_text(theirs, my_civ()))
 		_test_go(ram.position + out * Balance.ENGINE_AHEAD)
 		player.look_at_point(site + Vector3(0.0, 1.5, 0.0))
-	await until.call(16.9)
+	await _sync_test("siege/ram", 0.5)
 	if not is_host:
 		request("haul", ram.id)
 		await get_tree().create_timer(0.5).timeout
 		await walk.call(site, 8.8)
-	await until.call(23.0)
+	await _sync_test("siege/approach", 0.3)
 	if not is_host:
 		request("engine_use", 0.0)
 		await get_tree().create_timer(1.9).timeout
 		request("engine_use", 0.0)
-	await until.call(26.0)
+	await _sync_test("siege/strikes", 0.5)
 	print("TEST rammed: the ram is %.1f m from the hall; hall=%.0f of %.0f" % [Vector2(ram.position.x - site.x, ram.position.z - site.z).length(), hall.health, hall.max_health()])
 	if not is_host:
 		# Let go of the ram, and go back for the catapult.
 		request("haul", ram.id)
 		_test_go(cat.position + out * Balance.ENGINE_AHEAD)
 		player.look_at_point(site + Vector3(0.0, 1.5, 0.0))
-	await until.call(27.0)
+	await _sync_test("siege/catapult", 0.5)
 	if is_host:
 		_test_go(ram.position + side * 2.5)
 	else:
 		request("haul", cat.id)
-	await until.call(28.0)
+	await _sync_test("siege/aim", 0.6)
 	if is_host:
 		request_remove(ram.id)
 	else:
@@ -3391,7 +3394,7 @@ func _test_siege(shot_path: String) -> void:
 		await get_tree().create_timer(0.5).timeout
 		print("TEST ring: shown=%s, %.0f m from the catapult and %.1f m from the hall" % [player.landing != null and player.landing.visible, Vector2(player.landing.global_position.x - cat.position.x, player.landing.global_position.z - cat.position.z).length() if player.landing != null else -1.0, Vector2(player.landing.global_position.x - site.x, player.landing.global_position.z - site.z).length() if player.landing != null else -1.0])
 		print("TEST thrown: from %.0f m; stone=%d; again at once '%s'; in hand=%s; first '%s'" % [far, player.count("Stone"), player.message, player.hauling == cat.id, first])
-	await until.call(29.2)
+	await _sync_test("siege/shot")
 	if is_host:
 		print("TEST struck by hand: ram=%.0f of %.0f; the client let go=%s solid=%s" % [ram.health, ram.max_health(), ram.holder == 0, ram.collision_layer == 1])
 		# Sound, it cannot be taken; beaten down, it can.
@@ -3413,7 +3416,7 @@ func _test_siege(shot_path: String) -> void:
 			player.look_at_point(cat.position + Vector3(0.0, 1.4, 0.0))
 			await get_tree().create_timer(0.7).timeout
 			_test_capture(shot_path.replace(".png", "-2.png"))
-	await until.call(33.0)
+	await _sync_test("siege/landed", 1.0)
 	print("TEST landed: hall=%.0f of %.0f" % [hall.health, hall.max_health()])
 	if not is_host:
 		request("haul", cat.id)
@@ -3422,7 +3425,8 @@ func _test_siege(shot_path: String) -> void:
 		request_remove(cat.id)
 		await get_tree().create_timer(0.6).timeout
 		print("TEST taken apart: engines=%s hardwood %d more" % [engines.call(), player.count("Hardwood") - had])
-	await get_tree().create_timer(2.0 if is_host else 0.3).timeout
+	await _sync_test("siege/dismantled")
+	await get_tree().create_timer(0.5 if is_host else 0.2).timeout
 	get_tree().quit()
 
 
@@ -3929,12 +3933,7 @@ func _test_windup() -> void:
 func _test_warpets() -> void:
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
-	if is_host:
-		await get_tree().create_timer(1.0).timeout
-		_notice(remote_players.keys()[0], "begin")
-	else:
-		while player.message != "begin":
-			await get_tree().process_frame
+	await _sync_test("warpets")
 	var began: int = Time.get_ticks_msec()
 	var until := func(t: float) -> void:
 		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
@@ -4020,12 +4019,7 @@ func _test_hunt() -> void:
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
 	# Both keep time from the same moment, which the host names.
-	if is_host:
-		await get_tree().create_timer(1.0).timeout
-		_notice(remote_players.keys()[0], "begin")
-	else:
-		while player.message != "begin":
-			await get_tree().process_frame
+	await _sync_test("hunt")
 	var began: int = Time.get_ticks_msec()
 	var clock := func() -> float: return (Time.get_ticks_msec() - began) / 1000.0
 	var tusk = null
@@ -6165,7 +6159,8 @@ func _test_kinds(shot_path: String) -> void:
 	var shared := true
 	# The island's: the moons have their own (see --test-skiff).
 	for animal in creatures:
-		if herds.has(animal.kind) and animal.realm == 0:
+		# Solitary legends reuse elk and wolf forms and have a one-member group.
+		if herds.has(animal.kind) and animal.realm == 0 and animal.legend < 0:
 			if animal.group[0] == animal:
 				herds[animal.kind] += 1
 			widest = maxf(widest, animal.global_position.distance_to(animal.group[0].global_position))
@@ -6238,7 +6233,7 @@ func _test_kinds(shot_path: String) -> void:
 	# A bear: awake by day, asleep at its den by night and in winter.
 	var bear = null
 	for animal in creatures:
-		if animal.kind == K.BEAR and town_at(animal.lair, 60.0) == "" and (bear == null or animal.lair.distance_to(start) < bear.lair.distance_to(start)):
+		if animal.kind == K.BEAR and animal.legend < 0 and town_at(animal.lair, 60.0) == "" and (bear == null or animal.lair.distance_to(start) < bear.lair.distance_to(start)):
 			bear = animal
 	bear.global_position = bear.lair
 	var by_day: bool = bear.asleep()
