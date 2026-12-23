@@ -3436,6 +3436,7 @@ func _test_siege(shot_path: String) -> void:
 func _test_war(shot_path: String) -> void:
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
+	await _sync_test("war")
 	var began: int = Time.get_ticks_msec()
 	var until := func(t: float) -> void:
 		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
@@ -3452,6 +3453,7 @@ func _test_war(shot_path: String) -> void:
 	if is_host:
 		request("hit", other)
 	await until.call(3.5)
+	await _sync_test("war/newcomer")
 	if is_host:
 		print("TEST newcomer: message='%s'" % player.message)
 	else:
@@ -3466,7 +3468,9 @@ func _test_war(shot_path: String) -> void:
 		player.look_at_point(remote_players[other].global_position + Vector3(0.0, 1.5, 0.0))
 		player._block(true)
 	await until.call(6.5)
+	await _sync_test("war/blocking")
 	var before: float = player.health
+	await _sync_test("war/block health")
 	if is_host:
 		request("hit", other)
 	await until.call(7.5)
@@ -3478,6 +3482,7 @@ func _test_war(shot_path: String) -> void:
 	await until.call(8.0)
 	before = player.health
 	await until.call(8.7)
+	await _sync_test("war/aim")
 	if is_host:
 		request("shoot", CombatScript.aim(player.global_position + Vector3(0.0, 1.55, 0.0), remote_players[other].global_position + Vector3(0.0, 1.0, 0.0), Balance.ARROW_SPEED))
 	await until.call(9.5)
@@ -3496,6 +3501,7 @@ func _test_war(shot_path: String) -> void:
 	if not is_host:
 		request_place("townhall", second, 0.0)
 	await until.call(12.5)
+	await _sync_test("war/halls")
 	request("civ_give", ["Coins", 200])
 	# The host's town has an outpost as well, away from the other town.
 	var away: Vector3 = (site - second).normalized()
@@ -3512,6 +3518,7 @@ func _test_war(shot_path: String) -> void:
 		print("TEST outpost: '%s' outposts=%d" % [site_problem("outpost", post, my_civ()), structures.values().filter(func(n): return n.kind == "outpost").size()])
 		_test_go(site + Vector3(0.0, 0.0, 7.0))
 	await until.call(14.0)
+	await _sync_test("war/outpost")
 	var theirs: int = 0
 	for entry in civ_public["civs"]:
 		if entry["id"] != my_civ():
@@ -3536,6 +3543,7 @@ func _test_war(shot_path: String) -> void:
 		request("civ_open")
 		request_remove(hall)
 	await until.call(18.0)
+	await _sync_test("war/declared")
 	print("TEST declared: relation='%s' message='%s' hall=%.0f" % [relation_text(theirs, my_civ()), player.message, structures[hall].health])
 	if not is_host:
 		print("TEST war chest: treasury=%d" % hud.civ.state["coins"])
@@ -3543,6 +3551,7 @@ func _test_war(shot_path: String) -> void:
 	if is_host:
 		request("test_day", 1)
 	await until.call(19.5)
+	await _sync_test("war/battle")
 	print("TEST begun: relation='%s' message='%s'" % [relation_text(theirs, my_civ()), player.message])
 	before = player.health
 	if is_host:
@@ -3572,6 +3581,7 @@ func _test_war(shot_path: String) -> void:
 	else:
 		print("TEST fight on claimed land in a war: health_change=%.0f message='%s'" % [player.health - before, player.message])
 	await until.call(25.0)
+	await _sync_test("war/capture")
 	if not is_host:
 		request_remove(hall)
 	await until.call(26.5)
@@ -3590,7 +3600,7 @@ func _test_war(shot_path: String) -> void:
 		print("TEST unbedded: bed=%s; wakes %.0f m from the hall, in the town '%s'" % [_char(1)["bed"], _char(1)["spawn"].distance_to(site), town_at(_char(1)["spawn"])])
 	print("TEST taken: outposts=%d; the land at the hall is '%s' and at the outpost '%s'; halls=%d" % [structures.values().filter(func(n): return n.kind == "outpost").size(), claim_at(site).get("name", ""), claim_at(post).get("name", ""), structures.values().filter(func(n): return n.kind == "townhall").size()])
 	print("TEST fallen: civs=%s my_civ=%d treasury=%s bags=%d halls=%d message='%s'" % [civ_public["civs"].map(func(e): return e["name"]), my_civ(), hud.civ.state.get("coins"), bags.size(), structures.values().filter(func(n): return n.kind == "townhall").size(), player.message])
-	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
+	await _sync_test("war/done", 0.5 if is_host else 0.0)
 	get_tree().quit()
 
 
@@ -4709,6 +4719,7 @@ func _test_until(so: Callable) -> void:
 func _test_realwar() -> void:
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
+	await _sync_test("realwar")
 	await get_tree().create_timer(1.0).timeout
 	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 300, "Stone Axe": 1})
 	request("test_born")
@@ -4718,9 +4729,19 @@ func _test_realwar() -> void:
 	var second: Vector3 = _test_site(site, 135.0)
 	_test_go((site if is_host else second) + Vector3(0.0, 0.0, 7.0))
 	await get_tree().create_timer(1.5).timeout
-	request_place("townhall", site if is_host else second, 0.0)
-	await _test_until(func(): return my_civ() != 0)
+	# Build in order and bring the client back into view of the host's hall
+	# before looking it up in the replicated structures.
+	if is_host:
+		request_place("townhall", site, 0.0)
+		await _test_until(func(): return my_civ() != 0)
+	await _sync_test("realwar/host hall")
+	if not is_host:
+		request_place("townhall", second, 0.0)
+		await _test_until(func(): return my_civ() != 0)
 	request("civ_give", ["Coins", 200])
+	if not is_host:
+		_test_go(site + Vector3(1.5, 0.0, 7.0))
+	await _sync_test("realwar/halls", 1.5)
 	var halls := func() -> Array:
 		return structures.values().filter(func(n): return n.kind == "townhall" and n.position.distance_to(site) < 1.0)
 	await _test_until(func(): return civ_public["civs"].size() == 2 and halls.call().size() == 1)
@@ -4742,8 +4763,6 @@ func _test_realwar() -> void:
 		await get_tree().create_timer(3.0).timeout
 		get_tree().quit()
 		return
-	_test_go(site + Vector3(1.5, 0.0, 7.0))
-	await get_tree().create_timer(1.5).timeout
 	request("civ_rel", [theirs, "war"])
 	await _test_until(func(): return player.message.contains("recently"))
 	print("TEST real new town: message='%s'" % player.message)
@@ -6191,6 +6210,10 @@ func _test_kinds(shot_path: String) -> void:
 			watch = Vector3(at.x, terrain.height_at(at.x, at.z) + 1.0, at.z)
 	player.global_position = watch
 	await get_tree().create_timer(1.5).timeout
+	# Keep the leader grazing while we measure the stray's return. Otherwise
+	# both deer can walk at the same speed in the same direction for 30 s.
+	first.gait = CreatureScript.Gait.IDLE
+	first.timer = 35.0
 	var stray = herd[3]
 	stray.global_position = first.global_position + Vector3(-30.0, 0.0, 0.0)
 	stray.timer = 0.0
@@ -6200,6 +6223,7 @@ func _test_kinds(shot_path: String) -> void:
 		await get_tree().create_timer(1.0).timeout
 		if stray.global_position.distance_to(stray.leader().global_position) < Balance.HERD_SPREAD + 2.0:
 			break
+	first.timer = 0.0
 	var gap_after: float = stray.global_position.distance_to(stray.leader().global_position)
 	var spread := 0.0
 	for animal in herd:
