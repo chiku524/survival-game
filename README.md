@@ -828,15 +828,17 @@ Run `python tools/check_shutdown.py PATH_TO_GODOT` to test scheduled shutdown wi
 
 The second form runs only the tests named. One of the tests, `crowd`, joins a server as 25 stand-in players. What each test must print is listed at the top of `tools/test.ps1`.
 
-On Linux or macOS, `tools/test.py` does the same, reading the same list from `tools/test.ps1`. Set `GODOT` to where Godot is if it is not on the path as `godot`. Without a screen, run it under `xvfb-run` with software OpenGL, as the GitHub workflow does; that is about three times slower, so `--limit-scale 4` gives each test longer:
+On Linux or macOS, `tools/test.py` does the same, reading the same list from `tools/test.ps1`. Set `GODOT` to where Godot is if it is not on the path as `godot`. On a machine without a screen, use Xvfb and software OpenGL. The optional on-demand mode draws screenshots at the requested capture points while the simulation runs in real time.
 
 ```
 python3 tools/test.py
 python3 tools/test.py items war
-GODOT=~/godot/godot TEST_RENDERING_DRIVER=opengl3 xvfb-run -a python3 tools/test.py --limit-scale 4
+GODOT=~/godot/godot TEST_RENDERING_DRIVER=opengl3 xvfb-run -a python3 tools/test.py --render-on-demand --jobs 1 --limit-scale 3
 ```
 
-Every push and pull request runs a quick set of nine tests on GitHub (`.github/workflows/tests.yml`). The whole suite runs each night, or from the Actions tab with "Run workflow".
+Main pushes and pull requests run a quick selection including the menu wheel, party and construction regressions. Nightly and blank manual runs divide the full registry across four parallel GitHub runners. Each runner processes one case at a time with a 150-minute job limit. A failure in one group leaves the others running. Use **Run workflow** with specific test names for a single targeted group.
+
+To reproduce the first group locally, run `python3 tools/test.py --shard 1/4 --jobs 1 --render-on-demand`. Add `--list` to inspect the group. Each group takes every fourth test from its position in registry order. Omit on-demand rendering for continuous visual testing.
 
 ## Character and landscape detail
 

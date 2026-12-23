@@ -243,7 +243,7 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 					if Sounds.cache[sound] == node.stream:
 						playing.append("%s %.0fdB" % [sound, node.volume_db])
 		print("TEST sound: muted=%s playing=%s" % [AudioServer.is_bus_mute(0), playing])
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 		save_world()
 		get_tree().quit()
 
@@ -466,7 +466,7 @@ func _test_market(shot_path: String) -> void:
 	await get_tree().create_timer(0.5).timeout
 	print("TEST exchange: inventory=%s offers=%s message='%s'" % [player.inventory, hud.market.state["mine"], player.message])
 	if shot_path != "":
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 	request("offer_cancel", hud.market.state["mine"][0][0])
 	await get_tree().create_timer(0.4).timeout
 	print("TEST cancelled: inventory=%s offers=%d" % [player.inventory, hud.market.state["mine"].size()])
@@ -508,26 +508,35 @@ func _test_market(shot_path: String) -> void:
 	get_tree().quit()
 
 
-func _sync_test(stage: String) -> void:
-	# Join notices and region prompts can replace each other in one frame.
-	# Synchronize the two test peers independently of those temporary labels.
+# Both peers reach each checkpoint before either proceeds. Reliable channel
+# zero orders the ready/ack packets after the preceding gameplay RPCs. Retry
+# ready while the host is still in an earlier stage (e.g. taking a screenshot).
+func _sync_test(stage: String, settle := 0.0) -> void:
 	var api := multiplayer as SceneMultiplayer
+	var peer: int = remote_players.keys()[0] if is_host and not remote_players.is_empty() else 1
+	var token := ("checkpoint/" + stage).to_ascii_buffer()
 	var ready := {}
 	var sync := func(id: int, packet: PackedByteArray):
-		if packet == stage.to_ascii_buffer():
+		if id == peer and packet == token:
 			ready[id] = true
 	api.peer_packet.connect(sync)
-	if is_host:
-		var other: int = remote_players.keys()[0]
-		while not ready.has(other):
+	var deadline := Time.get_ticks_msec() + 30000
+	while not ready.has(peer):
+		if Time.get_ticks_msec() >= deadline or not remote_players.has(peer):
+			api.peer_packet.disconnect(sync)
+			push_error("Test peer unavailable at " + stage)
+			get_tree().quit(1)
 			await get_tree().process_frame
-		await get_tree().create_timer(0.8).timeout
-		api.send_bytes(stage.to_ascii_buffer(),other)
-	else:
-		while not ready.has(1):
-			api.send_bytes(stage.to_ascii_buffer(),1)
-			await get_tree().create_timer(0.08).timeout
+			return
+		if not is_host:
+			api.send_bytes(token,peer)
+		await get_tree().create_timer(0.08).timeout
 	api.peer_packet.disconnect(sync)
+	if is_host:
+		api.send_bytes(token,peer)
+	# Movement, map snapshots and visual transitions have their own clocks.
+	if settle > 0.0:
+		await get_tree().create_timer(settle).timeout
 
 
 ## `--test-party`, with two players: they become friends, form a party, share
@@ -537,9 +546,6 @@ func _test_party(shot_path: String) -> void:
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
 	await _sync_test("party")
-	var began: int = Time.get_ticks_msec()
-	var until := func(t: float) -> void:
-		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
 	var other: int = remote_players.keys()[0]
 	var them: String = player_names[other]
 	var ui = hud.social
@@ -548,53 +554,57 @@ func _test_party(shot_path: String) -> void:
 
 	# Friends: one asks, the other sees it in the window and agrees.
 	var asked := ""
-	await until.call(1.0)
+	await _sync_test("party/meet", 1.0)
 	if is_host:
 		hud.chat_send("/friend nobody at all")
 		await get_tree().create_timer(0.3).timeout
 		asked = player.message
 		hud.chat_send("/friend " + them)
-	await until.call(2.0)
+	await _sync_test("party/friend request")
 	if not is_host:
 		asked = player.message
 		request("social_open")
-	await until.call(2.6)
+	await _sync_test("party/friend window")
 	if not is_host:
 		asked += "' in the window %s open=%s '" % [ui.state["asks"], ui.panel.visible]
 		request("friend_ask", them)
-	await until.call(3.4)
+	await _sync_test("party/accepted")
 	request("social_look")
-	await until.call(4.0)
+	await _sync_test("party/friends")
 	print("TEST friends: first '%s'; now %s; message '%s'" % [asked, ui.state["friends"].map(func(f): return [f[1], f[2], f[3]]), player.message])
 	if not is_host:
 		hud.toggle_menu()
 
 	# A party: one asks, the other joins.
-	await until.call(4.3)
+	await _sync_test("party/friends read")
 	if is_host:
 		hud.chat_send("/party " + them)
-	await until.call(5.0)
+	await _sync_test("party/invitation")
 	var invited := ""
 	if not is_host:
 		invited = player.message
 		request("social_look")
-	await until.call(5.5)
+	await _sync_test("party/party window")
 	if not is_host:
 		invited += "' and in the window '%s" % ui.state["invite"]
 		hud.chat_send("/join")
-	await until.call(6.3)
+	await _sync_test("party/joined")
 	request("social_open" if is_host else "social_look")
-	await until.call(7.0)
+	await _sync_test("party/roster")
+	if ui.state.get("friends",[]).is_empty() or ui.state.get("party",[]).is_empty():
+		push_error("Missing friend or party after joining")
+		get_tree().quit(1)
+		return
 	print("TEST party: asked '%s'; with %s; friend row says in party=%s; message '%s'%s" % [invited, ui.state["party"].map(func(m): return [m[1], m[2]]), ui.state["friends"][0][3], player.message, "; on the server %s" % [social.parties.values().map(func(p): return p.size())] if is_host else ""])
 	if is_host:
 		if shot_path != "":
 			await get_tree().create_timer(0.2).timeout
-			get_viewport().get_texture().get_image().save_png(shot_path)
+			_test_capture(shot_path)
 		hud.toggle_menu()
 
 	# Experience and a hunt, shared with whoever is near.
 	var skill := func(of: int, which: String) -> int: return int(_char(of)["skills"].get(which, 0))
-	await until.call(7.6)
+	await _sync_test("party/roster read")
 	if is_host:
 		_char(other)["jobs"] = {"Southport": {"test": {"what": CreatureScript.Kind.WOLF, "have": 0, "need": 3}}}
 		# Somebody who has done nothing has no share; once they have
@@ -608,18 +618,24 @@ func _test_party(shot_path: String) -> void:
 		_xp(1, "Crafting", 100.0)
 		_xp(1, "Combat", 1.0)
 		_kill_counts(1, CreatureScript.Kind.WOLF)
-	await until.call(8.6)
+	await _sync_test("party/shared xp")
 	if is_host:
 		print("TEST shared: of 100 Hunting, 100 Crafting and 1 Combat the earner has %d, %d, %d and the other %d, %d, %d; the other's hunt has %d of 3" % [skill.call(1, "Hunting"), skill.call(1, "Crafting"), skill.call(1, "Combat"), skill.call(other, "Hunting"), skill.call(other, "Crafting"), skill.call(other, "Combat"), _char(other)["jobs"]["Southport"]["test"]["have"]])
 	else:
 		print("TEST shared: this game was told of Hunting %d, Crafting %d" % [int(player.skills.get("Hunting", 0)), int(player.skills.get("Crafting", 0))])
 		_test_go(town.position + Vector3(120.0, 0.0, -3.0))
-	await until.call(10.5)
+	await _sync_test("party/separated", 2.0)
 	if is_host:
 		_xp(1, "Hunting", 100.0)
 		_kill_counts(1, CreatureScript.Kind.WOLF)
 	request("social_look")
-	await until.call(11.6)
+	var map_by := Time.get_ticks_msec() + 6000
+	var here := Vector2(player.global_position.x, player.global_position.z)
+	while Time.get_ticks_msec() < map_by:
+		if friends.has(other) and friends[other].distance_to(here) >= 120 and friend_kinds.get(other,0) == 6:
+			break
+		await get_tree().process_frame
+	await _sync_test("party/map")
 	var far: float = friends.get(other, Vector2.INF).distance_to(Vector2(player.global_position.x, player.global_position.z))
 	if is_host:
 		print("TEST listed: '%s'" % hud.party_lines().replace("\n", " / "))
@@ -628,26 +644,31 @@ func _test_party(shot_path: String) -> void:
 	else:
 		print("TEST listed: '%s'" % hud.party_lines().replace("\n", " / "))
 		print("TEST apart: the other is '%s'; on the map %d m off, shown as %s" % [ui.state["party"][0][2], roundi(far), friend_kinds.get(other, 0)])
-	await until.call(12.8)
+	await _sync_test("party/chat")
 	var heard: Array = hud.chat_lines[-1] if not hud.chat_lines.is_empty() else []
 	var said: String = "%s: %s" % [hud.CHAT_NAMES[heard[0]], heard[2]] if not heard.is_empty() else ""
 
 	# Leaving ends a party of two, and friends can be undone.
 	if not is_host:
 		hud.chat_send("/leave")
-	await until.call(13.8)
+	await _sync_test("party/left")
 	var parted: String = player.message
 	if is_host:
 		hud.chat_send("/p Hello?")
 	request("social_look")
-	await until.call(14.6)
+	await _sync_test("party/empty roster")
 	var alone: String = "%s '%s'" % [ui.state["party"], player.message if is_host else ""]
 	if is_host:
 		hud.chat_send("/unfriend " + them)
-	await until.call(15.6)
+	var goodbye: String = player.message
+	await _sync_test("party/unfriended")
 	request("social_look")
-	await until.call(16.4)
-	print("TEST parted: heard '%s'; then '%s'; party %s; friends %s%s" % [said, parted, alone, ui.state["friends"], "; message '%s'; on the server parties %d, shown on the map %s" % [player.message, social.parties.size(), friends.keys()] if is_host else "; shown on the map %s" % [friends.keys()]])
+	# Map snapshots are periodic and independent of the social window RPC.
+	var clear_by := Time.get_ticks_msec() + 6000
+	while friends.has(other) and Time.get_ticks_msec() < clear_by:
+		await get_tree().process_frame
+	await _sync_test("party/cleared map")
+	print("TEST parted: heard '%s'; then '%s'; party %s; friends %s%s" % [said, parted, alone, ui.state["friends"], "; message '%s'; on the server parties %d, shown on the map %s" % [goodbye, social.parties.size(), friends.keys()] if is_host else "; shown on the map %s" % [friends.keys()]])
 	if true:
 		# With no party any more nothing is listed; the hunt in hand can be
 		# asked for; and the button goes round the channels of somebody in
@@ -733,7 +754,7 @@ func _test_prices(shot_path: String) -> void:
 	print("TEST pointed at: '%s'; '%s'; '%s'; off the chart '%s'" % [pointed[0], pointed[1], pointed[2], market.chart.words_for(-1)])
 	if shot_path != "":
 		await get_tree().create_timer(0.3).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 	market.chart.pointed = -1
 
 	# Picking another thing asks for its days.
@@ -832,7 +853,7 @@ func _test_trade(shot_path: String) -> void:
 	await get_tree().create_timer(1.5).timeout
 	print("TEST trade offers: %s" % hud.market.trade_state)
 	if shot_path != "":
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 	request("trade_ok")
 	await _wait_until(func(): return not hud.market.trade.visible, 30.0)
 	await get_tree().create_timer(0.5).timeout
@@ -1141,16 +1162,16 @@ func _test_civ(shot_path: String) -> void:
 	player.look_at_point(site + Vector3(0.0, 3.2, 0.0))
 	if shot_path != "":
 		await get_tree().create_timer(0.5).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-hall.png"))
+		_test_capture(shot_path.replace(".png", "-hall.png"))
 	request("civ_open")
 	await get_tree().create_timer(0.6).timeout
 	if shot_path != "":
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 	hud.toggle_menu()
 	hud.civ.toggle_map()
 	await get_tree().create_timer(0.8).timeout
 	if shot_path != "":
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-map.png"))
+		_test_capture(shot_path.replace(".png", "-map.png"))
 	hud.toggle_menu()
 
 	_test_guild(site)
@@ -1204,7 +1225,7 @@ func _test_spend(shot_path: String) -> void:
 		player.rotation.y = 0.0
 		player.camera.rotation.x = -0.12
 		await get_tree().create_timer(1.2).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-square.png"))
+		_test_capture(shot_path.replace(".png", "-square.png"))
 
 	# The smith.
 	request("test_set", {"Stone Axe": 1, "Iron Pickaxe": 1, "Bow": 1, "Coins": 2})
@@ -1299,7 +1320,7 @@ func _test_spend(shot_path: String) -> void:
 	await pause.call()
 	if shot_path != "":
 		await get_tree().create_timer(0.5).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 	var put_back: int = corrections
 	request("carter_do", "Westmere")
 	var set_down: String = player.message
@@ -1662,7 +1683,7 @@ func _test_view(from: Vector3, target: Vector3, hour: float, path: String) -> vo
 	for n in 14:
 		player.look_at_point(target)
 		await get_tree().create_timer(0.25).timeout
-	get_viewport().get_texture().get_image().save_png(path)
+	_test_capture(path)
 
 
 func _test_ride() -> void:
@@ -1795,7 +1816,7 @@ func _test_jobs(shot_path: String) -> void:
 	print("TEST hunted: took '%s'; too soon '%s'; a hare counts=%s; after the last '%s'; the row then '%s/%s'; paid from 14 m off %d, at the board %d of %d, message '%s'" % [took, early, _char(1)["jobs"][town.town_name].get(hunt["key"], {}).get("have", 0) > hunt["need"], last, row[3], row[4], away, coins.call() - before, hunt["pay"], player.message])
 	if shot_path != "":
 		await get_tree().create_timer(0.5).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 
 	# No more than three hunts in hand, and tomorrow the board is new.
 	var refused := ""
@@ -1930,14 +1951,14 @@ func _test_town(shot_path: String) -> void:
 	time_of_day = 10.0
 	await get_tree().create_timer(1.5).timeout
 	if shot_path != "":
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 		# And the bank, from across the square.
 		var bank_at: Vector3 = town.bank.global_position
 		var from: Vector3 = bank_at + town.bank.global_transform.basis.z * 9.0 + Vector3(2.5, 0.0, 0.0)
 		player.global_position = Vector3(from.x, terrain.height_at(from.x, from.z) + 0.8, from.z)
 		player.look_at_point(bank_at + Vector3(0.0, 1.6, 0.0))
 		await get_tree().create_timer(1.0).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-bank.png"))
+		_test_capture(shot_path.replace(".png", "-bank.png"))
 	get_tree().quit()
 
 
@@ -2099,7 +2120,7 @@ func _test_talk(shot_path: String) -> void:
 		var rows: int = hud.chat_log.get_child_count()
 		var page: Array = [hud.chat_log.get_child(0).text, hud.chat_log.get_child(rows - 1).text, rows]
 		if shot_path != "":
-			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-back.png"))
+			_test_capture(shot_path.replace(".png", "-back.png"))
 		hud.chat_add(2, "", "newer")
 		var kept: String = hud.chat_log.get_child(0).text
 		hud.chat_page(-1)
@@ -2128,7 +2149,7 @@ func _test_talk(shot_path: String) -> void:
 	if not is_host:
 		print("TEST own words: over one's own head '%s' shown=%s at %.1f" % [player.figure.words.text, player.figure.words.visible, player.figure.words.position.y])
 	if shot_path != "":
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 	await until.call(38.8)
 	print("TEST spoken later: shown=%s" % over.visible)
 	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
@@ -2144,9 +2165,6 @@ func _test_works(shot_path: String) -> void:
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
 	await _sync_test("works")
-	var began: int = Time.get_ticks_msec()
-	var until := func(t: float) -> void:
-		await get_tree().create_timer(maxf(t - (Time.get_ticks_msec() - began) / 1000.0, 0.05)).timeout
 	var other: int = remote_players.keys()[0]
 	var kinds := func() -> Array:
 		var out: Array = []
@@ -2159,51 +2177,58 @@ func _test_works(shot_path: String) -> void:
 			if node.kind == kind:
 				return node
 		return null
-	await until.call(1.0)
+	await _sync_test("works/start", 0.5)
 	request("test_set", {"Wood": 200, "Stone": 150, "Coins": 300} if is_host else {"Stone": 50, "Iron Bar": 3})
 	var site: Vector3 = _test_site(towns[0].position, 100.0)
 	var wall: Vector3 = site + Vector3(0.0, 0.0, 16.0)
 	wall.y = terrain.height_at(wall.x, wall.z)
 	_test_go(site + Vector3(0.0 if is_host else 3.0, 0.0, 9.0))
-	await until.call(2.5)
+	await _sync_test("works/site", 1.0)
 	if is_host:
 		request_place("townhall", site, 0.0)
-	await until.call(4.0)
+	await _sync_test("works/hall", 0.35)
 	if is_host:
 		request("civ_open")
 		request("civ_name", "Northwatch")
 		request("civ_invite", other)
-	await until.call(5.5)
+	await _sync_test("works/invitation")
 	if not is_host:
 		request("civ_open")
-		await get_tree().create_timer(0.4).timeout
+	await _sync_test("works/invite window")
+	if not is_host:
 		request("civ_join", hud.civ.state["invites"][0][0])
-	await until.call(7.0)
+	await _sync_test("works/member", 0.5)
 	if hud.menu_open:
 		hud.toggle_menu()
 	var off_land: String = site_problem("rampartsite", site + Vector3(90.0, 0.0, 0.0), my_civ())
 	if not is_host:
 		# A member who is no officer cannot stake one out.
 		request_place("rampartsite", wall, 0.0)
-		await get_tree().create_timer(0.5).timeout
+	await _sync_test("works/rejected placement")
+	if not is_host:
 		print("TEST staking: off the land '%s'; a member '%s'; sites %d" % [off_land, player.message, structures.size() - 1])
-	await until.call(8.5)
+	await _sync_test("works/officer check")
 	if is_host:
 		request_place("rampartsite", wall, 0.0)
-	await until.call(9.5)
+	await _sync_test("works/stake")
 	var first = find.call("rampartsite")
+	if first == null:
+		push_error("Rampart site missing after placement")
+		get_tree().quit(1)
+		return
 	if is_host:
 		print("TEST staked: '%s'; needs %s; wood left %d; prompt '%s'" % [player.message, first.needs, player.count("Wood"), first.prompt_text().replace("\n", " / ")])
-	else:
+	await _sync_test("works/empty site inspected")
+	if not is_host:
 		request("work_give", first.id)
-	await until.call(10.5)
+	await _sync_test("works/first delivery")
 	first = find.call("rampartsite")
 	if not is_host:
 		print("TEST first hands: '%s'; needs %s; %d%% raised, stonework %.2f m; carrying %s" % [player.message, first.needs, roundi(first.work_done() * 100.0), first.course.scale.y, player.inventory])
 		print("TEST whose: a member reads '%s'" % first.prompt_text().split("\n")[0].split(",")[0])
 	else:
 		request("test_set", {"Wood": 200, "Stone": 400, "Hardwood": 60, "Iron Bar": 30, "Copper Bar": 20, "Iron Ore": 4, "Coins": 300})
-	await until.call(11.0)
+	await _sync_test("works/site inspected")
 	if is_host:
 		# With nothing it needs: nothing is taken. Then the rest.
 		var before: Dictionary = first.needs.duplicate()
@@ -2214,9 +2239,10 @@ func _test_works(shot_path: String) -> void:
 		await get_tree().create_timer(0.4).timeout
 		var wall_now = find.call("rampart")
 		print("TEST raised: it needed %s; a forge at level 1 '%s'; now %s; health %d; civilization's points %d; stone left %d" % [before, too_soon, kinds.call(), wall_now.health if wall_now != null else -1, hud.civ.state.get("points", -1), player.count("Stone")])
-	await until.call(12.5)
+	await _sync_test("works/rampart")
 	if not is_host:
 		print("TEST seen by the other: %s; heard '%s'" % [kinds.call(), player.message])
+	await _sync_test("works/rampart inspected")
 	if is_host:
 		# A gate aimed near the end of the rampart goes on the end of it.
 		var joined: Array = line_snap(wall + Vector3(5.2, 0.0, 0.7), 1.0)
@@ -2231,7 +2257,7 @@ func _test_works(shot_path: String) -> void:
 		request("work_give", find.call("gatesite").id)
 		await get_tree().create_timer(0.4).timeout
 		print("TEST gate: on top of the rampart '%s'; now %s; level %d; '%s'" % [on_top, kinds.call(), hud.civ.state.get("level", 0), player.message])
-	await until.call(14.5)
+	await _sync_test("works/gate", 0.4)
 	var gate = find.call("gate")
 	var through := func() -> bool:
 		return _wall_between(gate.position + Vector3(0.0, 0.0, -2.0), gate.position + Vector3(0.0, 0.0, 2.0))
@@ -2247,7 +2273,7 @@ func _test_works(shot_path: String) -> void:
 		request_place("forgesite", site + Vector3(-9.0, 0.0, 13.0), 0.0)
 		await get_tree().create_timer(0.4).timeout
 		request("work_give", find.call("forgesite").id)
-	await until.call(16.5)
+	await _sync_test("works/forge", 0.35)
 	if not is_host:
 		# A member shuts the gate.
 		var was: bool = gate.open
@@ -2273,7 +2299,7 @@ func _test_works(shot_path: String) -> void:
 		await get_tree().create_timer(0.4).timeout
 		print("TEST forge: '%s'; iron bars from one smelting with no coal %d; a metal tool there: '%s'; prompt '%s'" % [player.message, player.count("Iron Bar") - had, craft_problem(Items.RECIPES[axe], {"Iron Bar": 9, "Redwood": 9, "Fiber": 9}, {"Crafting": 999999}, player.global_position), forge.prompt_text()])
 		_test_go(site + Vector3(0.0, 0.0, 9.0))
-	await until.call(18.0)
+	await _sync_test("works/gate closed")
 	if is_host:
 		# Three sites may stand unfinished, and no more.
 		var said: Array = []
@@ -2289,7 +2315,7 @@ func _test_works(shot_path: String) -> void:
 		_test_go(site + Vector3(0.0, 0.0, 9.0))
 	else:
 		request("civ_leave")
-	await until.call(22.0)
+	await _sync_test("works/sites", 0.35)
 	if not is_host:
 		# No longer one of them: the gate and the works are shut.
 		var open_was: bool = gate.open
@@ -2304,12 +2330,13 @@ func _test_works(shot_path: String) -> void:
 		await get_tree().create_timer(0.4).timeout
 		var at_gate: String = player.message
 		print("TEST a stranger: gate open=%s then %s '%s'; at a site '%s'; iron bars kept %d" % [open_was, gate.open, at_gate, at_site, player.count("Iron Bar")])
-	else:
+	await _sync_test("works/stranger checked")
+	if is_host:
 		# Part of what a site was brought comes back when it is taken apart.
 		var part = find.call("rampartsite")
 		request("test_set", {"Stone": 40})
 		_test_go(part.position + Vector3(0.0, 0.0, -5.0))
-		await get_tree().create_timer(1.6).timeout
+		await get_tree().create_timer(0.4).timeout
 		request("work_give", part.id)
 		await get_tree().create_timer(0.4).timeout
 		var needs: Dictionary = part.needs.duplicate()
@@ -2318,20 +2345,20 @@ func _test_works(shot_path: String) -> void:
 		request_remove(part.id)
 		await get_tree().create_timer(0.4).timeout
 		print("TEST taken apart: it needed %s; back came %s; way through the shut gate blocked %s" % [needs, player.inventory, through.call()])
-	await until.call(25.5)
+	await _sync_test("works/salvage")
 	if is_host and shot_path != "":
 		request("door", gate.id)
 		_test_go(wall + Vector3(4.0, 0.0, -12.0))
 		await get_tree().create_timer(0.3).timeout
 		player.look_at_point(wall + Vector3(1.0, 2.0, 0.0))
 		await get_tree().create_timer(0.8).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 		_test_go(wall + Vector3(-12.0, 0.0, 12.0))
 		await get_tree().create_timer(0.3).timeout
 		player.look_at_point(site + Vector3(-9.0, 2.0, 13.0))
 		await get_tree().create_timer(0.8).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-forge.png"))
-	await until.call(28.5)
+		_test_capture(shot_path.replace(".png", "-forge.png"))
+	await _sync_test("works/screenshots")
 	await get_tree().create_timer(1.0 if is_host else 0.2).timeout
 	get_tree().quit()
 
@@ -2439,7 +2466,7 @@ func _test_civs(shot_path: String) -> void:
 		hud.civ.toggle_map()
 		await get_tree().create_timer(0.8).timeout
 		if shot_path != "":
-			get_viewport().get_texture().get_image().save_png(shot_path)
+			_test_capture(shot_path)
 		request("civ_rel", [theirs, "war"])
 	await until.call(19.5)
 	print("TEST war: relations=%s message='%s'" % [civ_public["rel"], player.message])
@@ -2482,7 +2509,7 @@ func _test_seen(shot_path: String) -> void:
 	await get_tree().create_timer(0.5).timeout
 	print("TEST seen: before='%s' unchosen='%s' now='%s' lit=%s swings=%d apart=%.1f" % [empty, unchosen, theirs.shown, theirs.glow != null, theirs.swings, theirs.global_position.distance_to(player.global_position)])
 	if shot_path != "":
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 	if not is_host:
 		for i in 3:
 			player._swing()
@@ -3132,7 +3159,7 @@ func _test_ranks(shot_path: String) -> void:
 		var s: Dictionary = hud.civ.state
 		var was: Array = [s["coins"], s["upkeep"], s["draw"], s["points"], player.count("Coins")]
 		if shot_path != "":
-			get_viewport().get_texture().get_image().save_png(shot_path)
+			_test_capture(shot_path)
 		request("civ_take", 1000)
 		await get_tree().create_timer(0.4).timeout
 		var took: int = player.count("Coins") - was[4]
@@ -3150,7 +3177,7 @@ func _test_ranks(shot_path: String) -> void:
 			_test_go(box.position + Vector3(1.4, 0.0, -2.2))
 			player.look_at_point(box.position + Vector3(0.0, 0.4, 0.0))
 			await get_tree().create_timer(0.7).timeout
-			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-chest.png"))
+			_test_capture(shot_path.replace(".png", "-chest.png"))
 		save_world()
 		await get_tree().create_timer(2.0).timeout
 		get_tree().quit()
@@ -3381,11 +3408,11 @@ func _test_siege(shot_path: String) -> void:
 			_test_go(ram.position + side * 7.0 + out * 5.0)
 			player.look_at_point(ram.position + Vector3(0.0, 1.2, 0.0))
 			await get_tree().create_timer(0.7).timeout
-			get_viewport().get_texture().get_image().save_png(shot_path)
+			_test_capture(shot_path)
 			_test_go(cat.position + side * 5.0 + out * 5.5)
 			player.look_at_point(cat.position + Vector3(0.0, 1.4, 0.0))
 			await get_tree().create_timer(0.7).timeout
-			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-2.png"))
+			_test_capture(shot_path.replace(".png", "-2.png"))
 	await until.call(33.0)
 	print("TEST landed: hall=%.0f of %.0f" % [hall.health, hall.max_health()])
 	if not is_host:
@@ -3535,7 +3562,7 @@ func _test_war(shot_path: String) -> void:
 		if shot_path != "":
 			hud.civ.toggle_map()
 			await get_tree().create_timer(0.6).timeout
-			get_viewport().get_texture().get_image().save_png(shot_path)
+			_test_capture(shot_path)
 			hud.toggle_menu()
 		structures[hall].health = 10.0
 	else:
@@ -3551,7 +3578,7 @@ func _test_war(shot_path: String) -> void:
 		hud.toggle_menu()
 		hud.civ.toggle_annals()
 		await get_tree().create_timer(0.5).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-annals.png"))
+		_test_capture(shot_path.replace(".png", "-annals.png"))
 		hud.toggle_menu()
 	if is_host:
 		print("TEST not counted: taken=%s; counted for the victor %d of %d; told as %s" % [structures.values().filter(func(n): return n.kind == "outpost").map(func(n): return n.taken), civ._outposts(2, false), civ._outposts(2), civ_public["civs"][0]["claims"].filter(func(e): return not e[4]).map(func(e): return e[5])])
@@ -4810,7 +4837,7 @@ func _test_skin(shot_path: String) -> void:
 	await get_tree().create_timer(0.6).timeout
 	print("TEST killed: blows=%d body=%s solid=%s inventory=%s prompt='%s'" % [blows, deer.gait == CreatureScript.Gait.DEAD, not deer.shape.disabled, player.inventory, player.prompt.replace("\n", " / ")])
 	if shot_path != "":
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-body.png"))
+		_test_capture(shot_path.replace(".png", "-body.png"))
 	request_attack(deer.index)
 	await get_tree().create_timer(0.3).timeout
 	request("skin", deer.index)
@@ -4843,11 +4870,14 @@ func _test_skin(shot_path: String) -> void:
 		player.global_position = Vector3(here.x + 2.6, terrain.height_at(here.x + 2.6, here.z + 3.0) + 0.3, here.z + 3.0)
 		player.look_at_point(Vector3(here.x + 2.0, terrain.height_at(here.x + 2.0, here.z) + 1.0, here.z))
 		await get_tree().create_timer(0.5).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 	# The wheel scrolls the open menu instead of closing it.
 	player.hud.toggle_menu()
 	await get_tree().create_timer(0.3).timeout
-	var lists: Array = player.hud.menu.find_children("*", "ScrollContainer", true, false)
+	# OptionButton popups contain their own hidden scroll areas. The wheel
+	# handler only considers visible lists, in scene order.
+	var lists: Array = player.hud.menu.find_children("*", "ScrollContainer", true, false).filter(
+		func(list): return list.is_visible_in_tree())
 	var before: Array = []
 	for list in lists:
 		before.append(list.scroll_vertical if list.is_visible_in_tree() else -1)
@@ -4979,7 +5009,7 @@ func _test_items(shot_path: String) -> void:
 			break
 	if shot_path != "":
 		await get_tree().create_timer(0.3).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 	print("TEST third person: body=%s hand=%s camera %.1f m behind, prompt='%s'" % [player.figure.visible, player.hand.visible, player.camera.global_position.distance_to(player.global_position + Vector3(0.0, 1.65, 0.0)), seen])
 	# Each thing in the hand, seen from the side, and the torch after dark.
 	if shot_path != "":
@@ -4995,7 +5025,7 @@ func _test_items(shot_path: String) -> void:
 				player.cycle_held(1)
 			view.current = true
 			await get_tree().create_timer(0.6).timeout
-			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-%s.png" % item.to_lower().replace(" ", "-")))
+			_test_capture(shot_path.replace(".png", "-%s.png" % item.to_lower().replace(" ", "-")))
 		player.camera.current = true
 		view.queue_free()
 	player.third = false
@@ -5006,13 +5036,13 @@ func _test_items(shot_path: String) -> void:
 			while player.held != item:
 				player.cycle_held(1)
 			await get_tree().create_timer(0.5).timeout
-			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-first-%s.png" % item.to_lower().replace(" ", "-")))
+			_test_capture(shot_path.replace(".png", "-first-%s.png" % item.to_lower().replace(" ", "-")))
 		request("test_time", 23.5)
 		await get_tree().create_timer(2.0).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-night-first.png"))
+		_test_capture(shot_path.replace(".png", "-night-first.png"))
 		player.third = true
 		await get_tree().create_timer(0.8).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-night.png"))
+		_test_capture(shot_path.replace(".png", "-night.png"))
 	get_tree().quit()
 
 
@@ -5110,7 +5140,7 @@ func _test_hold(shot_path: String) -> void:
 	if shot_path != "":
 		player.look_at_point(player.global_position + Vector3(4.0, 1.4, 4.0))
 		await get_tree().create_timer(0.5).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 	request("test_set", {"Spear": 1, "Bow": 0})
 	await get_tree().create_timer(0.4).timeout
 	print("TEST bow gone: held='%s' shows '%s'" % [player.held, player.hand_item])
@@ -5186,7 +5216,7 @@ func _test_settings(shot_path: String) -> void:
 	await get_tree().create_timer(0.3).timeout
 	print("TEST guide: '%s'" % guide.label.text.replace("\n", " / "))
 	if shot_path != "":
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-guide.png"))
+		_test_capture(shot_path.replace(".png", "-guide.png"))
 	request("test_set", {"Wood": 5, "Fiber": 3, "Stone": 3})
 	await get_tree().create_timer(0.4).timeout
 	print("TEST guide after gathering: '%s'" % guide.label.text.replace("\n", " / "))
@@ -5224,7 +5254,7 @@ func _test_settings(shot_path: String) -> void:
 	await get_tree().create_timer(0.5).timeout
 	print("TEST sliders: fov=%.0f sensitivity=%.2f camera_fov=%.0f frozen=%s" % [Settings.fov, Settings.sensitivity, player.camera.fov, Settings.frozen])
 	if shot_path != "":
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 	hud.settings.close()
 	await get_tree().create_timer(0.2).timeout
 	print("TEST closed: menu_open=%s settings_visible=%s" % [hud.menu_open, hud.settings.visible])
@@ -5234,12 +5264,12 @@ func _test_settings(shot_path: String) -> void:
 	await get_tree().create_timer(0.3).timeout
 	var paused: bool = hud.pause_panel.visible
 	if shot_path != "":
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-pause.png"))
+		_test_capture(shot_path.replace(".png", "-pause.png"))
 	hud.open_panel(hud.help_panel)
 	await get_tree().create_timer(0.3).timeout
 	var listed: bool = hud.help_panel.visible and not hud.pause_panel.visible
 	if shot_path != "":
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-controls.png"))
+		_test_capture(shot_path.replace(".png", "-controls.png"))
 	hud.toggle_menu()
 	await get_tree().create_timer(0.3).timeout
 	print("TEST esc menu: menu=%s controls=%s then open=%s" % [paused, listed, hud.menu_open])
@@ -5320,7 +5350,7 @@ func _test_death(shot_path: String = "") -> void:
 		player.global_position = fell_at + Vector3(2.6, 0.3, 2.2)
 		player.look_at_point(fell_at + Vector3(0.0, 0.4, 0.0))
 		await get_tree().create_timer(0.9).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-fallen.png"))
+		_test_capture(shot_path.replace(".png", "-fallen.png"))
 		player.global_position = home
 	await get_tree().create_timer(0.6).timeout
 	var bodies: Array = get_children().filter(func(n): return n is Node3D and n.get_script() == RemotePlayerScript and n.own)
@@ -5506,7 +5536,7 @@ func _test_pack(shot_path: String) -> void:
 	var counts: bool = card.tooltip_text.contains("0/3 Flint") and card.disabled
 	if shot_path != "":
 		await get_tree().create_timer(0.35).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-find.png"))
+		_test_capture(shot_path.replace(".png", "-find.png"))
 	hud.craft_ready.button_pressed = true
 	var filtered: bool = hud.craft_none.visible and not card.visible
 	hud.craft_ready.button_pressed = false
@@ -5602,7 +5632,7 @@ func _test_pack(shot_path: String) -> void:
 ")])
 	if shot_path != "":
 		await get_tree().create_timer(0.5).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 	# Real key presses, which a test otherwise ignores.
 	var press := func(code: int) -> void:
 		var event := InputEventKey.new()
@@ -5628,7 +5658,7 @@ func _test_pack(shot_path: String) -> void:
 	if shot_path != "":
 		player.look_at_point(player.global_position + Vector3(4.0, 1.4, 4.0))
 		await get_tree().create_timer(0.6).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-bar.png"))
+		_test_capture(shot_path.replace(".png", "-bar.png"))
 	# The sword is lost and a better one made: it takes the dead key.
 	hud.pack_pick("Torch")
 	hud.pack_key(7)
@@ -5766,7 +5796,7 @@ func _test_farm(shot_path: String) -> void:
 		player.global_position = tended.position + Vector3(-1.5, 1.6, -3.0)
 		player.look_at_point(tended.position + Vector3(-1.5, 0.0, 0.0))
 		await get_tree().create_timer(0.6).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-growing.png"))
+		_test_capture(shot_path.replace(".png", "-growing.png"))
 	# A day and a half more: the water runs out after half a day of it.
 	request("test_grow", DAY_LENGTH * 1.5)
 	await get_tree().create_timer(0.2).timeout
@@ -5778,7 +5808,7 @@ func _test_farm(shot_path: String) -> void:
 	raining = false
 	if shot_path != "":
 		await get_tree().create_timer(0.6).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 	request("plot", tended.id)
 	await get_tree().create_timer(0.3).timeout
 	print("TEST harvest: squash=%d seeds=%d planted=%s message='%s'" % [player.count("Squash"), player.count("Seeds"), tended.planted, player.message])
@@ -5882,11 +5912,11 @@ func _test_places(shot_path: String) -> void:
 	if shot_path != "":
 		player._interact()
 		await get_tree().create_timer(0.5).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-note.png"))
+		_test_capture(shot_path.replace(".png", "-note.png"))
 		hud.close_menu()
 		hud.civ.toggle_map()
 		await get_tree().create_timer(0.5).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-map.png"))
+		_test_capture(shot_path.replace(".png", "-map.png"))
 		hud.close_menu()
 	# Somebody else at the same strongbox finds it as full as the first did.
 	var me: String = peer_key[1]
@@ -5924,7 +5954,7 @@ func _test_places(shot_path: String) -> void:
 			player.global_position = Vector3(eye.x, terrain.height_at(eye.x, eye.z) + 1.2, eye.z)
 			player.look_at_point(shown.position + Vector3(0.0, 1.2, 0.0))
 			await get_tree().create_timer(0.9).timeout
-			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-%d-%s.png" % [shown.tier, shown.kind]))
+			_test_capture(shot_path.replace(".png", "-%d-%s.png" % [shown.tier, shown.kind]))
 	get_tree().quit()
 
 
@@ -5993,7 +6023,7 @@ func _test_raft(shot_path: String) -> void:
 		if carried and shot_path != "":
 			player.third = true
 			await get_tree().create_timer(0.8).timeout
-			get_viewport().get_texture().get_image().save_png(shot_path)
+			_test_capture(shot_path)
 			player.third = false
 		player.driven = {}
 	print("TEST afloat: %s; %s; steps the server would refuse: %d" % [results[0], results[1], put_back])
@@ -6054,7 +6084,7 @@ func _test_finds(shot_path: String) -> void:
 			hud.toggle_pack()
 			hud.pack_pick(relics[0])
 			await get_tree().create_timer(0.6).timeout
-			get_viewport().get_texture().get_image().save_png(shot_path)
+			_test_capture(shot_path)
 			hud.toggle_pack()
 	print("TEST searched: one that holds, %s; one that does not, %s" % [got[0], got[1]])
 
@@ -6185,7 +6215,7 @@ func _test_kinds(shot_path: String) -> void:
 		player.global_position.y = terrain.height_at(player.global_position.x, player.global_position.z) + 1.0
 		player.look_at_point(first.global_position + Vector3(0.0, 0.8, 0.0))
 		await get_tree().create_timer(1.0).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-herd.png"))
+		_test_capture(shot_path.replace(".png", "-herd.png"))
 	# The player runs at one of them: all of them bolt.
 	var target = herd[1]
 	var from: Vector3 = target.global_position + (target.global_position - first.global_position).normalized() * 13.0
@@ -6272,14 +6302,14 @@ func _test_kinds(shot_path: String) -> void:
 		player.look_at_point(at + (trail[0]["to"] - at).normalized() * 0.5)
 		await get_tree().create_timer(1.0).timeout
 		print("TEST drawn: tracks near the player are drawn=%s" % (trail[0]["node"] != null))
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-tracks.png"))
+		_test_capture(shot_path.replace(".png", "-tracks.png"))
 		for animal in wolf.group:
 			animal.global_position = wolf.lair + Vector3(animal.index % 3 - 1.0, 0.0, 0.5)
 		player.global_position = wolf.lair + Vector3(2.5, 1.0, 11.0)
 		player.global_position.y = terrain.height_at(player.global_position.x, player.global_position.z) + 1.0
 		player.look_at_point(wolf.lair + Vector3(0.0, 0.8, -2.0))
 		await get_tree().create_timer(0.7).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 	get_tree().quit()
 
 
@@ -6363,7 +6393,7 @@ func _test_weather(shot_path: String) -> void:
 	if shot_path != "":
 		player.look_at_point(open_fire.position + Vector3(0.0, 0.4, 0.0))
 		await get_tree().create_timer(2.5).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-storm.png"))
+		_test_capture(shot_path.replace(".png", "-storm.png"))
 	var said: Array = []
 	request("light", ids[0])
 	await get_tree().create_timer(0.2).timeout
@@ -6385,18 +6415,18 @@ func _test_weather(shot_path: String) -> void:
 	print("TEST fog: animals see %d%% as far; in clear weather %d%%" % [roundi(sight_scale() * 100.0), 100])
 	if shot_path != "":
 		await get_tree().create_timer(2.0).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-fog.png"))
+		_test_capture(shot_path.replace(".png", "-fog.png"))
 		# Winter in the red hills, with snow coming down.
 		season_fixed = 3
 		weather = W_RAIN
 		player.global_position = hills + Vector3(0.0, 1.0, 0.0)
 		settle_weather()
 		await get_tree().create_timer(5.0).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 		weather = W_STORM
 		settle_weather()
 		await get_tree().create_timer(4.0).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-blizzard.png"))
+		_test_capture(shot_path.replace(".png", "-blizzard.png"))
 	get_tree().quit()
 
 
@@ -6451,7 +6481,7 @@ func _test_chart(shot_path: String) -> void:
 	hud.civ.toggle_map()
 	await get_tree().create_timer(0.6).timeout
 	if shot_path != "":
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 	var view = hud.civ.map_view
 	var point: Vector2 = view.spot(player.global_position.x, player.global_position.z)
 	var under: Vector2 = view.part_at(point)
@@ -6475,7 +6505,7 @@ func _test_chart(shot_path: String) -> void:
 	var turning: bool = view.bearing(east, 0.0).is_equal_approx(Vector2.RIGHT) and view.bearing(east, -PI / 2.0).is_equal_approx(Vector2.UP)
 	await get_tree().create_timer(0.4).timeout
 	if shot_path != "":
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-near.png"))
+		_test_capture(shot_path.replace(".png", "-near.png"))
 	var was: Vector2 = view.centre
 	view.slide(Vector2(40.0, 0.0))
 	var slid: float = (was.x - view.centre.x) * view.size.x * view.zoom
@@ -6495,7 +6525,7 @@ func _test_chart(shot_path: String) -> void:
 	await get_tree().create_timer(0.4).timeout
 	var shown: bool = hud.guide.visible and hud.guide_name.text == towns[0].town_name
 	if shot_path != "":
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-guide.png"))
+		_test_capture(shot_path.replace(".png", "-guide.png"))
 	view.destination = Vector2(player.global_position.x, player.global_position.z)
 	hud._update_guide()
 	var arrived: bool = view.destination_name.is_empty() and not hud.guide.visible
@@ -6508,7 +6538,7 @@ func _test_chart(shot_path: String) -> void:
 	player.look_at_point(hollow.cache.global_position + Vector3.UP)
 	await get_tree().create_timer(0.3).timeout
 	if shot_path != "":
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-moonfall.png"))
+		_test_capture(shot_path.replace(".png", "-moonfall.png"))
 	var sensed: bool = hud.guide.visible and hud.guide_name.text == "Search the strongbox" and view.destination_name.is_empty()
 	view.destination_name = "Camp"
 	view.destination = Vector2(player.position.x + 30.0, player.position.z)
@@ -6759,7 +6789,7 @@ func _test_vaults(shot_path: String) -> void:
 		var landed: bool = vault.contains(player.global_position) and player.is_on_floor() and _judge_move(1, player.global_position) and nearest_player(vault.position + Vector3.UP * 12)["id"] == 0
 		strict_moves = previous_strict
 		if shot_path != "":
-			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-vault%d.png" % i))
+			_test_capture(shot_path.replace(".png", "-vault%d.png" % i))
 		var t: Dictionary = vault.trials[1]
 		var order: Array = vault.ORDER[i]
 		request("vault", [i, str(order[0])])
@@ -6783,7 +6813,7 @@ func _test_vaults(shot_path: String) -> void:
 		player.look_at_point(vault.position + Vector3(0, 0.55, 14))
 		await get_tree().create_timer(0.35).timeout
 		if shot_path != "":
-			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-gallery%d.png" % i))
+			_test_capture(shot_path.replace(".png", "-gallery%d.png" % i))
 		var touch := func(n: int) -> void:
 			var point: Vector3 = vault.nodes["trial" + str(n)].global_position
 			player.global_position = point + Vector3(0, -1.0, 1.65)
@@ -6814,7 +6844,7 @@ func _test_vaults(shot_path: String) -> void:
 		print("TEST gates %d: first=%s private=%s retry=%s second=%s" % [i, first, separate, retry, second])
 		if shot_path != "":
 			await get_tree().create_timer(0.25).timeout
-			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-guardian%d.png" % i))
+			_test_capture(shot_path.replace(".png", "-guardian%d.png" % i))
 		var centre: Vector3 = vault.position + vault.BOSS
 		player.global_position = centre + Vector3(0, 0.1, 6)
 		request("vault", [i, "strike"])
@@ -6939,7 +6969,7 @@ func _test_gather(shot_path: String) -> void:
 			player.global_position = eye
 			player.look_at_point(record["pos"] + Vector3(0.0, 0.5, 0.0))
 			await get_tree().create_timer(0.8).timeout
-			get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-%s.png" % item.to_lower()))
+			_test_capture(shot_path.replace(".png", "-%s.png" % item.to_lower()))
 		await _test_swing(record, 1)
 		var prompt: String = nodes[record["id"]].prompt_text().replace("\n", " / ") if nodes.has(record["id"]) else "out of view"
 		got.append("%s=%d" % [item, player.count(item)])
@@ -6976,7 +7006,7 @@ func _test_gather(shot_path: String) -> void:
 	if shot_path != "":
 		hud.toggle_menu()
 		await get_tree().create_timer(0.6).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 	request("test_set", {"Berries": 4, "Squash": 1, "Cooked Trout": 1, "Mushrooms": 2, "Salt": 1, "Glowcap": 1, "Rimeberry": 2})
 	for dish in ["Bramble Jam", "Delver Chowder", "Moonlace Tea"]:
 		request("craft", _recipe(dish))
@@ -7129,7 +7159,7 @@ func _test_meals(shot_path: String) -> void:
 	if shot_path != "":
 		request("test_time", 12.0)
 		await get_tree().create_timer(0.6).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 	# Breath: two seconds of standing, with stew and then with baked squash.
 	c["stamina"] = 0.0
 	await get_tree().create_timer(2.0).timeout
@@ -7275,11 +7305,11 @@ func _test_house(shot_path: String) -> void:
 		player.global_position = p + Vector3(-4.0, 3.6, -6.5)
 		player.look_at_point(p + Vector3(0.0, 2.6, 0.5))
 		await get_tree().create_timer(0.6).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path)
+		_test_capture(shot_path)
 		player.global_position = p + Vector3(6.0, 3.6, 8.5)
 		player.look_at_point(p + Vector3(0.0, 2.4, 1.0))
 		await get_tree().create_timer(0.6).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-back.png"))
+		_test_capture(shot_path.replace(".png", "-back.png"))
 		player.global_position = p + Vector3(0.0, 0.4, -4.0)
 		await get_tree().create_timer(0.3).timeout
 	request("door", door.id)
@@ -7320,11 +7350,11 @@ func _test_house(shot_path: String) -> void:
 		player.global_position = p + Vector3(-3.0, 1.0, -5.5)
 		player.look_at_point(p + Vector3(-0.3, 1.5, -1.5))
 		await get_tree().create_timer(0.6).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-worn.png"))
+		_test_capture(shot_path.replace(".png", "-worn.png"))
 		player.global_position = p + Vector3(6.0, 3.6, 8.5)
 		player.look_at_point(p + Vector3(0.0, 2.4, 1.0))
 		await get_tree().create_timer(0.6).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-worn-back.png"))
+		_test_capture(shot_path.replace(".png", "-worn-back.png"))
 		player.global_position = p + Vector3(0.0, 0.4, -4.0)
 		await get_tree().create_timer(0.3).timeout
 	request("mend", door.id)
@@ -7368,7 +7398,7 @@ func _test_house(shot_path: String) -> void:
 		player.global_position = board.position + Vector3(0.6, 0.6, -2.4)
 		player.look_at_point(board.position + Vector3(0.0, 1.3, 0.0))
 		await get_tree().create_timer(0.6).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png", "-sign.png"))
+		_test_capture(shot_path.replace(".png", "-sign.png"))
 	var worn := func() -> int:
 		return structures.values().filter(func(piece): return piece.weathered(cal_day()) >= Balance.WEATHER_MEND_FROM and piece.position.distance_to(player.global_position) <= Balance.MEND_ALL_REACH).size()
 	var worn_before: int = worn.call()
@@ -7463,7 +7493,7 @@ func _settlement_view(at: Vector3, shot: String) -> void:
 			node.hide()
 	hud.hide()
 	await get_tree().create_timer(0.45).timeout
-	get_viewport().get_texture().get_image().save_png(shot.replace(".png","-homes.png"))
+	_test_capture(shot.replace(".png","-homes.png"))
 
 
 func _test_settlement(plot) -> void:
@@ -7651,7 +7681,7 @@ func _test_journal(shot_path: String) -> void:
 	var inventory_ok: bool = player.message.contains("Unlock") and hud.mannequin.outfit.get("armor") == "Hide Armor" and player.outfit.get("armor") != "Hide Armor" and hud.pack_about.text.contains("Defense")
 	if shot_path != "":
 		await get_tree().create_timer(0.4).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png","-preview.png"))
+		_test_capture(shot_path.replace(".png","-preview.png"))
 	hud.pack_sort.select(4)
 	hud._fill_pack()
 	inventory_ok = inventory_ok and hud.pack_slots[0].item == "Hide Armor" and not hud.pack_slots[1].visible
@@ -7687,7 +7717,7 @@ func _test_journal(shot_path: String) -> void:
 	pages = pages and book.entries.size() >= 23
 	if shot_path != "":
 		await get_tree().create_timer(0.3).timeout
-		get_viewport().get_texture().get_image().save_png(shot_path.replace(".png","-journal.png"))
+		_test_capture(shot_path.replace(".png","-journal.png"))
 	book.show_page(3)
 	book.search.text = "Fiber"
 	book.render(0)
@@ -7703,3 +7733,11 @@ func _test_journal(shot_path: String) -> void:
 	var display: bool = not Settings.display.Minimap and not book.radar.visible and hud.civ.map_view.destination_name == "Test town"
 	display = display and Settings.pad_key(JOY_BUTTON_DPAD_RIGHT) == Settings.key("journal") and Settings.pad_key(JOY_BUTTON_X) == Settings.key("use")
 	print("TEST field book: pack=%s sorted=%s queue=%s pages=%s display=%s" % [inventory_ok,sorted_ok,queue_ok,pages,display])
+
+
+# The CI software renderer can draw a single frame at each capture point.
+# Ordinary interactive, benchmark and desktop rendering remain continuous.
+func _test_capture(path: String) -> void:
+	if "--disable-render-loop" in OS.get_cmdline_args():
+		RenderingServer.force_draw(false)
+	get_viewport().get_texture().get_image().save_png(path)

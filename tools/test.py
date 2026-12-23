@@ -133,6 +133,7 @@ class Run:
         self.helpers: list[subprocess.Popen] = []
         self.limit = 150
         self.second = False
+        self.logs: list[Path] = []
 
 
 def main() -> int:
@@ -142,13 +143,13 @@ def main() -> int:
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--limit-scale", type=float, default=float(os.environ.get("TEST_LIMIT_SCALE", "1")),
                         help="multiply each test's time limit, for slow machines such as CI")
+    parser.add_argument("--shard", metavar="I/N", help="run group I of N (1-based, in registry order)")
+    parser.add_argument("--render-on-demand", action="store_true",
+                        help="draw only requested screenshots in simulation tests on software renderers")
     parser.add_argument("--list", action="store_true", help="print the test names and stop")
     args = parser.parse_args()
 
     tests = read_tests()
-    if args.list:
-        print(" ".join(t["Name"] for t in tests))
-        return 0
     if args.only:
         wanted = [w.strip() for part in args.only for w in part.split(",") if w.strip()]
         names = {t["Name"] for t in tests}
@@ -157,6 +158,17 @@ def main() -> int:
             print("No such test: " + ", ".join(unknown))
             return 1
         tests = [t for t in tests if t["Name"] in wanted]
+
+    if args.shard:
+        if not re.fullmatch(r"[1-9]\d*/[1-9]\d*", args.shard):
+            parser.error("expected --shard I/N")
+        index, count = map(int, args.shard.split("/"))
+        if index > count or count > len(tests):
+            parser.error("expected 1 <= I <= N <= number of tests")
+        tests = tests[index - 1::count]
+    if args.list:
+        print(" ".join(t["Name"] for t in tests))
+        return 0
 
     godot = find_godot()
     if not godot:
@@ -174,18 +186,26 @@ def main() -> int:
     test_port = unused_port(socket.SOCK_DGRAM)
     list_port = unused_port(socket.SOCK_STREAM)
 
+    logs = {}
+
     def start_game(tag: str, game_args: list[str], headless: bool = False) -> subprocess.Popen:
         cmd = [godot, "--path", str(ROOT), "--audio-driver", "Dummy"]
         if os.environ.get("TEST_RENDERING_DRIVER"):
             cmd += ["--rendering-driver", os.environ["TEST_RENDERING_DRIVER"]]
         if headless:
             cmd.append("--headless")
+        elif args.render_on_demand and any(a in ("--solo", "--host", "--join=127.0.0.1") for a in game_args):
+            # Keep the real window, input, physics and wall clock. Drawing every
+            # frame in software can cost seconds and desynchronize two peers.
+            cmd.append("--disable-render-loop")
         cmd += ["--"] + game_args
         if tag.endswith(("-host", "-host2", "-client", "-list")) or "--test-accounts-again" in game_args:
             cmd.append(f"--test-port={test_port}")
         out = open(work / f"{tag}.out", "w")
         err = open(work / f"{tag}.err", "w")
-        return subprocess.Popen(cmd, stdout=out, stderr=err, stdin=subprocess.DEVNULL)
+        process = subprocess.Popen(cmd, stdout=out, stderr=err, stdin=subprocess.DEVNULL)
+        logs[process.pid] = (Path(out.name), Path(err.name))
+        return process
 
     def save(name: str) -> str:
         return f"--save={work / (name + '.sav')}"
@@ -224,6 +244,7 @@ def main() -> int:
             run.games.append(start_game(name, ["--solo", "--mute", save(name), f"--test-{name}"]))
         else:
             run.games.append(start_game(name, ["--solo", "--new-world", "--mute", save(name), f"--test-{name}", f"--screenshot={work / (name + '.png')}"]))
+        run.logs = [log for process in run.games + run.helpers for log in logs[process.pid]]
         run.limit = int(run.limit * args.limit_scale)
         return run
 
@@ -239,6 +260,8 @@ def main() -> int:
             run.games = [start_game(f"{name}-again", ["--mute", "--test-accounts-again"], True)]
         else:
             run.games = [start_game(f"{name}-again", ["--solo", "--mute", save(name), f"--test-{name}-again"])]
+
+        run.logs.extend(log for process in run.games + run.helpers for log in logs[process.pid])
 
     def problems_of(run: Run, timed_out: bool) -> list[str]:
         test = run.test
@@ -301,10 +324,15 @@ def main() -> int:
         for run in running:
             alive = [g for g in run.games if g.poll() is None]
             late = time.time() - run.began > run.limit
-            if alive and not late:
+            # Script exceptions can strand a coroutine and leave both peers
+            # alive until timeout. Fail that case promptly and run the rest.
+            fatal = next((line for path in run.logs
+                          for line in path.read_text(errors="replace").splitlines()
+                          if "SCRIPT ERROR:" in line), None)
+            if alive and not late and not fatal:
                 still.append(run)
                 continue
-            if not late and run.test.get("Again") and not run.second:
+            if not fatal and not late and run.test.get("Again") and not run.second:
                 start_again(run)
                 still.append(run)
                 continue
@@ -316,6 +344,8 @@ def main() -> int:
                     pass
             time.sleep(0.3)
             problems = problems_of(run, late)
+            if fatal and not any(fatal.strip() in p for p in problems):
+                problems.insert(0, fatal[:300])
             took = int(time.time() - run.began)
             if not problems:
                 passed += 1

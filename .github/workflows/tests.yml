@@ -2,8 +2,8 @@ name: Tests
 
 # A quick set of self-tests on every push and pull request, and the whole
 # suite when asked for (Actions tab, "Run workflow") or once a night.
-# The runners have no graphics card, so the game draws with Mesa's software
-# OpenGL in a virtual screen: slower than a PC, hence the longer time limits.
+# Full runs split the registry across four independent runners. Each runs one
+# case at a time, so local multiplayer peers have their own CPU and ports.
 
 on:
   push:
@@ -25,6 +25,10 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.tests == '')) && '[1,2,3,4]' || '[1]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -47,12 +51,14 @@ jobs:
           mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
 
       - uses: actions/setup-node@v4
+        if: matrix.shard == 1
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: tools/boing-sidecar/package-lock.json
 
       - name: Test the BOING sidecar
+        if: matrix.shard == 1
         working-directory: tools/boing-sidecar
         run: npm ci && npm test
 
@@ -60,9 +66,11 @@ jobs:
         run: timeout 600 ~/godot/godot --headless --path . --import || true
 
       - name: Check update deferral on unconfirmed shutdown
+        if: matrix.shard == 1
         run: pwsh -NoProfile -File tools/check_runner.ps1
 
       - name: Verify managed shutdown and save reload
+        if: matrix.shard == 1
         run: python3 tools/check_shutdown.py ~/godot/godot
 
       - name: Run self-tests
@@ -70,24 +78,20 @@ jobs:
           GODOT: /home/runner/godot/godot
           TEST_RENDERING_DRIVER: opengl3
           TEST_SHOW_LINES: "1"
+          SELECTED: ${{ inputs.tests }}
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: |
-          if [ "${{ github.event_name }}" = "schedule" ]; then
-            TESTS=""
-          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TESTS="${{ github.event.inputs.tests }}"
-          else
-            # Quick set: one of each kind of test (solo, fixture, menu, two
-            # players, accounts, a crowd). saving and items take over ten minutes
-            # each under software drawing, so they run nightly. death takes
-            # 12 to 20 minutes on a runner, so the limits are 12 times the usual.
-            TESTS="harvest cheat death market oldsave lan trade accounts crowd boing signin pieces"
+          if [[ "$GITHUB_EVENT_NAME" == 'push' || "$GITHUB_EVENT_NAME" == 'pull_request' ]]; then
+            SELECTED="harvest cheat death market oldsave lan trade accounts crowd boing signin pieces skin party works"
           fi
-          xvfb-run -a -s "-screen 0 1600x900x24" python3 tools/test.py $TESTS --jobs 2 --limit-scale 12 --keep
+          read -ra cases <<< "$SELECTED"
+          xvfb-run -a -s "-screen 0 1600x900x24" python3 tools/test.py "${cases[@]}" \
+            --shard "$SHARD" --jobs 1 --render-on-demand --limit-scale 3 --keep
 
       - name: Keep the games' output
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: test-output
+          name: test-output-${{ matrix.shard }}
           path: /tmp/survival-tests-*
           if-no-files-found: ignore
