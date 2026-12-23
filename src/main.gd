@@ -1129,30 +1129,35 @@ func check_count(address: String) -> Dictionary:
 	var transport := ENetMultiplayerPeer.new()
 	if transport.create_client(host,port) != OK:
 		return {}
-	var probe := SceneMultiplayer.new()
-	# Keep count traffic separate from any live gameplay RPCs.
-	var probe_root := Node.new()
-	add_child(probe_root)
-	probe.root_path = probe_root.get_path()
+	# SceneMultiplayer would also resolve incoming world RPCs, even before
+	# login. Read ENet directly and accept only the count reply from the host.
+	# Godot 4 SceneMultiplayer.send_bytes prefixes NETWORK_COMMAND_RAW (3).
+	# The pieces test exercises this framing against a real SceneMultiplayer.
+	const RAW := 3
 	var result := {}
-	probe.peer_packet.connect(func(id: int, bytes: PackedByteArray):
-		if id == 1 and bytes.size() == 12 and bytes.decode_u32(4) <= bytes.decode_u32(8):
-			result.version = bytes.decode_u32(0)
-			result.players = bytes.decode_u32(4)
-			result.max = bytes.decode_u32(8))
-	probe.multiplayer_peer = transport
 	var deadline := Time.get_ticks_msec() + 4500
 	var sent := false
 	while result.is_empty() and Time.get_ticks_msec() < deadline:
-		probe.poll()
+		transport.poll()
 		if transport.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
 			break
 		if not sent and transport.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+			transport.set_target_peer(1)
+			if transport.put_packet(PackedByteArray([RAW]) + POPULATION.to_ascii_buffer()) != OK:
+				break
 			sent = true
-			probe.send_bytes(POPULATION.to_ascii_buffer(),1)
+		while transport.get_available_packet_count() > 0:
+			var sender := transport.get_packet_peer()
+			var packet := transport.get_packet()
+			if not sent or sender != 1 or packet.size() != 13 or packet[0] != RAW:
+				continue
+			var capacity := packet.decode_u32(9)
+			var online := packet.decode_u32(5)
+			if capacity > 0 and online <= capacity:
+				result = {"version":packet.decode_u32(1),"players":online,"max":capacity}
+				break
 		await get_tree().process_frame
 	transport.close()
-	probe_root.queue_free()
 	return result
 
 

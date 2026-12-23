@@ -59,6 +59,9 @@ jobs:
       - name: Import the project
         run: timeout 600 ~/godot/godot --headless --path . --import || true
 
+      - name: Check update deferral on unconfirmed shutdown
+        run: pwsh -NoProfile -File tools/check_runner.ps1
+
       - name: Verify managed shutdown and save reload
         run: python3 tools/check_shutdown.py ~/godot/godot
 
@@ -77,7 +80,7 @@ jobs:
             # players, accounts, a crowd). saving and items take over ten minutes
             # each under software drawing, so they run nightly. death takes
             # 12 to 20 minutes on a runner, so the limits are 12 times the usual.
-            TESTS="harvest cheat death market oldsave lan trade accounts crowd boing signin"
+            TESTS="harvest cheat death market oldsave lan trade accounts crowd boing signin pieces"
           fi
           xvfb-run -a -s "-screen 0 1600x900x24" python3 tools/test.py $TESTS --jobs 2 --limit-scale 12 --keep
 

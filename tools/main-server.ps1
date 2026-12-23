@@ -44,7 +44,9 @@ New-Item -ItemType Directory -Force -Path $Folder | Out-Null
 $log = Join-Path $Folder "main-server.log"
 $settingsFile = Join-Path $Folder "settings.json"
 $game = Join-Path $Folder "game"
-$exe = Join-Path $game "SurvivalGame.console.exe"
+# Track the engine itself. The console launcher is a separate process
+# whose exit alone does not establish that the game released its files.
+$exe = Join-Path $game "SurvivalGame.exe"
 $stopFile = Join-Path $Folder "stop"
 $save = Join-Path $Folder "world.sav"
 
@@ -97,7 +99,7 @@ function Install-Release([string]$version) {
     Invoke-WebRequest -UseBasicParsing -TimeoutSec 900 "$Releases/SurvivalGame-Windows.zip" -OutFile $zip
     if (Test-Path $fresh) { Remove-Item -Recurse -Force $fresh }
     Expand-Archive -Path $zip -DestinationPath $fresh
-    if (-not (Test-Path (Join-Path $fresh "SurvivalGame.console.exe"))) { throw "The download has no SurvivalGame.console.exe" }
+    if (-not (Test-Path (Join-Path $fresh "SurvivalGame.exe"))) { throw "The download has no SurvivalGame.exe" }
     Set-Content -Path (Join-Path $fresh "version.txt") -Value $version
     if (Test-Path $game) { Remove-Item -Recurse -Force $game }
     Move-Item $fresh $game
@@ -111,6 +113,9 @@ function Start-Part([string]$name, [string[]]$gameArgs) {
     $all = @("--headless", "--") + $gameArgs
     $p = Start-Process -FilePath $exe -ArgumentList $all -WorkingDirectory $game -NoNewWindow -PassThru `
         -RedirectStandardOutput $out -RedirectStandardError (Join-Path $Folder "$name.err.log")
+    # Windows PowerShell can lose ExitCode after the PID disappears unless
+    # the Process object opens its handle while the engine is still alive.
+    $null = $p.Handle
     Say "Started the $name (process $($p.Id))"
     return $p
 }
@@ -135,16 +140,25 @@ function Start-Server {
     return Start-Part "server" $serverArgs
 }
 
-# Asks the server to save and stop, and makes sure it has.
+# A timeout is not permission to interrupt a save or replace a running
+# executable. Leave the request for a slow server to consume. The normal
+# restart loop handles late exits and the next version check retries.
 function Stop-Server($p) {
-    if ($null -eq $p -or $p.HasExited) { return }
+    if ($null -eq $p -or $p.HasExited) {
+        Say "Update deferred: server was already down before the save request"
+        return $false
+    }
     New-Item -ItemType File -Force -Path $stopFile | Out-Null
     if (-not $p.WaitForExit(60000)) {
-        Say "The server did not stop within a minute of being asked; ending it"
-        $p.Kill()
-        $p.WaitForExit(10000) | Out-Null
+        Say "Update deferred: server $($p.Id) has not stopped after 60s; leaving the process and files intact"
+        return $false
     }
-    if (Test-Path $stopFile) { Remove-Item -Force $stopFile }
+    if ($p.ExitCode -ne 0 -or (Test-Path -LiteralPath $stopFile)) {
+        Say "Update deferred: unconfirmed shutdown of server $($p.Id) (exit $($p.ExitCode))"
+        return $false
+    }
+    Say "Server $($p.Id) acknowledged the stop request and exited cleanly"
+    return $true
 }
 
 # Keeps the DuckDNS name pointed at this PC; DuckDNS works out the address.
@@ -228,8 +242,14 @@ while ($true) {
         $installed = Get-Installed
         if ($latest -ne "" -and $latest -ne $installed) {
             Say "Version $latest is out (this is $installed); stopping to update"
-            Stop-Server $server
-            if (-not $list.HasExited) { $list.Kill(); $list.WaitForExit(10000) | Out-Null }
+            if (-not (Stop-Server $server)) { continue }
+            if (-not $list.HasExited) {
+                $list.Kill()
+                if (-not $list.WaitForExit(10000)) {
+                    Say "Update deferred: list process is still running"
+                    continue
+                }
+            }
             try { Install-Release $latest } catch { Say "Could not update: $($_.Exception.Message); going on with $installed" }
             $list = Start-List
             $server = Start-Server
