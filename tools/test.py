@@ -298,6 +298,8 @@ def main() -> int:
                 except OSError:
                     text = []
                 errors = [l for l in text if re.search(r"SCRIPT ERROR|Parse Error|Parser Error", l)]
+                if tag == "crowd-client":
+                    errors.extend(l for l in text if "ObjectDB instances" in l or "resources still in use at exit" in l)
                 if tag == "pieces-client":
                     errors.extend(l for l in text if re.search(r"Node not found|Invalid packet received|process_simplify_path", l))
                 if errors:

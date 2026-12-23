@@ -949,9 +949,17 @@ Each game tells only the server where its player is. The server tells each game 
 
 The island is cut into pieces 64 m square. Each game makes the ground, trees, rocks, and bushes of the pieces around its own player (ground to about 320 m, the rest to 250 m) and clears them away behind; one coarse sheet stands in for the land further off. Where everything grows is worked out from each piece's number, so no game has to be told. The server keeps no tree or rock at all, only what is left of each one that has been cut, and tells a game about those in the pieces near its player. A swing or an arrow is told to the games within 120 m. Buildings and bags are still told to everyone.
 
+### Age of Ascension • Phase 1 performance
+
+Terrain, grass and resource loading resume in nearest-first order each frame. Moving into another tile reprioritizes the surrounding tiles. The game can pause partway through a distant resource tile when its streaming budget runs out. It finishes each inner tile in one pass so nearby collision shapes arrive together.
+
+On multiplayer clients, other players start with simpler models. Within 30 m the game builds detailed models, closest first. Those models stay detailed until the player moves beyond 48 m or leaves view. The gap prevents constant switching near the boundary. Each frame can change one model while keeping the same collision body and weapons.
+
 ### Trying a crowd
 
 On Windows, run `python tools/check_shared_pc.py Godot_v4.7.2-stable_win64.exe` to measure hosting and playing on one PC. Use the full path if Godot is outside PATH. The test uses a temporary loopback world, 99 walking stand-ins and one D3D12 client walking, sprinting and swinging. It reports two consecutive 20-second intervals starting at admission. Each must include at least 10 metres of movement and eight swings. The last three server samples must show all 100 connections. Close other benchmarks first. Append `--reduced-gpu` to exercise the lower GPU setting without changing saved preferences.
+
+Compare the first and second intervals separately. Each budget line reports average FPS, counts of frames longer than 25 and 50 ms, detailed remote players, loaded resource nodes and progress through the current tile sweep. These measurements depend on hardware, camera position and background GPU use. Repeat runs under comparable conditions before drawing conclusions.
 
 Before starting the server, the benchmark samples the busiest process on a single GPU engine using Windows performance counters, when available. This one sample identifies potential background load. It does not measure total GPU utilization.
 

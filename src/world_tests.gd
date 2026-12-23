@@ -2530,6 +2530,22 @@ func _test_seen(shot_path: String) -> void:
 ## way off and comes back: while it is away it must stop being told of the
 ## host and of animals that are out of view, and then be told again.
 func _test_far() -> void:
+	if is_host:
+		# Compare grid queries against a full scan at cell boundaries and
+		# exact radii, including negative coordinates and vertical distance.
+		var saved := near_cells
+		near_cells = {}
+		var points: Array[Vector3] = [Vector3(-128,0,0), Vector3(-64,0,0), Vector3(-1,0,-1), Vector3.ZERO, Vector3(0,65,0), Vector3(64,0,0), Vector3(64,0,64)]
+		for i in points.size():
+			near_cells.get_or_add(_cell(points[i], NEAR_CELL), []).append([i, points[i]])
+		var exact := true
+		for origin in points:
+			for radius: float in [0.0, 1.5, 64.0, 130.0]:
+				var found := _peers_near(origin, radius)
+				for i in points.size():
+					exact = exact and found.has(i) == (origin.distance_to(points[i]) <= radius)
+		near_cells = saved
+		print("TEST grid matches full scan: %s" % exact)
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
 	var other: int = remote_players.keys()[0]
@@ -2606,6 +2622,16 @@ func _test_pieces() -> void:
 		player.global_position = start
 		await get_tree().create_timer(4.0).timeout
 		print("TEST back: far_made=%s near_made=%s pieces=%d" % [nodes.has(far_tree["id"]), nodes.has(near_tree["id"]), grown.size()])
+		var complete := true
+		var total := 0
+		for cell in grown:
+			var made: Array = grown[cell]
+			total += made.size()
+			if not growing.has(cell):
+				complete = complete and made.size() == field.in_piece(terrain.piece_number(cell)).size()
+			for node in made:
+				complete = complete and nodes.get(node.id) == node
+		print("TEST streamed resources consistent: %s" % (complete and total == nodes.size() and total > 0))
 		var stall = structures.values().filter(func(n): return n.kind == "stall")[0]
 		var stone: int = player.count("Stone")
 		var balance: int = player.count("Coins")
@@ -2859,6 +2885,18 @@ func exercise_player() -> void:
 			player.driven = {}
 			intervals.sort()
 			print("TEST %s metres=%d swings=%d frames=%d p99_ms=%d max_ms=%d" % ["settled" if settled else "active", int(path), hits, intervals.size(), intervals[ceili(intervals.size() * 0.99) - 1], intervals[-1]])
+			var over_budget := 0
+			var stalls := 0
+			for ms in intervals:
+				if ms > 25:
+					over_budget += 1
+				if ms > 50:
+					stalls += 1
+			var detailed := 0
+			for avatar in remote_players.values():
+				if avatar.has_target and avatar.compact_id == 0:
+					detailed += 1
+			print("TEST budget fps=%.1f over_25ms=%d over_50ms=%d detailed=%d resources=%d sweep=%d/%d" % [1000.0 * intervals.size() / (now - start), over_budget, stalls, detailed, nodes.size(), grow_cursor, grow_order.size()])
 			print("TEST longest interval in ms: ", breakdown)
 			print("TEST render cpu_ms=%.2f gpu_ms=%.2f calls=%d primitives=%d draws_at_least_100ms=%d stalled_ms=%d video_mib=%.1f" % [peak_cpu_ms, peak_gpu_ms, peak_calls, peak_primitives, long_draws, stalled_ms, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
 			peak_cpu_ms = 0.0
@@ -2899,6 +2937,20 @@ func _test_moves() -> void:
 		actor.detail()
 		actor.walk(4.0, 0.016)
 		print("TEST crowd detail: %s" % (compact and actor.head != null and actor.body == body and actor.tool == torch and torch.get_parent() == actor.hand and actor.swing_time > 0.0 and actor.position == Vector3(11, 4, 12)))
+		actor.hold("Dual Daggers")
+		actor.dress_gear({"armor":"Copper Armor","dye":1})
+		var blade := actor.tool
+		var second := actor.offhand
+		var stable := second != null
+		for pass_index in 3:
+			actor.simplify()
+			actor.speak_for("Hi")
+			actor.walk(3.0, 1.0)
+			stable = stable and actor.compact_id == 17 and actor.head == null and actor.knees.is_empty() and actor.speech_left == 0.0 and second.get_parent() == actor.arms[0]
+			actor.detail()
+			actor.walk(3.0, 0.016)
+			stable = stable and actor.knees.size() == 2 and actor.elbows.size() == 2 and actor.body == body and actor.tool == blade and blade.get_parent() == actor.hand and second.get_parent() == actor.elbows[0] and not actor.armor_parts.is_empty()
+		print("TEST crowd round trips: %s" % stable)
 		actor.free()
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout

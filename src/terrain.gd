@@ -68,15 +68,16 @@ var paving_near := Callable()
 var tuft: ArrayMesh
 var mid_tuft: ArrayMesh
 var far_tuft: ArrayMesh
-# A completed neighbourhood stays loaded until its centre changes.
-var ground_ready := false
+# Resume each nearest-first sweep instead of rescanning its finished prefix.
+# Tidy only evicts cells outside the sweep. Moving the centre resets the cursor.
+var ground_cursor := 0
 var standing_cell := Vector2i.MAX
 ## Shared with the world's resource and character builders. The closest
 ## ground and resource tile always progress, even on slow frames.
 var stream_deadline := 0
 const STREAM_US := 6000
 var ground_centre := Vector2i.ZERO
-var grass_ready := false
+var grass_cursor := 0
 var grass_centre := Vector2i.ZERO
 var blossom: ArrayMesh
 var grass_mat: ShaderMaterial
@@ -518,9 +519,9 @@ func _process(delta: float) -> void:
 	_build_planet(realm_at(follow.global_position.x, follow.global_position.z))
 	if middle != ground_centre:
 		ground_centre = middle
-		ground_ready = false
-	if not ground_ready:
-		ground_ready = _fill_ground(middle)
+		ground_cursor = 0
+	if ground_cursor < ground_order.size():
+		_fill_ground(middle)
 
 	tidy_timer -= delta
 	var tidy: bool = tidy_timer <= 0.0
@@ -549,13 +550,13 @@ static func _nearest_first(reach: int) -> Array[Vector2i]:
 	return order
 
 
-func _fill_ground(middle: Vector2i) -> bool:
-	for offset in ground_order:
-		var cell := middle + offset
+func _fill_ground(middle: Vector2i) -> void:
+	while ground_cursor < ground_order.size():
+		var cell := middle + ground_order[ground_cursor]
+		ground_cursor += 1
 		if not ground.has(cell) and piece_number(cell) >= 0:
 			_build_piece(cell)
-			return false
-	return true
+			return
 
 
 func _update_meadow(delta: float, tidy: bool) -> void:
@@ -568,25 +569,23 @@ func _update_meadow(delta: float, tidy: bool) -> void:
 	# Make the two nearest missing chunks each frame.
 	if grass_centre != here:
 		grass_centre = here
-		grass_ready = false
-	if not grass_ready:
+		grass_cursor = 0
+	if grass_cursor < grass_order.size():
 		var built := 0
 		# Yield to terrain and nearby resources when they took this
 		# frame's budget, but guarantee progress every third frame.
 		var limit := 2
 		if stream_busy():
 			limit = 1 if Engine.get_process_frames() % 3 == 0 else 0
-		for offset in grass_order:
-			if built >= limit:
-				break
-			var cell := here + offset
+		while built < limit and grass_cursor < grass_order.size():
+			var cell := here + grass_order[grass_cursor]
+			grass_cursor += 1
 			if grass_cells.has(cell):
 				continue
 			grass_cells[cell] = _build_grass_cell(cell)
 			built += 1
 			if stream_busy():
-				limit = built
-		grass_ready = built < limit
+				break
 
 	# Instances are distributed randomly within a cell. Draw a shorter
 	# prefix in the distance, keeping the same seed as we approach.

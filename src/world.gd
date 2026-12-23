@@ -153,7 +153,7 @@ var moonfall_shown := -1
 var moonfall_hollows: Array = []
 var vaults: Array = []
 const Expedition := preload("res://src/expedition.gd")
-var atlas := Expedition.new()
+var atlas: Expedition
 # New gear and dishes can appear in inventories and exchange offers.
 const NET_VERSION := 50
 var peer_versions := {}
@@ -175,7 +175,10 @@ var stocks := {}
 var nodes := {}
 var grown := {}
 var grow_tidy := 0.0
-var filled_center := Vector2i.MAX
+var grow_center := Vector2i.MAX
+var grow_order := TerrainScript._nearest_first(GROW_REACH)
+var grow_cursor := 0
+var growing := {}
 ## Server: which pieces each game is told about, the games told about each
 ## piece, and the piece each player was in when that was last worked out.
 var watching := {}
@@ -483,6 +486,9 @@ var stats_worst := 0.0
 
 
 func _ready() -> void:
+	# Stand-ins inherit the RPCs but skip this world setup. They never own
+	# an expedition node and would leak one allocation per simulated player.
+	atlas = Expedition.new()
 	stats_boot_us = Time.get_ticks_usec()
 	rng.seed = 42
 	live_rng.randomize()
@@ -1038,21 +1044,35 @@ func _process(delta: float) -> void:
 	else:
 		# Players the server has stopped mentioning have gone out of view.
 		var now: int = Time.get_ticks_msec()
+		# Keep separate entry and exit distances to avoid rebuilding rigs
+		# repeatedly at the boundary. Change at most one rig per frame.
 		var closest: Node3D
-		var best := 48.0 * 48.0
+		var distant: Node3D
+		var best := 30.0 * 30.0
+		var farthest := 48.0 * 48.0
+		var eye: Vector3 = player.global_position
 		for id in remote_players:
 			var avatar = remote_players[id]
-			if not avatar.has_target:
-				continue
-			if now - avatar.seen_ms > STALE_MS:
+			if avatar.has_target and now - avatar.seen_ms > STALE_MS:
 				avatar.lose()
-			elif avatar.compact_id != 0:
-				var distance: float = player.global_position.distance_squared_to(avatar.target_pos)
-				if distance < best:
-					best = distance
-					closest = avatar
-		if closest != null and (best < 12.0 * 12.0 or not terrain.stream_busy() or Engine.get_process_frames() % 3 == 1):
+			if not avatar.has_target:
+				if avatar.compact_id == 0:
+					distant = avatar
+				continue
+			var distance := eye.distance_squared_to(avatar.target_pos)
+			if avatar.compact_id != 0 and distance < best:
+				best = distance
+				closest = avatar
+			elif avatar.compact_id == 0 and distance > farthest:
+				farthest = distance
+				distant = avatar
+		if closest != null and best < 12.0 * 12.0:
 			closest.detail()
+		elif not terrain.stream_busy() or Engine.get_process_frames() % 3 == 1:
+			if closest != null:
+				closest.detail()
+			elif distant != null:
+				distant.simplify()
 
 
 func _refresh_clock() -> void:
@@ -1261,12 +1281,18 @@ func _sort_players() -> void:
 ## Server: the players within `reach` of a place, as network ids.
 func _peers_near(at: Vector3, reach: float) -> Array:
 	var out: Array = []
-	var home: Vector2i = _cell(at, NEAR_CELL)
-	var span: int = ceili(reach / NEAR_CELL)
-	for dz in range(-span, span + 1):
-		for dx in range(-span, span + 1):
-			for entry in near_cells.get(home + Vector2i(dx, dz), []):
-				if entry[1].distance_to(at) <= reach:
+	# Query only squares touched by the bounding box. Keep the exact
+	# spherical check and row order, including across negative coordinates.
+	var low := _cell(at - Vector3(reach, 0, reach), NEAR_CELL)
+	var high := _cell(at + Vector3(reach, 0, reach), NEAR_CELL)
+	var radius_sq := reach * reach
+	for z in range(low.y, high.y + 1):
+		for x in range(low.x, high.x + 1):
+			var cell := Vector2i(x, z)
+			if not near_cells.has(cell):
+				continue
+			for entry in near_cells[cell]:
+				if entry[1].distance_squared_to(at) <= radius_sq:
 					out.append(entry[0])
 	return out
 
@@ -3669,26 +3695,28 @@ func _watch_pieces() -> void:
 
 
 ## Make the trees, rocks, and bushes of the pieces of the map around this
-## game's player, nearest first and two pieces a frame, and clear away those
+## game's player, nearest first and up to two pieces a frame, and clear away those
 ## the player has left behind.
 func _grow_pieces(delta: float) -> void:
 	var middle: Vector2i = terrain.piece_at(player.global_position.x, player.global_position.z)
-	for n in (0 if middle == filled_center else 2):
-		filled_center = Vector2i.MAX
-		var next := Vector2i.ZERO
-		var next_d: int = 1 << 30
-		for dz in range(-GROW_REACH, GROW_REACH + 1):
-			for dx in range(-GROW_REACH, GROW_REACH + 1):
-				var d: int = dx * dx + dz * dz
-				var cell: Vector2i = middle + Vector2i(dx, dz)
-				if d < next_d and not grown.has(cell) and terrain.piece_number(cell) >= 0:
-					next_d = d
-					next = cell
-		if next_d == 1 << 30:
-			filled_center = middle
-			break
-		var made: Array = []
-		for record in field.in_piece(terrain.piece_number(next)):
+	if middle != grow_center:
+		grow_center = middle
+		grow_cursor = 0
+	var completed := 0
+	while completed < 2 and grow_cursor < grow_order.size():
+		var offset: Vector2i = grow_order[grow_cursor]
+		var next := middle + offset
+		var piece: int = terrain.piece_number(next)
+		if piece < 0 or (grown.has(next) and not growing.has(next)):
+			grow_cursor += 1
+			continue
+		# The inner ring needs complete collisions. Farther away, yield even
+		# mid-tile and resume at the first unbuilt resource, also after travel.
+		var records: Array = field.in_piece(piece)
+		var made: Array = grown.get_or_add(next, [])
+		var nearby := offset.length_squared() <= 2
+		for index in range(made.size(), records.size()):
+			var record: Dictionary = records[index]
 			var node = ResourceScript.new()
 			node.id = record["id"]
 			# How each one looks comes from its id, so it is the same in every
@@ -3704,7 +3732,14 @@ func _grow_pieces(delta: float) -> void:
 				node.set_stock(stocks[node.id], false)
 			nodes[node.id] = node
 			made.append(node)
-		grown[next] = made
+			if not nearby and made.size() < records.size() and terrain.stream_busy():
+				growing[next] = true
+				break
+		if made.size() < records.size():
+			break
+		growing.erase(next)
+		grow_cursor += 1
+		completed += 1
 		if terrain.stream_busy():
 			break
 
@@ -3717,6 +3752,7 @@ func _grow_pieces(delta: float) -> void:
 					nodes.erase(node.id)
 					node.queue_free()
 				grown.erase(cell)
+				growing.erase(cell)
 
 
 ## Server: show every raised guard to the games near it.
@@ -6661,7 +6697,6 @@ func _send_nearby(delta: float) -> void:
 			if id == 1 or (dedicated and (id / FAR_EVERY) % PLAYER_BATCHES != player_batch):
 				continue
 			var at: Vector3 = where[id]
-			var home: Vector2i = _cell(at, PLAYER_VIEW)
 			# Each game gets the far ones on a different turn, to even the work out.
 			var reach: float = PLAYER_VIEW if (player_ticks + id) % FAR_EVERY == 0 else NEAR_VIEW
 			# Allocate a packet once per viewer, then reuse it until the
@@ -6672,14 +6707,20 @@ func _send_nearby(delta: float) -> void:
 			var capacity := mini(PLAYERS_PER_MESSAGE, where.size())
 			ids.resize(capacity)
 			data.resize(capacity * 4)
-			for dz in range(-1, 2):
-				for dx in range(-1, 2):
-					var cell := home + Vector2i(dx, dz)
+			# This grid and the position snapshot are built together. Most
+			# near updates touch fewer than the full nine neighbouring cells.
+			var extent := Vector3(reach, 0, reach)
+			var low := _cell(at - extent, PLAYER_VIEW)
+			var high := _cell(at + extent, PLAYER_VIEW)
+			var radius_sq := reach * reach
+			for z in range(low.y, high.y + 1):
+				for x in range(low.x, high.x + 1):
+					var cell := Vector2i(x, z)
 					if not cells.has(cell):
 						continue
 					for other in cells[cell]:
 						var p: Vector3 = where[other]
-						if other == id or p.distance_squared_to(at) > reach * reach:
+						if other == id or p.distance_squared_to(at) > radius_sq:
 							continue
 						ids[used] = other
 						data[used * 4] = p.x

@@ -247,9 +247,24 @@ func _silhouette(key: String, cloth: Color, pants: Color, skin: Color, hair: Col
 
 ## Replace only the visual rig. Keep collision, labels, interpolation and held gear.
 func detail() -> void:
-	var id := compact_id
-	compact_id = 0
+	if compact_id != 0:
+		_swap_rig(compact_id, false)
+
+
+func simplify() -> void:
+	if not quiet and not own and compact_id == 0:
+		_swap_rig(nearby_entry[0], true)
+
+
+func _swap_rig(id: int, compact: bool) -> void:
+	compact_id = id if compact else 0
 	var old := roll_body
+	knees.clear()
+	elbows.clear()
+	eyes.clear()
+	head = null
+	cloak = null
+	features = null
 	arms.clear()
 	legs.clear()
 	roll_body = Node3D.new()
@@ -259,7 +274,7 @@ func detail() -> void:
 	if tool != null:
 		tool.reparent(hand, false)
 	if offhand != null:
-		offhand.reparent(elbows[0], false)
+		offhand.reparent(arms[0] if compact else elbows[0], false)
 		offhand.position = hand.position
 	armor_parts.clear()
 	old.free()
@@ -1223,7 +1238,10 @@ func _stride(delta: float) -> void:
 	landing = maxf(0.0, landing - delta * 3.5)
 	var compress := sin(PI * landing)
 	# The neck absorbs each step. Bare server figures have no head mesh.
-	if head != null:
+	if head == null:
+		# A silhouette has no face to advance the speech clock.
+		speech_left = maxf(0.0, speech_left - delta)
+	else:
 		_expression(delta)
 		cloak.rotation.x = lerpf(cloak.rotation.x, -stride * 0.58, 1.0 - exp(-5.0 * delta))
 		breath = fmod(breath + delta * 1.9, TAU)

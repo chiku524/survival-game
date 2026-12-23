@@ -94,7 +94,7 @@ def run(root):
             if children["host"].poll() is not None or time.monotonic() >= deadline:
                 raise RuntimeError(read("host")[-600:])
             time.sleep(0.2)
-        print(read("player")[-1600:], flush=True)
+        print(read("player")[-2400:], flush=True)
         if read("player").count("TEST render cpu_ms=") != 2:
             raise RuntimeError("Missing rendering statistics for one or both intervals")
         if "--reduced-gpu" in sys.argv and "TEST reduced_gpu=true fps_cap=60 scale=0.80" not in read("player"):
