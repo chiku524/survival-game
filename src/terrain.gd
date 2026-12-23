@@ -75,7 +75,9 @@ var standing_cell := Vector2i.MAX
 ## Shared with the world's resource and character builders. The closest
 ## ground and resource tile always progress, even on slow frames.
 var stream_deadline := 0
-const STREAM_US := 6000
+const STREAM_US := 3000
+const RECOVERY_US := 1200
+var recovery_frames := 0
 var ground_centre := Vector2i.ZERO
 var grass_cursor := 0
 var grass_centre := Vector2i.ZERO
@@ -504,8 +506,15 @@ func _build_planet(r: int) -> void:
 
 ## Start timing before the world builds resources. Terrain runs next
 ## and can postpone grass until the more important work is done.
-func begin_stream_frame() -> void:
-	stream_deadline = Time.get_ticks_usec() + STREAM_US
+func begin_stream_frame(delta: float) -> void:
+	# Leave room for physics, uploading meshes and the actual draw. A
+	# missed frame reduces secondary work for a few frames, never collision.
+	var target := 1.0 / clampf(Engine.max_fps if Engine.max_fps > 0 else 120, 30, 120)
+	if delta > target * 1.5:
+		recovery_frames = 4
+	elif recovery_frames > 0:
+		recovery_frames -= 1
+	stream_deadline = Time.get_ticks_usec() + (RECOVERY_US if recovery_frames > 0 else STREAM_US)
 
 
 func stream_busy() -> bool:
@@ -553,10 +562,15 @@ static func _nearest_first(reach: int) -> Array[Vector2i]:
 func _fill_ground(middle: Vector2i) -> void:
 	while ground_cursor < ground_order.size():
 		var cell := middle + ground_order[ground_cursor]
-		ground_cursor += 1
 		if not ground.has(cell) and piece_number(cell) >= 0:
+			# stand_on already supplies the immediate collision ring. Let
+			# farther tiles take a different fallback frame from the grass.
+			if stream_busy() and Engine.get_process_frames() % 3 != 2:
+				return
+			ground_cursor += 1
 			_build_piece(cell)
 			return
+		ground_cursor += 1
 
 
 func _update_meadow(delta: float, tidy: bool) -> void:
@@ -574,7 +588,7 @@ func _update_meadow(delta: float, tidy: bool) -> void:
 		var built := 0
 		# Yield to terrain and nearby resources when they took this
 		# frame's budget, but guarantee progress every third frame.
-		var limit := 2
+		var limit := 1 if recovery_frames > 0 else 2
 		if stream_busy():
 			limit = 1 if Engine.get_process_frames() % 3 == 0 else 0
 		while built < limit and grass_cursor < grass_order.size():

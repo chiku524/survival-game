@@ -219,6 +219,7 @@ var moon: DirectionalLight3D
 var env: Environment
 var reduced_rendering := false
 var original_fps := 0
+var applied_limit := -1
 var original_msaa: Viewport.MSAA
 var original_scale := 1.0
 var sky_mat: ProceduralSkyMaterial
@@ -374,6 +375,7 @@ var physics_steps := 0
 var longest_frame_us := 0
 var longest_work := ""
 var frame_tail_us := 0
+var stats_end_us := 0
 var first_step_us := 0
 var process_begin_us := 0
 var peak_save_us := 0
@@ -1011,6 +1013,8 @@ func _process(delta: float) -> void:
 	if not dedicated:
 		if Settings.reduce_gpu_load != reduced_rendering:
 			_set_render_load(Settings.reduce_gpu_load)
+		elif applied_limit != Settings.fps_limit:
+			_apply_frame_limit()
 		var lit := flash > 0.0
 		_show_weather(delta)
 		# Keep particles and lightning tied to frames. The day advances
@@ -1029,7 +1033,7 @@ func _process(delta: float) -> void:
 		if clock_wait <= 0.0:
 			clock_wait = 0.1
 			_refresh_clock()
-		terrain.begin_stream_frame()
+		terrain.begin_stream_frame(delta)
 		_grow_pieces(delta)
 
 	if is_host:
@@ -1041,6 +1045,7 @@ func _process(delta: float) -> void:
 			var tick_us := Time.get_ticks_usec() - tick_start
 			peak_tick_us = maxi(peak_tick_us, tick_us)
 			_count_stats(delta, tick_us)
+			stats_end_us = Time.get_ticks_usec()
 	else:
 		# Players the server has stopped mentioning have gone out of view.
 		var now: int = Time.get_ticks_msec()
@@ -1127,6 +1132,9 @@ func _count_stats(delta: float, tick_us: int) -> void:
 			longest_frame_us = gap
 			longest_work = "tick_us=%d physics_us=%d steps=%d remaining_us=%d" % [tick_us, physics_in_frame, physics_steps, gap - tick_us - physics_in_frame]
 			if dedicated and last_frame_us <= frame_tail_us and frame_tail_us <= process_begin_us:
+				# This separates time spent reporting the previous frame
+				# (including console I/O) from nodes and deferred work.
+				longest_work += " report_us=%d post_report_us=%d" % [stats_end_us - last_frame_us, frame_tail_us - stats_end_us]
 				var step := first_step_us if first_step_us > 0 else process_begin_us
 				longest_work += " tail_us=%d between_us=%d other_physics_us=%d before_tick_us=%d end_ms=%d" % [frame_tail_us - last_frame_us, step - frame_tail_us, process_begin_us - step - physics_in_frame, now - process_begin_us - tick_us, roundi(Time.get_unix_time_from_system() * 1000.0)]
 	if dedicated:
@@ -1159,6 +1167,12 @@ func _count_stats(delta: float, tick_us: int) -> void:
 		frame_samples.sort()
 		print("FRAMES p99_us=%d max_us=%d players=%d watch_us=%d tick_us=%d save_us=%d send_us=%d physics_us=%d" % [frame_samples[ceili(frame_samples.size() * 0.99) - 1], frame_samples[-1], peer_key.size(), peak_watch_us, peak_tick_us, peak_save_us, peak_send_us, peak_physics_us])
 		print("LONGEST ", longest_work)
+		if dedicated:
+			var late := 0
+			for us in frame_samples:
+				if us > 50000:
+					late += 1
+			print("PACING frames=%d over_50ms=%d" % [frame_samples.size(), late])
 		longest_frame_us = 0
 		peak_send_us = 0
 		peak_physics_us = 0
@@ -1200,8 +1214,9 @@ func _notification(what: int) -> void:
 
 
 func _exit_tree() -> void:
-	if reduced_rendering:
+	if applied_limit >= 0:
 		Engine.max_fps = original_fps
+	if reduced_rendering:
 		get_viewport().msaa_3d = original_msaa
 		get_viewport().scaling_3d_scale = original_scale
 	save_world()
@@ -3715,6 +3730,9 @@ func _grow_pieces(delta: float) -> void:
 		var records: Array = field.in_piece(piece)
 		var made: Array = grown.get_or_add(next, [])
 		var nearby := offset.length_squared() <= 2
+		# A fast CPU can enqueue many expensive GPU uploads before it
+		# notices the time budget. Bound distant submissions as well.
+		var stop_after := made.size() + (10 if terrain.recovery_frames > 0 else 22)
 		for index in range(made.size(), records.size()):
 			var record: Dictionary = records[index]
 			var node = ResourceScript.new()
@@ -3732,7 +3750,7 @@ func _grow_pieces(delta: float) -> void:
 				node.set_stock(stocks[node.id], false)
 			nodes[node.id] = node
 			made.append(node)
-			if not nearby and made.size() < records.size() and terrain.stream_busy():
+			if not nearby and made.size() < records.size() and (made.size() >= stop_after or terrain.stream_busy()):
 				growing[next] = true
 				break
 		if made.size() < records.size():
@@ -6591,12 +6609,15 @@ func _server_tick(delta: float) -> void:
 			_douse()
 
 	wake_timer -= delta
-	if wake_timer <= 0.0:
+	var waking := wake_timer <= 0.0
+	if waking:
 		wake_timer = WAKE_INTERVAL
 		_wake_creatures()
 
 	watch_timer -= delta
-	if watch_timer <= 0.0:
+	# Separate the two grid rebuilds even after a hitch lines them up.
+	# An already overdue watch runs on the next frame regardless.
+	if watch_timer <= 0.0 and not (dedicated and waking and watch_timer + delta > 0.0):
 		watch_timer = WATCH_INTERVAL
 		var began := Time.get_ticks_usec() if stats else 0
 		_watch_pieces()
@@ -6751,6 +6772,11 @@ func _send_nearby(delta: float) -> void:
 		# animal once per send pass, never across simulation steps.
 		var records := {}
 		var herds: Dictionary = herd_cells
+		# A dedicated audience shares one position snapshot per visited
+		# cell. Use live positions, as herds can cross a grid boundary
+		# between wake passes. Skip the cache for small groups.
+		var positions := {}
+		var share := dedicated and where.size() >= 24
 		for id in where:
 			if id == 1 or (dedicated and (id / FAR_EVERY) % CREATURE_BATCHES != creature_batch):
 				continue
@@ -6760,10 +6786,24 @@ func _send_nearby(delta: float) -> void:
 			var data := PackedFloat32Array()
 			for dz in range(-1, 2):
 				for dx in range(-1, 2):
-					for c in herds.get(home + Vector2i(dx, dz), []):
-						var p: Vector3 = c.global_position
+					var cell := home + Vector2i(dx, dz)
+					if not herds.has(cell):
+						continue
+					var group: Array = herds[cell]
+					var points := PackedVector3Array()
+					if share:
+						if not positions.has(cell):
+							points.resize(group.size())
+							for i in group.size():
+								points[i] = group[i].global_position
+							positions[cell] = points
+						else:
+							points = positions[cell]
+					for i in group.size():
+						var p: Vector3 = points[i] if share else group[i].global_position
 						if p.distance_squared_to(at) > reach * reach:
 							continue
+						var c = group[i]
 						if not records.has(c):
 							records[c] = PackedFloat32Array([c.index, p.x, p.y, p.z, c.rotation.y, c.gait, c.health])
 						data.append_array(records[c])
@@ -6919,9 +6959,14 @@ func _on_peer_disconnected(id: int) -> void:
 
 # --- World building ---------------------------------------------------------
 
+func _apply_frame_limit() -> void:
+	applied_limit = Settings.fps_limit
+	Engine.max_fps = Settings.frame_cap(original_fps, applied_limit, reduced_rendering)
+
+
 func _set_render_load(reduce: bool) -> void:
 	reduced_rendering = reduce
-	Engine.max_fps = 60 if reduce and (original_fps == 0 or original_fps > 60) else original_fps
+	_apply_frame_limit()
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if reduce else original_msaa
 	# Change the 3D buffers only when switching modes. Resizing them during
 	# a slow frame would itself stall rendering. The HUD stays native.

@@ -2800,6 +2800,7 @@ var draw_start_ms := 0
 var measuring := RID()
 var peak_cpu_ms := 0.0
 var peak_gpu_ms := 0.0
+var gpu_total_ms := 0.0
 var peak_calls := 0
 var peak_primitives := 0
 var long_draws := 0
@@ -2822,7 +2823,9 @@ func _after_draw() -> void:
 	# GPU timestamps can arrive several frames late. Keep window peaks,
 	# rather than attributing a delayed value to a particular frame.
 	peak_cpu_ms = maxf(peak_cpu_ms, RenderingServer.viewport_get_measured_render_time_cpu(measuring))
-	peak_gpu_ms = maxf(peak_gpu_ms, RenderingServer.viewport_get_measured_render_time_gpu(measuring))
+	var gpu_ms := RenderingServer.viewport_get_measured_render_time_gpu(measuring)
+	peak_gpu_ms = maxf(peak_gpu_ms, gpu_ms)
+	gpu_total_ms += gpu_ms
 	peak_calls = maxi(peak_calls, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
 	peak_primitives = maxi(peak_primitives, int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
 	if draw_start_ms > 0 and draw_end_ms - draw_start_ms >= 100:
@@ -2900,6 +2903,10 @@ func exercise_player() -> void:
 			print("TEST longest interval in ms: ", breakdown)
 			print("TEST render cpu_ms=%.2f gpu_ms=%.2f calls=%d primitives=%d draws_at_least_100ms=%d stalled_ms=%d video_mib=%.1f" % [peak_cpu_ms, peak_gpu_ms, peak_calls, peak_primitives, long_draws, stalled_ms, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
 			peak_cpu_ms = 0.0
+			# Viewport time excludes other GPU processes, and is only a
+			# work estimate because timestamps arrive asynchronously.
+			print("TEST viewport gpu_ms_per_second=%.1f" % (gpu_total_ms * 1000.0 / (now - start)))
+			gpu_total_ms = 0.0
 			peak_gpu_ms = 0.0
 			peak_calls = 0
 			peak_primitives = 0
@@ -2934,6 +2941,15 @@ func _test_moves() -> void:
 		var body := actor.body
 		var torch := actor.tool
 		var compact := actor.head == null and actor.legs.size() == 2
+		var other_rig := RemotePlayerScript.new()
+		other_rig.setup(21, "Companion", false, false, true)
+		add_child(other_rig)
+		var torso := actor.roll_body.get_child(0) as MeshInstance3D
+		var other_torso := other_rig.roll_body.get_child(0) as MeshInstance3D
+		var shared := torso.mesh == other_torso.mesh and torso.mesh != null
+		var unique: bool = torso.get_instance_shader_parameter("far_fabric") != other_torso.get_instance_shader_parameter("far_fabric")
+		print("TEST shared rig: mesh=%s dyes=%s" % [shared, unique])
+		other_rig.free()
 		actor.detail()
 		actor.walk(4.0, 0.016)
 		print("TEST crowd detail: %s" % (compact and actor.head != null and actor.body == body and actor.tool == torch and torch.get_parent() == actor.hand and actor.swing_time > 0.0 and actor.position == Vector3(11, 4, 12)))
@@ -5292,6 +5308,12 @@ func _test_settings(shot_path: String) -> void:
 	print("TEST help: %s" % hud.help.text.split("\n")[2])
 	hud.open_panel(hud.settings)
 	hud.settings.open()
+	var picker: OptionButton = hud.settings.frame_limit
+	var paced := Engine.max_fps == Settings.frame_cap(original_fps, 120, false)
+	picker.select(Settings.FPS_LIMITS.find(90))
+	picker.item_selected.emit(picker.selected)
+	await get_tree().create_timer(0.1).timeout
+	paced = paced and Engine.max_fps == Settings.frame_cap(original_fps, 90, false)
 	hud.settings.gpu_box.button_pressed = true
 	await get_tree().create_timer(0.2).timeout
 	var grass_sample := MultiMesh.new()
@@ -5305,11 +5327,18 @@ func _test_settings(shot_path: String) -> void:
 	var lighter := Engine.max_fps > 0 and Engine.max_fps <= 60 and not env.ssil_enabled and not env.volumetric_fog_enabled
 	lighter = lighter and not env.ssao_enabled and is_zero_approx(sun.light_angular_distance)
 	lighter = lighter and get_viewport().msaa_3d == Viewport.MSAA_DISABLED and is_equal_approx(get_viewport().scaling_3d_scale, minf(original_scale, 0.8))
+	paced = paced and picker.disabled and Settings.fps_limit == 90
 	hud.settings.gpu_box.button_pressed = false
 	await get_tree().create_timer(0.2).timeout
 	terrain._grass_detail(grass_sample, 70.0)
 	grass_ok = grass_ok and grass_sample.visible_instance_count == TerrainScript._grass_count(1000, 70.0)
 	print("TEST grass settings: restored=%s" % grass_ok)
+	paced = paced and not picker.disabled and Engine.max_fps == Settings.frame_cap(original_fps, 90, false)
+	picker.select(Settings.FPS_LIMITS.find(0))
+	picker.item_selected.emit(picker.selected)
+	await get_tree().create_timer(0.1).timeout
+	paced = paced and Settings.frame_cap(45, 120, false) == 45 and Settings.frame_cap(30, 0, true) == 30
+	print("TEST frame pacing: %s" % paced)
 	var restored := Engine.max_fps == original_fps and env.ssil_enabled and env.volumetric_fog_enabled
 	restored = restored and env.ssao_enabled and is_equal_approx(sun.light_angular_distance, 0.62)
 	restored = restored and get_viewport().msaa_3d == original_msaa and is_equal_approx(get_viewport().scaling_3d_scale, original_scale)

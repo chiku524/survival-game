@@ -14,6 +14,7 @@ var sliders := {}
 var readouts := {}
 var full_box: CheckBox
 var gpu_box: CheckBox
+var frame_limit: OptionButton
 var guide_box: CheckBox
 var note: Label
 ## What is behind the window; the start menu makes it solid.
@@ -47,8 +48,23 @@ func _ready() -> void:
 	gpu_box.text = "Reduce GPU load (60 FPS cap)"
 	gpu_box.tooltip_text = "Render the 3D world at up to 80% resolution with simpler lighting and shadows. Menus stay sharp."
 	gpu_box.focus_mode = Control.FOCUS_NONE
-	gpu_box.toggled.connect(func(on: bool): Settings.reduce_gpu_load = on)
+	gpu_box.toggled.connect(func(on: bool):
+		Settings.reduce_gpu_load = on
+		frame_limit.disabled = on)
 	left.add_child(gpu_box)
+	var pacing := HBoxContainer.new()
+	left.add_child(pacing)
+	var caption := Label.new()
+	caption.text = "Gameplay FPS limit"
+	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pacing.add_child(caption)
+	frame_limit = OptionButton.new()
+	frame_limit.focus_mode = Control.FOCUS_NONE
+	frame_limit.tooltip_text = "Lower limits leave more GPU headroom. Reduce GPU load overrides this setting at 60 FPS."
+	for fps in Settings.FPS_LIMITS:
+		frame_limit.add_item(str(fps) if fps else "Unlimited", fps)
+	frame_limit.item_selected.connect(func(index: int): Settings.fps_limit = frame_limit.get_item_id(index))
+	pacing.add_child(frame_limit)
 	guide_box = CheckBox.new()
 	guide_box.text = "Show the first steps guide"
 	guide_box.focus_mode = Control.FOCUS_NONE
@@ -102,6 +118,8 @@ func refresh() -> void:
 		_read(id)
 	full_box.set_pressed_no_signal(Settings.fullscreen)
 	gpu_box.set_pressed_no_signal(Settings.reduce_gpu_load)
+	frame_limit.select(Settings.FPS_LIMITS.find(Settings.fps_limit))
+	frame_limit.disabled = Settings.reduce_gpu_load
 	guide_box.set_pressed_no_signal(Settings.tutorial)
 	for action in key_buttons:
 		var b: Button = key_buttons[action]

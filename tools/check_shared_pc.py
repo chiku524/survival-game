@@ -50,6 +50,8 @@ def run(root):
         graphics = ["--rendering-driver", "d3d12"] if name == "player" else ["--headless"]
         if name == "player" and "--reduced-gpu" in sys.argv:
             args = (*args, "--test-reduced-gpu")
+        elif name == "player" and "--uncapped" in sys.argv:
+            args = (*args, "--test-uncapped")
         cmd = [engine, "--path", str(project), "--audio-driver", "Dummy",
                *graphics, "--", "--mute", "--no-update", f"--test-port={port}", *args]
         startup = subprocess.STARTUPINFO()
@@ -90,15 +92,18 @@ def run(root):
         # The client stays connected until the next complete report.
         through_play = read("host").count("FRAMES p99_us=") + 1
         deadline = time.monotonic() + 15
-        while read("host").count("FRAMES p99_us=") < through_play:
+        while read("host").count("PACING frames=") < through_play:
             if children["host"].poll() is not None or time.monotonic() >= deadline:
                 raise RuntimeError(read("host")[-600:])
             time.sleep(0.2)
         print(read("player")[-2400:], flush=True)
         if read("player").count("TEST render cpu_ms=") != 2:
             raise RuntimeError("Missing rendering statistics for one or both intervals")
-        if "--reduced-gpu" in sys.argv and "TEST reduced_gpu=true fps_cap=60 scale=0.80" not in read("player"):
-            raise RuntimeError("The reduced GPU setting did not take effect")
+        expected = ("true fps_cap=60 scale=0.80" if "--reduced-gpu" in sys.argv else
+                    "false fps_cap=0 scale=1.00" if "--uncapped" in sys.argv else
+                    "false fps_cap=120 scale=1.00")
+        if "TEST reduced_gpu=" + expected not in read("player"):
+            raise RuntimeError("Unexpected client settings. Expected " + expected)
         for phase in ("active", "settled"):
             active = re.search(rf"TEST {phase} metres=(\d+) swings=(\d+)", read("player"))
             if not active or int(active[1]) < 10 or int(active[2]) < 8:
@@ -107,6 +112,12 @@ def run(root):
         peaks = [int(value) for value in re.findall(r"FRAMES p99_us=\d+ max_us=(\d+)", read("host"))]
         print("Host max_us in intervals overlapping client launch:", peaks[before_load:after_load])
         print("Host max_us in intervals overlapping active play:", peaks[after_load - 1:through_play])
+        windows = re.findall(r"PACING frames=(\d+) over_50ms=(\d+)", read("host"))
+        active_windows = windows[after_load - 1:through_play]
+        if not active_windows or read("player").count("TEST viewport gpu_ms_per_second=") != 2:
+            raise RuntimeError("Missing pacing measurements")
+        print("Host frames over 50 ms in intervals overlapping play:",
+              sum(int(n) for _, n in active_windows), "of", sum(int(n) for n, _ in active_windows))
         for line in lines:
             print(line.split("; animals")[0])
         updates = re.findall(r"joined=99 of 99 .*needs_min=(\d+)", read("bots"))
@@ -136,8 +147,8 @@ def run(root):
 
 
 if __name__ == "__main__":
-    if sys.platform != "win32" or len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--reduced-gpu"]):
-        sys.exit("On Windows run python tools/check_shared_pc.py PATH_TO_GODOT.exe [--reduced-gpu]")
+    if sys.platform != "win32" or len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--reduced-gpu"], ["--uncapped"]):
+        sys.exit("On Windows run python tools/check_shared_pc.py PATH_TO_GODOT.exe [--reduced-gpu | --uncapped]")
     engine = sys.argv[1].replace("_console.exe", ".exe")
     report_gpu_load()
     with tempfile.TemporaryDirectory(prefix="hollowmere-shared-") as folder:

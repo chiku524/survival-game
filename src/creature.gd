@@ -95,6 +95,9 @@ var awake := true
 ## moves a third as often, in steps three times as long.
 var far := false
 var think_time := 0.0
+# Terrain height is deterministic. Share this sample only while the
+# creature stays on the very same point, including its vertical position.
+var grounded_at := Vector3.INF
 ## The body is only made once somebody could see it.
 var dressed := false
 var pose_elapsed := 0.0
@@ -652,7 +655,12 @@ func _simulate(delta: float) -> void:
 					held_up = 0.0
 			else:
 				held_up = 0.0
-		global_position.y = terrain.height_at(global_position.x, global_position.z)
+		var at := global_position
+		if at != grounded_at:
+			at.y = terrain.height_at(at.x, at.z)
+			if at.y != global_position.y:
+				global_position = at
+			grounded_at = at
 		return
 	_lie_dead(delta)
 

@@ -111,8 +111,13 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 		Settings.pad = -1
 
 
+var launch_fps := 0
+
+
 func _ready() -> void:
+	launch_fps = Engine.max_fps
 	if DisplayServer.get_name() != "headless":
+		Engine.max_fps = Settings.frame_cap(launch_fps, 60, false)
 		Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	(multiplayer as SceneMultiplayer).peer_packet.connect(_answer_count)
 	multiplayer.peer_disconnected.connect(func(id: int): queried.erase(id))
@@ -134,6 +139,8 @@ func _ready() -> void:
 	Settings.load_file()
 	if Settings.frozen and "--test-reduced-gpu" in OS.get_cmdline_user_args():
 		Settings.reduce_gpu_load = true
+	if Settings.frozen and "--test-uncapped" in OS.get_cmdline_user_args():
+		Settings.fps_limit = 0
 	Settings.apply()
 	_build_menu()
 	_listen()
@@ -426,6 +433,8 @@ func _process(delta: float) -> void:
 				heard["heard"] = Time.get_ticks_msec()
 				found[listener.get_packet_ip()] = heard
 	if menu.visible:
+		if Engine.max_fps != Settings.frame_cap(launch_fps, 60, false) and DisplayServer.get_name() != "headless":
+			Engine.max_fps = Settings.frame_cap(launch_fps, 60, false)
 		list_timer -= delta
 		if list_timer <= 0.0:
 			list_timer = 1.0
@@ -752,6 +761,7 @@ func _on_server_lost() -> void:
 
 func _enter_world(host_address: String, hosting: bool, dedicated: bool = false) -> void:
 	menu.visible = false
+	Engine.max_fps = launch_fps
 	# The self-tests are kept apart, in a script that adds them to the world.
 	var wanted: bool = false
 	for arg in OS.get_cmdline_user_args():

@@ -32,6 +32,9 @@ static var music := 0.6
 static var fov := 75.0
 static var fullscreen := false
 static var reduce_gpu_load := false
+const FPS_LIMITS := [60, 90, 120, 144, 165, 240, 0]
+const DEFAULT_FPS := 120
+static var fps_limit := DEFAULT_FPS
 static var tutorial := true
 ## Seen from behind the shoulder instead of through the eyes.
 static var third := false
@@ -45,6 +48,14 @@ static var quick: Array = ["", "", "", "", "", "", "", ""]
 static var frozen := false
 
 
+## Respect a lower engine launch limit even when the menu says Unlimited.
+static func frame_cap(launch: int, limit: int, reduced: bool) -> int:
+	var cap := limit if limit in FPS_LIMITS else DEFAULT_FPS
+	if reduced:
+		cap = 60
+	return launch if launch > 0 and (cap == 0 or launch < cap) else cap
+
+
 static func defaults() -> void:
 	display = DISPLAY.duplicate()
 	sensitivity = 1.0
@@ -53,6 +64,7 @@ static func defaults() -> void:
 	fov = 75.0
 	fullscreen = false
 	reduce_gpu_load = false
+	fps_limit = DEFAULT_FPS
 	keys = {}
 	for action in ACTIONS:
 		keys[action[0]] = action[2]
@@ -70,6 +82,8 @@ static func load_file() -> void:
 	music = clampf(config.get_value("play", "music", 0.6), 0.0, 1.0)
 	fov = clampf(config.get_value("play", "fov", 75.0), 60.0, 100.0)
 	reduce_gpu_load = config.get_value("play", "reduce_gpu_load", false)
+	var cap = config.get_value("play", "fps_limit", DEFAULT_FPS)
+	fps_limit = cap if cap is int and cap in FPS_LIMITS else DEFAULT_FPS
 	fullscreen = config.get_value("play", "fullscreen", false)
 	tutorial = config.get_value("play", "tutorial", true)
 	third = config.get_value("play", "third", false)
@@ -101,6 +115,7 @@ static func save_file() -> void:
 	config.set_value("play", "music", music)
 	config.set_value("play", "fov", fov)
 	config.set_value("play", "reduce_gpu_load", reduce_gpu_load)
+	config.set_value("play", "fps_limit", fps_limit)
 	config.set_value("play", "fullscreen", fullscreen)
 	config.set_value("play", "tutorial", tutorial)
 	config.set_value("play", "third", third)

@@ -207,39 +207,46 @@ static func _eye_material(id: int) -> ShaderMaterial:
 	return Mat._cache[key]
 
 
+# The three shared meshes carry the material codes in vertex alpha.
+# Supply raw sRGB components, matching the detailed rig's vertex colors.
+func _palette(mesh: MeshInstance3D, fabric: Color, accent: Color) -> void:
+	mesh.set_instance_shader_parameter("far_fabric", Vector4(fabric.r, fabric.g, fabric.b, 1.0))
+	mesh.set_instance_shader_parameter("far_accent", Vector3(accent.r, accent.g, accent.b))
+
+
 ## Five meshes keep the same dyes, stride, equipment and guard at a distance.
-func _silhouette(key: String, cloth: Color, pants: Color, skin: Color, hair: Color, boot: Color) -> void:
+func _silhouette(cloth: Color, pants: Color, skin: Color, hair: Color, boot: Color) -> void:
 	var look := Mat.person()
-	Mat.add_mesh(roll_body, Mat.loft(key + "_far", [
+	var torso := Mat.add_mesh(roll_body, Mat.loft("silhouette_body", [
 		[Vector3.UP * 0.78, 0.17, 0.12, cloth], [Vector3.UP * 1.03, 0.14, 0.10, cloth],
 		[Vector3.UP * 1.36, 0.21, 0.13, cloth], [Vector3.UP * 1.47, 0.16, 0.11, cloth],
 		[Vector3.UP * 1.52, 0.07, 0.07, skin], [Vector3.UP * 1.57, 0.10, 0.11, skin],
 		[Vector3.UP * 1.72, 0.14, 0.14, skin], [Vector3.UP * 1.74, 0.15, 0.15, hair],
 		[Vector3.UP * 1.83, 0.13, 0.13, hair], [Vector3.UP * 1.88, 0.04, 0.04, hair],
 	], 8, false), look, Vector3.ZERO)
+	_palette(torso, cloth, skin)
+	torso.set_instance_shader_parameter("far_hair", Vector3(hair.r, hair.g, hair.b))
 	for side in [-1.0, 1.0]:
 		var leg := Node3D.new()
 		leg.position = Vector3(0.09 * side, 0.86, 0)
 		roll_body.add_child(leg)
 		legs.append(leg)
-		Mat.add_mesh(leg, Mat.loft(key + "_far_leg", [
+		var shin := Mat.add_mesh(leg, Mat.loft("silhouette_leg", [
 			[Vector3(0, -0.85, -0.05), 0.063, 0.12, boot], [Vector3.DOWN * 0.74, 0.056, 0.065, boot],
 			[Vector3.DOWN * 0.55, 0.063, 0.07, boot], [Vector3.DOWN * 0.5, 0.067, 0.075, pants],
 			[Vector3.ZERO, 0.084, 0.09, pants],
 		], 6, false), look, Vector3.ZERO)
+		_palette(shin, pants, boot)
 		var arm := Node3D.new()
 		arm.position = Vector3(0.207 * side, 1.41, 0)
 		roll_body.add_child(arm)
 		arms.append(arm)
-		Mat.add_mesh(arm, Mat.loft(key + "_far_arm", [
+		var sleeve := Mat.add_mesh(arm, Mat.loft("silhouette_arm", [
 			[Vector3.DOWN * 0.69, 0.04, 0.05, skin], [Vector3.DOWN * 0.55, 0.045, 0.05, skin],
 			[Vector3.DOWN * 0.51, 0.06, 0.06, cloth], [Vector3.ZERO, 0.073, 0.08, cloth],
 			[Vector3.UP * 0.055, 0.047, 0.05, cloth],
 		], 6, false), look, Vector3.ZERO)
-	# These transient meshes already belong to the rig. Do not retain a
-	# second reference for each peer ID after the model is replaced.
-	for suffix in ["_far", "_far_leg", "_far_arm"]:
-		Mat._cache.erase(key + suffix)
+		_palette(sleeve, cloth, skin)
 	hand = Node3D.new()
 	hand.position = Vector3.DOWN * 0.61
 	arms[1].add_child(hand)
@@ -383,7 +390,7 @@ func _dress(id: int) -> void:
 	blink_in = 1.0 + posmod(id, 19) * 0.14
 
 	if compact_id != 0:
-		_silhouette(key, shirt, trousers, skin, hair, boot)
+		_silhouette(shirt, trousers, skin, hair, boot)
 		return
 
 	var skin_roll_body := Mat.LoftBatch.new()

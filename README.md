@@ -850,6 +850,8 @@ Island vegetation changes with the season. Look for spring pollen, copper autumn
 
 ![The settings screen](docs/settings.png)
 
+**Gameplay FPS limit** in Settings defaults to 120. Choose 60, 90, 120, 144, 165, 240 or Unlimited. A lower cap can leave capacity for other programs without reducing image quality. The main menu runs at up to 60 FPS. A lower engine launch limit still applies. Dedicated servers keep their own simulation rate.
+
 If frames hitch when sharing the PC with a busy server or another graphics application, try **Reduce GPU load (60 FPS cap)** in Settings. It caps gameplay at 60 frames per second and renders the 3D world at up to 80% of each screen dimension (1280 × 720 in the usual 1600 × 900 window). It thins distant grass, simplifies sun shadows and disables multisample anti-aliasing, screen-space ambient occlusion, indirect screen-space lighting and volumetric mist. Regular fog, screen-space anti-aliasing, and full-resolution menus and HUD remain. The world may look softer. If another application is using most of the GPU, the game can still hitch. Turn it off to restore the usual effects and frame limit.
 
 **Settings** is on the start menu, and in the game at the bottom of the Tab menu. It has mouse speed, sound level, field of view, full screen, and every key. To change a key, click it and press the one you want; if another action had that key, the two swap. Prompts and the list of keys in the corner follow your choices. The settings are kept in `settings.cfg` beside the saved world.
@@ -958,6 +960,8 @@ On multiplayer clients, other players start with simpler models. Within 30 m the
 ### Trying a crowd
 
 On Windows, run `python tools/check_shared_pc.py Godot_v4.7.2-stable_win64.exe` to measure hosting and playing on one PC. Use the full path if Godot is outside PATH. The test uses a temporary loopback world, 99 walking stand-ins and one D3D12 client walking, sprinting and swinging. It reports two consecutive 20-second intervals starting at admission. Each must include at least 10 metres of movement and eight swings. The last three server samples must show all 100 connections. Close other benchmarks first. Append `--reduced-gpu` to exercise the lower GPU setting without changing saved preferences.
+
+The default run uses the 120 FPS limit. Append `--uncapped` to compare the same build at full resolution without the gameplay cap. Choose one mode per run. The viewport measurement sums Godot GPU timestamps per second of wall time. It estimates rendering work, excludes other processes and can include delayed samples. The host reports how many frames exceeded 50 ms in the sampling intervals overlapping play. In each longest-frame breakdown, report_us measures statistics collection and logging, and post_report_us covers the rest of the frame up to the deferred marker. Together these make up tail_us.
 
 Compare the first and second intervals separately. Each budget line reports average FPS, counts of frames longer than 25 and 50 ms, detailed remote players, loaded resource nodes and progress through the current tile sweep. These measurements depend on hardware, camera position and background GPU use. Repeat runs under comparable conditions before drawing conclusions.
 
