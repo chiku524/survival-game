@@ -212,9 +212,9 @@ def main() -> int:
             run.games.append(start_game(name, ["--mute", f"--test-{name}", save(name)]))
             run.limit = int(test.get("Limit", 40))
         elif test.get("Pair"):
-            run.games.append(start_game(f"{name}-host", ["--host", "--new-world", "--mute", save(name), f"--test-{name}", f"--screenshot={work / (name + '-host.png')}"]))
+            run.games.append(start_game(f"{name}-host", ["--host", "--new-world", "--mute", save(name), f"--test-{name}", f"--screenshot={work / (name + '-host.png')}"], headless=name == "pieces"))
             time.sleep(4)
-            run.games.append(start_game(f"{name}-client", ["--join=127.0.0.1", "--profile=test-b", "--mute", f"--test-{name}", f"--screenshot={work / (name + '-client.png')}"]))
+            run.games.append(start_game(f"{name}-client", ["--join=127.0.0.1", "--profile=test-b", "--mute", f"--test-{name}", f"--screenshot={work / (name + '-client.png')}"], headless=name == "pieces"))
         elif test.get("Fixture"):
             src = ROOT / test["Fixture"].replace("\\", "/")
             if src.is_dir():
@@ -275,6 +275,8 @@ def main() -> int:
                 except OSError:
                     text = []
                 errors = [l for l in text if re.search(r"SCRIPT ERROR|Parse Error|Parser Error", l)]
+                if tag == "pieces-client":
+                    errors.extend(l for l in text if re.search(r"Node not found|Invalid packet received|process_simplify_path", l))
                 if errors:
                     problems.append(f"{side}{errors[0].strip()}")
                     break

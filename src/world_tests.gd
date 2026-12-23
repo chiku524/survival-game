@@ -2536,6 +2536,11 @@ func _test_pieces() -> void:
 	if is_host:
 		while remote_players.is_empty():
 			await get_tree().create_timer(0.2).timeout
+		# A menu query can arrive just as the server broadcasts the clock.
+		# Force that ordering before the population reply on the same channel.
+		multiplayer.peer_connected.connect(func(id: int):
+			cl_time.rpc_id(id, day, time_of_day, weather)
+			print("TEST clock sent to probe"), CONNECT_ONE_SHOT)
 	else:
 		# A client may spend many frames waiting for an authoritative spawn.
 		var waiting := not received_spawn

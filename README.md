@@ -1077,6 +1077,10 @@ One world can be kept always running for everyone. Its address, `cheerleader-exp
 - keep a free [DuckDNS](https://www.duckdns.org/) name pointed at the PC's address every five minutes, when `DuckDnsDomain` and `DuckDnsToken` are set there, so the address in the game survives the internet provider changing it;
 - ask the router by UPnP to pass UDP 24565 and TCP 24567 to the PC, every half hour, unless `OpenPorts` is false. Where the router does not allow it, `main-server.log` says so and the ports are forwarded by hand.
 
+The Windows runner starts the engine directly and waits up to 60 seconds for a managed stop. If the engine fails to consume the request or exit cleanly, the runner defers the update. It leaves a slow save running. Check the server log and available disk space if this repeats. The next version check retries. The scheduled task uses its own copy of the runner. Updating game binaries alone does not refresh that script. During maintenance, replace the installed main-server.ps1 with the repository copy and start the runner again after a clean stop. Preserve settings.json and the world folder.
+
+Run **pwsh -File tools/check_runner.ps1** to test the update decision without starting a server. On Windows, add **-GameFolder C:\SurvivalGameServer\game** to start and reload a disposable world on loopback using the installed v0.2.0 or newer executable. The **pieces** test also sends a clock update to a player-count connection before its reply and checks for scene errors.
+
 For players outside the PC's own network, the router must pass UDP 24565 to the PC (the game speaks UDP, which a Cloudflare tunnel does not carry), and the list's port, 24567, must be reachable over HTTP, directly or through a proxy. `install-main-server.ps1 -Separate` runs the server as its own Windows account, `hollowmere-server`, which has no admin rights and can reach only the server's folder. `install-main-server.ps1 -Remove` takes the task, the firewall rules and that account away again and leaves the world.
 
 What it does and does not guard against:

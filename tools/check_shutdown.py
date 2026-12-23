@@ -1,5 +1,6 @@
 """Check managed shutdown with stdin open, as on a scheduled Windows host.
 Run with python tools/check_shutdown.py PATH_TO_GODOT. Uses only a temporary world.
+For a v0.2.0+ runner installation, pass the game executable and --exported.
 """
 from pathlib import Path
 import shutil
@@ -16,7 +17,8 @@ def run(root, restart, recovery=False, blocked=False):
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    args = [sys.argv[1], "--path", str(Path(__file__).resolve().parents[1]),
+    project = [] if "--exported" in sys.argv[2:] else ["--path", str(Path(__file__).resolve().parents[1])]
+    args = [sys.argv[1], *project,
             "--headless", "--", "--server", "--no-update", "--mute",
             f"--test-port={port}", f"--save={root / 'world.sav'}", f"--stop-file={stop}"]
     with log.open("wb") as out, subprocess.Popen(
@@ -63,6 +65,11 @@ def run(root, restart, recovery=False, blocked=False):
 
 
 if __name__ == "__main__":
+    if "--exported" in sys.argv[2:]:
+        # Older exports ignore --test-port and try to bind the production port.
+        version = Path(sys.argv[1]).with_name("version.txt").read_text().strip()
+        if tuple(map(int, version.split("."))) < (0, 2, 0):
+            raise SystemExit("Use an export supporting isolated test ports (v0.2.0+)")
     with tempfile.TemporaryDirectory(prefix="hollowmere-stop-") as folder:
         run(Path(folder), False)
         root = Path(folder)
