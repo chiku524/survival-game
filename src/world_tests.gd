@@ -2560,21 +2560,27 @@ func _test_far() -> void:
 		await get_tree().create_timer(0.2).timeout
 	var other: int = remote_players.keys()[0]
 	var theirs = remote_players[other]
-	await get_tree().create_timer(2.0).timeout
+	# A peer record can arrive before a nearby position snapshot. Begin
+	# together and allow the unreliable movement stream to catch up.
+	await _sync_test("far/start", 2.0)
+	await _wait_until(func(): return theirs.has_target and theirs.visible, 4.0)
 	var start: Vector3 = player.global_position
 	print("TEST near: other_seen=%s %s" % [theirs.has_target and theirs.visible, _animals_seen()])
+	await _sync_test("far/near")
 	if not is_host:
 		var town: Vector3 = towns[3].position
 		player.global_position = Vector3(town.x, terrain.height_at(town.x, town.z + 9.0) + 1.0, town.z + 9.0)
 	await get_tree().create_timer(4.0).timeout
 	var apart: float = start.distance_to(player.global_position) if not is_host else start.distance_to(theirs.target_pos)
 	print("TEST far: apart=%d other_seen=%s %s" % [int(apart), theirs.has_target and theirs.visible, _animals_seen()])
+	await _sync_test("far/away")
 	if not is_host:
 		player.global_position = start
 	await get_tree().create_timer(4.0).timeout
 	print("TEST back: apart=%d other_seen=%s %s" % [int(player.global_position.distance_to(theirs.global_position)), theirs.has_target and theirs.visible, _animals_seen()])
+	await _sync_test("far/returned")
 	if is_host:
-		await get_tree().create_timer(3.0).timeout
+		await get_tree().create_timer(0.5).timeout
 	get_tree().quit()
 
 
