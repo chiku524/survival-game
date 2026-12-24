@@ -4310,6 +4310,9 @@ func _test_beasts() -> void:
 	damage_player(1, 10.0, "Wolf", foe.global_position)
 	var expired: bool = hunter["health"] < 100.0
 	request("test_set", {"Copper Sword": 1})
+	# Start two hits in. The finisher earns mastery 1 on the fifth valid hit.
+	var sword := Items.discipline("Copper Sword")
+	hunter.get_or_add("mastery", {})[sword] = 2
 	var initial_xp: int = hunter["skills"].get("Combat", 0)
 	var hits := []
 	for i in 3:
@@ -4328,7 +4331,8 @@ func _test_beasts() -> void:
 	if combat.counters.has(1):
 		combat.counters[1]["until"] = -1
 	var elapsed: bool = not combat.take_counter(1, foe.index)
-	var combo: bool = hits[0] > 0 and hits[1] == hits[0] and is_equal_approx(float(hits[2]), hits[0] * Balance.FINISHER) and hud.hit_count == 3 and not combat.chains.has(1)
+	var mastered: float = hits[0] * 1.03
+	var combo: bool = hunter.mastery[sword] == 5 and hits[0] > 0 and hits[1] == hits[0] and is_equal_approx(float(hits[2]), mastered * Balance.FINISHER) and hud.hit_count == 3 and not combat.chains.has(1)
 	combat.dodges[1] = Time.get_ticks_msec()
 	damage_player(1, 10.0, "Bear", foe.global_position, foe.index)
 	hunter["next_swing"] = 0
@@ -4339,7 +4343,7 @@ func _test_beasts() -> void:
 	var before_counter: float = foe.health
 	request_attack(foe.index)
 	print("TEST counter damage: base=%.3f counter=%.3f" % [hits[0], before_counter - foe.health])
-	var boosted: bool = is_equal_approx(before_counter - foe.health, hits[0] * (1.0 + Balance.COUNTER_BONUS))
+	var boosted: bool = hunter.mastery[sword] == 6 and is_equal_approx(before_counter - foe.health, mastered * (1.0 + Balance.COUNTER_BONUS))
 	print("TEST counter: ordinary=%s specific=%s expired=%s boosted=%s spent=%s" % [ordinary, specific, elapsed, boosted, not combat.take_counter(1, foe.index)])
 	combat.chain_hit(1, 1, "Copper Sword")
 	var changed: bool = combat.chain_hit(1, 2, "Copper Sword") == 1
