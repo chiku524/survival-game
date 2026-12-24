@@ -2855,6 +2855,7 @@ func exercise_player() -> void:
 			pipeline_counters[monitor] = counter.get_slice("COMPILATIONS_", 1)
 	print("TEST reduced_gpu=%s fps_cap=%d scale=%.2f" % [reduced_rendering, Engine.max_fps, get_viewport().scaling_3d_scale])
 	multiplayer.server_disconnected.connect(_log_interrupted_window)
+	print("TEST MSAA mode=%d" % get_viewport().msaa_3d)
 	measuring = get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(measuring, true)
 	RenderingServer.frame_pre_draw.connect(_before_draw)
@@ -6313,7 +6314,13 @@ func _test_kinds(shot_path: String) -> void:
 	var animal_test := CreatureScript.new()
 	var paced := animal_test._wild_stride(true, 60.0, false) == 1 and animal_test._wild_stride(true, 61.0, false) == 3
 	paced = paced and animal_test._wild_stride(true, 135.0, false) == 6 and animal_test._wild_stride(false, 135.0, false) == 1
+	paced = paced and animal_test._wild_stride(true, 32.0, false, true) == 1
+	paced = paced and animal_test._wild_stride(true, 45.0, false, true) == 2
+	animal_test.gait = CreatureScript.Gait.RUN
+	paced = paced and animal_test._wild_stride(true, 45.0, false, true) == 1
+	animal_test.gait = CreatureScript.Gait.IDLE
 	animal_test.alert = 1.0
+	paced = paced and animal_test._wild_stride(true, 45.0, false, true) == 1
 	paced = paced and animal_test._wild_stride(true, 135.0, false) == 1
 	animal_test.alert = 0.0
 	animal_test.owner_id = 3

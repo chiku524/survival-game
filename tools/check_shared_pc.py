@@ -46,12 +46,24 @@ def observe_gpu(root, pid):
     shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     script = r"""
     $ErrorActionPreference = 'SilentlyContinue'
-    Get-Counter '\GPU Engine(*)\Utilization Percentage' -Continuous | ForEach-Object {
+    $memory = '\GPU Adapter Memory(*)\Dedicated Usage','\GPU Adapter Memory(*)\Shared Usage'
+    $paths = @('\GPU Engine(*)\Utilization Percentage')
+    if (Get-Counter -ListSet 'GPU Adapter Memory') { $paths += $memory }
+    Get-Counter -Counter $paths -Continuous | ForEach-Object {
+        $dedicated = 0
+        $shared = 0
+        $copy = 0.0
         $game = 0.0
         $other = 0.0
         $otherId = 0
         $found = $false
         foreach ($sample in $_.CounterSamples) {
+            if ($sample.Path -like '*\dedicated usage') { $dedicated += $sample.CookedValue; continue }
+            if ($sample.Path -like '*\shared usage') { $shared += $sample.CookedValue; continue }
+            if ($sample.InstanceName -like '*_engtype_copy') {
+                if ($sample.CookedValue -le 100) { $copy = [Math]::Max($copy, $sample.CookedValue) }
+                continue
+            }
             if ($sample.InstanceName -notmatch '^pid_(\d+)_.*_engtype_3d$') { continue }
             $value = $sample.CookedValue
             if ($value -lt 0 -or $value -gt 100) { continue }
@@ -66,7 +78,7 @@ def observe_gpu(root, pid):
         }
         if ($found) {
             $ms = ([DateTimeOffset]$_.Timestamp).ToUnixTimeMilliseconds()
-            "$ms $([int]$game) $([int]$other) $otherId"
+            "$ms $([int]$game) $([int]$other) $otherId $([int]($dedicated/1MB)) $([int]($shared/1MB)) $([int]$copy)"
         }
     }
     """
@@ -80,7 +92,7 @@ def observe_gpu(root, pid):
 
 
 def gpu_summary(log, worst):
-    samples = [tuple(map(int, row)) for row in re.findall(r"^(\d+) (\d+) (\d+) (\d+)\s*$", log, re.M)]
+    samples = [tuple(map(int, row)) for row in re.findall(r"^(\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)\s*$", log, re.M)]
     end = re.search(r"end_ms=(\d+)", worst[1])
     if not samples or not end:
         print("Per-process GPU samples unavailable")
@@ -89,11 +101,16 @@ def gpu_summary(log, worst):
     start = stop - int(worst[0])
     # Counters cover roughly the preceding second. Do not infer that
     # independent engine maxima can be added or prove causality.
-    overlap = [(t-stop, game, other, pid) for t, game, other, pid in samples
+    overlap = [(t-stop, game, other, pid) for t, game, other, pid, *_ in samples
                if start <= t <= stop + 1000]
     print("GPU 3D samples:", len(samples), "mean game / busiest other %",
           *(round(sum(row[i] for row in samples)/len(samples), 1) for i in (1, 2)))
     print("Worst frame samples (ms from end, game %, busiest other %, PID):", overlap or "none")
+    memory = [(t-stop, dedicated, shared, copy) for t, _, _, _, dedicated, shared, copy in samples
+              if start-2000 <= t <= stop+2000 and dedicated]
+    print("Adapter samples (ms from end, dedicated MiB, shared MiB, busiest copy %):", memory or "unavailable")
+    if any(row[4] for row in samples):
+        print("Peak adapter dedicated / shared MiB:", max(row[4] for row in samples), max(row[5] for row in samples))
 
 
 def private_mib(proc):
@@ -284,6 +301,9 @@ def run(root):
             worst = after_load - 1 + play_peaks.index(max(play_peaks))
             longest = [line for line in lines if line.startswith("LONGEST ")]
             print("Worst host frame:", longest[worst])
+            trace = longest[after_load - 1:through_play]
+            steps = [int(re.search(r"steps=(\d+)", row)[1]) for row in trace]
+            print("Windows with 8 physics steps in the worst frame:", steps.count(8), "of", len(steps))
         for line in (lines if windows == 2 else lines[-5:]):
             print(line.split("; animals")[0])
         updates = re.findall(r"joined=99 of 99 .*needs_min=(\d+)", read("bots"))
