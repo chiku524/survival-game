@@ -112,6 +112,7 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 
 
 var launch_fps := 0
+var star_texture: ImageTexture
 
 
 func _ready() -> void:
@@ -142,19 +143,33 @@ func _ready() -> void:
 	if Settings.frozen and "--test-uncapped" in OS.get_cmdline_user_args():
 		Settings.fps_limit = 0
 	Settings.apply()
+	var args := OS.get_cmdline_user_args()
+	var service := "--server" in args or "--list-server" in args or Array(args).any(func(arg): return arg.begins_with("--crowd="))
+	Sounds.silent = service and not Array(args).any(func(arg): return arg.begins_with("--dump-sounds="))
+	# Workers only produce CPU-side data. Join before reading the sound
+	# cache, uploading textures, processing input or taking a startup exit.
+	var audio := Thread.new()
+	var sky := Thread.new()
+	var started := Time.get_ticks_msec()
+	if not Sounds.silent and audio.start(Sounds.build) != OK:
+		Sounds.build()
+	if not service and DisplayServer.get_name() != "headless":
+		if sky.start(WorldScript.star_image) != OK:
+			star_texture = ImageTexture.create_from_image(WorldScript.star_image())
+		if RenderingServer.get_rendering_device() != null and "--disable-render-loop" not in OS.get_cmdline_args() and not (Settings.frozen and "--test-skip-warmup" in args):
+			_warm_materials()
 	_build_menu()
 	_listen()
 	multiplayer.connected_to_server.connect(_on_connected)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_lost)
 
-	# Make every sound now, so nothing stutters the first time it plays.
-	var args := OS.get_cmdline_user_args()
-	Sounds.silent = ("--server" in args or "--list-server" in args) and not Array(args).any(func(arg): return arg.begins_with("--dump-sounds="))
+	if audio.is_started():
+		audio.wait_to_finish()
+	if sky.is_started():
+		star_texture = ImageTexture.create_from_image(sky.wait_to_finish())
 	if not Sounds.silent:
-		var began: int = Time.get_ticks_msec()
-		Sounds.build()
-		print("Made %d sounds in %d ms" % [Sounds.cache.size(), Time.get_ticks_msec() - began])
+		print("Startup assets: %d sounds in %d ms" % [Sounds.cache.size(), Time.get_ticks_msec() - started])
 
 	# Command-line shortcuts: --solo, --host, --join=ADDRESS, --name=NAME,
 	# --server (host with nobody playing), --mute, and --dump-sounds=FOLDER
@@ -263,6 +278,12 @@ func _ready() -> void:
 		stand_ins.password = crowd_password
 		add_child(stand_ins)
 		return
+	# Direct solo/host startup has no connection wait or menu frame.
+	# Give the isolated prepass one draw before building the world.
+	if mode in ["--solo", "--host"] and has_node("MaterialWarmup"):
+		_set_buttons_enabled(false)
+		await RenderingServer.frame_post_draw
+		_set_buttons_enabled(true)
 	match mode:
 		"--list-server":
 			menu.visible = false
@@ -772,6 +793,7 @@ func _enter_world(host_address: String, hosting: bool, dedicated: bool = false) 
 	world.local_name = typed_name if typed_name != "" else "Player"
 	world.host_address = host_address
 	world.dedicated = dedicated
+	world.star_texture = star_texture
 	world.password = password_edit.text
 	world.account_mode = account_mode
 	world.admitted.connect(_on_admitted)
@@ -830,6 +852,39 @@ func _lan_address() -> String:
 			if second >= 16 and second <= 31:
 				fallback = a
 	return fallback
+
+
+## One isolated offscreen draw exercises the actual mesh formats, vertex
+## colors and shaders before a crowd arrives. Never render to the live camera.
+func _warm_materials() -> void:
+	const Mat := preload("res://src/materials.gd")
+	var view := SubViewport.new()
+	view.name = "MaterialWarmup"
+	view.size = Vector2i(96, 64)
+	view.own_world_3d = true
+	view.msaa_3d = Viewport.MSAA_DISABLED if Settings.reduce_gpu_load else get_viewport().msaa_3d
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(view)
+	var camera := Camera3D.new()
+	camera.position = Vector3(0, 2, 7)
+	view.add_child(camera)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-50, 30, 0)
+	sun.shadow_enabled = true
+	view.add_child(sun)
+	var scene := Node3D.new()
+	view.add_child(scene)
+	var tree := Mat.tree(0)
+	Mat.add_mesh(scene, tree[0], Mat.living_bark(), Vector3(-2, 0, 0))
+	Mat.add_mesh(scene, tree[1], Mat.foliage(), Vector3(-2, 0, 0))
+	Mat.add_mesh(scene, Mat.box(Vector3.ONE), Mat.planks(), Vector3(2, 0.5, 0))
+	var traveller := preload("res://src/remote_player.gd").new()
+	traveller.setup(17, "", true, false, true)
+	scene.add_child(traveller)
+	await RenderingServer.frame_post_draw
+	view.queue_free()
+	if Settings.frozen:
+		print("TEST material warmup: drawn at %d ms" % Time.get_ticks_msec())
 
 
 func _build_menu() -> void:

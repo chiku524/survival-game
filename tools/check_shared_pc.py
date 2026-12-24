@@ -1,4 +1,6 @@
 """Run a private dedicated server with 99 bots and a D3D12 client on Windows."""
+import argparse
+import ctypes
 from pathlib import Path
 import os
 import re
@@ -39,6 +41,35 @@ def report_gpu_load():
     print("Pre-launch busiest GPU process:", reading or "no activity reported", flush=True)
 
 
+def private_mib(proc):
+    """Private commit, including paged-out allocations, from the child handle."""
+    class Counters(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_uint32), ("faults", ctypes.c_uint32),
+                    ("memory", ctypes.c_size_t * 8), ("private", ctypes.c_size_t)]
+
+    counters = Counters()
+    counters.size = ctypes.sizeof(counters)
+    if not ctypes.windll.psapi.GetProcessMemoryInfo(
+            ctypes.c_void_p(int(proc._handle)), ctypes.byref(counters), counters.size):
+        raise ctypes.WinError()
+    return round(counters.private / 1048576, 1)
+
+
+def check_windows(log, expected):
+    walks = re.findall(r"TEST (active|settled) metres=(\d+) swings=(\d+) frames=\d+ p99_ms=(\d+) max_ms=(\d+)", log)
+    markers = re.findall(r"TEST interval (\d+)/(\d+) ", log)
+    if len(walks) != expected or markers != [(str(i+1), str(expected)) for i in range(expected)]:
+        raise RuntimeError("Missing or out-of-order interval")
+    for i, (phase, metres, swings, _, _) in enumerate(walks):
+        if phase != ("settled" if i else "active") or int(swings) < 8 or (i < 2 and int(metres) < 10):
+            raise RuntimeError(f"Inactive client in interval {i+1}: {metres} metres, {swings} swings")
+    # A single obstructed leg is normal in a long world traversal.
+    for i in range(2, len(walks) - 2, 3):
+        if sum(int(row[1]) for row in walks[i:i+3]) < 10:
+            raise RuntimeError(f"Client stuck for a minute at interval {i+1}")
+    return walks
+
+
 def run(root):
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind(("127.0.0.1", 0))
@@ -48,9 +79,13 @@ def run(root):
 
     def start(name, *args):
         graphics = ["--rendering-driver", "d3d12"] if name == "player" else ["--headless"]
-        if name == "player" and "--reduced-gpu" in sys.argv:
+        if name == "player":
+            args = (*args, f"--test-windows={windows}")
+            if options.skip_warmup:
+                args = (*args, "--test-skip-warmup")
+        if name == "player" and options.reduced_gpu:
             args = (*args, "--test-reduced-gpu")
-        elif name == "player" and "--uncapped" in sys.argv:
+        elif name == "player" and options.uncapped:
             args = (*args, "--test-uncapped")
         cmd = [engine, "--path", str(project), "--audio-driver", "Dummy",
                *graphics, "--", "--mute", "--no-update", f"--test-port={port}", *args]
@@ -72,8 +107,17 @@ def run(root):
                 raise RuntimeError({n: read(n)[-600:] for n in children})
             time.sleep(0.2)
 
+    def clean_stop(name):
+        if children[name].poll() is not None:
+            raise RuntimeError(f"{name} exited before shutdown")
+        stop.touch()
+        if (children[name].wait(timeout=30) != 0 or stop.exists()
+                or "Saved. Stopping." not in read(name) or "SCRIPT ERROR" in read(name)):
+            raise RuntimeError(f"Unconfirmed shutdown of {name}: " + read(name)[-800:])
+
+    host_args = ["--server", "--stats", f"--save={root / 'world.sav'}", f"--stop-file={stop}"]
     try:
-        start("host", "--server", "--stats", f"--save={root / 'world.sav'}", f"--stop-file={stop}")
+        start("host", *host_args)
         wait("host", "Server ready on 127.0.0.1:")
         print(read("host")[-360:], flush=True)
         opts = ["--join=127.0.0.1", "--password=stand-in-pass"]
@@ -86,8 +130,26 @@ def run(root):
         # Include the partial five-second sample spanning client readiness.
         after_load = read("host").count("FRAMES p99_us=") + 1
         wait("host", "STATS players=100 ", 20)
-        wait("player", "TEST active metres=", 60)
-        wait("player", "TEST settled metres=", 60)
+        memory = []
+        with (root / "player").open(errors="replace") as stream:
+            for i in range(1, windows + 1):
+                deadline = time.monotonic() + 60
+                token = f"TEST interval {i}/{windows} "
+                while True:
+                    line = stream.readline()
+                    if token in line:
+                        break
+                    if "SCRIPT ERROR" in line or time.monotonic() > deadline or any(
+                            proc.poll() is not None for proc in children.values()):
+                        raise RuntimeError({n: read(n)[-800:] for n in children})
+                    if not line:
+                        time.sleep(0.25)
+                sample = {n: private_mib(p) for n, p in children.items()}
+                memory.append(sample)
+                if i <= 2 or i % 3 == 0:
+                    print(line.strip(), "private MiB", sample, flush=True)
+        print("Private MiB start / peak / end:", {
+            n: (memory[0][n], max(m[n] for m in memory), memory[-1][n]) for n in children})
         # Include the server interval covering the end of the second walk.
         # The client stays connected until the next complete report.
         through_play = read("host").count("FRAMES p99_us=") + 1
@@ -96,46 +158,75 @@ def run(root):
             if children["host"].poll() is not None or time.monotonic() >= deadline:
                 raise RuntimeError(read("host")[-600:])
             time.sleep(0.2)
-        print(read("player")[-2400:], flush=True)
-        if read("player").count("TEST render cpu_ms=") != 2:
-            raise RuntimeError("Missing rendering statistics for one or both intervals")
-        expected = ("true fps_cap=60 scale=0.80" if "--reduced-gpu" in sys.argv else
-                    "false fps_cap=0 scale=1.00" if "--uncapped" in sys.argv else
+        player = read("player")
+        print(player[:2400], flush=True)
+        if ("TEST material warmup: drawn" in player) == options.skip_warmup:
+            raise RuntimeError("Unexpected shader warm-up state")
+        if player.count("TEST render cpu_ms=") != windows:
+            raise RuntimeError("Missing rendering statistics for one or more intervals")
+        expected = ("true fps_cap=60 scale=0.80" if options.reduced_gpu else
+                    "false fps_cap=0 scale=1.00" if options.uncapped else
                     "false fps_cap=120 scale=1.00")
         if "TEST reduced_gpu=" + expected not in read("player"):
             raise RuntimeError("Unexpected client settings. Expected " + expected)
-        for phase in ("active", "settled"):
-            active = re.search(rf"TEST {phase} metres=(\d+) swings=(\d+)", read("player"))
-            if not active or int(active[1]) < 10 or int(active[2]) < 8:
-                raise RuntimeError(read("player")[-600:])
+        walks = check_windows(player, windows)
+        print("Client total metres / swings:", sum(int(w[1]) for w in walks), sum(int(w[2]) for w in walks))
+        print("Client worst p99 / maximum ms:", max(int(w[3]) for w in walks), max(int(w[4]) for w in walks))
         lines = [s for s in read("host").splitlines() if s.startswith(("BOOT", "FRAMES", "JOIN", "STATS", "LONGEST"))]
         peaks = [int(value) for value in re.findall(r"FRAMES p99_us=\d+ max_us=(\d+)", read("host"))]
         print("Host max_us in intervals overlapping client launch:", peaks[before_load:after_load])
-        print("Host max_us in intervals overlapping active play:", peaks[after_load - 1:through_play])
-        windows = re.findall(r"PACING frames=(\d+) over_50ms=(\d+)", read("host"))
-        active_windows = windows[after_load - 1:through_play]
-        if not active_windows or read("player").count("TEST viewport gpu_ms_per_second=") != 2:
+        play_peaks = peaks[after_load - 1:through_play]
+        print("Host max_us in intervals overlapping active play:", play_peaks if windows == 2 else max(play_peaks))
+        reports = re.findall(r"PACING frames=(\d+) over_50ms=(\d+)", read("host"))
+        active_windows = reports[after_load - 1:through_play]
+        if len(active_windows) != through_play - after_load + 1 or player.count("TEST viewport gpu_ms_per_second=") != windows:
             raise RuntimeError("Missing pacing measurements")
         print("Host frames over 50 ms in intervals overlapping play:",
               sum(int(n) for _, n in active_windows), "of", sum(int(n) for n, _ in active_windows))
-        for line in lines:
+        # Keep the full trace for short runs. For longer tests preserve
+        # the slowest interval and the final report without flooding stdout.
+        if windows > 2:
+            worst = after_load - 1 + play_peaks.index(max(play_peaks))
+            longest = [line for line in lines if line.startswith("LONGEST ")]
+            print("Worst host frame:", longest[worst])
+        for line in (lines if windows == 2 else lines[-5:]):
             print(line.split("; animals")[0])
         updates = re.findall(r"joined=99 of 99 .*needs_min=(\d+)", read("bots"))
-        # At 5 Hz in a 40-second run even the last bot should get well
-        # over 100 updates. Check the least-served peer, not the mean.
-        if not updates or int(updates[-1]) < 100:
+        # At 5 Hz even the last bot should get well over 50 updates per
+        # 20 seconds. Check service to the least-served peer, not the mean.
+        if (not updates or int(updates[-1]) < windows * 50
+                or any(int(b) <= int(a) for a, b in zip(updates, updates[3:]))):
             raise RuntimeError(read("bots")[-600:])
         print("Minimum needs updates per stand-in:", updates[-1])
         samples = [s for s in lines if s.startswith("STATS ")]
-        if ("D3D12" not in read("player") or any(p.poll() is not None for p in children.values())
+        full = next((i for i, line in enumerate(samples) if line.startswith("STATS players=100 ")), len(samples))
+        if any(not line.startswith("STATS players=100 ") for line in samples[full:]):
+            raise RuntimeError("Host lost a peer during the session")
+        if ("D3D12" not in player or any(p.poll() is not None for p in children.values())
                 or sum(s.startswith("STATS players=100 ") for s in samples[-3:]) != 3
-                or any("SCRIPT ERROR" in read(n) for n in children)):
+                or any(re.search("SCRIPT ERROR|SHADER ERROR|Shader compilation failed", read(n)) for n in children)):
             raise RuntimeError({n: read(n)[-600:] for n in children})
+        if options.soak_minutes:
+            # Save while all peers are present. Reopen the same isolated
+            # world and verify that the entire population survived shutdown.
+            clean_stop("host")
+            for name in ("player", "bots"):
+                if children[name].poll() is None:
+                    children[name].kill()
+                children[name].wait()
+            children.clear()
+            start("reload", *host_args)
+            wait("reload", "Server ready on 127.0.0.1:")
+            loaded = re.search(r"Loaded the saved world: day (\d+), \d+ buildings, (\d+) characters", read("reload"))
+            if not loaded or int(loaded[2]) != 100:
+                raise RuntimeError(read("reload")[-800:])
+            clean_stop("reload")
+            print("PASS managed restart:", loaded[0])
     finally:
-        for name in ("player", "bots", "host"):
+        for name in ("player", "bots", "host", "reload"):
             proc = children.get(name)
             if proc and proc.poll() is None:
-                if name == "host":
+                if name in ("host", "reload"):
                     stop.touch()
                     try:
                         proc.wait(timeout=20)
@@ -147,9 +238,20 @@ def run(root):
 
 
 if __name__ == "__main__":
-    if sys.platform != "win32" or len(sys.argv) < 2 or sys.argv[2:] not in ([], ["--reduced-gpu"], ["--uncapped"]):
-        sys.exit("On Windows run python tools/check_shared_pc.py PATH_TO_GODOT.exe [--reduced-gpu | --uncapped]")
-    engine = sys.argv[1].replace("_console.exe", ".exe")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("godot")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--reduced-gpu", action="store_true")
+    modes.add_argument("--uncapped", action="store_true")
+    parser.add_argument("--skip-warmup", action="store_true", help="compare without the offscreen draw")
+    parser.add_argument("--soak-minutes", type=int, help="1 to 1440 minutes (default is two 20-second samples)")
+    options = parser.parse_args()
+    if sys.platform != "win32":
+        parser.error("This D3D12 test requires Windows")
+    if options.soak_minutes is not None and not 1 <= options.soak_minutes <= 1440:
+        parser.error("--soak-minutes must be in 1..1440")
+    windows = 3 * options.soak_minutes if options.soak_minutes else 2
+    engine = options.godot.replace("_console.exe", ".exe")
     report_gpu_load()
     with tempfile.TemporaryDirectory(prefix="hollowmere-shared-") as folder:
         run(Path(folder))

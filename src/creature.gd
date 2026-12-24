@@ -91,9 +91,9 @@ var lost := false
 ## Server: false while no player is anywhere near, when a wild animal
 ## simply stands where it is and costs nothing.
 var awake := true
-## Server: nobody is within sixty metres or so. Such an animal thinks and
-## moves a third as often, in steps three times as long.
+## Distant wildlife accumulates elapsed time between staggered steps.
 var far := false
+var think_stride := 1
 var think_time := 0.0
 # Terrain height is deterministic. Share this sample only while the
 # creature stays on the very same point, including its vertical position.
@@ -557,7 +557,12 @@ func _physics_process(delta: float) -> void:
 			_pose_visible(delta)
 		return
 	if awake or gait >= Gait.DEAD or owner_id > 0:
-		_simulate(delta)
+		if world.dedicated and world.stats:
+			var began := Time.get_ticks_usec()
+			_simulate(delta)
+			world.wildlife_us += Time.get_ticks_usec() - began
+		else:
+			_simulate(delta)
 	elif kind in GREAT and health < max_health():
 		# With nobody anywhere near, it is soon whole again.
 		health = max_health()
@@ -629,7 +634,7 @@ func _simulate(delta: float) -> void:
 			stagger_left = maxf(0.0, stagger_left - delta)
 			return
 		think_time += delta
-		if far and (Engine.get_physics_frames() + index) % 3 != 0:
+		if think_stride > 1 and (Engine.get_physics_frames() + index) % think_stride != 0 and alert <= 0.0 and wind <= 0.0 and reel <= 0.0 and owner_id == 0:
 			return
 		var step: float = think_time
 		think_time = 0.0
@@ -742,6 +747,19 @@ func _return_point() -> Vector3:
 	return world.creature_point(kind, true, tier if realm == 0 else Realms.region_of(realm))
 
 
+# The surrounding 3x3 search can include players more than 150 m away.
+# Keep full-rate reactions inside bow range and during nearby fights.
+# The existing no-player route still handles ordinary hosted games.
+func _wild_stride(dedicated: bool, distance: float, absent: bool) -> int:
+	if owner_id != 0:
+		return 1
+	if not dedicated or legend >= 0:
+		return 3 if absent else 1
+	if distance <= 60.0 or alert > 0.0 or wind > 0.0 or reel > 0.0 or bleed_left > 0:
+		return 1
+	return 6 if absent or distance > 130.0 else 3
+
+
 ## Server: decide what to do and which way to go.
 func _think(delta: float) -> void:
 	if kind == Kind.CAT and not world.is_night():
@@ -762,10 +780,11 @@ func _think(delta: float) -> void:
 	chew_timer = maxf(chew_timer - delta, 0.0)
 
 	var near: Dictionary = world.nearest_player(global_position)
-	far = near["id"] == 0 and owner_id == 0
 	var to_player: Vector3 = near["pos"] - global_position
 	to_player.y = 0.0
 	var dist: float = to_player.length() if near["id"] != 0 else INF
+	think_stride = _wild_stride(world.dedicated, dist, near["id"] == 0)
+	far = think_stride > 1
 
 	var sight: float = SIGHT[kind] * world.sight_scale() * world.notice_scale(near["id"])
 	var fleeing := false
@@ -892,6 +911,7 @@ func _great_think(delta: float) -> void:
 	alert = maxf(alert - delta, 0.0)
 	var near: Dictionary = world.nearest_player(global_position)
 	far = near["id"] == 0
+	think_stride = 3 if far else 1
 	var to_player: Vector3 = near["pos"] - global_position
 	to_player.y = 0.0
 	var dist: float = to_player.length() if near["id"] != 0 else INF

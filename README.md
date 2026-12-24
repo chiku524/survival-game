@@ -957,11 +957,19 @@ Terrain, grass and resource loading resume in nearest-first order each frame. Mo
 
 On multiplayer clients, other players start with simpler models. Within 30 m the game builds detailed models, closest first. Those models stay detailed until the player moves beyond 48 m or leaves view. The gap prevents constant switching near the boundary. Each frame can change one model while keeping the same collision body and weapons.
 
+At launch, sound generation overlaps menu setup and the deterministic night sky is built off the main thread. Re-entering the world reuses the sky texture. On a rendering device such as D3D12 the game draws a small isolated scene once, using real character, foliage, bark and building materials. This prepares common shader variants before play. Dedicated servers, headless bots and software-rendered tests skip the prepass. New equipment, weather and terrain can still trigger additional compilation.
+
+On a dedicated server, calm ordinary wildlife within 60 m of the nearest player updates every physics step. Farther animals accumulate time between staggered updates, every third step out to 130 m and every sixth step beyond that or when the nearby grid is empty. Pets, combat and boss encounters retain their separate behavior. In a server trace, `wildlife_us` is the simulated-creature portion of `other_physics_us`.
+
 ### Trying a crowd
 
 On Windows, run `python tools/check_shared_pc.py Godot_v4.7.2-stable_win64.exe` to measure hosting and playing on one PC. Use the full path if Godot is outside PATH. The test uses a temporary loopback world, 99 walking stand-ins and one D3D12 client walking, sprinting and swinging. It reports two consecutive 20-second intervals starting at admission. Each must include at least 10 metres of movement and eight swings. The last three server samples must show all 100 connections. Close other benchmarks first. Append `--reduced-gpu` to exercise the lower GPU setting without changing saved preferences.
 
 The default run uses the 120 FPS limit. Append `--uncapped` to compare the same build at full resolution without the gameplay cap. Choose one mode per run. The viewport measurement sums Godot GPU timestamps per second of wall time. It estimates rendering work, excludes other processes and can include delayed samples. The host reports how many frames exceeded 50 ms in the sampling intervals overlapping play. In each longest-frame breakdown, report_us measures statistics collection and logging, and post_report_us covers the rest of the frame up to the deferred marker. Together these make up tail_us.
+
+For a longer private run, use `python tools/check_shared_pc.py Godot_v4.7.2-stable_win64.exe --soak-minutes 20`. Durations from 1 through 1440 minutes are supported. Allow extra time for admission and restart. The test repeats the walks and reports the game day, corrections, pipeline compilation counts and private memory for the host, bots and player. It checks population, movement, swings, progress for the least-served bot and errors. At the end it requests a managed save, restarts the temporary server and checks for all 100 saved characters. The temporary folder is removed on exit. A passing connectivity run can still contain slow frames. Check the frame counts, peak and memory trend separately.
+
+Append `--skip-warmup` for a comparison without the offscreen draw. This leaves the driver cache intact. Compare the time to the ready message and compilation counts during the first walk. Different routes, background workloads and cached pipelines can change the results.
 
 Compare the first and second intervals separately. Each budget line reports average FPS, counts of frames longer than 25 and 50 ms, detailed remote players, loaded resource nodes and progress through the current tile sweep. These measurements depend on hardware, camera position and background GPU use. Repeat runs under comparable conditions before drawing conclusions.
 

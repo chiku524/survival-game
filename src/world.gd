@@ -219,6 +219,7 @@ var moon: DirectionalLight3D
 var env: Environment
 var reduced_rendering := false
 var original_fps := 0
+var star_texture: ImageTexture
 var applied_limit := -1
 var original_msaa: Viewport.MSAA
 var original_scale := 1.0
@@ -371,6 +372,7 @@ var peak_tick_us := 0
 var peak_send_us := 0
 var peak_physics_us := 0
 var physics_in_frame := 0
+var wildlife_us := 0
 var physics_steps := 0
 var longest_frame_us := 0
 var longest_work := ""
@@ -1134,6 +1136,7 @@ func _count_stats(delta: float, tick_us: int) -> void:
 			if dedicated and last_frame_us <= frame_tail_us and frame_tail_us <= process_begin_us:
 				# This separates time spent reporting the previous frame
 				# (including console I/O) from nodes and deferred work.
+				longest_work += " wildlife_us=%d" % wildlife_us
 				longest_work += " report_us=%d post_report_us=%d" % [stats_end_us - last_frame_us, frame_tail_us - stats_end_us]
 				var step := first_step_us if first_step_us > 0 else process_begin_us
 				longest_work += " tail_us=%d between_us=%d other_physics_us=%d before_tick_us=%d end_ms=%d" % [frame_tail_us - last_frame_us, step - frame_tail_us, process_begin_us - step - physics_in_frame, now - process_begin_us - tick_us, roundi(Time.get_unix_time_from_system() * 1000.0)]
@@ -1141,6 +1144,7 @@ func _count_stats(delta: float, tick_us: int) -> void:
 		first_step_us = 0
 		_mark_frame_tail.call_deferred()
 	physics_in_frame = 0
+	wildlife_us = 0
 	physics_steps = 0
 	if join_frame_pending and last_frame_us != 0:
 		join_frame_us = maxi(join_frame_us, now - last_frame_us)
@@ -2041,7 +2045,11 @@ func _build_towns() -> void:
 		var best: Vector2 = want
 		var best_rough: float = INF
 		for ring in 12:
-			for step in 12:
+			# All other penalties are non-negative. Ties keep the earlier
+			# site, and every direction at radius zero is the same point.
+			if ring * 0.5 >= best_rough:
+				break
+			for step in (1 if ring == 0 else 12):
 				var a: float = step * TAU / 12.0
 				var at: Vector2 = want + Vector2(cos(a), sin(a)) * ring * 5.0
 				var low: float = INF
@@ -6986,7 +6994,7 @@ func _build_sky() -> void:
 	sky_mat = ProceduralSkyMaterial.new()
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
-	sky_mat.sky_cover = _star_texture()
+	sky_mat.sky_cover = star_texture if star_texture != null else ImageTexture.create_from_image(star_image())
 
 	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
@@ -7231,7 +7239,7 @@ static func _companion(sky: Image, stars: Image, centre: Vector2i, radius: int, 
 
 
 ## A night sky with three moons and a river of stars.
-func _star_texture() -> ImageTexture:
+static func star_image() -> Image:
 	var image := Image.create(2048, 1024, false, Image.FORMAT_RGBA8)
 	image.fill(Color(0.0, 0.0, 0.0, 0.0))
 	var stars := RandomNumberGenerator.new()
@@ -7302,7 +7310,7 @@ func _star_texture() -> ImageTexture:
 	_companion(sky_image, image, Vector2i(890, 358), 21, Color("ffc68b"))
 	_companion(sky_image, image, Vector2i(1184, 400), 14, Color("9df6ff"))
 	sky_image.blend_rect(image, Rect2i(0, 0, 2048, 1024), Vector2i.ZERO)
-	return ImageTexture.create_from_image(sky_image)
+	return sky_image
 
 
 ## Motes of light that drift on the air around the player: a few by day,

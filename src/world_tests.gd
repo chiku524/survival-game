@@ -2849,13 +2849,22 @@ func exercise_player() -> void:
 	var start := Time.get_ticks_msec()
 	var last := start
 	var path := 0.0
-	var settled := false
+	var window := 0
+	var windows := 2
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--test-windows="):
+			windows = clampi(arg.trim_prefix("--test-windows=").to_int(), 2, 4320)
+	var initial := {}
+	for monitor in pipeline_counters:
+		initial[monitor] = int(Performance.get_monitor(monitor))
 	var hits := 0
 	var intervals := PackedInt32Array()
 	var before: Vector3 = player.global_position
 	while is_inside_tree():
 		var elapsed := last - start
-		var leg := (elapsed / 2000) % 4
+		# Alternate the incomplete final lap so long sessions revisit
+		# the same area rather than steadily walking toward the ocean.
+		var leg := (elapsed / 2000 + (2 if window >= 2 and window % 2 == 0 else 0)) % 4
 		player.driven = {"move": [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT][leg], "sprint": (elapsed / 8000) % 2 == 0}
 		if elapsed >= (hits + 1) * 1500 and player.swing_timer <= 0.0:
 			player._swing()
@@ -2887,7 +2896,7 @@ func exercise_player() -> void:
 		if now - start >= 20000:
 			player.driven = {}
 			intervals.sort()
-			print("TEST %s metres=%d swings=%d frames=%d p99_ms=%d max_ms=%d" % ["settled" if settled else "active", int(path), hits, intervals.size(), intervals[ceili(intervals.size() * 0.99) - 1], intervals[-1]])
+			print("TEST %s metres=%d swings=%d frames=%d p99_ms=%d max_ms=%d" % ["active" if window == 0 else "settled", int(path), hits, intervals.size(), intervals[ceili(intervals.size() * 0.99) - 1], intervals[-1]])
 			var over_budget := 0
 			var stalls := 0
 			for ms in intervals:
@@ -2913,12 +2922,18 @@ func exercise_player() -> void:
 			long_draws = 0
 			stalled_ms = 0
 			worst = 0
-			if settled:
+			window += 1
+			var compiled := ""
+			for monitor in pipeline_counters:
+				var current := int(Performance.get_monitor(monitor))
+				compiled += " %s=%d" % [pipeline_counters[monitor], current - initial[monitor]]
+				initial[monitor] = current
+			print("TEST interval %d/%d day=%d corrections=%d pipelines%s" % [window, windows, day, corrections, compiled])
+			if window >= windows:
 				RenderingServer.frame_pre_draw.disconnect(_before_draw)
 				RenderingServer.frame_post_draw.disconnect(_after_draw)
 				RenderingServer.viewport_set_measure_render_time(measuring, false)
 				return
-			settled = true
 			intervals.clear()
 			hits = 0
 			path = 0.0
@@ -5292,6 +5307,9 @@ func _test_speed() -> void:
 ## the settings screen.
 func _test_settings(shot_path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
+	var sky_ready := sky_mat.sky_cover != null and sky_mat.sky_cover.get_width() == 2048
+	var cleaned := not get_parent().has_node("MaterialWarmup")
+	print("TEST startup assets: sky=%s audio=%s prepass_released=%s" % [sky_ready, Sounds.cache.has("step"), cleaned])
 	show_guide = true
 	var guide = hud.get_children().filter(func(n): return n.has_method("_keys"))[0]
 	await get_tree().create_timer(0.3).timeout
@@ -6253,6 +6271,17 @@ func _test_kinds(shot_path: String) -> void:
 	time_of_day = 12.0
 	weather_timer = 100000.0
 	var K = CreatureScript.Kind
+	# Use a detached test animal to check boundaries without changing the herd.
+	var animal_test := CreatureScript.new()
+	var paced := animal_test._wild_stride(true, 60.0, false) == 1 and animal_test._wild_stride(true, 61.0, false) == 3
+	paced = paced and animal_test._wild_stride(true, 135.0, false) == 6 and animal_test._wild_stride(false, 135.0, false) == 1
+	animal_test.alert = 1.0
+	paced = paced and animal_test._wild_stride(true, 135.0, false) == 1
+	animal_test.alert = 0.0
+	animal_test.owner_id = 3
+	paced = paced and animal_test._wild_stride(true, INF, true) == 1
+	animal_test.free()
+	print("TEST wildlife scheduling: %s" % paced)
 	# How they were put down.
 	var herds := {K.DEER: 0, K.RAM: 0, K.ELK: 0, K.WOLF: 0}
 	var widest := 0.0
