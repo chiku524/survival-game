@@ -229,6 +229,7 @@ var draw_begin_us := 0
 var pressure_window_ms := 0
 var slow_draws := 0
 var recovery_until_ms := 0
+var severe_until_ms := 0
 var recovery_frames := 0
 var original_msaa: Viewport.MSAA
 var original_scale := 1.0
@@ -378,6 +379,9 @@ var received_spawn := false
 var peak_join_us := 0
 var peak_watch_us := 0
 var peak_tick_us := 0
+var tick_parts := PackedInt64Array([0, 0, 0, 0, 0, 0, 0])
+var tick_mark_us := 0
+var peak_tick_parts := ""
 var peak_send_us := 0
 var peak_physics_us := 0
 var physics_in_frame := 0
@@ -1030,6 +1034,13 @@ func _process(delta: float) -> void:
 			_apply_frame_limit()
 		if recovery_until_ms > 0:
 			recovery_frames += 1
+		# Trim distant detail smoothly, without resizing render targets or
+		# changing shader variants while the GPU is already saturated.
+		var pressure := 1.0 if recovery_until_ms > 0 else 0.0
+		if terrain.draw_pressure != pressure:
+			terrain.draw_pressure = move_toward(terrain.draw_pressure, pressure, minf(delta, 0.05) * 1.5)
+			if not reduced_rendering:
+				sun.directional_shadow_max_distance = lerpf(150.0, 105.0, terrain.draw_pressure)
 		var lit := flash > 0.0
 		_show_weather(delta)
 		# Keep particles and lightning tied to frames. The day advances
@@ -1053,12 +1064,20 @@ func _process(delta: float) -> void:
 
 	if is_host:
 		var tick_start := Time.get_ticks_usec() if stats else 0
+		if stats:
+			tick_mark_us = tick_start
+			tick_parts.fill(0)
 		_server_tick(delta)
+		if stats:
+			_tick_split(5)
 		for vault in vaults:
 			vault.tick(delta)
 		if stats:
 			var tick_us := Time.get_ticks_usec() - tick_start
-			peak_tick_us = maxi(peak_tick_us, tick_us)
+			_tick_split(6)
+			if tick_us > peak_tick_us:
+				peak_tick_us = tick_us
+				peak_tick_parts = _tick_summary(tick_us)
 			_count_stats(delta, tick_us)
 			stats_end_us = Time.get_ticks_usec()
 	else:
@@ -1156,7 +1175,7 @@ func _count_stats(delta: float, tick_us: int) -> void:
 			if dedicated and last_frame_us <= frame_tail_us and frame_tail_us <= process_begin_us:
 				# This separates time spent reporting the previous frame
 				# (including console I/O) from nodes and deferred work.
-				longest_work += " wildlife_us=%d" % wildlife_us
+				longest_work += " wildlife_us=%d " % wildlife_us + _tick_summary(tick_us)
 				longest_work += " report_us=%d post_report_us=%d" % [stats_end_us - last_frame_us, frame_tail_us - stats_end_us]
 				var step := first_step_us if first_step_us > 0 else process_begin_us
 				longest_work += " tail_us=%d between_us=%d other_physics_us=%d before_tick_us=%d end_ms=%d" % [frame_tail_us - last_frame_us, step - frame_tail_us, process_begin_us - step - physics_in_frame, now - process_begin_us - tick_us, roundi(Time.get_unix_time_from_system() * 1000.0)]
@@ -1192,6 +1211,7 @@ func _count_stats(delta: float, tick_us: int) -> void:
 		frame_samples.sort()
 		report.append("FRAMES p99_us=%d max_us=%d players=%d watch_us=%d tick_us=%d save_us=%d send_us=%d physics_us=%d" % [frame_samples[ceili(frame_samples.size() * 0.99) - 1], frame_samples[-1], peer_key.size(), peak_watch_us, peak_tick_us, peak_save_us, peak_send_us, peak_physics_us])
 		report.append("LONGEST " + longest_work)
+		report.append("TICK " + peak_tick_parts)
 		if dedicated:
 			var late := 0
 			for us in frame_samples:
@@ -6654,12 +6674,24 @@ func save_world() -> void:
 		saving.flush()
 
 
+func _tick_split(index: int) -> void:
+	var stamp := Time.get_ticks_usec()
+	tick_parts[index] = stamp - tick_mark_us
+	tick_mark_us = stamp
+
+
+func _tick_summary(total: int) -> String:
+	return "total_us=%d joins_us=%d upkeep_us=%d saving_us=%d weather_wake_us=%d watching_us=%d network_us=%d vaults_us=%d" % [total, tick_parts[0], tick_parts[1], tick_parts[2], tick_parts[3], tick_parts[4], tick_parts[5], tick_parts[6]]
+
+
 func _server_tick(delta: float) -> void:
 	# Keep snapshot construction and the new account's disk write on
 	# separate frames. Never defer a save twice, even with a full queue.
 	var admitting := not joining_peers.is_empty() and deferred_save_time == 0.0
 	if admitting:
 		_drain_joins()
+	if stats:
+		_tick_split(0)
 	age += delta
 	homes.tick(delta)
 	commons.tick(delta)
@@ -6694,6 +6726,8 @@ func _server_tick(delta: float) -> void:
 	civ.daily()
 	civ.tick()
 	combat.tick()
+	if stats:
+		_tick_split(1)
 
 	if admitting:
 		deferred_save_time = delta
@@ -6703,6 +6737,8 @@ func _server_tick(delta: float) -> void:
 		deferred_save_time = 0.0
 		if stats:
 			peak_save_us = maxi(peak_save_us, Time.get_ticks_usec() - save_start)
+	if stats:
+		_tick_split(2)
 
 	weather_timer -= delta
 	if weather_timer <= 0.0:
@@ -6718,6 +6754,8 @@ func _server_tick(delta: float) -> void:
 	if waking:
 		wake_timer = WAKE_INTERVAL
 		_wake_creatures()
+	if stats:
+		_tick_split(3)
 
 	watch_timer -= delta
 	# Separate the two grid rebuilds even after a hitch lines them up.
@@ -6728,6 +6766,8 @@ func _server_tick(delta: float) -> void:
 		_watch_pieces()
 		if stats:
 			peak_watch_us = maxi(peak_watch_us, Time.get_ticks_usec() - began)
+	if stats:
+		_tick_split(4)
 
 	if multiplayer.get_peers().is_empty():
 		return
@@ -7088,14 +7128,24 @@ func _track_pressure(now: int, draw_us: int) -> void:
 		slow_draws += 1
 		if slow_draws >= 4 or draw_us >= 100000:
 			recovery_until_ms = now + 6000
-			Engine.max_fps = 60
+			if draw_us >= 100000:
+				severe_until_ms = now + 2000
 			slow_draws = 0
-	if recovery_until_ms > 0 and now >= recovery_until_ms:
+	if recovery_until_ms == 0:
+		return
+	if now >= recovery_until_ms:
 		_apply_frame_limit()
+	else:
+		# A 60 Hz sleep plus a late present can cost two display periods.
+		# Reserve that cap for severe stalls, then recover via 90 FPS.
+		var cap := Settings.frame_cap(original_fps, 60 if now < severe_until_ms else 90, false)
+		if Engine.max_fps != cap:
+			Engine.max_fps = cap
 
 
 func _apply_frame_limit() -> void:
 	recovery_until_ms = 0
+	severe_until_ms = 0
 	pressure_window_ms = Time.get_ticks_msec() + 3000
 	slow_draws = 0
 	applied_limit = Settings.fps_limit
@@ -7123,6 +7173,9 @@ func _set_render_load(reduce: bool) -> void:
 func _build_sky() -> void:
 	sky_mat = ProceduralSkyMaterial.new()
 	var sky := Sky.new()
+	# Only the lighting reflection map is smaller. The visible procedural
+	# sky and stars keep their full resolution as the sun moves.
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	sky.sky_material = sky_mat
 	sky_mat.sky_cover = star_texture if star_texture != null else ImageTexture.create_from_image(star_image())
 

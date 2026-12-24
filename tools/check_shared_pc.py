@@ -247,8 +247,19 @@ def run(root):
         if observer is not None:
             gpu_summary(read("gpu"), worst_client)
         print("Client recovery frames:", re.findall(r"TEST pacing recovery_frames=(\d+)", player)[-1])
+        ticks = re.findall(r"^TICK total_us=(\d+) (.*)$", read("host"), re.M)
+        if not ticks:
+            raise RuntimeError("Missing server tick breakdown")
+        print("Peak server tick (us):", max(ticks, key=lambda pair: int(pair[0])))
         print("Host grid reuses:", sum(map(int, re.findall(r"grid_reuses=(\d+)", read("host")))))
         print("Windows above 25 ms p99:", sum(int(w[3]) > 25 for w in walks), "of", windows)
+        frames = sum(int(n) for n in re.findall(r"^TEST (?:active|settled) .*? frames=(\d+)", player, re.M))
+        budgets = re.findall(r"^TEST budget .*?over_25ms=(\d+) over_50ms=(\d+)", player, re.M)
+        if len(budgets) != windows or not frames:
+            raise RuntimeError("Missing client frame counts")
+        print("Client frames above 25 / 50 ms:", sum(int(a) for a, _ in budgets),
+              sum(int(b) for _, b in budgets), "of", frames)
+        print("Draws at least 100 ms:", sum(map(int, re.findall(r"draws_at_least_100ms=(\d+)", player))))
         lines = [s for s in read("host").splitlines() if s.startswith(("BOOT", "FRAMES", "JOIN", "STATS", "LONGEST"))]
         peaks = [int(value) for value in re.findall(r"FRAMES p99_us=\d+ max_us=(\d+)", read("host"))]
         print("Host max_us in intervals overlapping client launch:", peaks[before_load:after_load])

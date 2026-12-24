@@ -78,6 +78,7 @@ var stream_deadline := 0
 const STREAM_US := 3000
 const RECOVERY_US := 1200
 var recovery_frames := 0
+var draw_pressure := 0.0
 var ground_centre := Vector2i.ZERO
 var grass_cursor := 0
 var grass_centre := Vector2i.ZERO
@@ -656,6 +657,8 @@ func _grass_detail(mm: MultiMesh, distance: float) -> void:
 	if Settings.reduce_gpu_load:
 		# Keep the nearest blades. Trim only the distant random prefix.
 		visible_count = ceili(visible_count * lerpf(1.0, 0.45, smoothstep(24.0, 64.0, distance)))
+	elif draw_pressure > 0.0:
+		visible_count = ceili(visible_count * lerpf(1.0, 0.6, draw_pressure * smoothstep(30.0, 74.0, distance)))
 	if mm.visible_instance_count != visible_count:
 		mm.visible_instance_count = visible_count
 

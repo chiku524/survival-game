@@ -2770,7 +2770,11 @@ func _test_saving(stage: int) -> void:
 	# animals, this character, and the area the tree is in.
 	await _test_swing(tree, 1)
 	saving.wrote.clear()
+	# Emulate a shutdown while the dedicated server's replacement is outstanding.
+	saving._write("world", true)
+	var scheduled: bool = saving.write_task >= 0
 	saving.flush()
+	print("TEST save worker drained: %s" % (scheduled and saving.write_task == -1 and saving.wrote.count("world") == 1))
 	var after_cut: Array = saving.wrote.duplicate()
 	after_cut.sort()
 	# A backup in the ordinary way: at the end of a round, a few files a step.
@@ -5340,11 +5344,13 @@ func _test_settings(shot_path: String) -> void:
 			_track_pressure(stamp + n, 15000)
 		paced = paced and recovery_until_ms == 0
 		_track_pressure(stamp + 3, 15000)
-		paced = paced and Engine.max_fps == 60
+		paced = paced and Engine.max_fps == Settings.frame_cap(original_fps, 90, false)
 		_track_pressure(stamp + 6004, 2000)
 		paced = paced and Engine.max_fps == Settings.frame_cap(original_fps, 120, false)
 		_track_pressure(pressure_window_ms + 1, 120000)
 		paced = paced and Engine.max_fps == 60
+		_track_pressure(pressure_window_ms + 2002, 5000)
+		paced = paced and Engine.max_fps == Settings.frame_cap(original_fps, 90, false)
 	picker.select(Settings.FPS_LIMITS.find(90))
 	picker.item_selected.emit(picker.selected)
 	await get_tree().create_timer(0.1).timeout
