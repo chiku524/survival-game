@@ -14,6 +14,7 @@ uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 // Tint before interpolation, including the seam between skin and cloth.
 instance uniform vec4 far_fabric = vec4(0.0);
 instance uniform vec3 far_accent = vec3(0.0);
+instance uniform vec2 hair_trail = vec2(0.0);
 instance uniform vec3 far_hair = vec3(0.0);
 
 
@@ -36,7 +37,7 @@ void vertex() {
 		* smoothstep(1.18, 1.42, lpos.y) * (1.0 - step(0.12, COLOR.a))
 		* smoothstep(-0.04, 0.09, lpos.z + abs(lpos.x) * 0.48);
 	float sway = TIME * 2.3 + lpos.y * 6.0 + MODEL_MATRIX[3].x * 0.27;
-	VERTEX.xz += vec2(sin(sway), 0.55 * cos(1.6 * sway)) * lock_weight * 0.022;
+	VERTEX.xz += (vec2(sin(sway), 0.55 * cos(1.6 * sway)) * 0.022 + hair_trail) * lock_weight;
 }
 
 // Close to 1 where the painted alpha is `code`, falling to 0 a third away.

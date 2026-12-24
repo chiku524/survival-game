@@ -961,6 +961,12 @@ At launch, sound generation overlaps menu setup and the deterministic night sky 
 
 On a dedicated server, calm ordinary wildlife within 60 m of the nearest player updates every physics step. Farther animals accumulate time between staggered updates, every third step out to 130 m and every sixth step beyond that or when the nearby grid is empty. Pets, combat and boss encounters retain their separate behavior. In a server trace, `wildlife_us` is the simulated-creature portion of `other_physics_us`.
 
+### Age of Ascension • Phase 2 character animation
+
+In third person, watch a traveller turn. Their eyes lead, the head follows, and the loose hair and cloak swing back into place. Pupils widen after sunset. Swimmers alternate wide pulls with bent elbows, and climbers look up and extend a hand before pulling themselves higher. Picking plants and mining bring the gaze down toward the work. The free arm balances each strike unless it is guarding or holding equipment.
+
+These changes use the existing detailed character rig and materials. Distant silhouettes and the dedicated server skip facial animation. The hold test checks the poses at 30, 60 and 120 simulated frames per second.
+
 ### Trying a crowd
 
 On Windows, run `python tools/check_shared_pc.py Godot_v4.7.2-stable_win64.exe` to measure hosting and playing on one PC. Use the full path if Godot is outside PATH. The test uses a temporary loopback world, 99 walking stand-ins and one D3D12 client walking, sprinting and swinging. It reports two consecutive 20-second intervals starting at admission. Each must include at least 10 metres of movement and eight swings. The last three server samples must show all 100 connections. Close other benchmarks first. Append `--reduced-gpu` to exercise the lower GPU setting without changing saved preferences.

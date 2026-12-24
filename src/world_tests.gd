@@ -5202,6 +5202,49 @@ func _test_items(shot_path: String) -> void:
 	get_tree().quit()
 
 
+func _check_traveller_motion(figure, hz: int) -> bool:
+	var dt := 1.0 / hz
+	figure.hold("")
+	figure.rotation.y = PI - 0.1
+	figure.walk(0.0, dt)
+	for frame in range(roundi(hz * 0.5)):
+		figure.rotation.y = wrapf(figure.rotation.y + 3.0 * dt, -PI, PI)
+		figure.walk(4.0, dt)
+	var turning: bool = figure.glance.x < -0.10 and figure.head.rotation.y > 0.1 and figure.trail.x < -0.02 and figure.cloak.rotation.z < -0.08
+	figure.motion = "swim"
+	var pull := 0.0
+	var reverse := 0.0
+	for frame in 3 * hz:
+		figure.walk(2.0, dt)
+		var difference: float = figure.elbows[0].rotation.x - figure.elbows[1].rotation.x
+		pull = maxf(pull, difference)
+		reverse = minf(reverse, difference)
+	var swimming: bool = pull > 0.55 and reverse < -0.55 and figure.cloak.rotation.x < -0.5
+	figure.guard()
+	figure.walk(0.0, 0.15)
+	var defended: bool = absf(figure.arms[0].rotation.x - 1.4) < 0.25
+	figure.motion = "climb"
+	var reaching := false
+	for frame in 3 * hz:
+		figure.walk(0.0, dt)
+		if figure.arms[0].rotation.x > 2.7 and figure.elbows[0].rotation.x < 0.32 and figure.elbows[1].rotation.x > 0.8:
+			reaching = true
+	var climbing: bool = reaching and figure.glance.y > 0.1 and figure.head.rotation.x > 0.15
+	figure.motion = ""
+	for frame in 2 * hz:
+		figure.walk(0.0, dt)
+	var reset: bool = figure.trail.length() < 0.001 and absf(figure.head.rotation.y) < 0.001 and absf(figure.cloak.rotation.x) < 0.001
+	figure.swing()
+	figure.gather_pose = "pluck"
+	for frame in range(roundi(hz * 0.25)):
+		figure.walk(0.0, dt)
+	var gather: bool = figure.head.rotation.x < -0.1 and figure.arms[0].rotation.x < -0.1
+	for frame in hz:
+		figure.walk(0.0, dt)
+	print("TEST motion %d turn=%s swim=%s guard=%s climb=%s rest=%s gather=%s" % [hz, turning, swimming, defended, climbing, reset, gather])
+	return turning and swimming and defended and climbing and reset and gather
+
+
 ## `--test-hold`: turn the wheel through what is carried, and see that a
 ## blow is struck with whatever is held.
 func _test_hold(shot_path: String) -> void:
@@ -5242,6 +5285,9 @@ func _test_hold(shot_path: String) -> void:
 	var grip: MeshInstance3D = figure.tool.get_node("Grip")
 	var centre: Vector3 = figure.tool.transform * (grip.transform * grip.get_aabb().get_center())
 	print("TEST bow seated=%s" % [centre.length() < 0.002])
+	for hz in [30, 60, 120]:
+		if not _check_traveller_motion(figure, hz):
+			push_error("Unexpected traveller pose at %d FPS" % hz)
 	figure.free()
 	var near_count := TerrainScript._grass_count(1000, 20.0)
 	var mid_count := TerrainScript._grass_count(1000, 65.0)

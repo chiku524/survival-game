@@ -31,6 +31,12 @@ var knees: Array[Node3D] = []
 var elbows: Array[Node3D] = []
 var phase := 0.0
 var head: Node3D
+var head_mesh: MeshInstance3D
+var last_heading := 0.0
+var heading_known := false
+var turn_weight := 0.0
+var trail := Vector2.ZERO
+var glance := Vector2.ZERO
 var breath := 0.0
 var eyes: Array[MeshInstance3D] = []
 var features: MeshInstance3D
@@ -170,6 +176,7 @@ func _make_words() -> void:
 const EYE_SHADER := """
 shader_type spatial;
 uniform vec3 dye : source_color;
+global uniform float night;
 instance uniform vec2 gaze = vec2(0.0);
 varying vec2 eye_uv;
 void vertex() {
@@ -179,7 +186,7 @@ void fragment() {
 	vec2 p = eye_uv - gaze;
 	float r = length(p * vec2(1.62, 1.05));
 	float aa = clamp(fwidth(r), 0.018, 0.45);
-	float aperture = 0.35 + 0.045 * cos(TIME * 1.8);
+	float aperture = mix(0.31, 0.46, night) + 0.018 * cos(TIME * 1.8);
 	float pupil = 1.0 - smoothstep(aperture - aa, aperture + aa, r);
 	vec3 iris = dye * mix(1.6, 0.24, smoothstep(-0.64, 0.42, p.y));
 	iris += (0.14 + dye) * (1.0 - smoothstep(0.07, 0.19, abs(r - 0.68))) * smoothstep(0.0, 0.52, -p.y);
@@ -288,6 +295,11 @@ func _swap_rig(id: int, compact: bool) -> void:
 	elbows.clear()
 	eyes.clear()
 	head = null
+	head_mesh = null
+	heading_known = false
+	turn_weight = 0.0
+	trail = Vector2.ZERO
+	glance = Vector2.ZERO
 	cloak = null
 	features = null
 	arms.clear()
@@ -756,7 +768,7 @@ func _dress(id: int) -> void:
 	hand.position = Vector3(0.0, -0.3, -0.02)
 	elbows[1].add_child(hand)
 	Mat.add_mesh(roll_body, skin_roll_body.commit(), look, Vector3.ZERO)
-	Mat.add_mesh(head, skin_head.commit(), look, at)
+	head_mesh = Mat.add_mesh(head, skin_head.commit(), look, at)
 
 
 # The split follows the front of the thighs. Give the outer folds
@@ -847,9 +859,15 @@ func _expression(delta: float) -> void:
 	var lift := smoothstep(0.0, 0.18, speech_left) * (0.65 + 0.35 * cos(syllable * 6.0))
 	var closed := _blink(delta)
 	features.set_instance_shader_parameter("expression", Vector4(jaw, focus, lift, closed))
-	var gaze := Vector2(0.13 * tanh(4.0 * sin(breath * 1.6)), 0.06 * cos(breath * 2.3))
+	# Hold a point of interest between quick glances. Turn toward the
+	# new heading with the eyes first, then the head. Look up for holds.
+	var look := Vector2(0.11 * tanh(9.0 * sin(breath * 2.0)), 0.045 * cos(breath * 3.0))
+	look *= 1.0 - smoothstep(0.0, 0.45, stride_weight)
+	look.x -= turn_weight * 0.22
+	look.y += climb_weight * 0.17 - swim_weight * 0.05
+	glance = glance.lerp(look * (1.0 - focus), 1.0 - exp(-30.0 * delta))
 	for eye in eyes:
-		eye.set_instance_shader_parameter("gaze", gaze * (1.0 - focus))
+		eye.set_instance_shader_parameter("gaze", glance)
 
 
 func _blink(delta: float) -> float:
@@ -1262,26 +1280,55 @@ func _stride(delta: float) -> void:
 	cycle = fmod(cycle + delta * (3.2 + minf(speed, 5.0) * 0.55), TAU)
 	landing = maxf(0.0, landing - delta * 3.5)
 	var compress := sin(PI * landing)
+	# Contact falls late in the stroke. The head follows the target and
+	# the empty hand balances the swing without moving the weapon socket.
+	var stroke_kind := equipment_pose if gather_pose == "" else gather_pose
+	var contact := 0.0
+	if swing_time > 0.0:
+		contact = smoothstep(0.0, 0.10, swing_time) * (1.0 - smoothstep(0.10, 0.26, swing_time))
+	var downward := stroke_kind == "pick" or stroke_kind == "pluck"
 	# The neck absorbs each step. Bare server figures have no head mesh.
 	if head == null:
 		# A silhouette has no face to advance the speech clock.
 		speech_left = maxf(0.0, speech_left - delta)
 	else:
+		# Local players inherit yaw from their parent. Ignore teleports and
+		# the first pose after a distant silhouette becomes a detailed rig.
+		var forward := global_basis.z if is_inside_tree() else basis.z
+		var heading := atan2(forward.x, forward.z)
+		var change := angle_difference(last_heading, heading)
+		var turn := 0.0
+		if heading_known and absf(change) < 1.2 and delta > 0.0:
+			turn = clampf(change / (delta * 4.0), -1.0, 1.0)
+		last_heading = heading
+		heading_known = true
+		turn_weight = lerpf(turn_weight, turn, 1.0 - exp(-17.0 * delta))
 		_expression(delta)
-		cloak.rotation.x = lerpf(cloak.rotation.x, -stride * 0.58, 1.0 - exp(-5.0 * delta))
+		var drag := 1.0 - exp(-6.0 * delta)
+		var drift := Vector2(-turn_weight * 0.046, stride * 0.055 + swim_weight * 0.036)
+		if trail != Vector2.ZERO or drift.length_squared() > 0.00000001:
+			trail = trail.lerp(drift, drag)
+			if trail.length_squared() < 0.00000001 and drift.length_squared() < 0.00000001:
+				trail = Vector2.ZERO
+			head_mesh.set_instance_shader_parameter("hair_trail", trail)
+		cloak.rotation.x = lerpf(cloak.rotation.x, -stride * 0.58 - swim_weight * 0.58, drag)
+		head.rotation.y = lerpf(head.rotation.y, turn_weight * 0.24, blend)
 		breath = fmod(breath + delta * 1.9, TAU)
 		var settle := 1.0 - exp(-10.0 * delta)
 		var lift := 0.004 * sin(breath) + stride * 0.015 * cos(phase * 2.0)
 		head.position.y = lerpf(head.position.y, HEAD_PIVOT + lift - compress * 0.047, settle)
 		head.rotation.z = lerpf(head.rotation.z, 0.012 * sin(breath) - stride * 0.046 * sin(phase), settle)
 		var nod := smoothstep(0.0, 0.24, speech_left) * sin(syllable * 7.5) * 0.065
-		head.rotation.x = lerpf(head.rotation.x, -stride * 0.09 + 0.012 * cos(breath) + nod - 0.6 * sin(PI * roll_left * 1000.0 / Balance.DODGE_MS), settle)
-		cloak.rotation.z = lerpf(cloak.rotation.z, 0.075 * stride * sin(phase - 0.7), settle)
+		nod -= contact * (0.26 if downward else 0.085)
+		head.rotation.x = lerpf(head.rotation.x, -stride * 0.09 + 0.012 * cos(breath) + nod + climb_weight * 0.19 + swim_weight * 0.08 - 0.6 * sin(PI * roll_left * 1000.0 / Balance.DODGE_MS), settle)
+		cloak.rotation.z = lerpf(cloak.rotation.z, 0.075 * stride * sin(phase - 0.7) - turn_weight * 0.27, drag)
+	# Fade the land gait out of the kick and the high knee on a ladder.
+	var gait := stride * (1.0 - maxf(swim_weight, climb_weight))
 	var follow := 1.0 - exp(-12.0 * delta)
 	var reach := 1.0 - exp(-26.0 * delta) if swing_time > 0.0 or wind_time > 0.0 else follow
 	for i in legs.size():
 		var tuck := sin(PI * roll_left * 1000.0 / Balance.DODGE_MS)
-		legs[i].rotation.x = lerp_angle(legs[i].rotation.x, sin(phase + i * PI) * stride + tuck * 1.35, follow)
+		legs[i].rotation.x = lerp_angle(legs[i].rotation.x, sin(phase + i * PI) * gait + tuck * 1.35, follow)
 		# Each arm swings against the leg on its own side.
 		var arm: float = -sin(phase + i * PI) * stride * 0.7
 		var side := -1.0 if i == 0 else 1.0
@@ -1294,7 +1341,6 @@ func _stride(delta: float) -> void:
 		if i == 1 and swing_time > 0.0:
 			var stroke := smoothstep(0.03, 0.25, swing_time)
 			arm = lerpf(0.2, 1.9, stroke)
-			var stroke_kind := equipment_pose if gather_pose == "" else gather_pose
 			if stroke_kind == "pluck":
 				arm = 0.47 + 0.76 * sin(PI * swing_time / 0.3)
 			elif stroke_kind == "pick":
@@ -1307,6 +1353,8 @@ func _stride(delta: float) -> void:
 		elif i == 1 and wind_time > 0.0:
 			# Up and back, over the shoulder.
 			arm = 2.9
+		if i == 0 and offhand == null and guard_time <= 0.0:
+			arm -= contact * (0.29 if downward else 0.44)
 		if i == 0 and offhand != null:
 			arm = 1.75 if swing_time > 0.0 and swing_time < 0.17 else 0.52
 		if charging and wind_time > 0.0:
@@ -1317,12 +1365,15 @@ func _stride(delta: float) -> void:
 			# The other arm is held up across the body.
 			arm = 1.4
 		var beat := sin(cycle + i * PI)
+		var sweep := cos(cycle + i * PI)
+		# Ease into a brief planted hand at the top of each reach.
+		var grip := smoothstep(-0.85, 0.65, beat)
 		var free := swing_time <= 0 and wind_time <= 0 and guard_time <= 0
 		if free:
-			arm = lerpf(arm, 1.24 + beat * 0.65, swim_weight)
-			arm = lerpf(arm, 2.28 + beat * 0.7, climb_weight)
+			arm = lerpf(arm, 1.32 + beat * 0.92, swim_weight)
+			arm = lerpf(arm, lerpf(1.56, 2.91, grip), climb_weight)
 			arm += compress * 0.48
-			arms[i].rotation.z += side * swim_weight * (0.74 + 0.39 * cos(cycle + i * PI)) * follow
+			arms[i].rotation.z += side * (swim_weight * (0.69 + 0.46 * sweep) + climb_weight * (0.24 - 0.16 * grip)) * follow
 		arms[i].rotation.x = lerp_angle(arms[i].rotation.x, arm, reach)
 		if i < knees.size():
 			# The knee folds as the leg swings through, and the foot comes
@@ -1332,7 +1383,7 @@ func _stride(delta: float) -> void:
 			var plant := clampf(slope * legs[i].position.x, -0.075, 0.075)
 			legs[i].position.y = lerpf(legs[i].position.y, 0.92 + plant - 0.055 * compress, follow)
 			legs[i].rotation.x += (0.38 * compress + (0.68 - beat * 0.55) * climb_weight - beat * 0.46 * swim_weight) * follow
-			var fold := 0.08 + swing_through * stride * 1.4 + 1.8 * tuck
+			var fold := 0.08 + swing_through * gait * 1.4 + 1.8 * tuck
 			fold += compress * 0.74 + climb_weight * (0.84 - beat * 0.66) + swim_weight * (0.46 + beat * 0.3)
 			knees[i].rotation.x = lerp_angle(knees[i].rotation.x, -fold, follow)
 			var bend: float = 0.12 + maxf(arm, 0.0) * 0.35 + gesture * 0.68 + stride * 0.38
@@ -1340,6 +1391,9 @@ func _stride(delta: float) -> void:
 				bend = 0.3
 			if i == 1 and (swing_time > 0.0 or wind_time > 0.0):
 				bend = 0.15 if swing_time > 0.17 else 0.5
+			if free:
+				bend = lerpf(bend, 0.57 + 0.4 * sweep, swim_weight)
+				bend = lerpf(bend, 1.08 - 0.94 * grip, climb_weight)
 			elbows[i].rotation.x = lerp_angle(elbows[i].rotation.x, bend, reach)
 	swing_time = maxf(swing_time - delta, 0.0)
 	wind_time = maxf(wind_time - delta, 0.0)
