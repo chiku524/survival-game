@@ -6226,7 +6226,7 @@ func _test_lakeside(at: Vector3, shot_path: String) -> void:
 	print("TEST lakeside: both styles=%s" % (cast.size() == 2))
 	# These camera cuts need continuous rendering. On-demand checks still
 	# exercise both meshes but skip the gallery to avoid stale frames.
-	if shot_path != "" and DisplayServer.get_name() != "headless" and "--disable-render-loop" not in OS.get_cmdline_args():
+	if shot_path != "" and DisplayServer.get_name() != "headless" and RenderingServer.render_loop_enabled:
 		hud.visible = false
 		var view := Camera3D.new()
 		add_child(view)
@@ -6235,8 +6235,7 @@ func _test_lakeside(at: Vector3, shot_path: String) -> void:
 		var centre := at + Vector3.UP * 1.627
 		view.global_position = centre + Vector3(0,0.08,-1.87)
 		view.look_at(centre)
-		for frame in 5:
-			await RenderingServer.frame_post_draw
+		await get_tree().create_timer(0.35).timeout
 		_test_capture(shot_path.replace(".png", "-travellers.png"))
 		for actor in cast:
 			actor.visible = false
@@ -6248,8 +6247,7 @@ func _test_lakeside(at: Vector3, shot_path: String) -> void:
 			var key := sun if hour < 18.0 else moon
 			var direction := key.global_basis.z.slide(Vector3.UP).normalized()
 			view.look_at(view.global_position + direction - Vector3.UP * (0.08 if hour < 18.0 else 0.44))
-			for frame in 8:
-				await RenderingServer.frame_post_draw
+			await get_tree().create_timer(0.4).timeout
 			_test_capture(shot_path.replace(".png", "-sunset.png" if hour < 18.0 else "-moon.png"))
 		player.camera.current = true
 		view.free()
