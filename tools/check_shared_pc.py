@@ -290,6 +290,10 @@ def run(root):
         play_peaks = peaks[after_load - 1:through_play]
         print("Host max_us in intervals overlapping active play:", play_peaks if windows == 2 else max(play_peaks))
         reports = re.findall(r"PACING frames=(\d+) over_50ms=(\d+)", read("host"))
+        rates = re.findall(r"^PACING .*physics_hz=(\d+)", read("host"), re.M)[after_load - 1:through_play]
+        if not rates or any(rate != "30" for rate in rates):
+            raise RuntimeError("Unexpected crowded server physics rate")
+        print("Crowded server physics Hz:", rates[-1])
         active_windows = reports[after_load - 1:through_play]
         if len(active_windows) != through_play - after_load + 1 or player.count("TEST viewport gpu_ms_per_second=") != windows:
             raise RuntimeError("Missing pacing measurements")

@@ -6312,6 +6312,9 @@ func _test_kinds(shot_path: String) -> void:
 	var K = CreatureScript.Kind
 	# Use a detached test animal to check boundaries without changing the herd.
 	var animal_test := CreatureScript.new()
+	var limits := not _crowd_rate_active(23, false) and _crowd_rate_active(24, false)
+	limits = limits and _crowd_rate_active(16, true) and not _crowd_rate_active(15, true)
+	print("TEST crowded clock: %s" % limits)
 	var paced := animal_test._wild_stride(true, 60.0, false) == 1 and animal_test._wild_stride(true, 61.0, false) == 3
 	paced = paced and animal_test._wild_stride(true, 135.0, false) == 6 and animal_test._wild_stride(false, 135.0, false) == 1
 	paced = paced and animal_test._wild_stride(true, 32.0, false, true) == 1

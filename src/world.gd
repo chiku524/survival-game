@@ -193,6 +193,9 @@ var grid_cells: Array[Vector2i] = []
 var grid_reuses := 0
 var grid_frame := -1
 var catching_up := false
+# Dedicated servers only. Do not change the local player's input/physics
+# clock or an explicit non-default tick rate.
+var crowd_physics := false
 var herd_cells := {}
 var fires := {}
 ## The towns new characters begin in, as places in `towns`.
@@ -1015,7 +1018,24 @@ func war_hours_text() -> String:
 	return "%s and %s" % [clock_text(war_hours[0]), clock_text(war_hours[1])]
 
 
+static func _crowd_rate_active(players: int, active: bool) -> bool:
+	# Separate thresholds prevent join/leave churn from switching clocks.
+	return players >= (16 if active else 24)
+
+
+func _update_server_rate() -> void:
+	var active := _crowd_rate_active(peer_key.size(), crowd_physics)
+	if active == crowd_physics or (not crowd_physics and Engine.physics_ticks_per_second != 60):
+		return
+	crowd_physics = active
+	# Keep the 60 Hz ENet loop independent. Physics still advances in real
+	# seconds and the six needs groups each receive an update every 0.2 s.
+	Engine.physics_ticks_per_second = 30 if active else 60
+
+
 func _process(delta: float) -> void:
+	if dedicated:
+		_update_server_rate()
 	time_of_day += delta * 24.0 / DAY_LENGTH
 	if time_of_day >= 24.0:
 		time_of_day -= 24.0
@@ -1220,7 +1240,7 @@ func _count_stats(delta: float, tick_us: int) -> void:
 			for us in frame_samples:
 				if us > 50000:
 					late += 1
-			report.append("PACING frames=%d over_50ms=%d grid_reuses=%d" % [frame_samples.size(), late, grid_reuses])
+			report.append("PACING frames=%d over_50ms=%d grid_reuses=%d physics_hz=%d" % [frame_samples.size(), late, grid_reuses, Engine.physics_ticks_per_second])
 			grid_reuses = 0
 		longest_frame_us = 0
 		peak_send_us = 0
@@ -1283,6 +1303,9 @@ func _notification(what: int) -> void:
 
 
 func _exit_tree() -> void:
+	if crowd_physics:
+		Engine.physics_ticks_per_second = 60
+		crowd_physics = false
 	if RenderingServer.frame_pre_draw.is_connected(_draw_started):
 		RenderingServer.frame_pre_draw.disconnect(_draw_started)
 		RenderingServer.frame_post_draw.disconnect(_draw_finished)

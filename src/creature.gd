@@ -642,6 +642,9 @@ func _simulate(delta: float) -> void:
 				stride = 6
 			elif stride == 2:
 				stride = 3
+		# Bound the distant update gap to 100 ms at either server rate.
+		if world.crowd_physics and stride > 2:
+			stride = 3 if stride == 6 else 2
 		if stride > 1 and (Engine.get_physics_frames() + index) % stride != 0 and alert <= 0.0 and wind <= 0.0 and reel <= 0.0 and bleed_left == 0 and owner_id == 0:
 			return
 		var step: float = think_time
@@ -805,7 +808,7 @@ func _think(delta: float) -> void:
 	var to_player: Vector3 = near["pos"] - global_position
 	to_player.y = 0.0
 	var dist: float = to_player.length() if near["id"] != 0 else INF
-	think_stride = _wild_stride(world.dedicated, dist, near["id"] == 0, world.dedicated and world.peer_key.size() >= 24)
+	think_stride = _wild_stride(world.dedicated, dist, near["id"] == 0, world.crowd_physics)
 	far = think_stride > 2
 
 	var sight: float = SIGHT[kind] * world.sight_scale() * world.notice_scale(near["id"])
