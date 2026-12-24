@@ -155,7 +155,7 @@ var vaults: Array = []
 const Expedition := preload("res://src/expedition.gd")
 var atlas: Expedition
 # New gear and dishes can appear in inventories and exchange offers.
-const NET_VERSION := 51
+const NET_VERSION := 52
 const Ascension := preload("res://src/ascension.gd")
 var peer_versions := {}
 ## The day the weathering on show was reckoned for.
@@ -3438,6 +3438,8 @@ func srv_move(pos: Vector3, yaw: float) -> void:
 	var id: int = multiplayer.get_remote_sender_id()
 	if not is_host or not peer_key.has(id):
 		return
+	if combat.battle.fallen.has(id):
+		return
 	if _judge_move(id, pos):
 		var avatar = _ensure_remote(id)
 		if not avatar.has_target:
@@ -3728,6 +3730,14 @@ func _apply_field_event(kind: String, value: int) -> void:
 	if player == null:
 		return
 	match kind:
+		"down":
+			player.set_downed(value)
+		"rescued":
+			hud.rescues.erase(value)
+			hud.reticle.queue_redraw()
+		"rescue":
+			hud.rescues[value] = 18.0
+			player.show_message("%s is down! Stand within 3 m and press %s with 20 stamina." % [player_names.get(value, "An ally"), Settings.key_name("bandage")], 8.0)
 		"dodge":
 			if value == multiplayer.get_unique_id():
 				player.begin_dodge()
@@ -4224,6 +4234,8 @@ func cl_time(new_day: int, new_time: float, new_weather: int) -> void:
 
 ## Check a gather request and, if it is fair, apply it for everyone.
 func _harvest(peer: int, id: int) -> void:
+	if combat.battle.fallen.has(peer):
+		return
 	var c = _char(peer)
 	# The server keeps no tree or rock, only where each is and what is left.
 	var node: Dictionary = field.find(id) if c != null else {}
@@ -4287,6 +4299,8 @@ func _harvest(peer: int, id: int) -> void:
 
 ## Check a hit on an animal and hand over meat and hide if it dies.
 func _attack(peer: int, index: int) -> void:
+	if combat.battle.fallen.has(peer):
+		return
 	var c = _char(peer)
 	if c == null or index < 0 or index >= creatures.size():
 		return
@@ -4328,7 +4342,21 @@ func _attack(peer: int, index: int) -> void:
 
 ## Server: a blow or an arrow has landed on an animal.
 func _hit_creature(peer: int, c: Dictionary, creature, damage: float, force: float = 18.0, tag: String = "", crit: bool = false, mastery: int = 0, weapon: String = "", siege: bool = false) -> void:
+	var feedback := ""
 	if not creature.is_tame():
+		if weapon != "":
+			if creature.elemental_until > age:
+				if creature.element == "Fire":
+					damage *= 1.15
+					feedback = "Ignite "
+				else:
+					force += 35.0
+					feedback = "Discharge "
+				creature.elemental_until = 0.0
+			if combat.battle.link(self, peer, creature):
+				damage *= 1.2
+				force += 30.0
+				feedback += "Crossfire "
 		var boost := Ascension.strike(c, age, "" if tag == "Throw" else weapon, siege)
 		damage *= Gear.wild_bonus(c, creature.realm) * boost.x
 		force += boost.y
@@ -4357,7 +4385,7 @@ func _hit_creature(peer: int, c: Dictionary, creature, damage: float, force: flo
 	var impact := {
 		"weapon": Items.discipline(weapon), "progress": c.get("mastery", {}).get(Items.discipline(weapon), 0),
 		"at": creature.shape.global_position, "amount": roundi(minf(damage, creature.health)),
-		"tag": tag, "crit": crit, "mastery": mastery, "posture": roundi(creature.posture), "broken": broken,
+		"target": creature.index, "tag": (feedback + tag).strip_edges(), "crit": crit, "mastery": mastery, "posture": roundi(creature.posture), "broken": broken,
 	}
 	if _is_local(peer):
 		hud.show_impact(impact)
@@ -4421,6 +4449,8 @@ func _great_fallen(killer: int, creature) -> void:
 
 ## Check an offer of food. Enough meals and the animal belongs to the player.
 func _feed(peer: int, index: int) -> void:
+	if combat.battle.fallen.has(peer):
+		return
 	var c = _char(peer)
 	if c == null or index < 0 or index >= creatures.size():
 		return
@@ -4465,6 +4495,8 @@ func _feed(peer: int, index: int) -> void:
 
 ## A player tells their own animal to stay or to follow again.
 func _command(peer: int, index: int) -> void:
+	if combat.battle.fallen.has(peer):
+		return
 	if index < 0 or index >= creatures.size():
 		return
 	var creature = creatures[index]
@@ -4524,6 +4556,8 @@ func _chest_opens(node, key: String, c: Dictionary) -> bool:
 
 ## Check a build request and, if it fits and is paid for, build it for everyone.
 func _place(peer: int, kind: String, pos: Vector3, yaw: float) -> void:
+	if combat.battle.fallen.has(peer):
+		return
 	var c = _char(peer)
 	if c == null or not StructureScript.PIECES.has(kind) or kind == "guildhall" or vault_at(pos) != null:
 		return
@@ -5172,6 +5206,8 @@ func _tend(peer: int, c: Dictionary, plot) -> void:
 ## Take a piece apart and return half of what it cost, or three quarters to
 ## a practised builder.
 func _remove(peer: int, id: int) -> void:
+	if combat.battle.fallen.has(peer):
+		return
 	if _char(peer) == null or not structures.has(id):
 		return
 	var node = structures[id]
@@ -5423,6 +5459,13 @@ func _tick_characters(delta: float) -> void:
 		var pos: Vector3 = at
 		c["pos"] = pos
 		c["has_pos"] = true
+		if combat.battle.fallen.has(peer):
+			if age >= combat.battle.fallen[peer]:
+				_kill(peer, "Your rescue window expired.")
+			continue
+		if c.has("rescue_interrupted"):
+			_kill(peer, "You fell before help arrived.")
+			continue
 		var send: bool = due and (not dedicated or peer % NEEDS_GROUPS == needs_group)
 		if send:
 			var inside: String = town_at(pos)
@@ -5570,6 +5613,8 @@ func cl_meal(kind: String, seconds: float) -> void:
 ## their bed or starting point; everything else they carried is left in a
 ## bag where they fell.
 func _kill(peer: int, reason: String) -> void:
+	combat.battle.fallen.erase(peer)
+	_char(peer).erase("rescue_interrupted")
 	atlas.cancel(peer)
 	_char(peer).erase("expedition_return")
 	combat.clear_actions(peer)
@@ -6042,6 +6087,8 @@ func _send_home(peer: int, reason: String) -> void:
 ## Everything a player can ask for that only concerns themselves. Each is
 ## checked here against what the server knows; nothing is taken on trust.
 func _do(peer: int, action: String, arg: Variant) -> void:
+	if combat.battle.fallen.has(peer) and action != "say":
+		return
 	var c = _char(peer)
 	var at = player_position(peer)
 	if c == null or at == null:
@@ -6384,6 +6431,8 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 				cl_fire.rpc(arg, true)
 				_notice(peer, "The fire catches")
 		"bandage":
+			if arg == null and combat.battle.revive(self, peer):
+				return
 			var dressing: String = Items.best_heal(inv, 100.0 - c["health"])
 			if typeof(arg) == TYPE_STRING and Items.has(inv, arg) and Items.ITEMS.get(arg, {}).has("heals"):
 				dressing = arg
@@ -7116,6 +7165,7 @@ func _join_timeout(id: int, milliseconds: int) -> void:
 
 
 func _on_peer_disconnected(id: int) -> void:
+	combat.battle.fallen.erase(id)
 	batches.erase(id)
 	commons.depart(id)
 	atlas.cancel(id)

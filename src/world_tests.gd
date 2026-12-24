@@ -608,6 +608,30 @@ func _test_party(shot_path: String) -> void:
 	var skill := func(of: int, which: String) -> int: return int(_char(of)["skills"].get(which, 0))
 	await _sync_test("party/roster read")
 	if is_host:
+		var target = creatures[0]
+		var opening: bool = not combat.battle.link(self, 1, target) and combat.battle.link(self, other, target) and target.link_until == 0.0
+		var rescue: Dictionary = _char(other)
+		rescue.health = 0.0
+		var down: bool = combat.battle.down(self, other)
+		_do(other, "ascend", ["path", 0])
+		down = down and Ascension.selected(rescue) == -1
+		print("TEST crossfire: %s down=%s" % [opening, down])
+	if not is_host:
+		await _test_until(func(): return player.down_left > 0)
+		print("TEST downed client: %s" % (player.down_left > 0))
+	await _sync_test("party/down")
+	if is_host:
+		var before_rescue: Vector3 = player.global_position
+		player.global_position = player_position(other) + Vector3(0.8, 0, 0)
+		_char(1).stamina = 100.0
+		request("bandage")
+		print("TEST rescue: %s" % (_char(other).health == 35.0 and _char(1).stamina == 80.0 and not combat.battle.fallen.has(other)))
+		player.global_position = before_rescue
+	else:
+		await _test_until(func(): return player.down_left == 0)
+		print("TEST back up: %s" % (player.down_left == 0))
+	await _sync_test("party/revived", 0.35)
+	if is_host:
 		_char(other)["jobs"] = {"Southport": {"test": {"what": CreatureScript.Kind.WOLF, "have": 0, "need": 3}}}
 		# Somebody who has done nothing has no share; once they have
 		# earned something of their own they do.
@@ -4407,6 +4431,7 @@ func _test_beasts() -> void:
 	print("TEST Emberhide: trail=%s wild=%s prize=%s" % [trail_found, stronger, prize])
 	print("TEST evasion: tired=%s dodged=%s expired=%s combo=%s reset=%s" % [tired, evaded, expired, combo, changed and timeout])
 	_test_disciplines(foe, hunter)
+	_test_plunge(foe, hunter)
 	_test_myths(hunter)
 	await get_tree().create_timer(1.0).timeout
 	get_tree().quit()
@@ -4489,6 +4514,27 @@ func _test_myths(hunter: Dictionary) -> void:
 		if Gear.worn(hunter, "accessory") == charm:
 			crafted += 1
 	print("TEST myths: bosses=%d charms=%d zones=%s storm=%s habitats=%s guide=%s family=%s rare=%s" % [checked, crafted, tactics, hidden, habitats, guide, family, rare])
+
+
+func _test_plunge(foe, hunter: Dictionary) -> void:
+	var start: Vector3 = player.global_position
+	request("test_set", {"Greatsword": 1})
+	player.hold("Greatsword")
+	var aim: Vector3 = foe.shape.global_position
+	hunter.next_swing = 0
+	hunter.stamina = 100.0
+	foe.health = 5000.0
+	combat.clear_actions(1)
+	player.global_position.y = terrain.height_at(start.x, start.z)
+	request("technique", [foe.index, "leap", aim])
+	var grounded: bool = foe.health == 5000.0 and hunter.stamina == 100.0
+	player.velocity = Vector3.UP * 5.0
+	player.move_and_slide()
+	player.global_position.y += 0.72
+	request("technique", [foe.index, "leap", aim])
+	print("TEST plunge: grounded=%s air=%s" % [grounded, foe.health < 5000.0 and hunter.stamina < 100.0])
+	player.velocity = Vector3.ZERO
+	player.global_position = start
 
 
 func _test_disciplines(foe, hunter: Dictionary) -> void:
@@ -4574,7 +4620,7 @@ func _test_disciplines(foe, hunter: Dictionary) -> void:
 		else:
 			dry_damage = hp - foe.health
 	rain_amount = wet_before
-	var elemental := wet_damage > dry_damage and dry_damage > 0.0
+	var elemental: bool = wet_damage > dry_damage and dry_damage > 0.0 and foe.element == "Lightning" and foe.elemental_until > age
 	var start_health: float = hunter.health
 	var legendary := true
 	rain_amount = 0.0
@@ -5336,6 +5382,41 @@ func _test_hold(shot_path: String) -> void:
 	print("TEST empty hands: held='%s' message='%s'" % [player.held, player.message])
 	request("test_set", {"Spear": 1, "Stone Axe": 1, "Copper Axe": 1, "Stone Pickaxe": 1, "Bow": 1, "Arrow": 3})
 	await get_tree().create_timer(0.4).timeout
+	var training = player.practice
+	var origin: Vector3 = player.global_position
+	_test_go(towns[0].position + Vector3(0, 0, 3))
+	player.rotation.y = 0
+	await get_tree().create_timer(0.5).timeout
+	training.toggle(player)
+	var trained := false
+	if training.target != null:
+		player.look_at_point(training.target.global_position + Vector3.UP * 1.33)
+		await get_tree().create_timer(0.15).timeout
+		var stock: Dictionary = player.inventory.duplicate()
+		player._primary()
+		var first_hit: float = training.total
+		trained = training.count == 1 and first_hit > 0 and player.inventory == stock
+		for i in 2:
+			await _test_until(func(): return player.swing_timer <= 0.0)
+			player._primary()
+		trained = trained and training.count == 3 and training.best > first_hit and player.inventory == stock
+		if shot_path != "":
+			await get_tree().create_timer(0.25).timeout
+			_test_capture(shot_path.replace(".png", "-training.png"))
+		training.clear()
+		player.driven = {"move": Vector2.RIGHT}
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var start_roll: Vector3 = player.global_position
+		_char(1).next_swing = 0
+		request("dodge")
+		player.driven = {}
+		await get_tree().create_timer(0.2).timeout
+		print("TEST roll: %s" % (player.global_position.x - start_roll.x > 0.5))
+		await get_tree().create_timer(0.4).timeout
+	player.global_position = origin
+	player.velocity = Vector3.ZERO
+	print("TEST training: %s" % trained)
 	print("TEST can hold: %s; by default shows '%s', damage %.0f" % [Items.holdable(player.inventory), player.hand_item, player.attack_damage()])
 	var seen: Array = []
 	for i in 6:

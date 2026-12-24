@@ -371,7 +371,7 @@ Every blow is decided by the server, which knows where everyone is, what they ca
 - **Perfect dodge** — If a wild strike lands during the first 0.18 seconds of your roll on the server, you have 1.8 seconds to hit that same attacker in melee. One counterstrike adds 50% of normal damage, on top of any combo bonus. Taking a wild hit closes the opening.
 - **Emberhide bears** — Follow the glowing orange paw prints outside the starting region to find these copper-red bears. Their wild bites hit 25% harder. A wild kill pays 5 coins per region tier. Taming one keeps its coat and returns its bite to normal strength.
 - **Attack warnings** — A curved mark points toward a nearby wild creature drawing back to strike. The mark contracts and turns red in the final 0.45 seconds of the animation. Step away or roll. The warning is an estimate, especially on a slow connection.
-- **Dodge** — Press **Z** just before a wild animal or great beast strikes. The roll costs 24 stamina, protects for 0.45 seconds from server acceptance and has a 2.4-second cooldown. The mint ring around the crosshair counts down to readiness. Keep moving to reposition. The roll gives no extra speed and offers no protection from players or their pets. Release your guard first and finish any swing, fishing or hauling. You cannot dodge while wading or rafting.
+- **Dodge** — Press **Z** just before a wild animal or great beast strikes. The roll costs 24 stamina, protects for 0.45 seconds from server acceptance and has a 2.4-second cooldown. The mint ring around the crosshair counts down to readiness. Hold a direction to roll at sprint speed for the first 0.33 seconds. The roll offers no protection from players or their pets. Release your guard first and finish any swing, fishing or hauling. You cannot dodge while wading or rafting.
 - **Melee combinations** — Land three melee blows on the same wild creature with the same weapon, at most 1.5 seconds apart. The third hit flashes gold and deals 35% extra damage before hide protection. A wild hit that you fail to dodge breaks the chain. The crosshair flashes and shows one pip per confirmed strike. This bonus does not apply to ranged attacks, pets or players.
 - **Reading a blow:** a boar or wolf draws back for a little under half a second before it strikes. Step out of its reach in that time and it misses. An animal that is hit flinches and stands still for a moment. A blow, arrow, or spear from another player that you do not block staggers you: for 0.4 seconds you cannot strike and move at less than half speed.
 - **A player's blow is drawn back too.** A blow at another player lands a moment after the click: 0.2 s with a sword, 0.3 s with a spear, 0.45 s with an axe, a quarter of a second with fists. The other player sees the arm go up and back over the shoulder for that time, which is when to raise a guard or step away: it lands only on someone still within reach. And a blow that staggers you while yours is drawn back stops yours from coming, so a sword gets in ahead of an axe. Blows at animals, trees, and buildings land at once, as before.
@@ -917,7 +917,7 @@ A game started from the command line (`--solo`, `--host`) keeps no accounts unle
 
 ## Multiplayer
 
-This build uses network version 51. Use matching clients and servers for specializations, saved equipment sets, crafting queues, the Commons, guild halls, settlements, regional expeditions, mythical creatures, island events, equipment, crafted variants, combat feedback, Moonfall rewards and underground vaults.
+This build uses network version 52. Use matching clients and servers for aerial strikes, rescue, specializations, saved equipment sets, crafting queues, the Commons, guild halls, settlements, regional expeditions, mythical creatures, island events, equipment, crafted variants, combat feedback, Moonfall rewards and underground vaults.
 
 One player hosts and the others join.
 
@@ -1005,6 +1005,15 @@ Ranks start at 0, 120, 360, 900, 2,000 and 4,500 points. Choose one passive at r
 Direct hits on wild creatures train ordinary weapons as well as weapon arts. Each mastery level adds 3% damage against wildlife, up to level 10. Check your journal for Weapon Adept, Ascendant and Sixfold.
 
 Save up to three equipment sets per character in this world. Each stores your current gear, hand choice and dye. Hover over Equip to see the items. If any are missing, the whole swap waits until you have them. Choose a hairstyle and color separately. You can wear the appearance of another armor piece you carry while keeping your equipped armor's stats.
+
+### Age of Ascension • Phase 4 Combat 3.0
+
+- Hold a movement direction and press **Z** to roll that way. With no movement input you evade in place. Press **L** while aiming at wildlife for a lock with health and your latest posture reading. Watch the countdown above a winding-up enemy. Face the attacker and raise your guard during the final 190 ms to parry. The server judges timing, so allow for network delay.
+- Jump toward a wild enemy and click with a melee weapon near the apex. **Plunge** adds 1.25 m of reach, 55% base damage and 40 posture pressure for 12 extra stamina. It can finish a combo. The server still checks sight, height, range and cooldown.
+- The third strike of a discipline combo depends on your weapon. Greatswords and longbows add damage, warhammers and chainblades build extra posture pressure, glaives sweep nearby enemies and daggers cause bleeding. Staves add both pressure and damage. After a staff hit, the next direct weapon hit within four seconds consumes the mark. Fire grants 15% extra damage. Lightning in rain or water adds 35 posture pressure.
+- For **Crossfire**, two party members within 20 m of each other hit the same wild enemy within two seconds. The second hit deals 20% more damage and adds 30 posture pressure. The next pair can start immediately.
+- A lethal wild creature strike with a living party member within 35 m gives you 18 seconds to be rescued. Stand within 3 m of the downed ally with a clear path, release guard and press **H** to spend 20 stamina and restore 35 health. That ally must wait 90 seconds for another rescue. Timeout or disconnect means normal death. This does not cover player attacks, pets or environmental hazards.
+- Face open ground in town and press **G** to place or remove a personal practice target. Click for light attacks with a melee weapon, longbow or staff. Compare hit count, last hit, best hit, total and damage per second. This local estimate includes skill, mastery and combo scaling. It excludes enemy defenses, situational bonuses and party effects. Practice grants no XP or loot and uses no ammunition or durability.
 
 ### Trying a crowd
 

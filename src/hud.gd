@@ -39,6 +39,9 @@ var guide_name: Label
 var guide_range: Label
 var direction := Vector2.UP
 var reticle: Control
+var rescues := {}
+var last_impact := {}
+var last_impact_ms := 0
 var hit_time := 0.0
 var art_cooling := false
 var hit_count := 0
@@ -305,10 +308,31 @@ func _update_threats(delta: float) -> void:
 
 
 func _draw_threats(mid: Vector2) -> void:
+	if player.down_left > 0:
+		reticle.draw_string(ThemeDB.fallback_font, mid + Vector2(-220, -52), "Downed   /   Party rescue   %d s" % ceili(player.down_left), HORIZONTAL_ALIGNMENT_CENTER, 440, 22, Color("ffcd82"))
+		return
 	if menu_open or player.health <= 0:
 		return
+	for id in rescues:
+		var ally = player.world.remote_players.get(id)
+		if ally == null or player.camera.is_position_behind(ally.global_position):
+			continue
+		var pos: Vector2 = player.camera.unproject_position(ally.global_position + Vector3.UP * 1.5) - reticle.global_position
+		var distance: float = player.global_position.distance_to(ally.global_position)
+		reticle.draw_rect(Rect2(pos - Vector2(100, 19), Vector2(200, 28)), Color(Ui.INK, 0.92))
+		var prompt := "[%s] Revive" % Settings.key_name("bandage") if distance <= 3 else "Rescue  %.0f m" % distance
+		reticle.draw_string(ThemeDB.fallback_font, pos - Vector2(100, 0), "%s   /   %d s" % [prompt, ceili(rescues[id])], HORIZONTAL_ALIGNMENT_CENTER, 200, 16, Ui.ACCENT)
 	if player.focus_target != null:
 		reticle.draw_arc(mid, 21, 0, TAU, 32, Color("7dffef"), 2, true)
+		var enemy = player.focus_target
+		var title: String = "%s   /   %d HP" % [enemy.creature_name(), ceili(enemy.health)]
+		var recent: bool = last_impact.get("target") == enemy.index and Time.get_ticks_msec() - last_impact_ms < 2500
+		if recent:
+			title += "   /   Break" if last_impact.broken else "   /   %d%% posture" % last_impact.posture
+		reticle.draw_rect(Rect2(mid + Vector2(-196, -149), Vector2(392, 31)), Color(Ui.INK, 0.9))
+		reticle.draw_string(ThemeDB.fallback_font, mid + Vector2(-196, -129), title, HORIZONTAL_ALIGNMENT_CENTER, 392, 15, Color.WHITE)
+		var ratio := clampf(enemy.health / enemy.max_health(), 0.0, 1.0)
+		reticle.draw_rect(Rect2(mid + Vector2(-196, -121), Vector2(392 * ratio, 3)), Color("7dffef"))
 	if player.charge_start >= 0:
 		var fraction := clampf((Time.get_ticks_msec() - player.charge_start) / float(player.Techniques.CHARGE_MS), 0.0, 1.0)
 		reticle.draw_arc(mid, 28, -PI/2, -PI/2 + TAU*fraction, 40, Color("ffbd57") if fraction >= 1.0 else Ui.ACCENT, 4, true)
@@ -326,6 +350,12 @@ func _draw_threats(mid: Vector2) -> void:
 		if left * 1000 <= player.Techniques.PARRY_MS:
 			tint = Color("82ffec")
 			reticle.draw_arc(mid, radius + 5, angle - 0.35, angle + 0.35, 16, tint, 2, true)
+		if not player.camera.is_position_behind(animal.global_position):
+			var mark: Vector2 = player.camera.unproject_position(animal.shape.global_position) - reticle.global_position + Vector2(0, -58)
+			var word := "PARRY" if left * 1000 <= player.Techniques.PARRY_MS else ("DODGE" if left * 1000 <= Balance.DODGE_MS else "WINDUP")
+			reticle.draw_rect(Rect2(mark - Vector2(55, 18), Vector2(110, 26)), Color(Ui.INK, 0.9))
+			reticle.draw_string(ThemeDB.fallback_font, mark - Vector2(55, 0), "%s  %.1f" % [word, left], HORIZONTAL_ALIGNMENT_CENTER, 110, 14, tint)
+			reticle.draw_line(mark + Vector2(-55, 7), mark + Vector2(110 * left / animal.windup() - 55, 7), tint, 3)
 		reticle.draw_arc(mid, radius, angle - 0.4, angle + 0.4, 20, Ui.INK, 7, true)
 		reticle.draw_arc(mid, radius, angle - 0.4, angle + 0.4, 20, tint, 4, true)
 		var ray := Vector2.RIGHT.rotated(angle)
@@ -335,6 +365,8 @@ func _draw_threats(mid: Vector2) -> void:
 
 
 func show_impact(data: Dictionary) -> void:
+	last_impact = data
+	last_impact_ms = Time.get_ticks_msec()
 	if data.progress > 0:
 		player.mastery[data.weapon] = data.progress
 	var label := Label3D.new()
@@ -477,6 +509,12 @@ func _update_guide() -> void:
 
 func _process(delta: float) -> void:
 	paths.tick()
+	if not rescues.is_empty():
+		for id in rescues.keys():
+			rescues[id] -= delta
+			if rescues[id] <= 0:
+				rescues.erase(id)
+		reticle.queue_redraw()
 	journal.update(delta)
 	_update_threats(delta)
 	if hit_time > 0.0 or player.dodge_cooldown > 0.0 or cooling or art_cooling or player.art_ready_ms > Time.get_ticks_msec():
@@ -581,6 +619,7 @@ func write_help() -> void:
 	help.text += "%s: civilization   %s: history   %s: map   %s: view   %s: sound on/off   %s: talk\n" % [k.call("civ"), k.call("history"), k.call("map"), k.call("view"), k.call("mute"), k.call("chat")]
 	help.text += "%s: what you carry   %s: friends and party   1 to 8: hold, eat, or use what is on that key\n" % [k.call("inventory"), k.call("friends")]
 	help.text += "Mouse wheel: change what you hold, or the piece being built\n"
+	help.text += "%s: training target in town    Jump + attack: plunge    %s: revive nearby ally    Move + %s: roll\n" % [k.call("practice"), k.call("bandage"), k.call("dodge")]
 	help.text += "Middle mouse or %s: charge    %s: lock target    %s: weapon art    Right click before impact: parry\n" % [k.call("charge"), k.call("focus"), k.call("shoot")]
 	help.text += "Esc: this menu, or close whatever is open"
 	if menu_hint != null:

@@ -38,6 +38,7 @@ var blows: Array = []
 var dodges := {}
 var chains := {}
 var counters := {}
+var battle := preload("res://src/battle.gd").new()
 var techniques := preload("res://src/techniques.gd").new()
 
 
@@ -66,6 +67,8 @@ func dodge(peer: int, c: Dictionary, pos: Vector3) -> void:
 
 func wild_hit(peer: int, damage: float, text: String, from: Variant, attacker: int = -1) -> void:
 	var now := Time.get_ticks_msec()
+	if battle.fallen.has(peer):
+		return
 	var elapsed := now - int(dodges.get(peer, -Balance.DODGE_MS))
 	if elapsed < Balance.DODGE_MS:
 		if attacker >= 0 and elapsed < Balance.PERFECT_MS and not counters.has(peer):
@@ -79,6 +82,8 @@ func wild_hit(peer: int, damage: float, text: String, from: Variant, attacker: i
 	counters.erase(peer)
 	chains.erase(peer)
 	hurt(peer, damage, text, from)
+	if attacker >= 0 and attacker < world.creatures.size() and not world.creatures[attacker].is_tame():
+		battle.down(world, peer)
 
 
 # Consume only after the server accepts a melee strike on the original attacker.
