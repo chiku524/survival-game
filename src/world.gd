@@ -230,6 +230,7 @@ var applied_limit := -1
 var draw_begin_us := 0
 var pressure_window_ms := 0
 var slow_draws := 0
+var severe_draws := 0
 var recovery_until_ms := 0
 var severe_until_ms := 0
 var recovery_frames := 0
@@ -7138,12 +7139,19 @@ func _track_pressure(now: int, draw_us: int) -> void:
 	if now - pressure_window_ms >= 1000:
 		pressure_window_ms = now
 		slow_draws = 0
+		severe_draws = 0
+	if draw_us >= 30000:
+		severe_draws += 1
 	if draw_us >= 14000:
 		slow_draws += 1
-		if slow_draws >= 4 or draw_us >= 100000:
+		# Repeated 30+ ms draws cannot keep up with 90 FPS. Back off
+		# before a single draw has already blocked for a tenth of a second.
+		var severe := severe_draws >= 4 or draw_us >= 100000
+		if slow_draws >= 4 or severe:
 			recovery_until_ms = now + 6000
-			if draw_us >= 100000:
+			if severe:
 				severe_until_ms = now + 2000
+				severe_draws = 0
 			slow_draws = 0
 	if recovery_until_ms == 0:
 		return
@@ -7160,6 +7168,7 @@ func _track_pressure(now: int, draw_us: int) -> void:
 func _apply_frame_limit() -> void:
 	recovery_until_ms = 0
 	severe_until_ms = 0
+	severe_draws = 0
 	pressure_window_ms = Time.get_ticks_msec() + 3000
 	slow_draws = 0
 	applied_limit = Settings.fps_limit

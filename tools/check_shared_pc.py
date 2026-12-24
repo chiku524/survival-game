@@ -196,6 +196,13 @@ def run(root):
                     line = stream.readline()
                     if token in line:
                         break
+                    if "TEST peer disconnected" in line:
+                        # Preserve the unfinished sample before the isolated logs disappear.
+                        time.sleep(0.3)
+                        print("Interrupted interval:", i, read("player")[-900:], flush=True)
+                        if observer is not None:
+                            print("Recent GPU samples:", read("gpu").splitlines()[-15:], flush=True)
+                        raise RuntimeError("Lost the active client before all windows completed")
                     if "SCRIPT ERROR" in line or time.monotonic() > deadline or any(
                             proc.poll() is not None for proc in children.values()):
                         raise RuntimeError({n: read(n)[-800:] for n in children})

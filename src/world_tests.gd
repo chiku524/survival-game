@@ -2837,6 +2837,10 @@ func _after_draw() -> void:
 		stalled_ms += draw_end_ms - draw_start_ms
 
 
+func _log_interrupted_window() -> void:
+	print("TEST interrupted end_ms=%d last_draw_ms=%d since_draw_ms=%d long_draws=%d stalled_ms=%d" % [roundi(Time.get_unix_time_from_system() * 1000.0), draw_end_ms - draw_start_ms, Time.get_ticks_msec() - draw_end_ms, long_draws, stalled_ms])
+
+
 ## Loopback benchmark only. Use ordinary movement, stamina and swing requests.
 func exercise_player() -> void:
 	for counter in ClassDB.class_get_integer_constant_list("Performance"):
@@ -2844,6 +2848,7 @@ func exercise_player() -> void:
 			var monitor := ClassDB.class_get_integer_constant("Performance", counter)
 			pipeline_counters[monitor] = counter.get_slice("COMPILATIONS_", 1)
 	print("TEST reduced_gpu=%s fps_cap=%d scale=%.2f" % [reduced_rendering, Engine.max_fps, get_viewport().scaling_3d_scale])
+	multiplayer.server_disconnected.connect(_log_interrupted_window)
 	measuring = get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(measuring, true)
 	RenderingServer.frame_pre_draw.connect(_before_draw)
@@ -5351,6 +5356,10 @@ func _test_settings(shot_path: String) -> void:
 		paced = paced and Engine.max_fps == 60
 		_track_pressure(pressure_window_ms + 2002, 5000)
 		paced = paced and Engine.max_fps == Settings.frame_cap(original_fps, 90, false)
+		var heavy := pressure_window_ms + 1000
+		for n in 4:
+			_track_pressure(heavy + n * 50, 32000)
+		paced = paced and Engine.max_fps == 60
 	picker.select(Settings.FPS_LIMITS.find(90))
 	picker.item_selected.emit(picker.selected)
 	await get_tree().create_timer(0.1).timeout
