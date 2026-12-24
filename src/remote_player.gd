@@ -83,11 +83,29 @@ var seen_ms := 0
 var quiet := false
 ## Reused by the host's proximity grid each physics step.
 var nearby_entry := [0, Vector3.ZERO, 0.0, false]
+# Server-only derived values, discarded when this avatar leaves.
+var region_sample := Vector3.INF
+var region_number := 0
+var insulation_inventory: Dictionary
+var insulation_armor: Variant
+var insulation := 1.0
 var pose_elapsed := 0.0
 var compact_id := 0
 ## How much larger than life heads are drawn, about where they meet the neck.
 const HEAD_SCALE := 1.12
 const HEAD_PIVOT := 1.64
+
+
+func warmth_multiplier(c: Dictionary) -> float:
+	const Gear := preload("res://src/equipment.gd")
+	# Missing armor is automatic selection. An empty string means unequipped.
+	var selected: Variant = c.get("equipment", {}).get("armor")
+	if selected != insulation_armor or c.inventory != insulation_inventory:
+		insulation_inventory = c.inventory.duplicate()
+		insulation_armor = selected
+		var best := Gear.warmth(c.inventory, Gear.worn(c, "armor"))
+		insulation = Items.ITEMS.get(best, {}).get("insulation", 1.0)
+	return insulation
 
 
 func setup(id: int, player_name: String, mine: bool = false, bare: bool = false, compact: bool = false) -> void:

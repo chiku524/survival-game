@@ -6308,6 +6308,17 @@ func _test_kinds(shot_path: String) -> void:
 	var previous_mode := dedicated
 	dedicated = true
 	var probe := RemotePlayerScript.new()
+	var wearer := {"inventory": {"Hide Armor": 1, "Iron Armor": 1}, "equipment": {}}
+	var warm_ok := is_equal_approx(probe.warmth_multiplier(wearer), 0.8)
+	wearer.equipment.armor = "Hide Armor"
+	warm_ok = warm_ok and is_equal_approx(probe.warmth_multiplier(wearer), 0.5)
+	wearer.equipment.armor = ""
+	warm_ok = warm_ok and is_equal_approx(probe.warmth_multiplier(wearer), 1.0)
+	wearer.inventory["Fur Coat"] = 1
+	warm_ok = warm_ok and is_equal_approx(probe.warmth_multiplier(wearer), 0.3)
+	wearer.inventory.erase("Fur Coat")
+	warm_ok = warm_ok and is_equal_approx(probe.warmth_multiplier(wearer), 1.0)
+	print("TEST insulation refresh: %s" % warm_ok)
 	probe.setup(-17, "", false, true)
 	add_child(probe)
 	remote_players[-17] = probe

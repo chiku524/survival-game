@@ -191,6 +191,8 @@ var wildlife_candidates := {}
 var grid_players: Array = []
 var grid_cells: Array[Vector2i] = []
 var grid_reuses := 0
+var grid_frame := -1
+var catching_up := false
 var herd_cells := {}
 var fires := {}
 ## The towns new characters begin in, as places in `towns`.
@@ -1259,7 +1261,10 @@ func _physics_process(delta: float) -> void:
 		combat.step(delta)
 		myths.step(self, delta)
 		_tell_guards(delta)
+		var frame := Engine.get_process_frames()
+		catching_up = dedicated and frame == grid_frame
 		_sort_players()
+		grid_frame = frame
 		_tick_characters(delta)
 		_tick_fishing(delta)
 		_tick_engines()
@@ -1384,7 +1389,8 @@ func _same_grid() -> bool:
 		var pos: Vector3 = avatar.global_position
 		if pos != entry[1] and _cell(pos, NEAR_CELL) != grid_cells[index]:
 			return false
-		if entry[3] != (vault_at(pos) != null):
+		# Room geometry is fixed between consecutive physics steps.
+		if (not catching_up or pos != entry[1]) and entry[3] != (vault_at(pos) != null):
 			return false
 		# Both the grid and its cached candidate lists reference this entry.
 		entry[1] = pos
@@ -5442,7 +5448,15 @@ func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float, current_
 			c["sheltered"] = not above.is_empty() and above["collider"].has_method("structure_kind")
 
 	var cold: float = 0.0
-	var region: int = terrain.region_at(pos.x, pos.z)
+	var region: int
+	var avatar = remote_players.get(peer) if dedicated else null
+	if avatar != null:
+		if avatar.region_sample != pos:
+			avatar.region_sample = pos
+			avatar.region_number = terrain.region_at(pos.x, pos.z)
+		region = avatar.region_number
+	else:
+		region = terrain.region_at(pos.x, pos.z)
 	var realm: int = Realms.realm_of_region(region)
 	var snowy: bool = Realms.SNOWY[realm] if region >= Realms.FIRST_REGION else region >= Balance.SNOW_LINE[current_season]
 	# The Ember Moon's nights are as warm as its days.
@@ -5468,7 +5482,7 @@ func _tick_warmth(peer: int, c: Dictionary, pos: Vector3, delta: float, current_
 		harsh += Balance.COLD_SNOW_GROUND
 	cold += harsh * (Balance.SHELTER_FROM_REGION if c["sheltered"] else 1.0)
 	if cold > 0.0:
-		cold *= Items.ITEMS.get(Gear.warmth(c.inventory, Gear.worn(c, "armor")), {}).get("insulation", 1.0)
+		cold *= avatar.warmth_multiplier(c) if avatar != null else Items.ITEMS.get(Gear.warmth(c.inventory, Gear.worn(c, "armor")), {}).get("insulation", 1.0)
 	if c.get("meal", "") == "warm":
 		cold *= Balance.MEAL_WARM
 

@@ -634,7 +634,12 @@ func _simulate(delta: float) -> void:
 			stagger_left = maxf(0.0, stagger_left - delta)
 			return
 		think_time += delta
-		if think_stride > 1 and (Engine.get_physics_frames() + index) % think_stride != 0 and alert <= 0.0 and wind <= 0.0 and reel <= 0.0 and owner_id == 0:
+		# When catching up, let calm, distant wildlife use the existing
+		# six-step cadence. Preserve elapsed time and immediate combat wakeup.
+		var stride := think_stride
+		if stride == 3 and world.catching_up and legend < 0 and not kind in GREAT:
+			stride = 6
+		if stride > 1 and (Engine.get_physics_frames() + index) % stride != 0 and alert <= 0.0 and wind <= 0.0 and reel <= 0.0 and bleed_left == 0 and owner_id == 0:
 			return
 		var step: float = think_time
 		think_time = 0.0
