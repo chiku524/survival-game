@@ -829,11 +829,17 @@ func _test_trade(shot_path: String) -> void:
 	request("exchange_open")
 	if is_host:
 		request("offer", ["sell", "Stone", 10, 4])
+		await _test_until(func(): return not offers.is_empty())
+	# The resting sell order sets the price. Neither peer may collect
+	# before the server has matched the buyer, even with uneven drawing.
+	await _sync_test("trade/listed")
+	if is_host:
+		await _test_until(func(): return last_price.has("Stone"))
 	else:
 		request("offer", ["buy", "Stone", 6, 5])
-	await get_tree().create_timer(3.0 if is_host else 1.5).timeout
+		await _test_until(func(): return player.count("Stone") > 0)
 	request("collect")
-	await get_tree().create_timer(0.5).timeout
+	await _test_until(func(): return hud.market.history_of == "Stone" and not hud.market.history.is_empty())
 	print("TEST exchange: inventory=%s offers=%s last_stone=%s history of %s=%s" % [player.inventory, hud.market.state["mine"], hud.market.state["book"].get("Stone", {}), hud.market.history_of, hud.market.history])
 	hud.toggle_menu()
 
