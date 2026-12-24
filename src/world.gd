@@ -232,6 +232,7 @@ var star_texture: ImageTexture
 var applied_limit := -1
 var draw_begin_us := 0
 var pressure_window_ms := 0
+var draw_busy_us := 0
 var slow_draws := 0
 var severe_draws := 0
 var recovery_until_ms := 0
@@ -7159,10 +7160,18 @@ func _track_pressure(now: int, draw_us: int) -> void:
 		return
 	if now < pressure_window_ms:
 		return
-	if now - pressure_window_ms >= 1000:
+	var elapsed := now - pressure_window_ms
+	if elapsed >= 1000:
+		# Draw wall time includes presentation waits. Reserve headroom when
+		# even short draws occupy most of a second. Bound each contribution
+		# so a single hitch cannot sustain the lower cap.
+		if draw_busy_us >= elapsed * 650:
+			recovery_until_ms = maxi(recovery_until_ms, now + 3000)
+		draw_busy_us = 0
 		pressure_window_ms = now
 		slow_draws = 0
 		severe_draws = 0
+	draw_busy_us += mini(draw_us, 14000)
 	if draw_us >= 30000:
 		severe_draws += 1
 	if draw_us >= 14000:
@@ -7192,6 +7201,7 @@ func _apply_frame_limit() -> void:
 	recovery_until_ms = 0
 	severe_until_ms = 0
 	severe_draws = 0
+	draw_busy_us = 0
 	pressure_window_ms = Time.get_ticks_msec() + 3000
 	slow_draws = 0
 	applied_limit = Settings.fps_limit

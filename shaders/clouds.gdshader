@@ -42,15 +42,19 @@ void fragment() {
 	vec3 cloud = mix(shade, cloud_color * 1.04, mix(lit, 0.6, cover));
 	// The sky-lights: long folded ribbons that drift and waver, green
 	// running to violet, fading under cloud and in bad weather.
-	vec2 auv = wpos.xz * 0.0003;
-	float fold = texture(noise_tex, auv * 0.5 + TIME * 0.002).r;
-	float band = sin((auv.x + fold * 1.1) * 4.0 + TIME * 0.03);
-	float ribbon = pow(1.0 - abs(band), 3.0);
-	float rays = 0.5 + 0.5 * texture(noise_tex, vec2(auv.x * 14.0 + fold * 2.0, auv.y * 0.5 + TIME * 0.01)).r;
-	// Only here and there: most of the sky is left to the stars.
-	float gaps = smoothstep(0.5, 0.72, texture(noise_tex, auv * 0.8 - TIME * 0.0025 + 0.5).r);
-	float lights = ribbon * rays * gaps * night * (1.0 - cover) * (1.0 - smoothstep(900.0, 2400.0, dist));
-	vec3 hue = mix(vec3(0.1, 1.0, 0.55), vec3(0.6, 0.25, 1.0), smoothstep(0.4, 0.65, fold));
+	float lights = 0.0;
+	vec3 hue = vec3(0.0);
+	if (night > 0.0 && cover < 1.0) {
+		vec2 auv = wpos.xz * 0.0003;
+		float fold = texture(noise_tex, auv * 0.5 + TIME * 0.002).r;
+		float band = sin((auv.x + fold * 1.1) * 4.0 + TIME * 0.03);
+		float ribbon = pow(1.0 - abs(band), 3.0);
+		float rays = 0.5 + 0.5 * texture(noise_tex, vec2(auv.x * 14.0 + fold * 2.0, auv.y * 0.5 + TIME * 0.01)).r;
+		// Only here and there: most of the sky is left to the stars.
+		float gaps = smoothstep(0.5, 0.72, texture(noise_tex, auv * 0.8 - TIME * 0.0025 + 0.5).r);
+		lights = ribbon * rays * gaps * night * (1.0 - cover) * (1.0 - smoothstep(900.0, 2400.0, dist));
+		hue = mix(vec3(0.1, 1.0, 0.55), vec3(0.6, 0.25, 1.0), smoothstep(0.4, 0.65, fold));
+	}
 	float silver = smoothstep(0.022, 0.09, loft) * (1.0 - smoothstep(0.57, 0.64, n));
 	float sunset = (1.0 - smoothstep(0.04, 0.46, sky_key.y)) * (1.0 - night);
 	vec3 rim = mix(vec3(0.61, 0.52, 0.39), vec3(1.0, 0.39, 0.16), sunset);

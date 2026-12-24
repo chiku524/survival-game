@@ -190,11 +190,12 @@ def run(root):
 
     host_args = ["--server", "--stats", f"--save={root / 'world.sav'}", f"--stop-file={stop}"]
     try:
-        start("host", *host_args)
+        duel = ["--test-load-duel"] if options.combat else []
+        start("host", *host_args, *duel)
         wait("host", "Server ready on 127.0.0.1:")
         print(read("host")[-360:], flush=True)
         opts = ["--join=127.0.0.1", "--password=stand-in-pass"]
-        start("bots", *opts, "--crowd=99", "--crowd-assigned")
+        start("bots", *opts, "--crowd=99", "--crowd-assigned", *duel)
         wait("bots", "joined=99 of 99")
         wait("host", "STATS players=99 ")
         before_load = read("host").count("FRAMES p99_us=")
@@ -204,6 +205,14 @@ def run(root):
         # Include the partial five-second sample spanning client readiness.
         after_load = read("host").count("FRAMES p99_us=") + 1
         wait("host", "STATS players=100 ", 20)
+        if options.combat:
+            wait("bots", "DUEL cooldown=", 30)
+            for line in read("bots").splitlines():
+                if line.startswith("DUEL "):
+                    print(line, flush=True)
+            if ("TEST duel ready players=100 physics_hz=30 strict=true" not in read("host")
+                    or "DUEL cooldown=true block=true moving_miss=true ranged=true" not in read("bots")):
+                raise RuntimeError("Combat under load failed: " + read("host")[-1200:])
         memory = []
         with (root / "player").open(errors="replace") as stream:
             for i in range(1, windows + 1):
@@ -268,8 +277,16 @@ def run(root):
             raise RuntimeError("Missing client stall diagnostics")
         worst_client = max(traces, key=lambda pair: int(pair[0]))
         print("Worst client frame:", worst_client)
+        draws = re.findall(r"max_draw_ms=(\d+) draw_end_ms=(\d+)", player)
+        if len(draws) != windows:
+            raise RuntimeError("Missing draw timing")
+        duration, end = max(draws, key=lambda pair: int(pair[0]))
+        print("Worst draw ms / end ms:", duration, end)
         if observer is not None:
             gpu_summary(read("gpu"), worst_client)
+            if duration != "0" and f"end_ms={end}" not in worst_client[1]:
+                print("GPU counters around longest draw:")
+                gpu_summary(read("gpu"), (duration, f"end_ms={end}"))
         print("Client recovery frames:", re.findall(r"TEST pacing recovery_frames=(\d+)", player)[-1])
         ticks = re.findall(r"^TICK total_us=(\d+) (.*)$", read("host"), re.M)
         if not ticks:
@@ -366,6 +383,7 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--reduced-gpu", action="store_true")
     modes.add_argument("--uncapped", action="store_true")
+    parser.add_argument("--combat", action="store_true", help="verify two-peer melee and arrows during the 100-player test")
     parser.add_argument("--skip-warmup", action="store_true", help="compare without the offscreen draw")
     parser.add_argument("--soak-minutes", type=int, help="1 to 1440 minutes (default is two 20-second samples)")
     options = parser.parse_args()

@@ -7,6 +7,8 @@ extends "res://src/world.gd"
 
 ## Run whichever test the command line asked for.
 func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int, show_menu: bool) -> void:
+	if dedicated and get_parent().test_port and "--test-load-duel" in OS.get_cmdline_user_args():
+		_prepare_load_duel()
 	if on["settings"]:
 		_test_settings(shot_path)
 	elif on["speed"]:
@@ -2813,6 +2815,8 @@ var peak_gpu_ms := 0.0
 var gpu_total_ms := 0.0
 var peak_calls := 0
 var peak_primitives := 0
+var max_draw_ms := 0
+var max_draw_end_ms := 0
 var long_draws := 0
 var stalled_ms := 0
 var draw_end_ms := 0
@@ -2838,9 +2842,40 @@ func _after_draw() -> void:
 	gpu_total_ms += gpu_ms
 	peak_calls = maxi(peak_calls, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
 	peak_primitives = maxi(peak_primitives, int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
+	if draw_start_ms > 0 and draw_end_ms - draw_start_ms > max_draw_ms:
+		max_draw_ms = draw_end_ms - draw_start_ms
+		max_draw_end_ms = roundi(Time.get_unix_time_from_system() * 1000.0)
 	if draw_start_ms > 0 and draw_end_ms - draw_start_ms >= 100:
 		long_draws += 1
 		stalled_ms += draw_end_ms - draw_start_ms
+
+
+## Only the private loopback harness can request this fixture. Keep normal
+## movement validation and combat rules. The two bot peers send the actions.
+func _prepare_load_duel() -> void:
+	while peer_key.size() < 100 or not crowd_physics:
+		await get_tree().create_timer(0.2).timeout
+	if not strict_moves or Engine.physics_ticks_per_second != 30:
+		push_error("Expected strict movement and a crowded server")
+		return
+	var site := _test_site(towns[0].position, 100.0)
+	for n in [1, 2]:
+		var id: Variant = player_names.find_key("Stand-in %d" % n)
+		if id == null:
+			push_error("Missing combat peer %d" % n)
+			return
+		var c: Dictionary = _char(id)
+		var at: Vector3 = site + Vector3.RIGHT * (2.0 * (n - 1))
+		at.y = terrain.height_at(at.x, at.z) + 0.1
+		c["pos"] = at
+		c["born"] = -100
+		c["health"] = 100.0
+		c["inventory"] = {"Copper Sword": 1, "Bow": 1, "Arrow": 3} if n == 1 else {"Wooden Shield": 1}
+		moves[id] = _fresh_move(at)
+		moves[id]["told"] = Time.get_ticks_msec()
+		_push_inventory(id)
+		cl_carried.rpc_id(id, at, "Load duel")
+	print("TEST duel ready players=%d physics_hz=%d strict=%s" % [peer_key.size(), Engine.physics_ticks_per_second, strict_moves])
 
 
 func _log_interrupted_window() -> void:
@@ -2926,7 +2961,7 @@ func exercise_player() -> void:
 					detailed += 1
 			print("TEST budget fps=%.1f over_25ms=%d over_50ms=%d detailed=%d resources=%d sweep=%d/%d" % [1000.0 * intervals.size() / (now - start), over_budget, stalls, detailed, nodes.size(), grow_cursor, grow_order.size()])
 			print("TEST longest interval in ms: ", breakdown)
-			print("TEST render cpu_ms=%.2f gpu_ms=%.2f calls=%d primitives=%d draws_at_least_100ms=%d stalled_ms=%d video_mib=%.1f" % [peak_cpu_ms, peak_gpu_ms, peak_calls, peak_primitives, long_draws, stalled_ms, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
+			print("TEST render cpu_ms=%.2f gpu_ms=%.2f calls=%d primitives=%d draws_at_least_100ms=%d stalled_ms=%d video_mib=%.1f max_draw_ms=%d draw_end_ms=%d" % [peak_cpu_ms, peak_gpu_ms, peak_calls, peak_primitives, long_draws, stalled_ms, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, max_draw_ms, max_draw_end_ms])
 			peak_cpu_ms = 0.0
 			# Viewport time excludes other GPU processes, and is only a
 			# work estimate because timestamps arrive asynchronously.
@@ -2935,6 +2970,8 @@ func exercise_player() -> void:
 			peak_gpu_ms = 0.0
 			peak_calls = 0
 			peak_primitives = 0
+			max_draw_ms = 0
+			max_draw_end_ms = 0
 			long_draws = 0
 			stalled_ms = 0
 			worst = 0
@@ -4710,8 +4747,12 @@ func _test_weapons() -> void:
 	if is_host:
 		events.contribute(self, 1)
 		myths.cast(self, myths.beasts[0], player.global_position + Vector3.RIGHT * 10, 2.0, 0.75, 0.0)
+	# A stalled host can still be finishing the axe flurry when the
+	# defender's clock reaches the guard phase. Finish the cast first.
+	await _combat_barrier()
 	await until.call(13.0)
 	if not is_host:
+		await _wait_until(func(): return myths.warnings_seen > 0 and myths.zones.is_empty() and events.progress == 1, 2.0)
 		print("TEST myth warning: %s" % (myths.warnings_seen > 0 and myths.zones.is_empty()))
 		print("TEST shared event: %s" % (events.kind == events.RUINS and events.progress == 1))
 	if is_host:
@@ -5367,6 +5408,17 @@ func _test_settings(shot_path: String) -> void:
 		for n in 4:
 			_track_pressure(heavy + n * 50, 32000)
 		paced = paced and Engine.max_fps == 60
+		_apply_frame_limit()
+		stamp = pressure_window_ms
+		for n in 100:
+			_track_pressure(stamp + n * 10, 3000)
+		for n in 100:
+			_track_pressure(stamp + 1000 + n * 10, 7000)
+		paced = paced and recovery_until_ms == 0
+		_track_pressure(stamp + 2000, 2000)
+		paced = paced and Engine.max_fps == Settings.frame_cap(original_fps, 90, false)
+		_track_pressure(stamp + 5001, 2000)
+		paced = paced and Engine.max_fps == Settings.frame_cap(original_fps, 120, false)
 	picker.select(Settings.FPS_LIMITS.find(90))
 	picker.item_selected.emit(picker.selected)
 	await get_tree().create_timer(0.1).timeout
