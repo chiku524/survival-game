@@ -112,6 +112,10 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 
 
 var launch_fps := 0
+const Landscape := preload("res://src/terrain.gd")
+var horizon := Thread.new()
+var generator: Landscape
+var far_surfaces: Array = []
 var star_texture: ImageTexture
 
 
@@ -154,6 +158,10 @@ func _ready() -> void:
 	if not Sounds.silent and audio.start(Sounds.build) != OK:
 		Sounds.build()
 	if not service and DisplayServer.get_name() != "headless":
+		generator = Landscape.new()
+		if horizon.start(generator.prepare_horizon) != OK:
+			generator.free()
+			generator = null
 		if sky.start(WorldScript.star_image) != OK:
 			star_texture = ImageTexture.create_from_image(WorldScript.star_image())
 		if RenderingServer.get_rendering_device() != null and "--disable-render-loop" not in OS.get_cmdline_args() and not (Settings.frozen and "--test-skip-warmup" in args):
@@ -409,6 +417,17 @@ func _shoot_menu(path: String) -> void:
 	await get_tree().create_timer(0.5).timeout
 	get_viewport().get_texture().get_image().save_png(path.replace(".png", "-settings.png"))
 	get_tree().quit()
+
+
+func _finish_horizon() -> void:
+	if horizon.is_started():
+		far_surfaces = horizon.wait_to_finish()
+		generator.free()
+		generator = null
+
+
+func _exit_tree() -> void:
+	_finish_horizon()
 
 
 ## Closing the window ends the game, whatever it was doing: the world saves
@@ -793,6 +812,8 @@ func _enter_world(host_address: String, hosting: bool, dedicated: bool = false) 
 	world.local_name = typed_name if typed_name != "" else "Player"
 	world.host_address = host_address
 	world.dedicated = dedicated
+	_finish_horizon()
+	world.far_surfaces = far_surfaces
 	world.star_texture = star_texture
 	world.password = password_edit.text
 	world.account_mode = account_mode
@@ -867,20 +888,61 @@ func _warm_materials() -> void:
 	add_child(view)
 	var camera := Camera3D.new()
 	camera.position = Vector3(0, 2, 7)
+	# Match the world features that select depth, normal and lighting variants.
+	var environment := Environment.new()
+	environment.fog_enabled = true
+	environment.ssao_enabled = not Settings.reduce_gpu_load
+	environment.ssil_enabled = not Settings.reduce_gpu_load
+	environment.volumetric_fog_enabled = not Settings.reduce_gpu_load
+	environment.glow_enabled = true
+	camera.environment = environment
 	view.add_child(camera)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-50, 30, 0)
 	sun.shadow_enabled = true
+	sun.light_angular_distance = 0.0 if Settings.reduce_gpu_load else 0.62
+	sun.directional_shadow_blend_splits = not Settings.reduce_gpu_load
+	if Settings.reduce_gpu_load:
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	view.add_child(sun)
 	var scene := Node3D.new()
 	view.add_child(scene)
+	# Match terrain's indexed position/normal/color layout without constructing a tile.
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for point in [Vector3(-2, 0, 0), Vector3(2, 0, 0), Vector3(0, 0, 2)]:
+		surface.set_normal(Vector3.UP)
+		surface.set_color(Color(0.1, 0, 0))
+		surface.add_vertex(point)
+	surface.index()
+	Mat.add_mesh(scene, surface.commit(), Mat.shader("res://shaders/terrain.gdshader"), Vector3.ZERO)
 	var tree := Mat.tree(0)
 	Mat.add_mesh(scene, tree[0], Mat.living_bark(), Vector3(-2, 0, 0))
 	Mat.add_mesh(scene, tree[1], Mat.foliage(), Vector3(-2, 0, 0))
 	Mat.add_mesh(scene, Mat.box(Vector3.ONE), Mat.planks(), Vector3(2, 0.5, 0))
+	# A colored MultiMesh uses a different pipeline from ordinary meshes.
+	var grass := MultiMesh.new()
+	grass.transform_format = MultiMesh.TRANSFORM_3D
+	grass.use_colors = true
+	grass.mesh = Landscape._tuft_mesh()
+	grass.instance_count = 1
+	grass.set_instance_transform(0, Transform3D.IDENTITY)
+	grass.set_instance_color(0, Color.WHITE)
+	var patch := MultiMeshInstance3D.new()
+	patch.multimesh = grass
+	patch.material_override = Mat.shader("res://shaders/grass.gdshader")
+	patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	patch.position = Vector3(1, 1, 0)
+	scene.add_child(patch)
+	Mat.add_mesh(scene, Mat.rock(0), Mat.shader("res://shaders/rock.gdshader"), Vector3(-1, 1, 0))
+	Mat.add_mesh(scene, PlaneMesh.new(), Mat.shader("res://shaders/water.gdshader"), Vector3(0, 0, 1))
 	var traveller := preload("res://src/remote_player.gd").new()
 	traveller.setup(17, "", true, false, true)
 	scene.add_child(traveller)
+	var detailed := preload("res://src/remote_player.gd").new()
+	detailed.setup(18, "", true)
+	detailed.position.x = 1.5
+	scene.add_child(detailed)
 	await RenderingServer.frame_post_draw
 	view.queue_free()
 	if Settings.frozen:

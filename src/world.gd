@@ -174,7 +174,7 @@ var stocks := {}
 ## list for each piece of the map that has been made.
 var nodes := {}
 var grown := {}
-var grow_tidy := 0.0
+var retiring_cells: Array = []
 var grow_center := Vector2i.MAX
 var grow_order := TerrainScript._nearest_first(GROW_REACH)
 var grow_cursor := 0
@@ -219,6 +219,7 @@ var moon: DirectionalLight3D
 var env: Environment
 var reduced_rendering := false
 var original_fps := 0
+var far_surfaces: Array = []
 var star_texture: ImageTexture
 var applied_limit := -1
 var original_msaa: Viewport.MSAA
@@ -484,6 +485,8 @@ var combat
 var trades := {}
 ## `--stats`: a server says every few seconds how hard it is working.
 var stats := false
+var report_task := -1
+var skipped_reports := 0
 var stats_wait := 5.0
 var stats_frames := 0
 var stats_worst := 0.0
@@ -753,7 +756,7 @@ func _ready() -> void:
 	add_child(terrain)
 	# A server with nobody at it needs the shape of the land and no more.
 	if not dedicated:
-		terrain.build()
+		terrain.build(far_surfaces)
 
 	# Everything placed with `rng` must happen in the same order in every game.
 	_build_towns()
@@ -1073,9 +1076,12 @@ func _process(delta: float) -> void:
 			elif avatar.compact_id == 0 and distance > farthest:
 				farthest = distance
 				distant = avatar
+		# Keep nearby players responsive. After a hitch, give less urgent
+		# swaps one slot between ground and meadow uploads.
+		var rig_slot := Engine.get_process_frames() % 3 == 1
 		if closest != null and best < 12.0 * 12.0:
 			closest.detail()
-		elif not terrain.stream_busy() or Engine.get_process_frames() % 3 == 1:
+		elif rig_slot or (terrain.recovery_frames == 0 and not terrain.stream_busy()):
 			if closest != null:
 				closest.detail()
 			elif distant != null:
@@ -1122,6 +1128,10 @@ func _mark_process() -> void:
 ## Print how hard the server is working: how many frames it manages (fewer
 ## than sixty means it cannot keep up), the longest one, and how much is
 ## sent and received.
+static func _write_report(message: String) -> void:
+	print(message)
+
+
 func _count_stats(delta: float, tick_us: int) -> void:
 	# A wall-clock frame with admission work, separate from cold startup.
 	var now := Time.get_ticks_usec()
@@ -1165,18 +1175,19 @@ func _count_stats(delta: float, tick_us: int) -> void:
 	for animal in creatures:
 		if animal.awake:
 			up += 1
-	print("STATS players=%d frames=%d a second, worst %d ms; animals awake %d of %d; sent %d KB a second, received %d; players put back %d; saved %d KB in %d parts" % [peer_key.size(), stats_frames / 5, int(stats_worst * 1000.0), up, creatures.size(), int(sent), int(received), refused["speed"] + refused["ground"] + refused["air"] + refused["wall"], saving.bytes_written / 1024, saving.parts_written])
-	print("JOIN peak_queue=%d peak_work_us=%d peak_frame_us=%d corrections=%s" % [peak_waiting, peak_join_us, join_frame_us, refused])
+	var report := PackedStringArray()
+	report.append("STATS players=%d frames=%d a second, worst %d ms; animals awake %d of %d; sent %d KB a second, received %d; players put back %d; saved %d KB in %d parts" % [peer_key.size(), stats_frames / 5, int(stats_worst * 1000.0), up, creatures.size(), int(sent), int(received), refused["speed"] + refused["ground"] + refused["air"] + refused["wall"], saving.bytes_written / 1024, saving.parts_written])
+	report.append("JOIN peak_queue=%d peak_work_us=%d peak_frame_us=%d corrections=%s" % [peak_waiting, peak_join_us, join_frame_us, refused])
 	if not frame_samples.is_empty():
 		frame_samples.sort()
-		print("FRAMES p99_us=%d max_us=%d players=%d watch_us=%d tick_us=%d save_us=%d send_us=%d physics_us=%d" % [frame_samples[ceili(frame_samples.size() * 0.99) - 1], frame_samples[-1], peer_key.size(), peak_watch_us, peak_tick_us, peak_save_us, peak_send_us, peak_physics_us])
-		print("LONGEST ", longest_work)
+		report.append("FRAMES p99_us=%d max_us=%d players=%d watch_us=%d tick_us=%d save_us=%d send_us=%d physics_us=%d" % [frame_samples[ceili(frame_samples.size() * 0.99) - 1], frame_samples[-1], peer_key.size(), peak_watch_us, peak_tick_us, peak_save_us, peak_send_us, peak_physics_us])
+		report.append("LONGEST " + longest_work)
 		if dedicated:
 			var late := 0
 			for us in frame_samples:
 				if us > 50000:
 					late += 1
-			print("PACING frames=%d over_50ms=%d" % [frame_samples.size(), late])
+			report.append("PACING frames=%d over_50ms=%d" % [frame_samples.size(), late])
 		longest_frame_us = 0
 		peak_send_us = 0
 		peak_physics_us = 0
@@ -1184,6 +1195,23 @@ func _count_stats(delta: float, tick_us: int) -> void:
 		peak_save_us = 0
 		peak_watch_us = 0
 		frame_samples.clear()
+	# Freeze all counters here. A slow terminal or log flush must never
+	# hold up ENet, physics or the next batch of snapshots.
+	if skipped_reports:
+		report.append("Skipped %d reports while output was blocked" % skipped_reports)
+	var message := "\n".join(report)
+	if dedicated:
+		if report_task >= 0 and WorkerThreadPool.is_task_completed(report_task):
+			WorkerThreadPool.wait_for_task_completion(report_task)
+			report_task = -1
+		if report_task < 0:
+			skipped_reports = 0
+			report_task = WorkerThreadPool.add_task(_write_report.bind(message))
+		else:
+			# Bound the queue if stdout remains blocked across reports.
+			skipped_reports += 1
+	else:
+		print(message)
 	join_frame_us = 0
 	peak_waiting = 0
 	peak_join_us = 0
@@ -1218,6 +1246,9 @@ func _notification(what: int) -> void:
 
 
 func _exit_tree() -> void:
+	if report_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(report_task)
+		report_task = -1
 	if applied_limit >= 0:
 		Engine.max_fps = original_fps
 	if reduced_rendering:
@@ -3720,11 +3751,17 @@ func _watch_pieces() -> void:
 ## Make the trees, rocks, and bushes of the pieces of the map around this
 ## game's player, nearest first and up to two pieces a frame, and clear away those
 ## the player has left behind.
-func _grow_pieces(delta: float) -> void:
+func _grow_pieces(_delta: float) -> void:
 	var middle: Vector2i = terrain.piece_at(player.global_position.x, player.global_position.z)
 	if middle != grow_center:
 		grow_center = middle
 		grow_cursor = 0
+		# Recheck the fringe only when crossing a boundary. Returning to
+		# a partially retired tile resumes construction from its prefix.
+		retiring_cells.clear()
+		for cell in grown:
+			if absi(cell.x - middle.x) > GROW_REACH + 2 or absi(cell.y - middle.y) > GROW_REACH + 2:
+				retiring_cells.append(cell)
 	var completed := 0
 	while completed < 2 and grow_cursor < grow_order.size():
 		var offset: Vector2i = grow_order[grow_cursor]
@@ -3735,9 +3772,11 @@ func _grow_pieces(delta: float) -> void:
 			continue
 		# The inner ring needs complete collisions. Farther away, yield even
 		# mid-tile and resume at the first unbuilt resource, also after travel.
+		var nearby := offset.length_squared() <= 2
+		if not nearby and completed > 0 and (terrain.recovery_frames > 0 or terrain.stream_busy()):
+			break
 		var records: Array = field.in_piece(piece)
 		var made: Array = grown.get_or_add(next, [])
-		var nearby := offset.length_squared() <= 2
 		# A fast CPU can enqueue many expensive GPU uploads before it
 		# notices the time budget. Bound distant submissions as well.
 		var stop_after := made.size() + (10 if terrain.recovery_frames > 0 else 22)
@@ -3769,16 +3808,23 @@ func _grow_pieces(delta: float) -> void:
 		if terrain.stream_busy():
 			break
 
-	grow_tidy -= delta
-	if grow_tidy <= 0.0:
-		grow_tidy = 2.0
-		for cell in grown.keys():
-			if absi(cell.x - middle.x) > GROW_REACH + 2 or absi(cell.y - middle.y) > GROW_REACH + 2:
-				for node in grown[cell]:
-					nodes.erase(node.id)
-					node.queue_free()
-				grown.erase(cell)
-				growing.erase(cell)
+	# queue_free releases whole mesh hierarchies at the frame boundary.
+	# Avoid unloading an entire forest on the first frame after travel.
+	var remaining := 48
+	while remaining > 0 and not retiring_cells.is_empty():
+		var cell: Vector2i = retiring_cells.back()
+		var made: Array = grown[cell]
+		while remaining > 0 and not made.is_empty():
+			var node = made.pop_back()
+			nodes.erase(node.id)
+			node.queue_free()
+			remaining -= 1
+		if made.is_empty():
+			retiring_cells.pop_back()
+			grown.erase(cell)
+			growing.erase(cell)
+		else:
+			growing[cell] = true
 
 
 ## Server: show every raised guard to the games near it.

@@ -326,7 +326,16 @@ func first_ground(from: Vector3, to: Vector3) -> Vector3:
 
 
 ## Make what can be seen. A server with nobody at it never calls this.
-func build() -> void:
+## Run on a detached terrain with private noise generators. Leave all
+## GPU uploads and scene changes to the main thread.
+func prepare_horizon() -> Array:
+	var surfaces := [_far_surface(Vector2.ZERO, SIZE * 0.5, FAR_STEP)]
+	for r in range(1, Realms.COUNT + 1):
+		surfaces.append(_far_surface(Realms.CENTER[r], Realms.RADIUS, FAR_STEP * 0.6))
+	return surfaces
+
+
+func build(surfaces: Array = []) -> void:
 	ground_order = _nearest_first(GROUND_REACH)
 	grass_order = _nearest_first(ceili((GRASS_VIEW_DISTANCE + 12.0) / GRASS_CELL))
 	soil = Mat.shader("res://shaders/terrain.gdshader")
@@ -337,10 +346,10 @@ func build() -> void:
 		for xi in cells:
 			var i: int = zi * (cells + 1) + xi
 			piece_indices.append_array([i, i + 1, i + cells + 1, i + 1, i + cells + 2, i + cells + 1])
-	_build_far(Vector2.ZERO, SIZE * 0.5, FAR_STEP)
-	_build_water(0)
-	for r in range(1, Realms.COUNT + 1):
-		_build_far(Realms.CENTER[r], Realms.RADIUS, FAR_STEP * 0.6)
+	if surfaces.is_empty():
+		surfaces = prepare_horizon()
+	for r in surfaces.size():
+		_add_sheet(surfaces[r])
 		_build_water(r)
 	tuft = _tuft_mesh()
 	mid_tuft = _tuft_mesh(false, true)
@@ -353,6 +362,10 @@ func build() -> void:
 ## far away. It lies a little under the real ground, so wherever the real
 ## ground has been made it is hidden.
 func _build_far(middle: Vector2, half: float, step: float) -> void:
+	_add_sheet(_far_surface(middle, half, step))
+
+
+func _far_surface(middle: Vector2, half: float, step: float) -> Array:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var count: int = int(half * 2.0 / step)
@@ -387,8 +400,14 @@ func _build_far(middle: Vector2, half: float, step: float) -> void:
 			st.add_index(i + count + 2)
 			st.add_index(i + count + 1)
 	st.generate_normals()
+	return st.commit_to_arrays()
+
+
+func _add_sheet(surface: Array) -> void:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface)
 	var sheet := MeshInstance3D.new()
-	sheet.mesh = st.commit()
+	sheet.mesh = mesh
 	sheet.material_override = soil
 	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sheet)
@@ -838,7 +857,7 @@ func _build_glow_plants(cell: Vector2i, origin: Vector3, chunk: Node3D, check_pa
 ## One tuft: a handful of narrow blades that curve outwards as they rise,
 ## each a little different in shade, as real grass is, with a few dead ones
 ## among them.
-func _tuft_mesh(distant: bool = false, medium: bool = false) -> ArrayMesh:
+static func _tuft_mesh(distant: bool = false, medium: bool = false) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
@@ -889,7 +908,7 @@ func _tuft_mesh(distant: bool = false, medium: bool = false) -> ArrayMesh:
 	return st.commit()
 
 
-func _blade_vertex(st: SurfaceTool, p: Vector3, v: float, shade: float = 0.5) -> void:
+static func _blade_vertex(st: SurfaceTool, p: Vector3, v: float, shade: float = 0.5) -> void:
 	st.set_normal(Vector3.UP)
 	st.set_uv(Vector2(shade, v))
 	st.add_vertex(p)

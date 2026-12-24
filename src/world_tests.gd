@@ -5176,7 +5176,7 @@ func _test_hold(shot_path: String) -> void:
 	for frame in 150:
 		figure.walk(0.0, 1.0 / 60.0)
 	var relaxed: bool = figure.focus < 0.001 and figure.jaw < 0.001 and figure.elbows[0].rotation.x < 0.15
-	var distant: ArrayMesh = terrain._tuft_mesh(true)
+	var distant: ArrayMesh = TerrainScript._tuft_mesh(true)
 	print("TEST expressions: speak=%s guard=%s rest=%s far_triangles=%d" % [speaking, alert, relaxed, distant.surface_get_array_index_len(0) / 3])
 	figure.hold("Bow")
 	var grip: MeshInstance3D = figure.tool.get_node("Grip")
@@ -5187,7 +5187,7 @@ func _test_hold(shot_path: String) -> void:
 	var mid_count := TerrainScript._grass_count(1000, 65.0)
 	var far_count := TerrainScript._grass_count(1000, 90.0)
 	print("TEST grass detail: full=%s graded=%s distant=%s" % [near_count == 1000, near_count > mid_count and mid_count > far_count, far_count in [220, 221]])
-	var grass: ArrayMesh = terrain._tuft_mesh()
+	var grass: ArrayMesh = TerrainScript._tuft_mesh()
 	var meadow := MultiMesh.new()
 	meadow.transform_format = MultiMesh.TRANSFORM_3D
 	meadow.mesh = terrain.tuft
@@ -5309,6 +5309,9 @@ func _test_settings(shot_path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
 	var sky_ready := sky_mat.sky_cover != null and sky_mat.sky_cover.get_width() == 2048
 	var cleaned := not get_parent().has_node("MaterialWarmup")
+	if DisplayServer.get_name() != "headless":
+		cleaned = cleaned and not get_parent().horizon.is_started() and get_parent().generator == null
+		cleaned = cleaned and far_surfaces.size() == Realms.COUNT + 1
 	print("TEST startup assets: sky=%s audio=%s prepass_released=%s" % [sky_ready, Sounds.cache.has("step"), cleaned])
 	show_guide = true
 	var guide = hud.get_children().filter(func(n): return n.has_method("_keys"))[0]

@@ -169,9 +169,24 @@ def run(root):
                     "false fps_cap=120 scale=1.00")
         if "TEST reduced_gpu=" + expected not in read("player"):
             raise RuntimeError("Unexpected client settings. Expected " + expected)
+        if "reports while output was blocked" in read("host"):
+            raise RuntimeError("Missing host reports due to blocked output")
         walks = check_windows(player, windows)
+        counters = re.findall(r"^TEST interval .*? pipelines (.*)$", player, re.MULTILINE)
+        if len(counters) != windows:
+            raise RuntimeError("Missing pipeline measurements")
+        totals = {}
+        for row in counters:
+            for key, count in re.findall(r"(\w+)=(\d+)", row):
+                totals[key] = totals.get(key, 0) + int(count)
+        print("Client pipeline compilations during play:", totals)
         print("Client total metres / swings:", sum(int(w[1]) for w in walks), sum(int(w[2]) for w in walks))
         print("Client worst p99 / maximum ms:", max(int(w[3]) for w in walks), max(int(w[4]) for w in walks))
+        traces = re.findall(r"TEST (?:active|settled) [^\n]*max_ms=(\d+)\s+TEST budget [^\n]*\nTEST longest interval in ms: ([^\n]+)", player)
+        if len(traces) != windows:
+            raise RuntimeError("Missing client stall diagnostics")
+        print("Worst client frame:", max(traces, key=lambda pair: int(pair[0])))
+        print("Windows above 25 ms p99:", sum(int(w[3]) > 25 for w in walks), "of", windows)
         lines = [s for s in read("host").splitlines() if s.startswith(("BOOT", "FRAMES", "JOIN", "STATS", "LONGEST"))]
         peaks = [int(value) for value in re.findall(r"FRAMES p99_us=\d+ max_us=(\d+)", read("host"))]
         print("Host max_us in intervals overlapping client launch:", peaks[before_load:after_load])
