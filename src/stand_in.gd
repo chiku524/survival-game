@@ -17,6 +17,11 @@ var land
 var together := false
 var assigned := false
 var joined := false
+var duelist := false
+var duel_ready := false
+var duel_health := 100.0
+var duel_hits: Array = []
+var duel_corrections := 0
 var here := Vector3.ZERO
 var facing := 0.0
 var goal := Vector3.ZERO
@@ -78,6 +83,14 @@ func begin() -> void:
 
 func _process(delta: float) -> void:
 	if not joined:
+		return
+	if duelist:
+		if duel_ready:
+			here = _on_land(move_toward(here.x, goal.x, 3.0 * delta), here.z)
+			send_wait -= delta
+			if send_wait <= 0.0:
+				send_wait = PlayerScript.NET_INTERVAL
+				srv_move.rpc_id(1, here, -PI / 2.0 if number == 1 else PI / 2.0)
 		return
 	var way := Vector2(goal.x - here.x, goal.z - here.z)
 	if way.length() < 1.0:
@@ -147,6 +160,8 @@ func _turned_away(reason: String) -> void:
 
 
 func cl_correct(to: Vector3) -> void:
+	if duelist and duel_ready:
+		duel_corrections += 1
 	here = to
 	goal = here
 
@@ -330,6 +345,8 @@ func cl_chest(_id: int, _items: Dictionary, _title: String, _more: Dictionary) -
 
 
 func cl_carried(to: Vector3, _text: String) -> void:
+	if duelist and _text == "Load duel":
+		duel_ready = true
 	here = to
 	goal = here
 
@@ -356,6 +373,7 @@ func cl_trade_end(_text: String) -> void:
 
 func cl_needs(_health: float, _hunger: float, _thirst: float, _warmth: float, _sheltered: bool, stamina: float) -> void:
 	needs_received += 1
+	duel_health = _health
 	wind = stamina
 
 
@@ -372,7 +390,8 @@ func cl_fish_end(_text: String) -> void:
 
 
 func cl_hurt(_text: String, _blocked: bool, _stagger: bool) -> void:
-	pass
+	if duelist:
+		duel_hits.append([_text, _blocked, _stagger])
 
 
 func cl_guard(_id: int) -> void:

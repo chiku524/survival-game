@@ -371,7 +371,7 @@ Every blow is decided by the server, which knows where everyone is, what they ca
 - **Perfect dodge** — If a wild strike lands during the first 0.18 seconds of your roll on the server, you have 1.8 seconds to hit that same attacker in melee. One counterstrike adds 50% of normal damage, on top of any combo bonus. Taking a wild hit closes the opening.
 - **Emberhide bears** — Follow the glowing orange paw prints outside the starting region to find these copper-red bears. Their wild bites hit 25% harder. A wild kill pays 5 coins per region tier. Taming one keeps its coat and returns its bite to normal strength.
 - **Attack warnings** — A curved mark points toward a nearby wild creature drawing back to strike. The mark contracts and turns red in the final 0.45 seconds of the animation. Step away or roll. The warning is an estimate, especially on a slow connection.
-- **Dodge** — Press **Z** just before a wild animal or great beast strikes. The roll costs 24 stamina, protects for 0.45 seconds from server acceptance and has a 2.4-second cooldown. The mint ring around the crosshair counts down to readiness. Keep moving to reposition. The roll gives no extra speed and offers no protection from players or their pets. Release your guard first and finish any swing, fishing or hauling. You cannot dodge while wading or rafting.
+- **Dodge** — Press **Z** just before a wild animal or great beast strikes. The roll costs 24 stamina, protects for 0.45 seconds from server acceptance and has a 2.4-second cooldown. The mint ring around the crosshair counts down to readiness. Hold a direction to roll at sprint speed for the first 0.33 seconds. The roll offers no protection from players or their pets. Release your guard first and finish any swing, fishing or hauling. You cannot dodge while wading or rafting.
 - **Melee combinations** — Land three melee blows on the same wild creature with the same weapon, at most 1.5 seconds apart. The third hit flashes gold and deals 35% extra damage before hide protection. A wild hit that you fail to dodge breaks the chain. The crosshair flashes and shows one pip per confirmed strike. This bonus does not apply to ranged attacks, pets or players.
 - **Reading a blow:** a boar or wolf draws back for a little under half a second before it strikes. Step out of its reach in that time and it misses. An animal that is hit flinches and stands still for a moment. A blow, arrow, or spear from another player that you do not block staggers you: for 0.4 seconds you cannot strike and move at less than half speed.
 - **A player's blow is drawn back too.** A blow at another player lands a moment after the click: 0.2 s with a sword, 0.3 s with a spear, 0.45 s with an axe, a quarter of a second with fists. The other player sees the arm go up and back over the shoulder for that time, which is when to raise a guard or step away: it lands only on someone still within reach. And a blow that staggers you while yours is drawn back stops yours from coming, so a sword gets in ahead of an axe. Blows at animals, trees, and buildings land at once, as before.
@@ -850,6 +850,20 @@ Island vegetation changes with the season. Look for spring pollen, copper autumn
 
 ![The settings screen](docs/settings.png)
 
+**Gameplay FPS limit** in Settings defaults to 120. Choose 60, 90, 120, 144, 165, 240 or Unlimited. A lower cap can leave capacity for other programs without reducing image quality. The main menu runs at up to 60 FPS. A lower engine launch limit still applies. Dedicated servers keep their own simulation rate.
+
+**Settings → Graphics** controls the 3D world. High is the default. The FPS limit stays independent. Pick **Effects** to change anti-aliasing, soft shadows, contact shading, indirect light, volumetric fog, fireflies and petals, or footprints and splashes. An asterisk marks custom choices. Selecting a preset resets them.
+
+| Preset | 3D resolution | Shadow reach | Main differences |
+| --- | --- | --- | --- |
+| Low | Up to 80% | 85 m | Simpler lighting, no trails or drifting particles |
+| Medium | Up to 90% | 110 m | Contact shading, particles, tracks, ripples and droplets |
+| High | Native | 150 m | Soft shadows, indirect lighting, volumetric fog and splash crowns |
+| Ultra | Native | 185 m | 4× multisampling |
+| Cinematic | Native | 225 m | 8× multisampling on supported devices |
+
+Shadow reach can shorten temporarily under pressure. **Reduce GPU load** temporarily overrides the preset and individual effects while keeping your choices saved.
+
 If frames hitch when sharing the PC with a busy server or another graphics application, try **Reduce GPU load (60 FPS cap)** in Settings. It caps gameplay at 60 frames per second and renders the 3D world at up to 80% of each screen dimension (1280 × 720 in the usual 1600 × 900 window). It thins distant grass, simplifies sun shadows and disables multisample anti-aliasing, screen-space ambient occlusion, indirect screen-space lighting and volumetric mist. Regular fog, screen-space anti-aliasing, and full-resolution menus and HUD remain. The world may look softer. If another application is using most of the GPU, the game can still hitch. Turn it off to restore the usual effects and frame limit.
 
 **Settings** is on the start menu, and in the game at the bottom of the Tab menu. It has mouse speed, sound level, field of view, full screen, and every key. To change a key, click it and press the one you want; if another action had that key, the two swap. Prompts and the list of keys in the corner follow your choices. The settings are kept in `settings.cfg` beside the saved world.
@@ -903,7 +917,7 @@ A game started from the command line (`--solo`, `--host`) keeps no accounts unle
 
 ## Multiplayer
 
-This build uses network version 50. Use matching clients and servers for crafting queues, the Commons, guild halls, settlements, regional expeditions, mythical creatures, island events, equipment, crafted variants, combat feedback, Moonfall rewards and underground vaults.
+This build uses network version 52. Use matching clients and servers for aerial strikes, rescue, specializations, saved equipment sets, crafting queues, the Commons, guild halls, settlements, regional expeditions, mythical creatures, island events, equipment, crafted variants, combat feedback, Moonfall rewards and underground vaults.
 
 One player hosts and the others join.
 
@@ -949,9 +963,69 @@ Each game tells only the server where its player is. The server tells each game 
 
 The island is cut into pieces 64 m square. Each game makes the ground, trees, rocks, and bushes of the pieces around its own player (ground to about 320 m, the rest to 250 m) and clears them away behind; one coarse sheet stands in for the land further off. Where everything grows is worked out from each piece's number, so no game has to be told. The server keeps no tree or rock at all, only what is left of each one that has been cut, and tells a game about those in the pieces near its player. A swing or an arrow is told to the games within 120 m. Buildings and bags are still told to everyone.
 
+### Age of Ascension • Phase 1 performance
+
+Terrain, grass and resource loading resume in nearest-first order each frame. Moving into another tile reprioritizes the surrounding tiles. The game can pause partway through a distant resource tile when its streaming budget runs out. It finishes each inner tile in one pass so nearby collision shapes arrive together.
+
+On multiplayer clients, other players start with simpler models. Within 30 m the game builds detailed models, closest first. Those models stay detailed until the player moves beyond 48 m or leaves view. The gap prevents constant switching near the boundary. Each frame can change one model while keeping the same collision body and weapons.
+
+At launch, sound generation overlaps menu setup and the deterministic night sky is built off the main thread. Re-entering the world reuses the sky texture. On a rendering device such as D3D12 the game draws a small isolated scene once, using real character, foliage, bark and building materials. This prepares common shader variants before play. Dedicated servers, headless bots and software-rendered tests skip the prepass. New equipment, weather and terrain can still trigger additional compilation.
+
+On a dedicated server, calm ordinary wildlife within 60 m of the nearest player updates every physics step. Farther animals accumulate time between staggered updates, every third step out to 130 m and every sixth step beyond that or when the nearby grid is empty. Pets, combat and boss encounters retain their separate behavior. In a server trace, `wildlife_us` is the simulated-creature portion of `other_physics_us`.
+
+### Age of Ascension • Phase 2 characters and landscape
+
+In third person, watch a traveller turn. Their eyes lead, the head follows, and the loose hair and cloak swing back into place. Pupils widen after sunset. Swimmers alternate wide pulls with bent elbows, and climbers look up and extend a hand before pulling themselves higher. Picking plants and mining bring the gaze down toward the work. The free arm balances each strike unless it is guarding or holding equipment.
+
+Some travellers now wear a long woven braid or a layered bob. At close range you can see the folded lapels, double piping, sculpted ears and curled thumbs. The character seed determines the hairstyle, so some existing travellers have a new look.
+
+In the Meadowlands and Deepwood, spring petals take the place of autumn leaves. Reduce GPU load turns off both effects. Watch a gust travel from the grass to the trees, or visit a lake at sunset to see the horizon tint on the water. The raft test saves portrait, footprint, splash, sunset and moonlight views when run with screenshots and continuous rendering.
+
+Follow a trail from the beach into the water. Boots leave alternating heel and toe marks on sand, earth and snow. Snow holds them longest, and rain speeds up fading. Wading, swimming and landing in water throw up rings and droplets. On the Ember Moon, the burning sea throws sparks. You can see your own trail and the nearest visible player's within 22 metres. Marks are temporary and local to your screen. They never change the wildlife tracks that lead to dens.
+
+At dusk, look for brighter fireflies and luminous mushroom rims. Each region has its own roof and banner colours. The Deepwood gates have tiered eaves, Red Hills towers have kiln caps, Ironmoor gates have faceted domes, and Starfall Peaks gates rise to tall spires.
+
+These changes use the existing detailed character rig and materials. Distant silhouettes and the dedicated server skip facial animation. The hold test checks the poses at 30, 60 and 120 simulated frames per second.
+
+### Age of Ascension • Phase 3 specializations
+
+Press **U** to choose a path and **P** to use its signature ability. Both keys can be rebound. Train all six paths together, including before choosing one. Existing skill XP counts immediately. Each hit recorded for one of the weapons listed in the panel adds ten points toward its path.
+
+| Path | Skills | Signature ability |
+| --- | --- | --- |
+| Vanguard | Combat and Building | Ironwall reduces incoming attack damage by 28%. |
+| Bladedancer | Combat and Skinning | Petal Rush adds 25% melee damage against wildlife. |
+| Ranger | Hunting and Fishing | Sky Snare boosts bow damage against wildlife by 30% and sets a snare at your feet. The first ordinary wild predator within three metres staggers. |
+| Arcanist | Combat and Mining | Aether Surge boosts staff damage against wildlife by 30%. |
+| Warden | Taming and Foraging | Greenheart heals you for 22 and your companions within 16 metres for 30. It also reduces incoming attack damage by 15%. |
+| Artificer | Crafting and Building | Overclock processes up to two items from the current batch per tick, paying for each. Catapults deal 25% more damage to wildlife. |
+
+Ranks start at 0, 120, 360, 900, 2,000 and 4,500 points. Choose one passive at rank 2. At rank 4, extend the ability from 12 to 18 seconds or reduce the shared cooldown from 60 to 45 seconds. You can change paths and choices freely once the effect ends. Switching keeps the cooldown and each path remembers its choices. At rank 6 you can wear that path's title above your character even while training another path.
+
+Direct hits on wild creatures train ordinary weapons as well as weapon arts. Each mastery level adds 3% damage against wildlife, up to level 10. Check your journal for Weapon Adept, Ascendant and Sixfold.
+
+Save up to three equipment sets per character in this world. Each stores your current gear, hand choice and dye. Hover over Equip to see the items. If any are missing, the whole swap waits until you have them. Choose a hairstyle and color separately. You can wear the appearance of another armor piece you carry while keeping your equipped armor's stats.
+
+### Age of Ascension • Phase 4 Combat 3.0
+
+- Hold a movement direction and press **Z** to roll that way. With no movement input you evade in place. Press **L** while aiming at wildlife for a lock with health and your latest posture reading. Watch the countdown above a winding-up enemy. Face the attacker and raise your guard during the final 190 ms to parry. The server judges timing, so allow for network delay.
+- Jump toward a wild enemy and click with a melee weapon near the apex. **Plunge** adds 1.25 m of reach, 55% base damage and 40 posture pressure for 12 extra stamina. It can finish a combo. The server still checks sight, height, range and cooldown.
+- The third strike of a discipline combo depends on your weapon. Greatswords and longbows add damage, warhammers and chainblades build extra posture pressure, glaives sweep nearby enemies and daggers cause bleeding. Staves add both pressure and damage. After a staff hit, the next direct weapon hit within four seconds consumes the mark. Fire grants 15% extra damage. Lightning in rain or water adds 35 posture pressure.
+- For **Crossfire**, two party members within 20 m of each other hit the same wild enemy within two seconds. The second hit deals 20% more damage and adds 30 posture pressure. The next pair can start immediately.
+- A lethal wild creature strike with a living party member within 35 m gives you 18 seconds to be rescued. Stand within 3 m of the downed ally with a clear path, release guard and press **H** to spend 20 stamina and restore 35 health. That ally must wait 90 seconds for another rescue. Timeout or disconnect means normal death. This does not cover player attacks, pets or environmental hazards.
+- Face open ground in town and press **G** to place or remove a personal practice target. Click for light attacks with a melee weapon, longbow or staff. Compare hit count, last hit, best hit, total and damage per second. This local estimate includes skill, mastery and combo scaling. It excludes enemy defenses, situational bonuses and party effects. Practice grants no XP or loot and uses no ammunition or durability.
+
 ### Trying a crowd
 
 On Windows, run `python tools/check_shared_pc.py Godot_v4.7.2-stable_win64.exe` to measure hosting and playing on one PC. Use the full path if Godot is outside PATH. The test uses a temporary loopback world, 99 walking stand-ins and one D3D12 client walking, sprinting and swinging. It reports two consecutive 20-second intervals starting at admission. Each must include at least 10 metres of movement and eight swings. The last three server samples must show all 100 connections. Close other benchmarks first. Append `--reduced-gpu` to exercise the lower GPU setting without changing saved preferences.
+
+The default run uses the 120 FPS limit. Append `--uncapped` to compare the same build at full resolution without the gameplay cap. Choose one mode per run. The viewport measurement sums Godot GPU timestamps per second of wall time. It estimates rendering work, excludes other processes and can include delayed samples. The host reports how many frames exceeded 50 ms in the sampling intervals overlapping play. In each longest-frame breakdown, report_us measures statistics collection and logging, and post_report_us covers the rest of the frame up to the deferred marker. Together these make up tail_us.
+
+For a longer private run, use `python tools/check_shared_pc.py Godot_v4.7.2-stable_win64.exe --soak-minutes 20`. Durations from 1 through 1440 minutes are supported. Allow extra time for admission and restart. The test repeats the walks and reports the game day, corrections, pipeline compilation counts and private memory for the host, bots and player. It checks population, movement, swings, progress for the least-served bot and errors. At the end it requests a managed save, restarts the temporary server and checks for all 100 saved characters. The temporary folder is removed on exit. A passing connectivity run can still contain slow frames. Check the frame counts, peak and memory trend separately.
+
+Append `--skip-warmup` for a comparison without the offscreen draw. This leaves the driver cache intact. Compare the time to the ready message and compilation counts during the first walk. Different routes, background workloads and cached pipelines can change the results.
+
+Compare the first and second intervals separately. Each budget line reports average FPS, counts of frames longer than 25 and 50 ms, detailed remote players, loaded resource nodes and progress through the current tile sweep. These measurements depend on hardware, camera position and background GPU use. Repeat runs under comparable conditions before drawing conclusions.
 
 Before starting the server, the benchmark samples the busiest process on a single GPU engine using Windows performance counters, when available. This one sample identifies potential background load. It does not measure total GPU utilization.
 

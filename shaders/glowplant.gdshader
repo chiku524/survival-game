@@ -46,6 +46,10 @@ void fragment() {
 	SPECULAR = mix(0.3, 0.9, glassy);
 	// A face of crystal seen edge-on shows the light inside it.
 	float edge = 1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);
-	float inner = mix(1.0, 0.55 + edge * 0.9, glassy);
+	// Thin, luminous cap margins and flecks of light along the gills.
+	// Crystal retains the sharper unbroken glint of its cut faces.
+	float speckle = smoothstep(0.65, 0.79, n);
+	float margin = edge * edge * lit;
+	float inner = mix(1.0 + night * (0.55 * margin + 0.64 * speckle), 0.55 + edge * 0.9, glassy);
 	EMISSION = hue * hue * lit * lit * inner * beat * glow_level(0.35) * 1.25 * mix(0.75, 1.2, n);
 }

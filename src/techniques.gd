@@ -91,9 +91,10 @@ func strike(combat, peer: int, c: Dictionary, at: Vector3, args: Variant) -> voi
 	var style := Items.discipline(weapon)
 	var heavy := move == "heavy"
 	var art := move == "art"
+	var leap := move == "leap"
 	var charge: Dictionary = charges.get(peer, {})
 	charges.erase(peer)
-	if weapon == "" or (not heavy and not info.has("art")) or move not in ["light", "heavy", "art"]:
+	if weapon == "" or (not heavy and not leap and not info.has("art")) or move not in ["light", "heavy", "art", "leap"]:
 		return
 	if heavy and (charge.get("weapon") != weapon or now - charge.start < 200 or now - charge.start > 4000):
 		return
@@ -106,7 +107,11 @@ func strike(combat, peer: int, c: Dictionary, at: Vector3, args: Variant) -> voi
 	if not beast.is_alive() or beast.is_tame() or w.town_at(at) != "" or w.town_at(beast.global_position) != "":
 		return
 	var reach: float = info.reach + 0.8
-	if style == "Longbow":
+	if leap:
+		if style in ["Longbow", "Arcane Staff"] or not combat.battle.airborne(w, peer, at):
+			return
+		reach += 1.25
+	elif style == "Longbow":
 		reach = 48.0
 	elif style == "Arcane Staff":
 		reach = 26.0
@@ -120,7 +125,7 @@ func strike(combat, peer: int, c: Dictionary, at: Vector3, args: Variant) -> voi
 	if style == "Longbow" and not Items.has(c.inventory, "Arrow"):
 		w._notice(peer, "You need arrows")
 		return
-	var cost := Items.swing_stamina(info) + (12.0 if art else (8.0 if heavy else 0.0))
+	var cost := Items.swing_stamina(info) + (12.0 if art or leap else (8.0 if heavy else 0.0))
 	if not combat.ready(peer, c, cost, Items.swing_seconds(info) - 0.06):
 		return
 	if style == "Longbow":
@@ -138,8 +143,11 @@ func strike(combat, peer: int, c: Dictionary, at: Vector3, args: Variant) -> voi
 	var counter: bool = combat.take_counter(peer, index)
 	var crit: bool = counter or beast.stagger_left > 0 or (style == "Longbow" and contact.position.y > aim_point(beast).y + beast.shape.position.y * 0.35)
 	var power := 2.15 if charged else (1.45 if heavy or art else 1.0)
+	var finish: Array = combat.battle.finisher(style, heavy)
 	if hits == 3:
-		power += 0.85 if heavy else 0.45
+		power += finish[1]
+	if leap:
+		power += 0.55
 	if crit:
 		power += 0.65
 	var mastery := 0
@@ -160,6 +168,15 @@ func strike(combat, peer: int, c: Dictionary, at: Vector3, args: Variant) -> voi
 	elif info.get("socket") == 2:
 		c.stamina = minf(100.0, c.stamina + 2.0)
 	var tag: String = info.art if art else ("Charged" if charged else ("Heavy" if heavy else ""))
+	if hits == 3:
+		force += finish[2]
+		if not art:
+			tag = finish[0]
+			if style == "Glaive":
+				_sweep(w, peer, c, beast, at, base * 0.55, true)
+	if leap:
+		tag = "Plunge" if hits != 3 else "Sky " + str(finish[0])
+		force += 40.0
 	var wet: bool = Items.original(weapon) == "Raincaller" or w.rain_amount > 0.3 or beast.global_position.y < w.terrain.water_level
 	if style == "Arcane Staff":
 		tag = "Lightning" if wet else "Fire"
@@ -202,6 +219,9 @@ func strike(combat, peer: int, c: Dictionary, at: Vector3, args: Variant) -> voi
 	w._hit_creature(peer, c, beast, base * power, force, tag, crit, mastery, weapon)
 	if not beast.is_alive():
 		combat.chains.erase(peer)
+	elif style == "Arcane Staff":
+		beast.element = "Lightning" if wet else "Fire"
+		beast.elemental_until = w.age + 4.0
 
 
 func _sweep(w, peer: int, c: Dictionary, primary, at: Vector3, base: float, arc: bool) -> void:

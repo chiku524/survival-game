@@ -7,6 +7,8 @@ extends "res://src/world.gd"
 
 ## Run whichever test the command line asked for.
 func _start_tests(on: Dictionary, shot_path: String, delay: float, look_at: int, show_menu: bool) -> void:
+	if dedicated and get_parent().test_port and "--test-load-duel" in OS.get_cmdline_user_args():
+		_prepare_load_duel()
 	if on["settings"]:
 		_test_settings(shot_path)
 	elif on["speed"]:
@@ -156,7 +158,7 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 		var beast = nearest_threat(player.global_position, 400.0)
 		print("TEST region: %s tree='%s' nearest_predator='%s' health=%.0f bite=%.0f" % [terrain.REGION_NAME[look_region], nodes[tree["id"]].label() if nodes.has(tree["id"]) else "not made", beast.creature_name(), beast.max_health(), beast.bite()])
 	elif test_skills:
-		await _test_skills()
+		await _test_skills(shot_path)
 	elif test_survival:
 		await _test_survival()
 	elif test_taming:
@@ -606,6 +608,30 @@ func _test_party(shot_path: String) -> void:
 	var skill := func(of: int, which: String) -> int: return int(_char(of)["skills"].get(which, 0))
 	await _sync_test("party/roster read")
 	if is_host:
+		var target = creatures[0]
+		var opening: bool = not combat.battle.link(self, 1, target) and combat.battle.link(self, other, target) and target.link_until == 0.0
+		var rescue: Dictionary = _char(other)
+		rescue.health = 0.0
+		var down: bool = combat.battle.down(self, other)
+		_do(other, "ascend", ["path", 0])
+		down = down and Ascension.selected(rescue) == -1
+		print("TEST crossfire: %s down=%s" % [opening, down])
+	if not is_host:
+		await _test_until(func(): return player.down_left > 0)
+		print("TEST downed client: %s" % (player.down_left > 0))
+	await _sync_test("party/down")
+	if is_host:
+		var before_rescue: Vector3 = player.global_position
+		player.global_position = player_position(other) + Vector3(0.8, 0, 0)
+		_char(1).stamina = 100.0
+		request("bandage")
+		print("TEST rescue: %s" % (_char(other).health == 35.0 and _char(1).stamina == 80.0 and not combat.battle.fallen.has(other)))
+		player.global_position = before_rescue
+	else:
+		await _test_until(func(): return player.down_left == 0)
+		print("TEST back up: %s" % (player.down_left == 0))
+	await _sync_test("party/revived", 0.35)
+	if is_host:
 		_char(other)["jobs"] = {"Southport": {"test": {"what": CreatureScript.Kind.WOLF, "have": 0, "need": 3}}}
 		# Somebody who has done nothing has no share; once they have
 		# earned something of their own they do.
@@ -829,11 +855,17 @@ func _test_trade(shot_path: String) -> void:
 	request("exchange_open")
 	if is_host:
 		request("offer", ["sell", "Stone", 10, 4])
+		await _test_until(func(): return not offers.is_empty())
+	# The resting sell order sets the price. Neither peer may collect
+	# before the server has matched the buyer, even with uneven drawing.
+	await _sync_test("trade/listed")
+	if is_host:
+		await _test_until(func(): return last_price.has("Stone"))
 	else:
 		request("offer", ["buy", "Stone", 6, 5])
-	await get_tree().create_timer(3.0 if is_host else 1.5).timeout
+		await _test_until(func(): return player.count("Stone") > 0)
 	request("collect")
-	await get_tree().create_timer(0.5).timeout
+	await _test_until(func(): return hud.market.history_of == "Stone" and not hud.market.history.is_empty())
 	print("TEST exchange: inventory=%s offers=%s last_stone=%s history of %s=%s" % [player.inventory, hud.market.state["mine"], hud.market.state["book"].get("Stone", {}), hud.market.history_of, hud.market.history])
 	hud.toggle_menu()
 
@@ -1846,6 +1878,7 @@ func _test_town(shot_path: String) -> void:
 	var people: Array = []
 	var named := true
 	var matching := true
+	var districts := {}
 	var paving := not _paving_near(Vector3(100000, 0, 100000))
 	for town in towns:
 		for offset in [Vector3.ZERO, Vector3.RIGHT * 31.0, Vector3.BACK * 31.0, Vector3.FORWARD * 31.0, Vector3.LEFT * 31.0]:
@@ -1855,7 +1888,8 @@ func _test_town(shot_path: String) -> void:
 		# The dedicated path keeps every collision and villager identity.
 		var mirror := TownScript.new()
 		mirror.position = town.position
-		mirror.setup(town.town_name, terrain, true)
+		mirror.setup(town.town_name, terrain, true, town.district + 1)
+		districts[TownScript._gate_roof(town.district)] = true
 		matching = matching and mirror.folk.size() == town.folk.size() and mirror.solid.get_child_count() == town.solid.get_child_count()
 		for i in mini(mirror.folk.size(), town.folk.size()):
 			var person = mirror.folk[i]
@@ -1920,7 +1954,7 @@ func _test_town(shot_path: String) -> void:
 		people.append(town.folk.size())
 		if names.size() != town.folk.size():
 			named = false
-	print("TEST town parity: dedicated=%s paving=%s" % [matching, paving])
+	print("TEST town parity: dedicated=%s paving=%s regional=%d" % [matching, paving, districts.size()])
 	print("TEST walls: %d towns; stopped at the wall %d of %d times; gateways clear %d of %d; places to stand that are taken %d" % [towns.size(), walls, towns.size() * 8, gates, towns.size() * 4, crowded])
 	print("TEST people: in each town %s; all named apart and with something to say=%s" % [people, named])
 
@@ -2530,25 +2564,47 @@ func _test_seen(shot_path: String) -> void:
 ## way off and comes back: while it is away it must stop being told of the
 ## host and of animals that are out of view, and then be told again.
 func _test_far() -> void:
+	if is_host:
+		# Compare grid queries against a full scan at cell boundaries and
+		# exact radii, including negative coordinates and vertical distance.
+		var saved := near_cells
+		near_cells = {}
+		var points: Array[Vector3] = [Vector3(-128,0,0), Vector3(-64,0,0), Vector3(-1,0,-1), Vector3.ZERO, Vector3(0,65,0), Vector3(64,0,0), Vector3(64,0,64)]
+		for i in points.size():
+			near_cells.get_or_add(_cell(points[i], NEAR_CELL), []).append([i, points[i]])
+		var exact := true
+		for origin in points:
+			for radius: float in [0.0, 1.5, 64.0, 130.0]:
+				var found := _peers_near(origin, radius)
+				for i in points.size():
+					exact = exact and found.has(i) == (origin.distance_to(points[i]) <= radius)
+		near_cells = saved
+		print("TEST grid matches full scan: %s" % exact)
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
 	var other: int = remote_players.keys()[0]
 	var theirs = remote_players[other]
-	await get_tree().create_timer(2.0).timeout
+	# A peer record can arrive before a nearby position snapshot. Begin
+	# together and allow the unreliable movement stream to catch up.
+	await _sync_test("far/start", 2.0)
+	await _wait_until(func(): return theirs.has_target and theirs.visible, 4.0)
 	var start: Vector3 = player.global_position
 	print("TEST near: other_seen=%s %s" % [theirs.has_target and theirs.visible, _animals_seen()])
+	await _sync_test("far/near")
 	if not is_host:
 		var town: Vector3 = towns[3].position
 		player.global_position = Vector3(town.x, terrain.height_at(town.x, town.z + 9.0) + 1.0, town.z + 9.0)
 	await get_tree().create_timer(4.0).timeout
 	var apart: float = start.distance_to(player.global_position) if not is_host else start.distance_to(theirs.target_pos)
 	print("TEST far: apart=%d other_seen=%s %s" % [int(apart), theirs.has_target and theirs.visible, _animals_seen()])
+	await _sync_test("far/away")
 	if not is_host:
 		player.global_position = start
 	await get_tree().create_timer(4.0).timeout
 	print("TEST back: apart=%d other_seen=%s %s" % [int(player.global_position.distance_to(theirs.global_position)), theirs.has_target and theirs.visible, _animals_seen()])
+	await _sync_test("far/returned")
 	if is_host:
-		await get_tree().create_timer(3.0).timeout
+		await get_tree().create_timer(0.5).timeout
 	get_tree().quit()
 
 
@@ -2606,6 +2662,16 @@ func _test_pieces() -> void:
 		player.global_position = start
 		await get_tree().create_timer(4.0).timeout
 		print("TEST back: far_made=%s near_made=%s pieces=%d" % [nodes.has(far_tree["id"]), nodes.has(near_tree["id"]), grown.size()])
+		var complete := true
+		var total := 0
+		for cell in grown:
+			var made: Array = grown[cell]
+			total += made.size()
+			if not growing.has(cell):
+				complete = complete and made.size() == field.in_piece(terrain.piece_number(cell)).size()
+			for node in made:
+				complete = complete and nodes.get(node.id) == node
+		print("TEST streamed resources consistent: %s" % (complete and total == nodes.size() and total > 0))
 		var stall = structures.values().filter(func(n): return n.kind == "stall")[0]
 		var stone: int = player.count("Stone")
 		var balance: int = player.count("Coins")
@@ -2650,6 +2716,8 @@ func _test_saving(stage: int) -> void:
 		print("TEST atlas restored: %s" % (atlas.progress.get(2) == 4 and atlas.progress.get(5) == 5))
 		print("TEST guardian restored: %s" % (myths.beasts[0].stage() == 2 and myths.beasts[0].health == 800.0 and myths.beasts[6].owner_id == 1))
 		print("TEST event restored: %s" % (events.kind == events.RUINS and events.progress == 2 and events.claimed == day - 1))
+		var restored: Dictionary = _char(1).get("ascension", {})
+		print("TEST paths restored: %s" % (restored.get("path") == 2 and player.outfit.get("hair") == 8 and restored.kits[1].gear.boots == "Nightglass Boots"))
 		print("TEST gear restored: %s" % (player.outfit.get("boots") == "Nightglass Boots" and player.outfit.get("dye") == 2 and player.count("Tide Fine Greatsword") == 1 and Wear.in_use(player.wear, "Tide Fine Greatsword", 100) == 37))
 		print("TEST mastery restored: %s" % (player.mastery.get("Longbow") == 20 and player.mastery.get("Glaive") == 5))
 		var note: Dictionary = FileAccess.open(note_path, FileAccess.READ).get_var()
@@ -2724,6 +2792,9 @@ func _test_saving(stage: int) -> void:
 	wearer.inventory["Nightglass Boots"] = 1
 	wearer["equipment"] = {"boots": "Nightglass Boots"}
 	wearer["dye"] = 2
+	request("ascend", ["path", 2])
+	request("ascend", ["hair", 8])
+	request("ascend", ["save", 1])
 	day = 3
 	events.step(self, 0.2)
 	events.contribute(self, 2)
@@ -2744,7 +2815,11 @@ func _test_saving(stage: int) -> void:
 	# animals, this character, and the area the tree is in.
 	await _test_swing(tree, 1)
 	saving.wrote.clear()
+	# Emulate a shutdown while the dedicated server's replacement is outstanding.
+	saving._write("world", true)
+	var scheduled: bool = saving.write_task >= 0
 	saving.flush()
+	print("TEST save worker drained: %s" % (scheduled and saving.write_task == -1 and saving.wrote.count("world") == 1))
 	var after_cut: Array = saving.wrote.duplicate()
 	after_cut.sort()
 	# A backup in the ordinary way: at the end of a round, a few files a step.
@@ -2774,8 +2849,11 @@ var draw_start_ms := 0
 var measuring := RID()
 var peak_cpu_ms := 0.0
 var peak_gpu_ms := 0.0
+var gpu_total_ms := 0.0
 var peak_calls := 0
 var peak_primitives := 0
+var max_draw_ms := 0
+var max_draw_end_ms := 0
 var long_draws := 0
 var stalled_ms := 0
 var draw_end_ms := 0
@@ -2796,12 +2874,49 @@ func _after_draw() -> void:
 	# GPU timestamps can arrive several frames late. Keep window peaks,
 	# rather than attributing a delayed value to a particular frame.
 	peak_cpu_ms = maxf(peak_cpu_ms, RenderingServer.viewport_get_measured_render_time_cpu(measuring))
-	peak_gpu_ms = maxf(peak_gpu_ms, RenderingServer.viewport_get_measured_render_time_gpu(measuring))
+	var gpu_ms := RenderingServer.viewport_get_measured_render_time_gpu(measuring)
+	peak_gpu_ms = maxf(peak_gpu_ms, gpu_ms)
+	gpu_total_ms += gpu_ms
 	peak_calls = maxi(peak_calls, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
 	peak_primitives = maxi(peak_primitives, int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
+	if draw_start_ms > 0 and draw_end_ms - draw_start_ms > max_draw_ms:
+		max_draw_ms = draw_end_ms - draw_start_ms
+		max_draw_end_ms = roundi(Time.get_unix_time_from_system() * 1000.0)
 	if draw_start_ms > 0 and draw_end_ms - draw_start_ms >= 100:
 		long_draws += 1
 		stalled_ms += draw_end_ms - draw_start_ms
+
+
+## Only the private loopback harness can request this fixture. Keep normal
+## movement validation and combat rules. The two bot peers send the actions.
+func _prepare_load_duel() -> void:
+	while peer_key.size() < 100 or not crowd_physics:
+		await get_tree().create_timer(0.2).timeout
+	if not strict_moves or Engine.physics_ticks_per_second != 30:
+		push_error("Expected strict movement and a crowded server")
+		return
+	var site := _test_site(towns[0].position, 100.0)
+	for n in [1, 2]:
+		var id: Variant = player_names.find_key("Stand-in %d" % n)
+		if id == null:
+			push_error("Missing combat peer %d" % n)
+			return
+		var c: Dictionary = _char(id)
+		var at: Vector3 = site + Vector3.RIGHT * (2.0 * (n - 1))
+		at.y = terrain.height_at(at.x, at.z) + 0.1
+		c["pos"] = at
+		c["born"] = -100
+		c["health"] = 100.0
+		c["inventory"] = {"Copper Sword": 1, "Bow": 1, "Arrow": 3} if n == 1 else {"Wooden Shield": 1}
+		moves[id] = _fresh_move(at)
+		moves[id]["told"] = Time.get_ticks_msec()
+		_push_inventory(id)
+		cl_carried.rpc_id(id, at, "Load duel")
+	print("TEST duel ready players=%d physics_hz=%d strict=%s" % [peer_key.size(), Engine.physics_ticks_per_second, strict_moves])
+
+
+func _log_interrupted_window() -> void:
+	print("TEST interrupted end_ms=%d last_draw_ms=%d since_draw_ms=%d long_draws=%d stalled_ms=%d" % [roundi(Time.get_unix_time_from_system() * 1000.0), draw_end_ms - draw_start_ms, Time.get_ticks_msec() - draw_end_ms, long_draws, stalled_ms])
 
 
 ## Loopback benchmark only. Use ordinary movement, stamina and swing requests.
@@ -2811,6 +2926,8 @@ func exercise_player() -> void:
 			var monitor := ClassDB.class_get_integer_constant("Performance", counter)
 			pipeline_counters[monitor] = counter.get_slice("COMPILATIONS_", 1)
 	print("TEST reduced_gpu=%s fps_cap=%d scale=%.2f" % [reduced_rendering, Engine.max_fps, get_viewport().scaling_3d_scale])
+	multiplayer.server_disconnected.connect(_log_interrupted_window)
+	print("TEST MSAA mode=%d" % get_viewport().msaa_3d)
 	measuring = get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(measuring, true)
 	RenderingServer.frame_pre_draw.connect(_before_draw)
@@ -2820,13 +2937,22 @@ func exercise_player() -> void:
 	var start := Time.get_ticks_msec()
 	var last := start
 	var path := 0.0
-	var settled := false
+	var window := 0
+	var windows := 2
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--test-windows="):
+			windows = clampi(arg.trim_prefix("--test-windows=").to_int(), 2, 4320)
+	var initial := {}
+	for monitor in pipeline_counters:
+		initial[monitor] = int(Performance.get_monitor(monitor))
 	var hits := 0
 	var intervals := PackedInt32Array()
 	var before: Vector3 = player.global_position
 	while is_inside_tree():
 		var elapsed := last - start
-		var leg := (elapsed / 2000) % 4
+		# Alternate the incomplete final lap so long sessions revisit
+		# the same area rather than steadily walking toward the ocean.
+		var leg := (elapsed / 2000 + (2 if window >= 2 and window % 2 == 0 else 0)) % 4
 		player.driven = {"move": [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT][leg], "sprint": (elapsed / 8000) % 2 == 0}
 		if elapsed >= (hits + 1) * 1500 and player.swing_timer <= 0.0:
 			player._swing()
@@ -2858,22 +2984,47 @@ func exercise_player() -> void:
 		if now - start >= 20000:
 			player.driven = {}
 			intervals.sort()
-			print("TEST %s metres=%d swings=%d frames=%d p99_ms=%d max_ms=%d" % ["settled" if settled else "active", int(path), hits, intervals.size(), intervals[ceili(intervals.size() * 0.99) - 1], intervals[-1]])
+			print("TEST %s metres=%d swings=%d frames=%d p99_ms=%d max_ms=%d" % ["active" if window == 0 else "settled", int(path), hits, intervals.size(), intervals[ceili(intervals.size() * 0.99) - 1], intervals[-1]])
+			var over_budget := 0
+			var stalls := 0
+			for ms in intervals:
+				if ms > 25:
+					over_budget += 1
+				if ms > 50:
+					stalls += 1
+			var detailed := 0
+			for avatar in remote_players.values():
+				if avatar.has_target and avatar.compact_id == 0:
+					detailed += 1
+			print("TEST budget fps=%.1f over_25ms=%d over_50ms=%d detailed=%d resources=%d sweep=%d/%d" % [1000.0 * intervals.size() / (now - start), over_budget, stalls, detailed, nodes.size(), grow_cursor, grow_order.size()])
 			print("TEST longest interval in ms: ", breakdown)
-			print("TEST render cpu_ms=%.2f gpu_ms=%.2f calls=%d primitives=%d draws_at_least_100ms=%d stalled_ms=%d video_mib=%.1f" % [peak_cpu_ms, peak_gpu_ms, peak_calls, peak_primitives, long_draws, stalled_ms, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
+			print("TEST render cpu_ms=%.2f gpu_ms=%.2f calls=%d primitives=%d draws_at_least_100ms=%d stalled_ms=%d video_mib=%.1f max_draw_ms=%d draw_end_ms=%d" % [peak_cpu_ms, peak_gpu_ms, peak_calls, peak_primitives, long_draws, stalled_ms, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, max_draw_ms, max_draw_end_ms])
 			peak_cpu_ms = 0.0
+			# Viewport time excludes other GPU processes, and is only a
+			# work estimate because timestamps arrive asynchronously.
+			print("TEST viewport gpu_ms_per_second=%.1f" % (gpu_total_ms * 1000.0 / (now - start)))
+			gpu_total_ms = 0.0
 			peak_gpu_ms = 0.0
 			peak_calls = 0
 			peak_primitives = 0
+			max_draw_ms = 0
+			max_draw_end_ms = 0
 			long_draws = 0
 			stalled_ms = 0
 			worst = 0
-			if settled:
+			window += 1
+			var compiled := ""
+			for monitor in pipeline_counters:
+				var current := int(Performance.get_monitor(monitor))
+				compiled += " %s=%d" % [pipeline_counters[monitor], current - initial[monitor]]
+				initial[monitor] = current
+			print("TEST pacing recovery_frames=%d current_cap=%d" % [recovery_frames, Engine.max_fps])
+			print("TEST interval %d/%d day=%d corrections=%d pipelines%s" % [window, windows, day, corrections, compiled])
+			if window >= windows:
 				RenderingServer.frame_pre_draw.disconnect(_before_draw)
 				RenderingServer.frame_post_draw.disconnect(_after_draw)
 				RenderingServer.viewport_set_measure_render_time(measuring, false)
 				return
-			settled = true
 			intervals.clear()
 			hits = 0
 			path = 0.0
@@ -2896,9 +3047,32 @@ func _test_moves() -> void:
 		var body := actor.body
 		var torch := actor.tool
 		var compact := actor.head == null and actor.legs.size() == 2
+		var other_rig := RemotePlayerScript.new()
+		other_rig.setup(21, "Companion", false, false, true)
+		add_child(other_rig)
+		var torso := actor.roll_body.get_child(0) as MeshInstance3D
+		var other_torso := other_rig.roll_body.get_child(0) as MeshInstance3D
+		var shared := torso.mesh == other_torso.mesh and torso.mesh != null
+		var unique: bool = torso.get_instance_shader_parameter("far_fabric") != other_torso.get_instance_shader_parameter("far_fabric")
+		print("TEST shared rig: mesh=%s dyes=%s" % [shared, unique])
+		other_rig.free()
 		actor.detail()
 		actor.walk(4.0, 0.016)
 		print("TEST crowd detail: %s" % (compact and actor.head != null and actor.body == body and actor.tool == torch and torch.get_parent() == actor.hand and actor.swing_time > 0.0 and actor.position == Vector3(11, 4, 12)))
+		actor.hold("Dual Daggers")
+		actor.dress_gear({"armor":"Copper Armor","dye":1})
+		var blade := actor.tool
+		var second := actor.offhand
+		var stable := second != null
+		for pass_index in 3:
+			actor.simplify()
+			actor.speak_for("Hi")
+			actor.walk(3.0, 1.0)
+			stable = stable and actor.compact_id == 17 and actor.head == null and actor.knees.is_empty() and actor.speech_left == 0.0 and second.get_parent() == actor.arms[0]
+			actor.detail()
+			actor.walk(3.0, 0.016)
+			stable = stable and actor.knees.size() == 2 and actor.elbows.size() == 2 and actor.body == body and actor.tool == blade and blade.get_parent() == actor.hand and second.get_parent() == actor.elbows[0] and not actor.armor_parts.is_empty()
+		print("TEST crowd round trips: %s" % stable)
 		actor.free()
 	while remote_players.is_empty():
 		await get_tree().create_timer(0.2).timeout
@@ -3162,6 +3336,8 @@ func _test_ranks(shot_path: String) -> void:
 		request("civ_take", 1)
 		await get_tree().create_timer(0.4).timeout
 		var said: String = player.message
+		# The officer's disconnect notification would overwrite this denial.
+		await _sync_test("ranks/denial-recorded")
 		# Putting back what was taken earns nothing; more than that does.
 		request("civ_give", ["Coins", took + 50 + 20])
 		await get_tree().create_timer(0.5).timeout
@@ -3242,7 +3418,7 @@ func _test_ranks(shot_path: String) -> void:
 	_test_go(mark.call(5))
 	await _sync_test("ranks/officer")
 	await _test_until(func(): return player.message.contains("took 230"))
-	await get_tree().create_timer(0.5).timeout
+	await _sync_test("ranks/denial-recorded")
 	get_tree().quit()
 
 
@@ -4158,6 +4334,9 @@ func _test_beasts() -> void:
 	damage_player(1, 10.0, "Wolf", foe.global_position)
 	var expired: bool = hunter["health"] < 100.0
 	request("test_set", {"Copper Sword": 1})
+	# Start two hits in. The finisher earns mastery 1 on the fifth valid hit.
+	var sword := Items.discipline("Copper Sword")
+	hunter.get_or_add("mastery", {})[sword] = 2
 	var initial_xp: int = hunter["skills"].get("Combat", 0)
 	var hits := []
 	for i in 3:
@@ -4176,7 +4355,8 @@ func _test_beasts() -> void:
 	if combat.counters.has(1):
 		combat.counters[1]["until"] = -1
 	var elapsed: bool = not combat.take_counter(1, foe.index)
-	var combo: bool = hits[0] > 0 and hits[1] == hits[0] and is_equal_approx(float(hits[2]), hits[0] * Balance.FINISHER) and hud.hit_count == 3 and not combat.chains.has(1)
+	var mastered: float = hits[0] * 1.03
+	var combo: bool = hunter.mastery[sword] == 5 and hits[0] > 0 and hits[1] == hits[0] and is_equal_approx(float(hits[2]), mastered * Balance.FINISHER) and hud.hit_count == 3 and not combat.chains.has(1)
 	combat.dodges[1] = Time.get_ticks_msec()
 	damage_player(1, 10.0, "Bear", foe.global_position, foe.index)
 	hunter["next_swing"] = 0
@@ -4187,7 +4367,7 @@ func _test_beasts() -> void:
 	var before_counter: float = foe.health
 	request_attack(foe.index)
 	print("TEST counter damage: base=%.3f counter=%.3f" % [hits[0], before_counter - foe.health])
-	var boosted: bool = is_equal_approx(before_counter - foe.health, hits[0] * (1.0 + Balance.COUNTER_BONUS))
+	var boosted: bool = hunter.mastery[sword] == 6 and is_equal_approx(before_counter - foe.health, mastered * (1.0 + Balance.COUNTER_BONUS))
 	print("TEST counter: ordinary=%s specific=%s expired=%s boosted=%s spent=%s" % [ordinary, specific, elapsed, boosted, not combat.take_counter(1, foe.index)])
 	combat.chain_hit(1, 1, "Copper Sword")
 	var changed: bool = combat.chain_hit(1, 2, "Copper Sword") == 1
@@ -4251,6 +4431,7 @@ func _test_beasts() -> void:
 	print("TEST Emberhide: trail=%s wild=%s prize=%s" % [trail_found, stronger, prize])
 	print("TEST evasion: tired=%s dodged=%s expired=%s combo=%s reset=%s" % [tired, evaded, expired, combo, changed and timeout])
 	_test_disciplines(foe, hunter)
+	_test_plunge(foe, hunter)
 	_test_myths(hunter)
 	await get_tree().create_timer(1.0).timeout
 	get_tree().quit()
@@ -4333,6 +4514,27 @@ func _test_myths(hunter: Dictionary) -> void:
 		if Gear.worn(hunter, "accessory") == charm:
 			crafted += 1
 	print("TEST myths: bosses=%d charms=%d zones=%s storm=%s habitats=%s guide=%s family=%s rare=%s" % [checked, crafted, tactics, hidden, habitats, guide, family, rare])
+
+
+func _test_plunge(foe, hunter: Dictionary) -> void:
+	var start: Vector3 = player.global_position
+	request("test_set", {"Greatsword": 1})
+	player.hold("Greatsword")
+	var aim: Vector3 = foe.shape.global_position
+	hunter.next_swing = 0
+	hunter.stamina = 100.0
+	foe.health = 5000.0
+	combat.clear_actions(1)
+	player.global_position.y = terrain.height_at(start.x, start.z)
+	request("technique", [foe.index, "leap", aim])
+	var grounded: bool = foe.health == 5000.0 and hunter.stamina == 100.0
+	player.velocity = Vector3.UP * 5.0
+	player.move_and_slide()
+	player.global_position.y += 0.72
+	request("technique", [foe.index, "leap", aim])
+	print("TEST plunge: grounded=%s air=%s" % [grounded, foe.health < 5000.0 and hunter.stamina < 100.0])
+	player.velocity = Vector3.ZERO
+	player.global_position = start
 
 
 func _test_disciplines(foe, hunter: Dictionary) -> void:
@@ -4418,7 +4620,7 @@ func _test_disciplines(foe, hunter: Dictionary) -> void:
 		else:
 			dry_damage = hp - foe.health
 	rain_amount = wet_before
-	var elemental := wet_damage > dry_damage and dry_damage > 0.0
+	var elemental: bool = wet_damage > dry_damage and dry_damage > 0.0 and foe.element == "Lightning" and foe.elemental_until > age
 	var start_health: float = hunter.health
 	var legendary := true
 	rain_amount = 0.0
@@ -4608,8 +4810,12 @@ func _test_weapons() -> void:
 	if is_host:
 		events.contribute(self, 1)
 		myths.cast(self, myths.beasts[0], player.global_position + Vector3.RIGHT * 10, 2.0, 0.75, 0.0)
+	# A stalled host can still be finishing the axe flurry when the
+	# defender's clock reaches the guard phase. Finish the cast first.
+	await _combat_barrier()
 	await until.call(13.0)
 	if not is_host:
+		await _wait_until(func(): return myths.warnings_seen > 0 and myths.zones.is_empty() and events.progress == 1, 2.0)
 		print("TEST myth warning: %s" % (myths.warnings_seen > 0 and myths.zones.is_empty()))
 		print("TEST shared event: %s" % (events.kind == events.RUINS and events.progress == 1))
 	if is_host:
@@ -4702,6 +4908,16 @@ func _test_weapons() -> void:
 			fell = Vector2(bags[id].position.x - player.global_position.x, bags[id].position.z - player.global_position.z).length()
 		print("TEST thrown level: fell=%.1f m off, spears=%d" % [fell, player.count("Copper Spear")])
 	await until.call(30.5)
+	await _combat_barrier()
+	if not is_host:
+		request("ascend", ["path", 2])
+		request("ascend", ["hair", 7])
+		await _test_until(func(): return hud.paths.data.get("hair") == 7)
+		print("TEST remote path: %s" % (hud.paths.data.get("path") == 2))
+	else:
+		var look = remote_players[other]
+		await _test_until(func(): return look.outfit.get("hair") == 7)
+		print("TEST remote style: %s" % (look.outfit.get("hair") == 7 and not look.outfit.has("path") and _char(other).ascension.path == 2))
 	await _combat_barrier()
 	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
 	get_tree().quit()
@@ -5059,6 +5275,49 @@ func _test_items(shot_path: String) -> void:
 	get_tree().quit()
 
 
+func _check_traveller_motion(figure, hz: int) -> bool:
+	var dt := 1.0 / hz
+	figure.hold("")
+	figure.rotation.y = PI - 0.1
+	figure.walk(0.0, dt)
+	for frame in range(roundi(hz * 0.5)):
+		figure.rotation.y = wrapf(figure.rotation.y + 3.0 * dt, -PI, PI)
+		figure.walk(4.0, dt)
+	var turning: bool = figure.glance.x < -0.10 and figure.head.rotation.y > 0.1 and figure.trail.x < -0.02 and figure.cloak.rotation.z < -0.08
+	figure.motion = "swim"
+	var pull := 0.0
+	var reverse := 0.0
+	for frame in 3 * hz:
+		figure.walk(2.0, dt)
+		var difference: float = figure.elbows[0].rotation.x - figure.elbows[1].rotation.x
+		pull = maxf(pull, difference)
+		reverse = minf(reverse, difference)
+	var swimming: bool = pull > 0.55 and reverse < -0.55 and figure.cloak.rotation.x < -0.5
+	figure.guard()
+	figure.walk(0.0, 0.15)
+	var defended: bool = absf(figure.arms[0].rotation.x - 1.4) < 0.25
+	figure.motion = "climb"
+	var reaching := false
+	for frame in 3 * hz:
+		figure.walk(0.0, dt)
+		if figure.arms[0].rotation.x > 2.7 and figure.elbows[0].rotation.x < 0.32 and figure.elbows[1].rotation.x > 0.8:
+			reaching = true
+	var climbing: bool = reaching and figure.glance.y > 0.1 and figure.head.rotation.x > 0.15
+	figure.motion = ""
+	for frame in 2 * hz:
+		figure.walk(0.0, dt)
+	var reset: bool = figure.trail.length() < 0.001 and absf(figure.head.rotation.y) < 0.001 and absf(figure.cloak.rotation.x) < 0.001
+	figure.swing()
+	figure.gather_pose = "pluck"
+	for frame in range(roundi(hz * 0.25)):
+		figure.walk(0.0, dt)
+	var gather: bool = figure.head.rotation.x < -0.1 and figure.arms[0].rotation.x < -0.1
+	for frame in hz:
+		figure.walk(0.0, dt)
+	print("TEST motion %d turn=%s swim=%s guard=%s climb=%s rest=%s gather=%s" % [hz, turning, swimming, defended, climbing, reset, gather])
+	return turning and swimming and defended and climbing and reset and gather
+
+
 ## `--test-hold`: turn the wheel through what is carried, and see that a
 ## blow is struck with whatever is held.
 func _test_hold(shot_path: String) -> void:
@@ -5093,18 +5352,21 @@ func _test_hold(shot_path: String) -> void:
 	for frame in 150:
 		figure.walk(0.0, 1.0 / 60.0)
 	var relaxed: bool = figure.focus < 0.001 and figure.jaw < 0.001 and figure.elbows[0].rotation.x < 0.15
-	var distant: ArrayMesh = terrain._tuft_mesh(true)
+	var distant: ArrayMesh = TerrainScript._tuft_mesh(true)
 	print("TEST expressions: speak=%s guard=%s rest=%s far_triangles=%d" % [speaking, alert, relaxed, distant.surface_get_array_index_len(0) / 3])
 	figure.hold("Bow")
 	var grip: MeshInstance3D = figure.tool.get_node("Grip")
 	var centre: Vector3 = figure.tool.transform * (grip.transform * grip.get_aabb().get_center())
 	print("TEST bow seated=%s" % [centre.length() < 0.002])
+	for hz in [30, 60, 120]:
+		if not _check_traveller_motion(figure, hz):
+			push_error("Unexpected traveller pose at %d FPS" % hz)
 	figure.free()
 	var near_count := TerrainScript._grass_count(1000, 20.0)
 	var mid_count := TerrainScript._grass_count(1000, 65.0)
 	var far_count := TerrainScript._grass_count(1000, 90.0)
 	print("TEST grass detail: full=%s graded=%s distant=%s" % [near_count == 1000, near_count > mid_count and mid_count > far_count, far_count in [220, 221]])
-	var grass: ArrayMesh = terrain._tuft_mesh()
+	var grass: ArrayMesh = TerrainScript._tuft_mesh()
 	var meadow := MultiMesh.new()
 	meadow.transform_format = MultiMesh.TRANSFORM_3D
 	meadow.mesh = terrain.tuft
@@ -5120,6 +5382,41 @@ func _test_hold(shot_path: String) -> void:
 	print("TEST empty hands: held='%s' message='%s'" % [player.held, player.message])
 	request("test_set", {"Spear": 1, "Stone Axe": 1, "Copper Axe": 1, "Stone Pickaxe": 1, "Bow": 1, "Arrow": 3})
 	await get_tree().create_timer(0.4).timeout
+	var training = player.practice
+	var origin: Vector3 = player.global_position
+	_test_go(towns[0].position + Vector3(0, 0, 3))
+	player.rotation.y = 0
+	await get_tree().create_timer(0.5).timeout
+	training.toggle(player)
+	var trained := false
+	if training.target != null:
+		player.look_at_point(training.target.global_position + Vector3.UP * 1.33)
+		await get_tree().create_timer(0.15).timeout
+		var stock: Dictionary = player.inventory.duplicate()
+		player._primary()
+		var first_hit: float = training.total
+		trained = training.count == 1 and first_hit > 0 and player.inventory == stock
+		for i in 2:
+			await _test_until(func(): return player.swing_timer <= 0.0)
+			player._primary()
+		trained = trained and training.count == 3 and training.best > first_hit and player.inventory == stock
+		if shot_path != "":
+			await get_tree().create_timer(0.25).timeout
+			_test_capture(shot_path.replace(".png", "-training.png"))
+		training.clear()
+		player.driven = {"move": Vector2.RIGHT}
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var start_roll: Vector3 = player.global_position
+		_char(1).next_swing = 0
+		request("dodge")
+		player.driven = {}
+		await get_tree().create_timer(0.2).timeout
+		print("TEST roll: %s" % (player.global_position.x - start_roll.x > 0.5))
+		await get_tree().create_timer(0.4).timeout
+	player.global_position = origin
+	player.velocity = Vector3.ZERO
+	print("TEST training: %s" % trained)
 	print("TEST can hold: %s; by default shows '%s', damage %.0f" % [Items.holdable(player.inventory), player.hand_item, player.attack_damage()])
 	var seen: Array = []
 	for i in 6:
@@ -5224,6 +5521,12 @@ func _test_speed() -> void:
 ## the settings screen.
 func _test_settings(shot_path: String) -> void:
 	await get_tree().create_timer(2.0).timeout
+	var sky_ready := sky_mat.sky_cover != null and sky_mat.sky_cover.get_width() == 2048
+	var cleaned := not get_parent().has_node("MaterialWarmup")
+	if DisplayServer.get_name() != "headless":
+		cleaned = cleaned and not get_parent().horizon.is_started() and get_parent().generator == null
+		cleaned = cleaned and far_surfaces.size() == Realms.COUNT + 1
+	print("TEST startup assets: sky=%s audio=%s prepass_released=%s" % [sky_ready, Sounds.cache.has("step"), cleaned])
 	show_guide = true
 	var guide = hud.get_children().filter(func(n): return n.has_method("_keys"))[0]
 	await get_tree().create_timer(0.3).timeout
@@ -5240,6 +5543,59 @@ func _test_settings(shot_path: String) -> void:
 	print("TEST help: %s" % hud.help.text.split("\n")[2])
 	hud.open_panel(hud.settings)
 	hud.settings.open()
+	var profiles: OptionButton = hud.settings.preset
+	var switches: PopupMenu = hud.settings.effects.get_popup()
+	var levels_ok := profiles.item_count == 5
+	for level in 5:
+		profiles.item_selected.emit(level)
+		levels_ok = levels_ok and Settings.quality == level and Settings.effect("mist") == (level >= 2)
+		levels_ok = levels_ok and Settings.effect("ao") == (level >= 1)
+	profiles.item_selected.emit(1)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var medium := env.ssao_enabled and not env.ssil_enabled and is_equal_approx(get_viewport().scaling_3d_scale, minf(0.9, original_scale))
+	switches.index_pressed.emit(Settings.EFFECTS.keys().find("indirect"))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var custom := env.ssil_enabled and not env.volumetric_fog_enabled and Settings.overrides.size() == 1
+	profiles.item_selected.emit(2)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	print("TEST graphics: presets=%s medium=%s custom=%s reset=%s" % [levels_ok, medium, custom, Settings.overrides.is_empty() and env.volumetric_fog_enabled])
+	var picker: OptionButton = hud.settings.frame_limit
+	var paced := Engine.max_fps == Settings.frame_cap(original_fps, 120, false)
+	if original_fps == 0 or original_fps > 60:
+		var stamp := pressure_window_ms + 1000
+		for n in 3:
+			_track_pressure(stamp + n, 15000)
+		paced = paced and recovery_until_ms == 0
+		_track_pressure(stamp + 3, 15000)
+		paced = paced and Engine.max_fps == Settings.frame_cap(original_fps, 90, false)
+		_track_pressure(stamp + 6004, 2000)
+		paced = paced and Engine.max_fps == Settings.frame_cap(original_fps, 120, false)
+		_track_pressure(pressure_window_ms + 1, 120000)
+		paced = paced and Engine.max_fps == 60
+		_track_pressure(pressure_window_ms + 2002, 5000)
+		paced = paced and Engine.max_fps == Settings.frame_cap(original_fps, 90, false)
+		var heavy := pressure_window_ms + 1000
+		for n in 4:
+			_track_pressure(heavy + n * 50, 32000)
+		paced = paced and Engine.max_fps == 60
+		_apply_frame_limit()
+		stamp = pressure_window_ms
+		for n in 100:
+			_track_pressure(stamp + n * 10, 3000)
+		for n in 100:
+			_track_pressure(stamp + 1000 + n * 10, 7000)
+		paced = paced and recovery_until_ms == 0
+		_track_pressure(stamp + 2000, 2000)
+		paced = paced and Engine.max_fps == Settings.frame_cap(original_fps, 90, false)
+		_track_pressure(stamp + 5001, 2000)
+		paced = paced and Engine.max_fps == Settings.frame_cap(original_fps, 120, false)
+	picker.select(Settings.FPS_LIMITS.find(90))
+	picker.item_selected.emit(picker.selected)
+	await get_tree().create_timer(0.1).timeout
+	paced = paced and Engine.max_fps == Settings.frame_cap(original_fps, 90, false)
 	hud.settings.gpu_box.button_pressed = true
 	await get_tree().create_timer(0.2).timeout
 	var grass_sample := MultiMesh.new()
@@ -5253,11 +5609,18 @@ func _test_settings(shot_path: String) -> void:
 	var lighter := Engine.max_fps > 0 and Engine.max_fps <= 60 and not env.ssil_enabled and not env.volumetric_fog_enabled
 	lighter = lighter and not env.ssao_enabled and is_zero_approx(sun.light_angular_distance)
 	lighter = lighter and get_viewport().msaa_3d == Viewport.MSAA_DISABLED and is_equal_approx(get_viewport().scaling_3d_scale, minf(original_scale, 0.8))
+	paced = paced and picker.disabled and Settings.fps_limit == 90
 	hud.settings.gpu_box.button_pressed = false
 	await get_tree().create_timer(0.2).timeout
 	terrain._grass_detail(grass_sample, 70.0)
 	grass_ok = grass_ok and grass_sample.visible_instance_count == TerrainScript._grass_count(1000, 70.0)
 	print("TEST grass settings: restored=%s" % grass_ok)
+	paced = paced and not picker.disabled and Engine.max_fps == Settings.frame_cap(original_fps, 90, false)
+	picker.select(Settings.FPS_LIMITS.find(0))
+	picker.item_selected.emit(picker.selected)
+	await get_tree().create_timer(0.1).timeout
+	paced = paced and Settings.frame_cap(45, 120, false) == 45 and Settings.frame_cap(30, 0, true) == 30
+	print("TEST frame pacing: %s" % paced)
 	var restored := Engine.max_fps == original_fps and env.ssil_enabled and env.volumetric_fog_enabled
 	restored = restored and env.ssao_enabled and is_equal_approx(sun.light_angular_distance, 0.62)
 	restored = restored and get_viewport().msaa_3d == original_msaa and is_equal_approx(get_viewport().scaling_3d_scale, original_scale)
@@ -5406,7 +5769,7 @@ func _test_death(shot_path: String = "") -> void:
 
 ## `--test-skills` checks that better trees and ore are locked behind skill
 ## and tools, then smelts a bar and makes a copper axe.
-func _test_skills() -> void:
+func _test_skills(shot_path: String) -> void:
 	var counts := {}
 	for node in field.everything():
 		var key: String = "%s%d" % [["tree", "rock", "bush"][node["kind"]], node["tier"]]
@@ -5466,6 +5829,68 @@ func _test_skills() -> void:
 	player.global_position = here + Vector3(0.0, 1.0, -3.5)
 	player.look_at_point(here + Vector3(1.0, 0.8, 1.2))
 	await get_tree().create_timer(0.4).timeout
+	await _test_ascension(shot_path)
+
+
+func _test_ascension(shot_path: String) -> void:
+	request("test_set", {"Copper Armor": 1, "Star Armor": 1, "Copper Sword": 1})
+	var c: Dictionary = _char(1)
+	c.skills = {}
+	request("ascend", ["path", 0])
+	request("ascend", ["branch", 1])
+	request("ascend", ["title", 0])
+	request("ascend", ["path", 6])
+	var a: Dictionary = c.ascension
+	var locked: bool = a == {"path": 0}
+	c.skills = {"Combat": 4500, "Hunting": 900, "Taming": 900, "Crafting": 900}
+	var effects := true
+	for i in 6:
+		request("ascend", ["path", i])
+		request("ascend", ["branch", 0])
+		request("ascend", ["branch", 3])
+		c.health = 60.0
+		request("ascend", ["cast", 0])
+		request("ascend", ["path", -1])
+		effects = effects and a.path == i and a.until == age + 18.0
+		match i:
+			0: effects = effects and is_equal_approx(Ascension.incoming(c, age, false, true), 0.612)
+			1: effects = effects and Ascension.strike(c, age, "Copper Sword").x > 1.32
+			2: effects = effects and Ascension.strike(c, age, "Bow").x > 1.39
+			3: effects = effects and Ascension.strike(c, age, "Arcane Staff").x > 1.39
+			4: effects = effects and c.health == 82 and Ascension.xp_factor(c, "Foraging") > 1.1
+			5: effects = effects and Ascension.strike(c, age, "", true).x == 1.25 and Ascension.xp_factor(c, "Building") == 1.0
+		if i == 2:
+			effects = effects and snares.has(1)
+			snares[1].expires = age
+			Ascension.step_snares(self)
+			effects = effects and snares.is_empty()
+		a.until = age
+		request("ascend", ["cast", 0])
+		effects = effects and not Ascension.active(c, age)
+		a.ready = age
+	request("ascend", ["path", 0])
+	request("ascend", ["title", 0])
+	request("ascend", ["hair", 7])
+	request("ascend", ["pigment", 4])
+	c.equipment = {"armor": "Star Armor"}
+	request("ascend", ["skin", "Copper Armor"])
+	player.hold("Copper Sword")
+	request("ascend", ["save", 0])
+	c.equipment = {}
+	player.hold("")
+	c.inventory.erase("Copper Sword")
+	request("ascend", ["wear", 0])
+	var atomic: bool = c.equipment.is_empty()
+	c.inventory["Copper Sword"] = 1
+	request("ascend", ["wear", 0])
+	var gear: bool = atomic and player.held == "Copper Sword" and Gear.worn(c, "armor") == "Star Armor" and outfits[1].get("skin") == "Copper Armor"
+	var saved: bool = bytes_to_var(var_to_bytes(a)) == a and outfits[1].get("honor") == Ascension.TITLES[0]
+	print("TEST ascension: locked=%s effects=%s gear=%s saved=%s" % [locked, effects, gear, saved])
+	hud.paths.open()
+	await get_tree().create_timer(0.4).timeout
+	if shot_path != "":
+		_test_capture(shot_path.replace(".png", "-paths.png"))
+	hud.close_menu()
 
 
 ## The record (see field.gd) of the nearest tree, rock, or bush of a tier.
@@ -5971,6 +6396,83 @@ func _test_places(shot_path: String) -> void:
 	get_tree().quit()
 
 
+func _test_lakeside(at: Vector3, shot_path: String) -> void:
+	# Use the regular rig builder so this covers both seeded hairstyles,
+	# including skinning, head materials and the equipment-free silhouette.
+	var cast: Array[Node3D] = []
+	for style in [6, 7]:
+		for n in 8:
+			var actor := RemotePlayerScript.new()
+			actor.setup(6 * (n + 1) + (12 if style == 6 else 3), "", true)
+			if actor.hair_style != style:
+				actor.free()
+				continue
+			add_child(actor)
+			actor.global_position = at + Vector3(0.3 if style == 6 else -0.3, 0.0, 0.0)
+			actor.rotation.y = 2.55 if style == 6 else -0.32
+			cast.append(actor)
+			break
+	print("TEST lakeside: both styles=%s" % (cast.size() == 2))
+	# These camera cuts need continuous rendering. On-demand checks still
+	# exercise both meshes but skip the gallery to avoid stale frames.
+	if shot_path != "" and DisplayServer.get_name() != "headless" and RenderingServer.render_loop_enabled:
+		hud.visible = false
+		var view := Camera3D.new()
+		add_child(view)
+		view.current = true
+		view.fov = 27.0
+		var centre := at + Vector3.UP * 1.627
+		view.global_position = centre + Vector3(0,0.08,-1.87)
+		view.look_at(centre)
+		await get_tree().create_timer(0.35).timeout
+		_test_capture(shot_path.replace(".png", "-travellers.png"))
+		for actor in cast:
+			actor.visible = false
+		# Follow a short trail down a sandy bank, then frame a water entry.
+		var bank := at
+		var heading: Vector3 = (player.global_position - at).slide(Vector3.UP).normalized()
+		for j in 240:
+			bank = at + heading * (j * 0.25)
+			bank.y = terrain.ground_at(bank.x, bank.z)
+			if bank.y > terrain.water_level + 0.68:
+				break
+		var along := heading.cross(Vector3.UP)
+		for j in 7:
+			var foot := bank + along * (j - 3) * 0.53
+			foot.y = terrain.ground_at(foot.x, foot.z)
+			var ahead := foot + along * 0.1
+			var across := foot + heading * 0.1
+			ahead.y = terrain.ground_at(ahead.x, ahead.z)
+			across.y = terrain.ground_at(across.x, across.z)
+			var normal := (ahead - foot).cross(across - foot).normalized()
+			player.trails.contact(self, foot, along, normal, 1.0 if j % 2 else -1.0, 0.6, true)
+		view.fov = 52.0
+		view.global_position = bank - heading * 1.3 + Vector3.UP * 2.35
+		view.look_at(bank)
+		await get_tree().create_timer(0.35).timeout
+		_test_capture(shot_path.replace(".png", "-tracks.png"))
+		view.global_position = at + Vector3(0, 0.94, 1.45)
+		view.look_at(at + Vector3.UP * 0.24)
+		player.trails.contact(self, at - Vector3.UP * 0.25, Vector3.FORWARD, Vector3.UP, 1.0, 1.0, false)
+		await get_tree().create_timer(0.21).timeout
+		_test_capture(shot_path.replace(".png", "-splash.png"))
+		view.fov = 54.0
+		view.global_position = at + Vector3.UP * 1.2
+		for hour in [17.5, 22.0]:
+			time_of_day = hour
+			_update_sky()
+			var key := sun if hour < 18.0 else moon
+			var direction := key.global_basis.z.slide(Vector3.UP).normalized()
+			view.look_at(view.global_position + direction - Vector3.UP * (0.08 if hour < 18.0 else 0.44))
+			await get_tree().create_timer(0.4).timeout
+			_test_capture(shot_path.replace(".png", "-sunset.png" if hour < 18.0 else "-moon.png"))
+		player.camera.current = true
+		view.free()
+		hud.visible = true
+	for actor in cast:
+		actor.free()
+
+
 ## `--test-raft`: a raft is made, carries its owner over deep water faster
 ## than they could swim it, keeps them dry, and is not there without one.
 func _test_raft(shot_path: String) -> void:
@@ -6006,6 +6508,8 @@ func _test_raft(shot_path: String) -> void:
 					break
 	strict_moves = true
 	# Swum first, with no raft.
+	var swam := false
+	var dry_deck := false
 	var results: Array = []
 	var put_back := 0
 	for carried in [false, true]:
@@ -6022,6 +6526,8 @@ func _test_raft(shot_path: String) -> void:
 		moves.erase(1)
 		# Forty render timers accumulate frame overshoot on a busy GPU.
 		# Sample the same forty positions over exactly four physics seconds.
+		if player.trails != null:
+			player.trails.clear_marks()
 		var duration := 4 * Engine.physics_ticks_per_second
 		var elapsed := 0
 		for tick in 40:
@@ -6033,6 +6539,11 @@ func _test_raft(shot_path: String) -> void:
 				put_back += 1
 		var went: float = Vector2(player.global_position.x - start.x, player.global_position.z - start.z).length()
 		results.append("%s: aboard=%s on the server=%s feet %.1f m above the water, %.1f m in 4 s, warmth lost=%s" % ["with a raft and 80 stone" if carried else "swimming", player.aboard, afloat(_char(1), player.global_position), player.global_position.y - terrain.water_level, went, _char(1)["warmth"] < 99.5])
+		if player.trails != null:
+			if carried:
+				dry_deck = player.trails.spray == 0 and player.trails.boots == 0
+			else:
+				swam = player.trails.spray > 0
 		if carried and shot_path != "":
 			player.third = true
 			await get_tree().create_timer(0.8).timeout
@@ -6044,6 +6555,35 @@ func _test_raft(shot_path: String) -> void:
 	player.global_position = camp + Vector3(0.0, 0.6, 3.0)
 	await get_tree().create_timer(0.8).timeout
 	print("TEST ashore: aboard=%s raft shown=%s; a bite from a raft comes in %d%% of the time" % [player.aboard, player.raft != null and player.raft.visible, roundi(Balance.RAFT_BITE * 100.0)])
+	if player.trails != null:
+		var marks = player.trails
+		var site := _test_site(camp, 90.0)
+		site.y = terrain.ground_at(site.x, site.z)
+		marks.clear_marks()
+		marks.follow_neighbour(self, 2, site + Vector3.RIGHT * 1.2, false)
+		marks.follow_neighbour(self, 2, site, false)
+		marks.follow_neighbour(self, 3, site + Vector3.RIGHT * 1.2, false)
+		marks.follow_neighbour(self, 3, site + Vector3.RIGHT * 20.0, false)
+		var nearby: bool = marks.boots == 1
+		marks.clear_marks()
+		for i in 45:
+			marks.contact(self, site, Vector3.FORWARD, Vector3.UP, 1.0 if i % 2 else -1.0, 0.5, true)
+		var bounded: bool = marks.boots == 45 and marks.multimesh.instance_count == marks.CAPACITY
+		marks.contact(self, site + Vector3.UP * 2.0, Vector3.FORWARD, Vector3.UP, 1.0, 0.5, true)
+		bounded = bounded and marks.boots == 45
+		marks._process(12.0)
+		print("TEST trails: swim=%s raft=%s bounded=%s expired=%s nearby=%s" % [swam, dry_deck, bounded, not marks.visible and not marks.is_processing(), nearby])
+	await _test_lakeside(Vector3(from.x, terrain.water_level, from.z), shot_path)
+	# Exercise actual walking separately from the gallery's staged contacts.
+	if player.trails != null:
+		var lane := _test_site(camp, 90.0)
+		_test_go(lane)
+		await get_tree().create_timer(0.8).timeout
+		player.trails.clear_marks()
+		player.driven = {"move": Vector2.UP}
+		await get_tree().create_timer(1.35).timeout
+		player.driven = {}
+		print("TEST trail walk: alternating=%s" % (player.trails.boots >= 2 and player.trails.multimesh.get_instance_custom_data(0).a * player.trails.multimesh.get_instance_custom_data(1).a < 0.0))
 	get_tree().quit()
 
 
@@ -6172,6 +6712,65 @@ func _test_kinds(shot_path: String) -> void:
 	time_of_day = 12.0
 	weather_timer = 100000.0
 	var K = CreatureScript.Kind
+	# Use a detached test animal to check boundaries without changing the herd.
+	var animal_test := CreatureScript.new()
+	var limits := not _crowd_rate_active(23, false) and _crowd_rate_active(24, false)
+	limits = limits and _crowd_rate_active(16, true) and not _crowd_rate_active(15, true)
+	print("TEST crowded clock: %s" % limits)
+	var paced := animal_test._wild_stride(true, 60.0, false) == 1 and animal_test._wild_stride(true, 61.0, false) == 3
+	paced = paced and animal_test._wild_stride(true, 135.0, false) == 6 and animal_test._wild_stride(false, 135.0, false) == 1
+	paced = paced and animal_test._wild_stride(true, 32.0, false, true) == 1
+	paced = paced and animal_test._wild_stride(true, 45.0, false, true) == 2
+	animal_test.gait = CreatureScript.Gait.RUN
+	paced = paced and animal_test._wild_stride(true, 45.0, false, true) == 1
+	animal_test.gait = CreatureScript.Gait.IDLE
+	animal_test.alert = 1.0
+	paced = paced and animal_test._wild_stride(true, 45.0, false, true) == 1
+	paced = paced and animal_test._wild_stride(true, 135.0, false) == 1
+	animal_test.alert = 0.0
+	animal_test.owner_id = 3
+	paced = paced and animal_test._wild_stride(true, INF, true) == 1
+	animal_test.free()
+	# Exercise dedicated grid reuse synchronously, before the next physics step.
+	var previous_mode := dedicated
+	dedicated = true
+	var probe := RemotePlayerScript.new()
+	var wearer := {"inventory": {"Hide Armor": 1, "Iron Armor": 1}, "equipment": {}}
+	var warm_ok := is_equal_approx(probe.warmth_multiplier(wearer), 0.8)
+	wearer.equipment.armor = "Hide Armor"
+	warm_ok = warm_ok and is_equal_approx(probe.warmth_multiplier(wearer), 0.5)
+	wearer.equipment.armor = ""
+	warm_ok = warm_ok and is_equal_approx(probe.warmth_multiplier(wearer), 1.0)
+	wearer.inventory["Fur Coat"] = 1
+	warm_ok = warm_ok and is_equal_approx(probe.warmth_multiplier(wearer), 0.3)
+	wearer.inventory.erase("Fur Coat")
+	warm_ok = warm_ok and is_equal_approx(probe.warmth_multiplier(wearer), 1.0)
+	print("TEST insulation refresh: %s" % warm_ok)
+	probe.setup(-17, "", false, true)
+	add_child(probe)
+	remote_players[-17] = probe
+	probe.has_target = true
+	probe.global_position = Vector3(1, 1, 1)
+	_sort_players()
+	var grid_ok: bool = nearest_player(Vector3.ZERO).id == -17
+	var reused := grid_reuses
+	probe.global_position.x = 2.0
+	probe.speed = 5.0
+	_sort_players()
+	var winner := nearest_player(Vector3.ZERO)
+	grid_ok = grid_ok and grid_reuses == reused + 1 and winner.pos == probe.global_position and winner.speed == 5.0
+	probe.global_position.x = NEAR_CELL * 4.0
+	_sort_players()
+	grid_ok = grid_ok and nearest_player(Vector3.ZERO).id == 0 and nearest_player(probe.global_position).id == -17
+	probe.has_target = false
+	_sort_players()
+	grid_ok = grid_ok and nearest_player(probe.global_position).id == 0
+	remote_players.erase(-17)
+	probe.free()
+	dedicated = previous_mode
+	_sort_players()
+	print("TEST wildlife grid: %s" % grid_ok)
+	print("TEST wildlife scheduling: %s" % paced)
 	# How they were put down.
 	var herds := {K.DEER: 0, K.RAM: 0, K.ELK: 0, K.WOLF: 0}
 	var widest := 0.0
@@ -6269,22 +6868,24 @@ func _test_kinds(shot_path: String) -> void:
 	var by_night: bool = bear.asleep()
 	var range_night: float = bear.roam()
 	# Standing still three metres from it in the dark: it sleeps on.
-	player.global_position = bear.lair + Vector3(3.0, 0.6, 0.0)
-	player.global_position.y = terrain.height_at(player.global_position.x, player.global_position.z) + 0.6
-	# Arriving out of nowhere counts as moving: let that pass.
+	# Clear the sprint velocity from the deer chase. Teleporting also
+	# counts as movement, so measure only after the player settles.
+	_test_go(bear.lair + Vector3.RIGHT * 3.0)
 	await get_tree().create_timer(1.2).timeout
+	var night_health: float = _char(1)["health"]
+	var lost := 0.0
 	var woke := false
 	for tick in 25:
 		await get_tree().create_timer(0.1).timeout
+		lost = maxf(lost, night_health - _char(1)["health"])
 		woke = woke or bear.gait == CreatureScript.Gait.RUN or bear.gait == CreatureScript.Gait.REAR or bear.wind > 0.0
-	var slept_on: bool = not woke
-	var hurt_before: float = _char(1)["health"]
+	var slept_on: bool = not woke and lost == 0.0
 	# The same place at noon.
 	time_of_day = 12.0
 	for tick in 30:
 		await get_tree().create_timer(0.1).timeout
 		woke = woke or bear.gait == CreatureScript.Gait.RUN or bear.gait == CreatureScript.Gait.REAR or bear.wind > 0.0
-	print("TEST bear: asleep by day=%s in winter=%s by night=%s; it goes %d m from its den by day and %d by night; a player standing still 3 m off at night is left alone=%s (health lost %d); at noon it goes for them=%s" % [by_day, in_winter, by_night, roundi(range_day), roundi(range_night), slept_on, roundi(100.0 - hurt_before), woke])
+	print("TEST bear: asleep by day=%s in winter=%s by night=%s; it goes %d m from its den by day and %d by night; a player standing still 3 m off at night is left alone=%s (health lost %d); at noon it goes for them=%s" % [by_day, in_winter, by_night, roundi(range_day), roundi(range_night), slept_on, roundi(lost), woke])
 	player.global_position = start
 	_char(1)["health"] = 100.0
 
@@ -6384,6 +6985,20 @@ func _test_weather(shot_path: String) -> void:
 	c["warmth"] = 100.0
 	print("TEST cold a second: %s; a night in the meadows by season %s" % ["; ".join(lines), nights])
 
+	# Compare the same emitter and sky under different seasons and light.
+	_update_sky()
+	var noon := env.fog_sun_scatter
+	time_of_day = 6.25
+	_update_sky()
+	var scatter := env.fog_sun_scatter > noon
+	var petals := fall_season == 0 and leaf_fall.amount_ratio < 1.0
+	season_fixed = 2
+	time_of_day = 12.0
+	_update_sky()
+	var leaves := fall_season == 2 and is_equal_approx(leaf_fall.amount_ratio, 1.0)
+	season_fixed = 0
+	_update_sky()
+	print("TEST weather art: petals=%s leaves=%s scatter=%s" % [petals, leaves, scatter])
 	# Two fires, one with a floor built over it.
 	player.global_position = camp + Vector3(0.0, 0.6, 3.0)
 	request("test_set", {"Wood": 10, "Stone": 6})

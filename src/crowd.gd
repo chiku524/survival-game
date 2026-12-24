@@ -30,10 +30,14 @@ var make_wait := 0.0
 var report_wait := REPORT_SECONDS
 var clock := 0.0
 var heard_before := 0
+var load_duel := false
 
 
 func _ready() -> void:
 	# Heights only; the island itself is never built.
+	load_duel = address == "127.0.0.1" and count == 99 and "--test-load-duel" in OS.get_cmdline_user_args() and Array(OS.get_cmdline_user_args()).any(func(arg): return arg.begins_with("--test-port="))
+	if load_duel:
+		_run_duel()
 	land = TerrainScript.new()
 	add_child(land)
 	print("CROWD: %d stand-ins joining %s" % [count, address])
@@ -76,6 +80,7 @@ func _make() -> void:
 	var bot = StandIn.new()
 	bot.name = "World"
 	bot.number = bots.size() + 1
+	bot.duelist = load_duel and bot.number <= 2
 	bot.land = land
 	bot.together = together
 	bot.assigned = assigned
@@ -85,6 +90,46 @@ func _make() -> void:
 	api.server_disconnected.connect(func(): bot.joined = false)
 	api.connection_failed.connect(func(): bot.joined = false)
 	bots.append(bot)
+
+
+func _run_duel() -> void:
+	while bots.size() < count or not bots[0].duel_ready or not bots[1].duel_ready:
+		await get_tree().create_timer(0.2).timeout
+	var a = bots[0]
+	var b = bots[1]
+	var target: int = b.multiplayer.get_unique_id()
+	await get_tree().create_timer(1.0).timeout
+	var initial: float = b.duel_health
+	a.srv_do.rpc_id(1, "hold", "Copper Sword")
+	# Same-frame duplicate must be rejected by the swing cooldown.
+	a.srv_do.rpc_id(1, "hit", target)
+	a.srv_do.rpc_id(1, "hit", target)
+	await get_tree().create_timer(1.3).timeout
+	var direct: float = initial - b.duel_health
+	var clean: bool = b.duel_hits.size() == 1 and b.duel_hits[0][0] == "Stand-in 1 hits you" and not b.duel_hits[0][1] and b.duel_hits[0][2] and direct > 20.0
+	b.srv_do.rpc_id(1, "block", true)
+	await get_tree().create_timer(0.6).timeout
+	var before: float = b.duel_health
+	a.srv_do.rpc_id(1, "hit", target)
+	await get_tree().create_timer(1.2).timeout
+	var guard: float = before - b.duel_health
+	var blocked: bool = b.duel_hits.size() == 2 and b.duel_hits[1][0] == "Stand-in 1 hits you" and b.duel_hits[1][1] and not b.duel_hits[1][2] and guard > 0 and guard < direct
+	b.srv_do.rpc_id(1, "block", false)
+	b.goal.x += 5.0
+	await get_tree().create_timer(2.5).timeout
+	var distance: float = a.here.distance_to(b.here)
+	a.srv_do.rpc_id(1, "hit", target)
+	await get_tree().create_timer(0.9).timeout
+	var missed: bool = distance > 6.5 and b.duel_hits.size() == 2 and b.duel_corrections == 0 and a.duel_corrections == 0
+	before = b.duel_health
+	a.srv_do.rpc_id(1, "shoot", (b.here + Vector3.UP - (a.here + Vector3.UP * 1.55)).normalized())
+	await get_tree().create_timer(1.4).timeout
+	var arrow: float = before - b.duel_health
+	var ranged: bool = b.duel_hits.size() == 3 and b.duel_hits[2][0] == "Stand-in 1's arrow hits you" and arrow > 10 and a.carried.get("Arrow", 0) == 2
+	print("DUEL direct=%.1f guard=%.1f distance=%.1f arrow=%.1f hits=%s" % [direct, guard, distance, arrow, b.duel_hits])
+	print("DUEL cooldown=%s block=%s moving_miss=%s ranged=%s" % [clean, blocked, missed, ranged])
+	a.duelist = false
+	b.duelist = false
 
 
 func _report() -> void:

@@ -93,6 +93,10 @@ var camera: Camera3D
 var bob_phase := 0.0
 var bob_strength := 0.0
 var step_count := 0
+const Trails := preload("res://src/trails.gd")
+var trails: Trails
+var step_distance := 0.0
+var step_side := -1.0
 var net_timer := 0.0
 var swing_timer := 0.0
 ## Seconds left of reeling from a blow, and how many blows have done it.
@@ -103,6 +107,10 @@ var outfit := {}
 var focus_target: Node3D
 var charge_start := -1
 var art_ready_ms := 0
+var practice := preload("res://src/practice.gd").new()
+var down_left := 0.0
+var move_direction := Vector3.ZERO
+var dodge_direction := Vector3.ZERO
 var dodge_left := 0.0
 var dodge_cooldown := 0.0
 var staggers := 0
@@ -158,6 +166,9 @@ var ghost_yaw := 0.0
 
 
 func _ready() -> void:
+	if DisplayServer.get_name() != "headless" and not world.dedicated:
+		trails = Trails.new()
+		add_child(trails)
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.35
 	capsule.height = 1.8
@@ -202,6 +213,8 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if down_left > 0 and not (event is InputEventKey and event.physical_keycode == KEY_ESCAPE):
+		return
 	# A test plays by itself; a stray click on its window must not join in.
 	if Settings.frozen or not world.atlas.local_trip.is_empty():
 		return
@@ -269,6 +282,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		match Settings.action_for(event.physical_keycode):
 			"menu":
 				hud.toggle_menu()
+			"paths":
+				if hud.paths.panel.visible:
+					hud.toggle_menu()
+				else:
+					hud.paths.open()
+			"practice":
+				if captured:
+					practice.toggle(self)
+			"signature":
+				if captured:
+					world.request("ascend", ["cast", 0])
 			"journal":
 				if hud.journal.panel != null and hud.journal.panel.visible:
 					hud.toggle_menu()
@@ -368,6 +392,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if down_left > 0:
+		down_left = maxf(0.01, down_left - delta)
+		hud.reticle.queue_redraw()
+		return
+	if practice.target != null:
+		practice.update(self)
 	if not world.atlas.local_trip.is_empty():
 		world.atlas.ride_frame(delta)
 		return
@@ -431,10 +461,13 @@ func _physics_process(delta: float) -> void:
 
 	# Ease in and out of movement instead of snapping to full speed.
 	var dir: Vector3 = transform.basis * Vector3(input.x, 0.0, input.y)
+	move_direction = dir
 	var accel: float = 40.0 if was_on_floor or floating else 9.0
 	if aboard:
 		accel = 5.0
 	var flat := Vector2(velocity.x, velocity.z).move_toward(Vector2(dir.x, dir.z) * speed, accel * delta)
+	if dodge_left > 0.12 and dodge_direction != Vector3.ZERO and not wading and not aboard and hauling < 0:
+		flat = Vector2(dodge_direction.x, dodge_direction.z) * SPRINT_SPEED
 	velocity.x = flat.x
 	velocity.z = flat.y
 
@@ -456,7 +489,10 @@ func _physics_process(delta: float) -> void:
 	var fall_speed: float = -velocity.y
 	# The ground is made a piece at a time; be sure of the piece underfoot.
 	terrain.stand_on(global_position)
+	var before_step := global_position
 	move_and_slide()
+	if trails != null and not aboard and not dive and Settings.effect("trails"):
+		_track_steps(before_step, not was_on_floor and is_on_floor() and fall_speed > 3.0, fall_speed)
 	figure.motion = "swim" if dive or (floating and not aboard) else ""
 	# Reuse the character's contact plane. No extra raycasts or body movement.
 	figure.slope = -get_floor_normal().dot(global_basis.x) / maxf(0.5, get_floor_normal().y) if is_on_floor() else 0.0
@@ -834,7 +870,9 @@ func _technique(move: String) -> void:
 		show_message("Ability ready in %d s" % ceili(cooldown / 1000.0))
 		return
 	var reach := _weapon_reach() + 0.8
-	if Items.discipline(held) == "Longbow":
+	if move == "leap":
+		reach += 1.25
+	elif Items.discipline(held) == "Longbow":
 		reach = 48.0
 	elif Items.discipline(held) == "Arcane Staff":
 		reach = 26.0
@@ -871,6 +909,15 @@ func _primary() -> void:
 			swing_timer = Items.swing_seconds(Items.striking_info(inventory, held))
 			world.request("island", world.events.action())
 		return
+	if practice.target != null and practice.hit(self):
+		return
+	if not is_on_floor() and _can_technique():
+		var melee := Items.striking(inventory, held)
+		if melee != "" and Items.discipline(melee) not in ["Longbow", "Arcane Staff"] and global_position.y > terrain.height_at(global_position.x, global_position.z) + 0.5:
+			var victim = _aim(_weapon_reach() + 2.05).get("collider")
+			if victim != null and victim.has_method("creature_name") and victim.is_alive() and not victim.is_tame():
+				_technique("leap")
+				return
 	var hit: Dictionary = _aim(AIM_REACH)
 	if Items.ITEMS.get(held, {}).has("art") and (hit.is_empty() or (hit.collider.has_method("creature_name") and hit.collider.is_alive() and not hit.collider.is_tame())):
 		_technique("light")
@@ -1353,7 +1400,23 @@ func _show_swing(gesture := "") -> void:
 
 # --- Body -------------------------------------------------------------------
 
+func set_downed(seconds: int) -> void:
+	down_left = seconds
+	if seconds > 0:
+		health = 0
+		focus_target = null
+		_cancel_charge()
+		blocking = false
+		velocity = Vector3.ZERO
+		practice.clear()
+		hud.close_menu()
+		if capture_mouse:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	hud.reticle.queue_redraw()
+
+
 func begin_dodge() -> void:
+	dodge_direction = move_direction.normalized()
 	dodge_left = Balance.DODGE_MS / 1000.0
 	dodge_cooldown = Balance.DODGE_RECOVERY_MS / 1000.0
 	figure.dodge()
@@ -1398,6 +1461,35 @@ func _update_camera(delta: float, ground_speed: float, sprinting: bool) -> void:
 
 
 ## Grass, planks, or water, whichever is underfoot.
+# Use distance actually travelled, independent of camera bob, audio and
+# movement corrections. A landing leaves a pair of prints or one splash.
+func _track_steps(before: Vector3, landed: bool, fall: float) -> void:
+	var water: float = terrain.water_level
+	var wet := global_position.y < water - 0.025
+	var entry := wet and before.y >= water - 0.025 and fall > 2.0
+	if not is_on_floor() and not wet:
+		return
+	var stride := global_position - before
+	stride.y = 0.0
+	step_distance += stride.length()
+	var spacing := 1.32 if wet else (0.62 if sneaking else 0.91)
+	if step_distance < spacing and not landed and not entry:
+		return
+	step_distance = 0.0
+	var normal := get_floor_normal() if is_on_floor() else Vector3.UP
+	var facing := -global_basis.z
+	var force := clampf(maxf(fall, Vector2(velocity.x, velocity.z).length()) / 8.0, 0.15, 1.0)
+	step_side = -step_side
+	if not wet:
+		for i in get_slide_collision_count():
+			var hit := get_slide_collision(i)
+			if hit.get_normal().y > 0.68 and hit.get_collider() != terrain:
+				return
+		if landed:
+			trails.contact(world, global_position, facing, normal, -step_side, force, true)
+	trails.contact(world, global_position, facing, normal, step_side, force, is_on_floor())
+
+
 func _footstep(volume: float) -> void:
 	var sound := "step"
 	if world.atlas.local_area != "cave" and terrain.water_level - global_position.y > 0.1:
@@ -1431,6 +1523,8 @@ func _keep_in_bounds() -> void:
 
 ## The server has put this player back at their bed or starting point.
 func respawned(at: Vector3, reason: String) -> void:
+	set_downed(0)
+	practice.clear()
 	world.atlas.cancel(multiplayer.get_unique_id())
 	focus_target = null
 	art_ready_ms = 0

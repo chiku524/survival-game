@@ -30,8 +30,11 @@ func _ready() -> void:
 ## Whether somebody carrying a raft at this spot and height would be afloat
 ## on it. `was` is whether they were a moment ago.
 static func floats(terrain, at: Vector3, was: bool) -> bool:
+	# Most riders are on land. Reject by altitude before sampling terrain noise.
+	if at.y >= terrain.water_level + 0.6:
+		return false
 	var bottom: float = terrain.water_level - terrain.height_at(at.x, at.z)
-	return at.y < terrain.water_level + 0.6 and bottom > (GROUND_DEPTH if was else LAUNCH_DEPTH)
+	return bottom > (GROUND_DEPTH if was else LAUNCH_DEPTH)
 
 
 ## Lie on the water under a rider, turning more slowly than they do.

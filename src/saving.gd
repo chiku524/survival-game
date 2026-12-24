@@ -42,6 +42,13 @@ var folder := ""
 var old_file := ""
 ## What was last written of each part: [hash, length].
 var seen := {}
+# One atomic replacement in flight. Only the simulation thread owns seen,
+# the queues, and the live world. The worker receives serialized bytes.
+var write_task := -1
+var pending_part := ""
+var pending_mark: Array = []
+var write_result: Array = []
+var backup_due := false
 var queue: Array = []
 var soon_parts: Array = []
 ## Files of a backup still to copy: [from, to].
@@ -130,6 +137,13 @@ func step(delta: float) -> void:
 		return
 	round_wait -= delta
 	backup_wait -= delta
+	if write_task >= 0:
+		if not WorkerThreadPool.is_task_completed(write_task):
+			return
+		_finish_write()
+	if backup_due:
+		backup_due = false
+		_begin_backup()
 	if not copying.is_empty():
 		for n in mini(COPIES_A_STEP, copying.size()):
 			_copy_part()
@@ -137,12 +151,12 @@ func step(delta: float) -> void:
 				break
 		return
 	if not soon_parts.is_empty():
-		_write(soon_parts.pop_front())
+		_write(soon_parts.pop_front(), world.dedicated)
 	elif not queue.is_empty():
-		_write(queue.pop_back())
+		_write(queue.pop_back(), world.dedicated)
 		if queue.is_empty() and backup_wait <= 0.0:
 			backup_wait = BACKUP_SECONDS
-			_begin_backup()
+			backup_due = true
 	elif round_wait <= 0.0:
 		round_wait = ROUND_SECONDS
 		_begin_round()
@@ -152,6 +166,10 @@ func step(delta: float) -> void:
 func flush() -> void:
 	if folder == "":
 		return
+	_finish_write()
+	if backup_due:
+		backup_due = false
+		_begin_backup()
 	while not copying.is_empty():
 		_copy_part()
 	_begin_round()
@@ -263,7 +281,7 @@ func _make(part: String) -> Variant:
 	return {"stocks": stocks, "regrow": regrow} if not (stocks.is_empty() and regrow.is_empty()) else null
 
 
-func _write(part: String) -> void:
+func _write(part: String, background := false) -> void:
 	var path: String = folder.path_join(part + ".dat")
 	var content: Variant = _make(part)
 	if content == null:
@@ -275,15 +293,41 @@ func _write(part: String) -> void:
 	var mark: Array = [hash(bytes), bytes.size()]
 	if seen.get(part, []) == mark:
 		return
+	if background:
+		pending_part = part
+		pending_mark = mark
+		write_result = []
+		write_task = WorkerThreadPool.add_task(_replace_part.bind(path, bytes, write_result))
+	else:
+		var result := []
+		_replace_part(path, bytes, result)
+		_record_write(part, mark, result)
+
+
+static func _replace_part(path: String, bytes: PackedByteArray, result: Array) -> void:
 	var file := FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	if file == null:
-		push_warning("Could not save %s to %s" % [part, folder])
 		return
-	file.store_buffer(bytes)
+	var success := file.store_buffer(bytes)
 	file.flush()
-	var success := file.get_error() == OK and file.get_length() == bytes.size()
+	success = success and file.get_error() == OK and file.get_length() == bytes.size()
 	file.close()
-	if not success or DirAccess.rename_absolute(path + ".tmp", path) != OK:
+	if success and DirAccess.rename_absolute(path + ".tmp", path) == OK:
+		result.append(true)
+
+
+func _finish_write() -> void:
+	if write_task < 0:
+		return
+	WorkerThreadPool.wait_for_task_completion(write_task)
+	write_task = -1
+	_record_write(pending_part, pending_mark, write_result)
+	pending_part = ""
+	pending_mark = []
+
+
+func _record_write(part: String, mark: Array, result: Array) -> void:
+	if result.is_empty():
 		push_warning("Could not replace saved part %s. Will retry." % part)
 		return
 	seen[part] = mark
@@ -291,7 +335,7 @@ func _write(part: String) -> void:
 	wrote.append(part)
 	if wrote.size() > 2000:
 		wrote.clear()
-	bytes_written += bytes.size()
+	bytes_written += mark[1]
 
 
 # --- Backups ------------------------------------------------------------------
@@ -356,6 +400,8 @@ func _copy_part() -> void:
 
 
 func backup_now() -> bool:
+	_finish_write()
+	backup_due = false
 	while not copying.is_empty():
 		_copy_part()
 	if _files(folder).is_empty():

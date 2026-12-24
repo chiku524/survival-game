@@ -38,6 +38,7 @@ var blows: Array = []
 var dodges := {}
 var chains := {}
 var counters := {}
+var battle := preload("res://src/battle.gd").new()
 var techniques := preload("res://src/techniques.gd").new()
 
 
@@ -66,6 +67,8 @@ func dodge(peer: int, c: Dictionary, pos: Vector3) -> void:
 
 func wild_hit(peer: int, damage: float, text: String, from: Variant, attacker: int = -1) -> void:
 	var now := Time.get_ticks_msec()
+	if battle.fallen.has(peer):
+		return
 	var elapsed := now - int(dodges.get(peer, -Balance.DODGE_MS))
 	if elapsed < Balance.DODGE_MS:
 		if attacker >= 0 and elapsed < Balance.PERFECT_MS and not counters.has(peer):
@@ -79,6 +82,8 @@ func wild_hit(peer: int, damage: float, text: String, from: Variant, attacker: i
 	counters.erase(peer)
 	chains.erase(peer)
 	hurt(peer, damage, text, from)
+	if attacker >= 0 and attacker < world.creatures.size() and not world.creatures[attacker].is_tame():
+		battle.down(world, peer)
 
 
 # Consume only after the server accepts a melee strike on the original attacker.
@@ -181,6 +186,7 @@ func hurt(id: int, amount: float, text: String, from: Variant, breaking: bool = 
 			c["stamina"] = 0.0
 			c["blocking"] = false
 			world._notice(id, "Your guard is broken")
+	amount *= world.Ascension.incoming(c, world.age, equipped.has("armor"), blocked)
 	c["health"] -= amount
 	var damaged := false
 	for slot in ["armor", "helmet", "gloves", "boots"]:
@@ -297,7 +303,7 @@ func shoot(peer: int, dir: Vector3) -> void:
 	c["inventory"]["Arrow"] -= 1
 	world._wear(peer, "Bow")
 	world._push_inventory(peer)
-	_loose(peer, c, dir, Balance.ARROW_SPEED, BOW_DAMAGE, "%s's arrow hits you" % c["name"], "")
+	_loose(peer, c, dir, Balance.ARROW_SPEED, BOW_DAMAGE, "%s's arrow hits you" % c["name"], "", {}, "Bow")
 
 
 ## Throw the spear in hand the way the player is looking. It lies where it
@@ -329,7 +335,7 @@ func throw(peer: int, dir: Vector3) -> void:
 			Wear.drop_in_use(c["wear"], item)
 		c["inventory"][item] -= 1
 	world._push_inventory(peer)
-	_loose(peer, c, dir, Balance.SPEAR_SPEED, Items.ITEMS[item]["damage"] * Balance.THROW_FACTOR, "%s's spear hits you" % c["name"], item if whole else "", worn)
+	_loose(peer, c, dir, Balance.SPEAR_SPEED, Items.ITEMS[item]["damage"] * Balance.THROW_FACTOR, "%s's spear hits you" % c["name"], item if whole else "", worn, item)
 
 
 ## Which way to loose something from `from` so that it comes down on `to`,
@@ -348,11 +354,12 @@ static func aim(from: Vector3, to: Vector3, speed: float) -> Vector3:
 
 ## Something leaves a player's chest: an arrow, or a thrown spear (`item`).
 ## The server follows it through the air, a step at a time.
-func _loose(peer: int, c: Dictionary, dir: Vector3, speed: float, base: float, text: String, item: String, worn: Dictionary = {}) -> void:
+func _loose(peer: int, c: Dictionary, dir: Vector3, speed: float, base: float, text: String, item: String, worn: Dictionary = {}, weapon: String = "") -> void:
 	var from: Vector3 = world.player_position(peer) + Vector3(0.0, 1.55, 0.0)
 	var vel: Vector3 = dir.normalized() * speed
 	shots.append({
 		"id": next_shot, "peer": peer, "at": from, "vel": vel, "age": 0.0, "item": item, "wear": worn, "text": text,
+		"weapon": weapon,
 		"damage": base * (1.0 + Skills.level_of(c["skills"], "Combat") / 100.0),
 		"told": world.tell_shot(next_shot, from, vel, item != ""),
 	})
@@ -401,7 +408,7 @@ func _land(shot: Dictionary, at: Vector3, obj: Object) -> void:
 		return
 	if obj.has_method("creature_name"):
 		if obj.is_alive() and (not obj.is_tame() or world._pet_foe(peer, obj)):
-			world._hit_creature(peer, c, obj, shot["damage"])
+			world._hit_creature(peer, c, obj, shot["damage"], 18.0, "Throw" if shot.weapon != "Bow" else "", false, 0, shot.weapon)
 		return
 	var target: int = 0
 	if obj == world.player and not world.dedicated:

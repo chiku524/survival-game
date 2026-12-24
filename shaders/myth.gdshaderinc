@@ -22,6 +22,14 @@ vec3 region_glow(float region) {
 	return col;
 }
 
+// Broad wind fronts pass through flowers and treetops together.
+// Convert the world force back into the rotated instance's local axes.
+vec3 field_wind(vec2 ground, float clock, mat3 basis) {
+	float front = sin(dot(ground, vec2(0.35, 0.21)) - clock * 1.9);
+	float push = 0.28 + front * 0.47 + surface_rain * (0.45 + 0.16 * front);
+	return vec3(1.0, 0.0, 0.6) * basis * push;
+}
+
 // Project one moving pattern across leaves, grass and the ground.
 // World coordinates keep the boundaries continuous across chunks.
 vec3 passing_shade(sampler2D field, vec2 ground, float clock) {

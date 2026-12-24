@@ -68,15 +68,19 @@ var paving_near := Callable()
 var tuft: ArrayMesh
 var mid_tuft: ArrayMesh
 var far_tuft: ArrayMesh
-# A completed neighbourhood stays loaded until its centre changes.
-var ground_ready := false
+# Resume each nearest-first sweep instead of rescanning its finished prefix.
+# Tidy only evicts cells outside the sweep. Moving the centre resets the cursor.
+var ground_cursor := 0
 var standing_cell := Vector2i.MAX
 ## Shared with the world's resource and character builders. The closest
 ## ground and resource tile always progress, even on slow frames.
 var stream_deadline := 0
-const STREAM_US := 6000
+const STREAM_US := 3000
+const RECOVERY_US := 1200
+var recovery_frames := 0
+var draw_pressure := 0.0
 var ground_centre := Vector2i.ZERO
-var grass_ready := false
+var grass_cursor := 0
 var grass_centre := Vector2i.ZERO
 var blossom: ArrayMesh
 var grass_mat: ShaderMaterial
@@ -323,7 +327,16 @@ func first_ground(from: Vector3, to: Vector3) -> Vector3:
 
 
 ## Make what can be seen. A server with nobody at it never calls this.
-func build() -> void:
+## Run on a detached terrain with private noise generators. Leave all
+## GPU uploads and scene changes to the main thread.
+func prepare_horizon() -> Array:
+	var surfaces := [_far_surface(Vector2.ZERO, SIZE * 0.5, FAR_STEP)]
+	for r in range(1, Realms.COUNT + 1):
+		surfaces.append(_far_surface(Realms.CENTER[r], Realms.RADIUS, FAR_STEP * 0.6))
+	return surfaces
+
+
+func build(surfaces: Array = []) -> void:
 	ground_order = _nearest_first(GROUND_REACH)
 	grass_order = _nearest_first(ceili((GRASS_VIEW_DISTANCE + 12.0) / GRASS_CELL))
 	soil = Mat.shader("res://shaders/terrain.gdshader")
@@ -334,10 +347,10 @@ func build() -> void:
 		for xi in cells:
 			var i: int = zi * (cells + 1) + xi
 			piece_indices.append_array([i, i + 1, i + cells + 1, i + 1, i + cells + 2, i + cells + 1])
-	_build_far(Vector2.ZERO, SIZE * 0.5, FAR_STEP)
-	_build_water(0)
-	for r in range(1, Realms.COUNT + 1):
-		_build_far(Realms.CENTER[r], Realms.RADIUS, FAR_STEP * 0.6)
+	if surfaces.is_empty():
+		surfaces = prepare_horizon()
+	for r in surfaces.size():
+		_add_sheet(surfaces[r])
 		_build_water(r)
 	tuft = _tuft_mesh()
 	mid_tuft = _tuft_mesh(false, true)
@@ -350,6 +363,10 @@ func build() -> void:
 ## far away. It lies a little under the real ground, so wherever the real
 ## ground has been made it is hidden.
 func _build_far(middle: Vector2, half: float, step: float) -> void:
+	_add_sheet(_far_surface(middle, half, step))
+
+
+func _far_surface(middle: Vector2, half: float, step: float) -> Array:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var count: int = int(half * 2.0 / step)
@@ -384,8 +401,14 @@ func _build_far(middle: Vector2, half: float, step: float) -> void:
 			st.add_index(i + count + 2)
 			st.add_index(i + count + 1)
 	st.generate_normals()
+	return st.commit_to_arrays()
+
+
+func _add_sheet(surface: Array) -> void:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface)
 	var sheet := MeshInstance3D.new()
-	sheet.mesh = st.commit()
+	sheet.mesh = mesh
 	sheet.material_override = soil
 	sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sheet)
@@ -503,8 +526,15 @@ func _build_planet(r: int) -> void:
 
 ## Start timing before the world builds resources. Terrain runs next
 ## and can postpone grass until the more important work is done.
-func begin_stream_frame() -> void:
-	stream_deadline = Time.get_ticks_usec() + STREAM_US
+func begin_stream_frame(delta: float) -> void:
+	# Leave room for physics, uploading meshes and the actual draw. A
+	# missed frame reduces secondary work for a few frames, never collision.
+	var target := 1.0 / clampf(Engine.max_fps if Engine.max_fps > 0 else 120, 30, 120)
+	if delta > target * 1.5:
+		recovery_frames = 4
+	elif recovery_frames > 0:
+		recovery_frames -= 1
+	stream_deadline = Time.get_ticks_usec() + (RECOVERY_US if recovery_frames > 0 else STREAM_US)
 
 
 func stream_busy() -> bool:
@@ -518,9 +548,9 @@ func _process(delta: float) -> void:
 	_build_planet(realm_at(follow.global_position.x, follow.global_position.z))
 	if middle != ground_centre:
 		ground_centre = middle
-		ground_ready = false
-	if not ground_ready:
-		ground_ready = _fill_ground(middle)
+		ground_cursor = 0
+	if ground_cursor < ground_order.size():
+		_fill_ground(middle)
 
 	tidy_timer -= delta
 	var tidy: bool = tidy_timer <= 0.0
@@ -549,13 +579,18 @@ static func _nearest_first(reach: int) -> Array[Vector2i]:
 	return order
 
 
-func _fill_ground(middle: Vector2i) -> bool:
-	for offset in ground_order:
-		var cell := middle + offset
+func _fill_ground(middle: Vector2i) -> void:
+	while ground_cursor < ground_order.size():
+		var cell := middle + ground_order[ground_cursor]
 		if not ground.has(cell) and piece_number(cell) >= 0:
+			# stand_on already supplies the immediate collision ring. Let
+			# farther tiles take a different fallback frame from the grass.
+			if stream_busy() and Engine.get_process_frames() % 3 != 2:
+				return
+			ground_cursor += 1
 			_build_piece(cell)
-			return false
-	return true
+			return
+		ground_cursor += 1
 
 
 func _update_meadow(delta: float, tidy: bool) -> void:
@@ -568,25 +603,23 @@ func _update_meadow(delta: float, tidy: bool) -> void:
 	# Make the two nearest missing chunks each frame.
 	if grass_centre != here:
 		grass_centre = here
-		grass_ready = false
-	if not grass_ready:
+		grass_cursor = 0
+	if grass_cursor < grass_order.size():
 		var built := 0
 		# Yield to terrain and nearby resources when they took this
 		# frame's budget, but guarantee progress every third frame.
-		var limit := 2
+		var limit := 1 if recovery_frames > 0 else 2
 		if stream_busy():
 			limit = 1 if Engine.get_process_frames() % 3 == 0 else 0
-		for offset in grass_order:
-			if built >= limit:
-				break
-			var cell := here + offset
+		while built < limit and grass_cursor < grass_order.size():
+			var cell := here + grass_order[grass_cursor]
+			grass_cursor += 1
 			if grass_cells.has(cell):
 				continue
 			grass_cells[cell] = _build_grass_cell(cell)
 			built += 1
 			if stream_busy():
-				limit = built
-		grass_ready = built < limit
+				break
 
 	# Instances are distributed randomly within a cell. Draw a shorter
 	# prefix in the distance, keeping the same seed as we approach.
@@ -624,6 +657,8 @@ func _grass_detail(mm: MultiMesh, distance: float) -> void:
 	if Settings.reduce_gpu_load:
 		# Keep the nearest blades. Trim only the distant random prefix.
 		visible_count = ceili(visible_count * lerpf(1.0, 0.45, smoothstep(24.0, 64.0, distance)))
+	elif draw_pressure > 0.0:
+		visible_count = ceili(visible_count * lerpf(1.0, 0.6, draw_pressure * smoothstep(30.0, 74.0, distance)))
 	if mm.visible_instance_count != visible_count:
 		mm.visible_instance_count = visible_count
 
@@ -825,7 +860,7 @@ func _build_glow_plants(cell: Vector2i, origin: Vector3, chunk: Node3D, check_pa
 ## One tuft: a handful of narrow blades that curve outwards as they rise,
 ## each a little different in shade, as real grass is, with a few dead ones
 ## among them.
-func _tuft_mesh(distant: bool = false, medium: bool = false) -> ArrayMesh:
+static func _tuft_mesh(distant: bool = false, medium: bool = false) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
@@ -876,7 +911,7 @@ func _tuft_mesh(distant: bool = false, medium: bool = false) -> ArrayMesh:
 	return st.commit()
 
 
-func _blade_vertex(st: SurfaceTool, p: Vector3, v: float, shade: float = 0.5) -> void:
+static func _blade_vertex(st: SurfaceTool, p: Vector3, v: float, shade: float = 0.5) -> void:
 	st.set_normal(Vector3.UP)
 	st.set_uv(Vector2(shade, v))
 	st.add_vertex(p)

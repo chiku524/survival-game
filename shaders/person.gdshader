@@ -10,6 +10,13 @@ shader_type spatial;
 
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 
+// Shared distant rigs keep the same alpha material codes as full rigs.
+// Tint before interpolation, including the seam between skin and cloth.
+instance uniform vec4 far_fabric = vec4(0.0);
+instance uniform vec3 far_accent = vec3(0.0);
+instance uniform vec2 hair_trail = vec2(0.0);
+instance uniform vec3 far_hair = vec3(0.0);
+
 
 #define TOON_RIM 0.33
 // Skin and cloth go warm in the shade, not cold.
@@ -22,12 +29,15 @@ varying vec3 lpos;
 
 void vertex() {
 	lpos = VERTEX;
+	if (far_fabric.w > 0.5) {
+		COLOR.rgb = COLOR.a > 0.83 ? far_fabric.rgb : (COLOR.a < 0.16 ? far_hair : far_accent);
+	}
 	// Keep the crown, brows and beard pinned. Lower locks lag behind.
 	float lock_weight = (1.0 - smoothstep(1.57, 1.83, lpos.y))
 		* smoothstep(1.18, 1.42, lpos.y) * (1.0 - step(0.12, COLOR.a))
 		* smoothstep(-0.04, 0.09, lpos.z + abs(lpos.x) * 0.48);
 	float sway = TIME * 2.3 + lpos.y * 6.0 + MODEL_MATRIX[3].x * 0.27;
-	VERTEX.xz += vec2(sin(sway), 0.55 * cos(1.6 * sway)) * lock_weight * 0.022;
+	VERTEX.xz += (vec2(sin(sway), 0.55 * cos(1.6 * sway)) * 0.022 + hair_trail) * lock_weight;
 }
 
 // Close to 1 where the painted alpha is `code`, falling to 0 a third away.

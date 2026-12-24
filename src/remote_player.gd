@@ -21,6 +21,8 @@ var has_target := false
 ## Ground speed in metres per second, so deer can tell sneaking from running.
 var speed := 0.0
 var label: Label3D
+var display_name := ""
+const Ascension := preload("res://src/ascension.gd")
 ## What was last said aloud, shown over the name, and for how much longer.
 var words: Label3D
 var words_left := 0.0
@@ -31,6 +33,13 @@ var knees: Array[Node3D] = []
 var elbows: Array[Node3D] = []
 var phase := 0.0
 var head: Node3D
+var head_mesh: MeshInstance3D
+var hair_style := 0
+var last_heading := 0.0
+var heading_known := false
+var turn_weight := 0.0
+var trail := Vector2.ZERO
+var glance := Vector2.ZERO
 var breath := 0.0
 var eyes: Array[MeshInstance3D] = []
 var features: MeshInstance3D
@@ -83,11 +92,29 @@ var seen_ms := 0
 var quiet := false
 ## Reused by the host's proximity grid each physics step.
 var nearby_entry := [0, Vector3.ZERO, 0.0, false]
+# Server-only derived values, discarded when this avatar leaves.
+var region_sample := Vector3.INF
+var region_number := 0
+var insulation_inventory: Dictionary
+var insulation_armor: Variant
+var insulation := 1.0
 var pose_elapsed := 0.0
 var compact_id := 0
 ## How much larger than life heads are drawn, about where they meet the neck.
 const HEAD_SCALE := 1.12
 const HEAD_PIVOT := 1.64
+
+
+func warmth_multiplier(c: Dictionary) -> float:
+	const Gear := preload("res://src/equipment.gd")
+	# Missing armor is automatic selection. An empty string means unequipped.
+	var selected: Variant = c.get("equipment", {}).get("armor")
+	if selected != insulation_armor or c.inventory != insulation_inventory:
+		insulation_inventory = c.inventory.duplicate()
+		insulation_armor = selected
+		var best := Gear.warmth(c.inventory, Gear.worn(c, "armor"))
+		insulation = Items.ITEMS.get(best, {}).get("insulation", 1.0)
+	return insulation
 
 
 func setup(id: int, player_name: String, mine: bool = false, bare: bool = false, compact: bool = false) -> void:
@@ -152,6 +179,7 @@ func _make_words() -> void:
 const EYE_SHADER := """
 shader_type spatial;
 uniform vec3 dye : source_color;
+global uniform float night;
 instance uniform vec2 gaze = vec2(0.0);
 varying vec2 eye_uv;
 void vertex() {
@@ -161,7 +189,7 @@ void fragment() {
 	vec2 p = eye_uv - gaze;
 	float r = length(p * vec2(1.62, 1.05));
 	float aa = clamp(fwidth(r), 0.018, 0.45);
-	float aperture = 0.35 + 0.045 * cos(TIME * 1.8);
+	float aperture = mix(0.31, 0.46, night) + 0.018 * cos(TIME * 1.8);
 	float pupil = 1.0 - smoothstep(aperture - aa, aperture + aa, r);
 	vec3 iris = dye * mix(1.6, 0.24, smoothstep(-0.64, 0.42, p.y));
 	iris += (0.14 + dye) * (1.0 - smoothstep(0.07, 0.19, abs(r - 0.68))) * smoothstep(0.0, 0.52, -p.y);
@@ -207,39 +235,46 @@ static func _eye_material(id: int) -> ShaderMaterial:
 	return Mat._cache[key]
 
 
+# The three shared meshes carry the material codes in vertex alpha.
+# Supply raw sRGB components, matching the detailed rig's vertex colors.
+func _palette(mesh: MeshInstance3D, fabric: Color, accent: Color) -> void:
+	mesh.set_instance_shader_parameter("far_fabric", Vector4(fabric.r, fabric.g, fabric.b, 1.0))
+	mesh.set_instance_shader_parameter("far_accent", Vector3(accent.r, accent.g, accent.b))
+
+
 ## Five meshes keep the same dyes, stride, equipment and guard at a distance.
-func _silhouette(key: String, cloth: Color, pants: Color, skin: Color, hair: Color, boot: Color) -> void:
+func _silhouette(cloth: Color, pants: Color, skin: Color, hair: Color, boot: Color) -> void:
 	var look := Mat.person()
-	Mat.add_mesh(roll_body, Mat.loft(key + "_far", [
+	var torso := Mat.add_mesh(roll_body, Mat.loft("silhouette_body", [
 		[Vector3.UP * 0.78, 0.17, 0.12, cloth], [Vector3.UP * 1.03, 0.14, 0.10, cloth],
 		[Vector3.UP * 1.36, 0.21, 0.13, cloth], [Vector3.UP * 1.47, 0.16, 0.11, cloth],
 		[Vector3.UP * 1.52, 0.07, 0.07, skin], [Vector3.UP * 1.57, 0.10, 0.11, skin],
 		[Vector3.UP * 1.72, 0.14, 0.14, skin], [Vector3.UP * 1.74, 0.15, 0.15, hair],
 		[Vector3.UP * 1.83, 0.13, 0.13, hair], [Vector3.UP * 1.88, 0.04, 0.04, hair],
 	], 8, false), look, Vector3.ZERO)
+	_palette(torso, cloth, skin)
+	torso.set_instance_shader_parameter("far_hair", Vector3(hair.r, hair.g, hair.b))
 	for side in [-1.0, 1.0]:
 		var leg := Node3D.new()
 		leg.position = Vector3(0.09 * side, 0.86, 0)
 		roll_body.add_child(leg)
 		legs.append(leg)
-		Mat.add_mesh(leg, Mat.loft(key + "_far_leg", [
+		var shin := Mat.add_mesh(leg, Mat.loft("silhouette_leg", [
 			[Vector3(0, -0.85, -0.05), 0.063, 0.12, boot], [Vector3.DOWN * 0.74, 0.056, 0.065, boot],
 			[Vector3.DOWN * 0.55, 0.063, 0.07, boot], [Vector3.DOWN * 0.5, 0.067, 0.075, pants],
 			[Vector3.ZERO, 0.084, 0.09, pants],
 		], 6, false), look, Vector3.ZERO)
+		_palette(shin, pants, boot)
 		var arm := Node3D.new()
 		arm.position = Vector3(0.207 * side, 1.41, 0)
 		roll_body.add_child(arm)
 		arms.append(arm)
-		Mat.add_mesh(arm, Mat.loft(key + "_far_arm", [
+		var sleeve := Mat.add_mesh(arm, Mat.loft("silhouette_arm", [
 			[Vector3.DOWN * 0.69, 0.04, 0.05, skin], [Vector3.DOWN * 0.55, 0.045, 0.05, skin],
 			[Vector3.DOWN * 0.51, 0.06, 0.06, cloth], [Vector3.ZERO, 0.073, 0.08, cloth],
 			[Vector3.UP * 0.055, 0.047, 0.05, cloth],
 		], 6, false), look, Vector3.ZERO)
-	# These transient meshes already belong to the rig. Do not retain a
-	# second reference for each peer ID after the model is replaced.
-	for suffix in ["_far", "_far_leg", "_far_arm"]:
-		Mat._cache.erase(key + suffix)
+		_palette(sleeve, cloth, skin)
 	hand = Node3D.new()
 	hand.position = Vector3.DOWN * 0.61
 	arms[1].add_child(hand)
@@ -247,9 +282,29 @@ func _silhouette(key: String, cloth: Color, pants: Color, skin: Color, hair: Col
 
 ## Replace only the visual rig. Keep collision, labels, interpolation and held gear.
 func detail() -> void:
-	var id := compact_id
-	compact_id = 0
+	if compact_id != 0:
+		_swap_rig(compact_id, false)
+
+
+func simplify() -> void:
+	if not quiet and not own and compact_id == 0:
+		_swap_rig(nearby_entry[0], true)
+
+
+func _swap_rig(id: int, compact: bool) -> void:
+	compact_id = id if compact else 0
 	var old := roll_body
+	knees.clear()
+	elbows.clear()
+	eyes.clear()
+	head = null
+	head_mesh = null
+	heading_known = false
+	turn_weight = 0.0
+	trail = Vector2.ZERO
+	glance = Vector2.ZERO
+	cloak = null
+	features = null
 	arms.clear()
 	legs.clear()
 	roll_body = Node3D.new()
@@ -259,7 +314,7 @@ func detail() -> void:
 	if tool != null:
 		tool.reparent(hand, false)
 	if offhand != null:
-		offhand.reparent(elbows[0], false)
+		offhand.reparent(arms[0] if compact else elbows[0], false)
 		offhand.position = hand.position
 	armor_parts.clear()
 	old.free()
@@ -269,7 +324,13 @@ func detail() -> void:
 func dress_gear(look: Dictionary) -> void:
 	if quiet or look == outfit:
 		return
+	var rebuild: bool = outfit.get("hair", 0) != look.get("hair", 0) or outfit.get("pigment", 0) != look.get("pigment", 0)
 	outfit = look
+	if label != null:
+		set_player_name(display_name)
+	if rebuild and compact_id == 0:
+		_swap_rig(nearby_entry[0], false)
+		return
 	for part in armor_parts:
 		part.queue_free()
 	armor_parts.clear()
@@ -293,7 +354,7 @@ func _build_outfit() -> void:
 	for slot in Catalog.SLOTS:
 		if not outfit.has(slot) or (compact_id != 0 and slot != "armor"):
 			continue
-		var item: String = outfit[slot]
+		var item: String = outfit.get("skin", outfit[slot]) if slot == "armor" else outfit[slot]
 		var info: Dictionary = Items.ITEMS[item]
 		var metal: Color = [Color.WHITE, Color("955e42"), Color("ce7951"), Color("9faacc"), Color("535db2"), Color("b898df")][info.tier]
 		var edge := Color("ffcf79") if info.get("grade", 0) == 2 else trim.lightened(0.2)
@@ -352,7 +413,18 @@ func _dress(id: int) -> void:
 		style = 4
 	if style != 3 and posmod(id, 7) == 2:
 		style = 5
+	# Preserve the shaved, knotted and high-tail silhouettes. Use the
+	# character seed without consuming extra outfit random numbers.
+	if style < 3:
+		match posmod(id, 6):
+			0: style = 6
+			3: style = 7
 	var beard: bool = pick.randf() < 0.2 and style != 5
+	if outfit.get("hair", 0) > 0:
+		style = outfit.hair - 1
+	if outfit.get("pigment", 0) > 0:
+		hair = Color(Ascension.PIGMENTS[outfit.pigment - 1])
+	hair_style = style
 	var lip: Color = skin.lerp(Color(0.31, 0.08, 0.13), 0.68)
 
 	shirt = _stuff(shirt, Mat.PERSON_CLOTH)
@@ -368,7 +440,7 @@ func _dress(id: int) -> void:
 	blink_in = 1.0 + posmod(id, 19) * 0.14
 
 	if compact_id != 0:
-		_silhouette(key, shirt, trousers, skin, hair, boot)
+		_silhouette(shirt, trousers, skin, hair, boot)
 		return
 
 	var skin_roll_body := Mat.LoftBatch.new()
@@ -442,6 +514,25 @@ func _dress(id: int) -> void:
 		[Vector3(0, 1.57, 0), 0.092, 0.084, mantle],
 		[Vector3(0, 1.58, 0), 0.065, 0.064, braid],
 	])
+	# Scalloped double piping follows the curve of the mantle out to
+	# each shoulder. The inset folds sit just below the collar.
+	for side in [-1.0, 1.0]:
+		for row in 2:
+			var cord: Array = []
+			for j in 11:
+				var u := j * 0.1
+				var angle := u * 1.18
+				var y := 1.435 + 0.018 * row - 0.041 * sin(PI * u)
+				var stitch := 0.0035 if row == 0 else 0.0023
+				cord.append([Vector3(side * (0.207 - 0.013 * pow(u, 6.0)) * sin(angle), y, -0.136 * cos(angle)), stitch, stitch, braid if row == 0 else lining])
+			skin_roll_body.add(cord, 5, false)
+		# A folded lapel from the standing collar to the central clasp.
+		skin_roll_body.add([
+			[Vector3(side * 0.078, 1.526, -0.078), 0.008, 0.006, mantle],
+			[Vector3(side * 0.064, 1.498, -0.099), 0.021, 0.008, shirt],
+			[Vector3(side * 0.035, 1.466, -0.124), 0.017, 0.009, shirt],
+			[Vector3(side * 0.01, 1.44, -0.136), 0.008, 0.005, braid],
+		], 7)
 	# Gold seams from the brooch to the belt.
 	for side in [-1, 1]:
 		skin_roll_body.add([
@@ -605,7 +696,8 @@ func _dress(id: int) -> void:
 		# A hand with the thumb forward.
 		skin_elbow.add([
 			[Vector3(0.0, -0.235, 0.0), 0.02, 0.027, skin],
-			[Vector3(0.0, -0.28, -0.004), 0.019, 0.04, skin],
+			[Vector3(-0.002 * side, -0.26, -0.003), 0.021, 0.034, skin],
+			[Vector3(-0.002 * side, -0.28, -0.004), 0.019, 0.04, skin],
 			[Vector3(0.0, -0.303, -0.002), 0.016, 0.037, skin],
 		], 9)
 		# Stagger the fingertips and curl them slightly toward the palm.
@@ -620,7 +712,8 @@ func _dress(id: int) -> void:
 			var end: float = [-0.353, -0.361, -0.355, -0.342][finger]
 			skin_elbow.add([
 				[Vector3(0, -0.295, z), 0.013, 0.01, skin],
-				[Vector3(0, -0.32, z), 0.01, 0.0086, skin],
+				[Vector3(0.002 * side, -0.318, z), 0.009, 0.008, skin],
+				[Vector3(-0.002 * side, lerpf(-0.318, end, 0.36), z), 0.0095, 0.0085, skin],
 				[Vector3(-0.009 * side, end + 0.008, z), 0.008, 0.008, skin],
 				[Vector3(-0.014 * side, end, z), 0.005, 0.006, skin],
 			], 6)
@@ -630,9 +723,11 @@ func _dress(id: int) -> void:
 			[Vector3(0, -0.245, 0), 0.028, 0.03, leather],
 		], 9)
 		skin_elbow.add([
-			[Vector3(0.004 * side, -0.255, -0.022), 0.011, 0.011, skin],
-			[Vector3(0.002 * side, -0.29, -0.04), 0.009, 0.009, skin],
-			[Vector3(0.0, -0.31, -0.044), 0.007, 0.007, skin],
+			[Vector3(-0.005 * side, -0.253, -0.017), 0.011, 0.012, skin],
+			[Vector3(-0.012 * side, -0.271, -0.026), 0.015, 0.016, skin],
+			[Vector3(-0.017 * side, -0.29, -0.039), 0.01, 0.011, skin],
+			[Vector3(-0.021 * side, -0.303, -0.04), 0.009, 0.009, skin],
+			[Vector3(-0.022 * side, -0.31, -0.036), 0.005, 0.006, skin],
 		], 7)
 		arms.append(shoulder)
 		Mat.add_mesh(elbow, skin_elbow.commit(), look, Vector3.ZERO)
@@ -716,7 +811,7 @@ func _dress(id: int) -> void:
 	hand.position = Vector3(0.0, -0.3, -0.02)
 	elbows[1].add_child(hand)
 	Mat.add_mesh(roll_body, skin_roll_body.commit(), look, Vector3.ZERO)
-	Mat.add_mesh(head, skin_head.commit(), look, at)
+	head_mesh = Mat.add_mesh(head, skin_head.commit(), look, at)
 
 
 # The split follows the front of the thighs. Give the outer folds
@@ -807,9 +902,15 @@ func _expression(delta: float) -> void:
 	var lift := smoothstep(0.0, 0.18, speech_left) * (0.65 + 0.35 * cos(syllable * 6.0))
 	var closed := _blink(delta)
 	features.set_instance_shader_parameter("expression", Vector4(jaw, focus, lift, closed))
-	var gaze := Vector2(0.13 * tanh(4.0 * sin(breath * 1.6)), 0.06 * cos(breath * 2.3))
+	# Hold a point of interest between quick glances. Turn toward the
+	# new heading with the eyes first, then the head. Look up for holds.
+	var look := Vector2(0.11 * tanh(9.0 * sin(breath * 2.0)), 0.045 * cos(breath * 3.0))
+	look *= 1.0 - smoothstep(0.0, 0.45, stride_weight)
+	look.x -= turn_weight * 0.22
+	look.y += climb_weight * 0.17 - swim_weight * 0.05
+	glance = glance.lerp(look * (1.0 - focus), 1.0 - exp(-30.0 * delta))
 	for eye in eyes:
-		eye.set_instance_shader_parameter("gaze", gaze * (1.0 - focus))
+		eye.set_instance_shader_parameter("gaze", glance)
 
 
 func _blink(delta: float) -> float:
@@ -945,6 +1046,50 @@ static func _hair(batch: Mat.LoftBatch, style: int, color: Color, pick: RandomNu
 		var root := Vector3(sin(a) * 0.08, 1.88, 0.026 - cos(a) * 0.09)
 		var tip := Vector3(sin(a) * 0.1, end + pick.randf_range(-0.02, 0.02), 0.03 - cos(a) * (0.13 if style == 2 else 0.12))
 		locks.append([root, tip, out, 0.034 if style == 2 else 0.03, 0.01, false])
+	if style >= 4:
+		# Gather the lower hair up from the nape beneath the outer locks.
+		# Offset the cap behind the ears to keep the cheeks clear.
+		batch.add([
+			[Vector3(0,1.857,0.054),0.079,0.077,color],
+			[Vector3(0,1.79,0.048),0.102,0.089,color],
+			[Vector3(0,1.73,0.052),0.095,0.072,color],
+			[Vector3(0,1.68,0.052),0.077,0.056,color],
+			[Vector3(0,1.646,0.046),0.044,0.03,color],
+		], 14)
+	if style == 6:
+		# Three interwoven strands. The depth oscillation alternates which
+		# strand crosses over the other. Taper to a bound brush of hair.
+		for strand in 3:
+			var plait: Array = []
+			var dye := _stuff(color.lightened(0.045 * strand), Mat.PERSON_HAIR)
+			for j in 31:
+				var t := j / 30.0
+				var angle := t * TAU * 2.5 + strand * TAU / 3.0
+				var width := lerpf(0.021, 0.011, t)
+				var centre := Vector3(0.069 * t + width * sin(angle), 1.81 - 0.431 * t, 0.133 + 0.065 * t + 0.024 * sin(PI * t) + width * 0.58 * sin(2.0 * angle))
+				plait.append([centre, width * 0.85, width * 0.79, dye])
+			batch.add(plait, 6, false)
+		var band := _stuff(Color("f4bc68"), Mat.PERSON_HAIR) # Follow the plait during turns.
+		batch.add([
+			[Vector3(0.068,1.405,0.197),0.023,0.021,band],
+			[Vector3(0.069,1.382,0.199),0.022,0.021,band],
+			[Vector3(0.07,1.374,0.2),0.019,0.018,color],
+			[Vector3(0.077,1.333,0.208),0.029,0.02,color],
+			[Vector3(0.095,1.296,0.208),0.003,0.003,color],
+		], 8)
+	if style == 7:
+		# A swept bob with graduated layers curving in below the jaw.
+		for side in [-1.0, 1.0]:
+			for j in 5:
+				var z := -0.045 + 0.034 * j
+				var low: float = 1.614 + j * 0.014 + 0.024 * side
+				var tone := _stuff(color.lightened(0.025 * j), Mat.PERSON_HAIR)
+				batch.add([
+					[Vector3(side * 0.066, 1.89, 0.024 + z * 0.5), 0.018, 0.022, color],
+					[Vector3(side * 0.111, 1.794, z), 0.014, 0.029, tone],
+					[Vector3(side * 0.118, low + 0.042, z + 0.016), 0.012, 0.024, tone],
+					[Vector3(side * 0.087, low, z + 0.002), 0.002, 0.004, tone],
+				], 6)
 	# Twin knots, bound with narrow bands and long ribbon tails.
 	if style == 5:
 		var ribbon := _stuff(Color("bb425f"), Mat.PERSON_CLOTH)
@@ -1008,6 +1153,14 @@ static func _hair(batch: Mat.LoftBatch, style: int, color: Color, pick: RandomNu
 
 
 static func _ear(batch: Mat.LoftBatch, skin: Color, side: float) -> void:
+	# A recessed bowl with a warm inner rim and a tapered lobe.
+	var inner := _stuff(skin.lerp(Color("9c4642"), 0.32), Mat.PERSON_SKIN)
+	batch.add([
+		[Vector3(0.101 * side, 1.766, 0.015), 0.003, 0.005, inner],
+		[Vector3(0.107 * side, 1.754, 0.021), 0.004, 0.012, inner],
+		[Vector3(0.106 * side, 1.74, 0.02), 0.004, 0.01, inner],
+		[Vector3(0.102 * side, 1.731, 0.016), 0.002, 0.004, inner],
+	], 7)
 	batch.add([
 		[Vector3(0.088 * side, 1.775, 0.02), 0.008, 0.012, skin],
 		[Vector3(0.096 * side, 1.757, 0.026), 0.012, 0.02, skin],
@@ -1017,8 +1170,9 @@ static func _ear(batch: Mat.LoftBatch, skin: Color, side: float) -> void:
 
 
 func set_player_name(player_name: String) -> void:
+	display_name = player_name
 	if label != null:
-		label.text = player_name
+		label.text = player_name + ("\n✦ " + outfit.honor if outfit.has("honor") else "")
 
 
 ## Put something in the right hand, or "" for nothing.
@@ -1222,23 +1376,55 @@ func _stride(delta: float) -> void:
 	cycle = fmod(cycle + delta * (3.2 + minf(speed, 5.0) * 0.55), TAU)
 	landing = maxf(0.0, landing - delta * 3.5)
 	var compress := sin(PI * landing)
+	# Contact falls late in the stroke. The head follows the target and
+	# the empty hand balances the swing without moving the weapon socket.
+	var stroke_kind := equipment_pose if gather_pose == "" else gather_pose
+	var contact := 0.0
+	if swing_time > 0.0:
+		contact = smoothstep(0.0, 0.10, swing_time) * (1.0 - smoothstep(0.10, 0.26, swing_time))
+	var downward := stroke_kind == "pick" or stroke_kind == "pluck"
 	# The neck absorbs each step. Bare server figures have no head mesh.
-	if head != null:
+	if head == null:
+		# A silhouette has no face to advance the speech clock.
+		speech_left = maxf(0.0, speech_left - delta)
+	else:
+		# Local players inherit yaw from their parent. Ignore teleports and
+		# the first pose after a distant silhouette becomes a detailed rig.
+		var forward := global_basis.z if is_inside_tree() else basis.z
+		var heading := atan2(forward.x, forward.z)
+		var change := angle_difference(last_heading, heading)
+		var turn := 0.0
+		if heading_known and absf(change) < 1.2 and delta > 0.0:
+			turn = clampf(change / (delta * 4.0), -1.0, 1.0)
+		last_heading = heading
+		heading_known = true
+		turn_weight = lerpf(turn_weight, turn, 1.0 - exp(-17.0 * delta))
 		_expression(delta)
-		cloak.rotation.x = lerpf(cloak.rotation.x, -stride * 0.58, 1.0 - exp(-5.0 * delta))
+		var drag := 1.0 - exp(-6.0 * delta)
+		var drift := Vector2(-turn_weight * 0.046, stride * 0.055 + swim_weight * 0.036)
+		if trail != Vector2.ZERO or drift.length_squared() > 0.00000001:
+			trail = trail.lerp(drift, drag)
+			if trail.length_squared() < 0.00000001 and drift.length_squared() < 0.00000001:
+				trail = Vector2.ZERO
+			head_mesh.set_instance_shader_parameter("hair_trail", trail)
+		cloak.rotation.x = lerpf(cloak.rotation.x, -stride * 0.58 - swim_weight * 0.58, drag)
+		head.rotation.y = lerpf(head.rotation.y, turn_weight * 0.24, blend)
 		breath = fmod(breath + delta * 1.9, TAU)
 		var settle := 1.0 - exp(-10.0 * delta)
 		var lift := 0.004 * sin(breath) + stride * 0.015 * cos(phase * 2.0)
 		head.position.y = lerpf(head.position.y, HEAD_PIVOT + lift - compress * 0.047, settle)
 		head.rotation.z = lerpf(head.rotation.z, 0.012 * sin(breath) - stride * 0.046 * sin(phase), settle)
 		var nod := smoothstep(0.0, 0.24, speech_left) * sin(syllable * 7.5) * 0.065
-		head.rotation.x = lerpf(head.rotation.x, -stride * 0.09 + 0.012 * cos(breath) + nod - 0.6 * sin(PI * roll_left * 1000.0 / Balance.DODGE_MS), settle)
-		cloak.rotation.z = lerpf(cloak.rotation.z, 0.075 * stride * sin(phase - 0.7), settle)
+		nod -= contact * (0.26 if downward else 0.085)
+		head.rotation.x = lerpf(head.rotation.x, -stride * 0.09 + 0.012 * cos(breath) + nod + climb_weight * 0.19 + swim_weight * 0.08 - 0.6 * sin(PI * roll_left * 1000.0 / Balance.DODGE_MS), settle)
+		cloak.rotation.z = lerpf(cloak.rotation.z, 0.075 * stride * sin(phase - 0.7) - turn_weight * 0.27, drag)
+	# Fade the land gait out of the kick and the high knee on a ladder.
+	var gait := stride * (1.0 - maxf(swim_weight, climb_weight))
 	var follow := 1.0 - exp(-12.0 * delta)
 	var reach := 1.0 - exp(-26.0 * delta) if swing_time > 0.0 or wind_time > 0.0 else follow
 	for i in legs.size():
 		var tuck := sin(PI * roll_left * 1000.0 / Balance.DODGE_MS)
-		legs[i].rotation.x = lerp_angle(legs[i].rotation.x, sin(phase + i * PI) * stride + tuck * 1.35, follow)
+		legs[i].rotation.x = lerp_angle(legs[i].rotation.x, sin(phase + i * PI) * gait + tuck * 1.35, follow)
 		# Each arm swings against the leg on its own side.
 		var arm: float = -sin(phase + i * PI) * stride * 0.7
 		var side := -1.0 if i == 0 else 1.0
@@ -1251,7 +1437,6 @@ func _stride(delta: float) -> void:
 		if i == 1 and swing_time > 0.0:
 			var stroke := smoothstep(0.03, 0.25, swing_time)
 			arm = lerpf(0.2, 1.9, stroke)
-			var stroke_kind := equipment_pose if gather_pose == "" else gather_pose
 			if stroke_kind == "pluck":
 				arm = 0.47 + 0.76 * sin(PI * swing_time / 0.3)
 			elif stroke_kind == "pick":
@@ -1264,6 +1449,8 @@ func _stride(delta: float) -> void:
 		elif i == 1 and wind_time > 0.0:
 			# Up and back, over the shoulder.
 			arm = 2.9
+		if i == 0 and offhand == null and guard_time <= 0.0:
+			arm -= contact * (0.29 if downward else 0.44)
 		if i == 0 and offhand != null:
 			arm = 1.75 if swing_time > 0.0 and swing_time < 0.17 else 0.52
 		if charging and wind_time > 0.0:
@@ -1274,12 +1461,15 @@ func _stride(delta: float) -> void:
 			# The other arm is held up across the body.
 			arm = 1.4
 		var beat := sin(cycle + i * PI)
+		var sweep := cos(cycle + i * PI)
+		# Ease into a brief planted hand at the top of each reach.
+		var grip := smoothstep(-0.85, 0.65, beat)
 		var free := swing_time <= 0 and wind_time <= 0 and guard_time <= 0
 		if free:
-			arm = lerpf(arm, 1.24 + beat * 0.65, swim_weight)
-			arm = lerpf(arm, 2.28 + beat * 0.7, climb_weight)
+			arm = lerpf(arm, 1.32 + beat * 0.92, swim_weight)
+			arm = lerpf(arm, lerpf(1.56, 2.91, grip), climb_weight)
 			arm += compress * 0.48
-			arms[i].rotation.z += side * swim_weight * (0.74 + 0.39 * cos(cycle + i * PI)) * follow
+			arms[i].rotation.z += side * (swim_weight * (0.69 + 0.46 * sweep) + climb_weight * (0.24 - 0.16 * grip)) * follow
 		arms[i].rotation.x = lerp_angle(arms[i].rotation.x, arm, reach)
 		if i < knees.size():
 			# The knee folds as the leg swings through, and the foot comes
@@ -1289,7 +1479,7 @@ func _stride(delta: float) -> void:
 			var plant := clampf(slope * legs[i].position.x, -0.075, 0.075)
 			legs[i].position.y = lerpf(legs[i].position.y, 0.92 + plant - 0.055 * compress, follow)
 			legs[i].rotation.x += (0.38 * compress + (0.68 - beat * 0.55) * climb_weight - beat * 0.46 * swim_weight) * follow
-			var fold := 0.08 + swing_through * stride * 1.4 + 1.8 * tuck
+			var fold := 0.08 + swing_through * gait * 1.4 + 1.8 * tuck
 			fold += compress * 0.74 + climb_weight * (0.84 - beat * 0.66) + swim_weight * (0.46 + beat * 0.3)
 			knees[i].rotation.x = lerp_angle(knees[i].rotation.x, -fold, follow)
 			var bend: float = 0.12 + maxf(arm, 0.0) * 0.35 + gesture * 0.68 + stride * 0.38
@@ -1297,6 +1487,9 @@ func _stride(delta: float) -> void:
 				bend = 0.3
 			if i == 1 and (swing_time > 0.0 or wind_time > 0.0):
 				bend = 0.15 if swing_time > 0.17 else 0.5
+			if free:
+				bend = lerpf(bend, 0.57 + 0.4 * sweep, swim_weight)
+				bend = lerpf(bend, 1.08 - 0.94 * grip, climb_weight)
 			elbows[i].rotation.x = lerp_angle(elbows[i].rotation.x, bend, reach)
 	swing_time = maxf(swing_time - delta, 0.0)
 	wind_time = maxf(wind_time - delta, 0.0)

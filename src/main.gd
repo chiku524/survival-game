@@ -111,8 +111,18 @@ func _on_joy_connection_changed(device: int, connected: bool) -> void:
 		Settings.pad = -1
 
 
+var launch_fps := 0
+const Landscape := preload("res://src/terrain.gd")
+var horizon := Thread.new()
+var generator: Landscape
+var far_surfaces: Array = []
+var star_texture: ImageTexture
+
+
 func _ready() -> void:
+	launch_fps = Engine.max_fps
 	if DisplayServer.get_name() != "headless":
+		Engine.max_fps = Settings.frame_cap(launch_fps, 60, false)
 		Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	(multiplayer as SceneMultiplayer).peer_packet.connect(_answer_count)
 	multiplayer.peer_disconnected.connect(func(id: int): queried.erase(id))
@@ -134,20 +144,40 @@ func _ready() -> void:
 	Settings.load_file()
 	if Settings.frozen and "--test-reduced-gpu" in OS.get_cmdline_user_args():
 		Settings.reduce_gpu_load = true
+	if Settings.frozen and "--test-uncapped" in OS.get_cmdline_user_args():
+		Settings.fps_limit = 0
 	Settings.apply()
+	var args := OS.get_cmdline_user_args()
+	var service := "--server" in args or "--list-server" in args or Array(args).any(func(arg): return arg.begins_with("--crowd="))
+	Sounds.silent = service and not Array(args).any(func(arg): return arg.begins_with("--dump-sounds="))
+	# Workers only produce CPU-side data. Join before reading the sound
+	# cache, uploading textures, processing input or taking a startup exit.
+	var audio := Thread.new()
+	var sky := Thread.new()
+	var started := Time.get_ticks_msec()
+	if not Sounds.silent and audio.start(Sounds.build) != OK:
+		Sounds.build()
+	if not service and DisplayServer.get_name() != "headless":
+		generator = Landscape.new()
+		if horizon.start(generator.prepare_horizon) != OK:
+			generator.free()
+			generator = null
+		if sky.start(WorldScript.star_image) != OK:
+			star_texture = ImageTexture.create_from_image(WorldScript.star_image())
+		if RenderingServer.get_rendering_device() != null and "--disable-render-loop" not in OS.get_cmdline_args() and not (Settings.frozen and "--test-skip-warmup" in args):
+			_warm_materials()
 	_build_menu()
 	_listen()
 	multiplayer.connected_to_server.connect(_on_connected)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_lost)
 
-	# Make every sound now, so nothing stutters the first time it plays.
-	var args := OS.get_cmdline_user_args()
-	Sounds.silent = ("--server" in args or "--list-server" in args) and not Array(args).any(func(arg): return arg.begins_with("--dump-sounds="))
+	if audio.is_started():
+		audio.wait_to_finish()
+	if sky.is_started():
+		star_texture = ImageTexture.create_from_image(sky.wait_to_finish())
 	if not Sounds.silent:
-		var began: int = Time.get_ticks_msec()
-		Sounds.build()
-		print("Made %d sounds in %d ms" % [Sounds.cache.size(), Time.get_ticks_msec() - began])
+		print("Startup assets: %d sounds in %d ms" % [Sounds.cache.size(), Time.get_ticks_msec() - started])
 
 	# Command-line shortcuts: --solo, --host, --join=ADDRESS, --name=NAME,
 	# --server (host with nobody playing), --mute, and --dump-sounds=FOLDER
@@ -256,6 +286,12 @@ func _ready() -> void:
 		stand_ins.password = crowd_password
 		add_child(stand_ins)
 		return
+	# Direct solo/host startup has no connection wait or menu frame.
+	# Give the isolated prepass one draw before building the world.
+	if mode in ["--solo", "--host"] and has_node("MaterialWarmup"):
+		_set_buttons_enabled(false)
+		await RenderingServer.frame_post_draw
+		_set_buttons_enabled(true)
 	match mode:
 		"--list-server":
 			menu.visible = false
@@ -383,6 +419,17 @@ func _shoot_menu(path: String) -> void:
 	get_tree().quit()
 
 
+func _finish_horizon() -> void:
+	if horizon.is_started():
+		far_surfaces = horizon.wait_to_finish()
+		generator.free()
+		generator = null
+
+
+func _exit_tree() -> void:
+	_finish_horizon()
+
+
 ## Closing the window ends the game, whatever it was doing: the world saves
 ## itself (world.gd) and the game ends. In case anything still holds it open,
 ## such as a stuck graphics driver, the game is ended anyway a little later, so
@@ -426,6 +473,8 @@ func _process(delta: float) -> void:
 				heard["heard"] = Time.get_ticks_msec()
 				found[listener.get_packet_ip()] = heard
 	if menu.visible:
+		if Engine.max_fps != Settings.frame_cap(launch_fps, 60, false) and DisplayServer.get_name() != "headless":
+			Engine.max_fps = Settings.frame_cap(launch_fps, 60, false)
 		list_timer -= delta
 		if list_timer <= 0.0:
 			list_timer = 1.0
@@ -752,6 +801,7 @@ func _on_server_lost() -> void:
 
 func _enter_world(host_address: String, hosting: bool, dedicated: bool = false) -> void:
 	menu.visible = false
+	Engine.max_fps = launch_fps
 	# The self-tests are kept apart, in a script that adds them to the world.
 	var wanted: bool = false
 	for arg in OS.get_cmdline_user_args():
@@ -762,6 +812,9 @@ func _enter_world(host_address: String, hosting: bool, dedicated: bool = false) 
 	world.local_name = typed_name if typed_name != "" else "Player"
 	world.host_address = host_address
 	world.dedicated = dedicated
+	_finish_horizon()
+	world.far_surfaces = far_surfaces
+	world.star_texture = star_texture
 	world.password = password_edit.text
 	world.account_mode = account_mode
 	world.admitted.connect(_on_admitted)
@@ -820,6 +873,80 @@ func _lan_address() -> String:
 			if second >= 16 and second <= 31:
 				fallback = a
 	return fallback
+
+
+## One isolated offscreen draw exercises the actual mesh formats, vertex
+## colors and shaders before a crowd arrives. Never render to the live camera.
+func _warm_materials() -> void:
+	const Mat := preload("res://src/materials.gd")
+	var view := SubViewport.new()
+	view.name = "MaterialWarmup"
+	view.size = Vector2i(96, 64)
+	view.own_world_3d = true
+	view.msaa_3d = Settings.samples(get_viewport().msaa_3d)
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(view)
+	var camera := Camera3D.new()
+	camera.position = Vector3(0, 2, 7)
+	# Match the world features that select depth, normal and lighting variants.
+	var environment := Environment.new()
+	environment.fog_enabled = true
+	environment.ssao_enabled = Settings.effect("ao")
+	environment.ssil_enabled = Settings.effect("indirect")
+	environment.volumetric_fog_enabled = Settings.effect("mist")
+	environment.glow_enabled = true
+	camera.environment = environment
+	view.add_child(camera)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-50, 30, 0)
+	sun.shadow_enabled = true
+	sun.light_angular_distance = 0.62 if Settings.effect("shadows") else 0.0
+	sun.directional_shadow_blend_splits = Settings.effect("shadows")
+	if not Settings.effect("shadows"):
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	view.add_child(sun)
+	var scene := Node3D.new()
+	view.add_child(scene)
+	# Match terrain's indexed position/normal/color layout without constructing a tile.
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for point in [Vector3(-2, 0, 0), Vector3(2, 0, 0), Vector3(0, 0, 2)]:
+		surface.set_normal(Vector3.UP)
+		surface.set_color(Color(0.1, 0, 0))
+		surface.add_vertex(point)
+	surface.index()
+	Mat.add_mesh(scene, surface.commit(), Mat.shader("res://shaders/terrain.gdshader"), Vector3.ZERO)
+	var tree := Mat.tree(0)
+	Mat.add_mesh(scene, tree[0], Mat.living_bark(), Vector3(-2, 0, 0))
+	Mat.add_mesh(scene, tree[1], Mat.foliage(), Vector3(-2, 0, 0))
+	Mat.add_mesh(scene, Mat.box(Vector3.ONE), Mat.planks(), Vector3(2, 0.5, 0))
+	# A colored MultiMesh uses a different pipeline from ordinary meshes.
+	var grass := MultiMesh.new()
+	grass.transform_format = MultiMesh.TRANSFORM_3D
+	grass.use_colors = true
+	grass.mesh = Landscape._tuft_mesh()
+	grass.instance_count = 1
+	grass.set_instance_transform(0, Transform3D.IDENTITY)
+	grass.set_instance_color(0, Color.WHITE)
+	var patch := MultiMeshInstance3D.new()
+	patch.multimesh = grass
+	patch.material_override = Mat.shader("res://shaders/grass.gdshader")
+	patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	patch.position = Vector3(1, 1, 0)
+	scene.add_child(patch)
+	Mat.add_mesh(scene, Mat.rock(0), Mat.shader("res://shaders/rock.gdshader"), Vector3(-1, 1, 0))
+	Mat.add_mesh(scene, PlaneMesh.new(), Mat.shader("res://shaders/water.gdshader"), Vector3(0, 0, 1))
+	var traveller := preload("res://src/remote_player.gd").new()
+	traveller.setup(17, "", true, false, true)
+	scene.add_child(traveller)
+	var detailed := preload("res://src/remote_player.gd").new()
+	detailed.setup(18, "", true)
+	detailed.position.x = 1.5
+	scene.add_child(detailed)
+	await RenderingServer.frame_post_draw
+	view.queue_free()
+	if Settings.frozen:
+		print("TEST material warmup: drawn at %d ms" % Time.get_ticks_msec())
 
 
 func _build_menu() -> void:

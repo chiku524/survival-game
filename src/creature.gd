@@ -91,10 +91,13 @@ var lost := false
 ## Server: false while no player is anywhere near, when a wild animal
 ## simply stands where it is and costs nothing.
 var awake := true
-## Server: nobody is within sixty metres or so. Such an animal thinks and
-## moves a third as often, in steps three times as long.
+## Distant wildlife accumulates elapsed time between staggered steps.
 var far := false
+var think_stride := 1
 var think_time := 0.0
+# Terrain height is deterministic. Share this sample only while the
+# creature stays on the very same point, including its vertical position.
+var grounded_at := Vector3.INF
 ## The body is only made once somebody could see it.
 var dressed := false
 var pose_elapsed := 0.0
@@ -112,6 +115,11 @@ var wind := 0.0
 var reel := 0.0
 var posture := 0.0
 var stagger_left := 0.0
+var link_peer := 0
+var link_key := ""
+var link_until := 0.0
+var elemental_until := 0.0
+var element := ""
 var fracture := 0.0
 var bleed_left := 0
 var bleed_wait := 0.0
@@ -483,6 +491,8 @@ func take_damage(amount: float) -> bool:
 		health = 0.0
 		posture = 0.0
 		stagger_left = 0.0
+		elemental_until = 0.0
+		link_until = 0.0
 		fracture = 0.0
 		bleed_left = 0
 		gait = Gait.DEAD
@@ -554,7 +564,12 @@ func _physics_process(delta: float) -> void:
 			_pose_visible(delta)
 		return
 	if awake or gait >= Gait.DEAD or owner_id > 0:
-		_simulate(delta)
+		if world.dedicated and world.stats:
+			var began := Time.get_ticks_usec()
+			_simulate(delta)
+			world.wildlife_us += Time.get_ticks_usec() - began
+		else:
+			_simulate(delta)
 	elif kind in GREAT and health < max_health():
 		# With nobody anywhere near, it is soon whole again.
 		health = max_health()
@@ -626,7 +641,18 @@ func _simulate(delta: float) -> void:
 			stagger_left = maxf(0.0, stagger_left - delta)
 			return
 		think_time += delta
-		if far and (Engine.get_physics_frames() + index) % 3 != 0:
+		# When catching up, let calm, distant wildlife use the existing
+		# six-step cadence. Preserve elapsed time and immediate combat wakeup.
+		var stride := think_stride
+		if world.catching_up and legend < 0 and not kind in GREAT:
+			if stride == 3:
+				stride = 6
+			elif stride == 2:
+				stride = 3
+		# Bound the distant update gap to 100 ms at either server rate.
+		if world.crowd_physics and stride > 2:
+			stride = 3 if stride == 6 else 2
+		if stride > 1 and (Engine.get_physics_frames() + index) % stride != 0 and alert <= 0.0 and wind <= 0.0 and reel <= 0.0 and bleed_left == 0 and owner_id == 0:
 			return
 		var step: float = think_time
 		think_time = 0.0
@@ -643,7 +669,17 @@ func _simulate(delta: float) -> void:
 				velocity = velocity.rotated(Vector3.UP, dodge_side * 1.25)
 			var before: Vector3 = global_position
 			var wanted: float = Vector2(velocity.x, velocity.z).length() * step
-			move_and_slide()
+			# Stationary wild animals need occasional overlap recovery when
+			# something moves into them. Stagger these zero-motion queries.
+			if not world.dedicated or wanted > 0.0 or gait != Gait.IDLE or owner_id != 0 or kind in GREAT or global_position != grounded_at or (Engine.get_physics_frames() + index) % 4 == 0:
+				# A full-detail step may follow a staggered step. move_and_slide
+				# integrates just one physics delta, so include skipped time.
+				if world.dedicated and step > delta and delta > 0.0:
+					velocity *= step / delta
+					move_and_slide()
+					velocity *= delta / step
+				else:
+					move_and_slide()
 			if wanted > 0.01 and Vector2(global_position.x - before.x, global_position.z - before.z).length() < wanted * 0.25:
 				held_up += step
 				if held_up > 0.35 and dodge <= 0.0:
@@ -652,7 +688,12 @@ func _simulate(delta: float) -> void:
 					held_up = 0.0
 			else:
 				held_up = 0.0
-		global_position.y = terrain.height_at(global_position.x, global_position.z)
+		var at := global_position
+		if at != grounded_at:
+			at.y = terrain.height_at(at.x, at.z)
+			if at.y != global_position.y:
+				global_position = at
+			grounded_at = at
 		return
 	_lie_dead(delta)
 
@@ -734,6 +775,23 @@ func _return_point() -> Vector3:
 	return world.creature_point(kind, true, tier if realm == 0 else Realms.region_of(realm))
 
 
+# The surrounding 3x3 search can include players more than 150 m away.
+# Keep active fights at full rate and limit staggering to calm animals.
+# The existing no-player route still handles ordinary hosted games.
+func _wild_stride(dedicated: bool, distance: float, absent: bool, crowded := false) -> int:
+	if owner_id != 0:
+		return 1
+	if not dedicated or legend >= 0:
+		return 3 if absent else 1
+	if alert > 0.0 or wind > 0.0 or reel > 0.0 or bleed_left > 0:
+		return 1
+	if distance <= 60.0:
+		# Keep full-rate motion and collision response for nearby threats.
+		# A quiet herd outside 32 m can share the work across two steps.
+		return 2 if crowded and distance > 32.0 and gait in [Gait.IDLE, Gait.WALK] else 1
+	return 6 if absent or distance > 130.0 else 3
+
+
 ## Server: decide what to do and which way to go.
 func _think(delta: float) -> void:
 	if kind == Kind.CAT and not world.is_night():
@@ -754,10 +812,11 @@ func _think(delta: float) -> void:
 	chew_timer = maxf(chew_timer - delta, 0.0)
 
 	var near: Dictionary = world.nearest_player(global_position)
-	far = near["id"] == 0 and owner_id == 0
 	var to_player: Vector3 = near["pos"] - global_position
 	to_player.y = 0.0
 	var dist: float = to_player.length() if near["id"] != 0 else INF
+	think_stride = _wild_stride(world.dedicated, dist, near["id"] == 0, world.crowd_physics)
+	far = think_stride > 2
 
 	var sight: float = SIGHT[kind] * world.sight_scale() * world.notice_scale(near["id"])
 	var fleeing := false
@@ -785,6 +844,8 @@ func _think(delta: float) -> void:
 		if hunting and kind in LIGHT_SHY and alert <= 0.0 and world.torch_lit(near["id"]):
 			hunting = false
 
+	if think_stride == 2 and (hunting or fleeing):
+		think_stride = 1
 	if not hunting and not tame:
 		wind = 0.0
 	if tame:
@@ -884,6 +945,7 @@ func _great_think(delta: float) -> void:
 	alert = maxf(alert - delta, 0.0)
 	var near: Dictionary = world.nearest_player(global_position)
 	far = near["id"] == 0
+	think_stride = 3 if far else 1
 	var to_player: Vector3 = near["pos"] - global_position
 	to_player.y = 0.0
 	var dist: float = to_player.length() if near["id"] != 0 else INF
