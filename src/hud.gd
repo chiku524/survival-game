@@ -23,6 +23,7 @@ const KINDS := ["All", "Tools", "Weapons", "Wear", "Supplies", "Materials"]
 signal leave(quit_game: bool)
 
 var player
+var paths := preload("res://src/paths_ui.gd").new()
 var bars := {}
 var clock_label: Label
 var place_label: Label
@@ -250,6 +251,7 @@ func _ready() -> void:
 	_build_fishing()
 	_build_pause()
 	_build_menu()
+	paths.setup(self)
 	_build_pack()
 	_build_sign()
 	_build_note()
@@ -474,6 +476,7 @@ func _update_guide() -> void:
 
 
 func _process(delta: float) -> void:
+	paths.tick()
 	journal.update(delta)
 	_update_threats(delta)
 	if hit_time > 0.0 or player.dodge_cooldown > 0.0 or cooling or art_cooling or player.art_ready_ms > Time.get_ticks_msec():
@@ -823,6 +826,8 @@ func _input(event: InputEvent) -> void:
 
 
 func close_menu() -> void:
+	if paths.panel != null:
+		paths.panel.hide()
 	journal.close()
 	if gear_confirm:
 		gear_confirm.hide()
@@ -1242,7 +1247,7 @@ func _build_menu() -> void:
 		build_buttons.append(b)
 
 	var learned := Ui.column(columns, "Skills", 220.0)
-	Ui.hint(learned, "Point at a skill for what it does.")
+	Ui.small(learned, "Specializations...", paths.open).tooltip_text = "Point at a skill for what it does."
 	for skill in Skills.NAMES:
 		var line := VBoxContainer.new()
 		line.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1918,12 +1923,13 @@ func describe(item: String) -> String:
 	if player.condition(item) < 1.0:
 		lines.append("%d%% of its life is left." % ceili(player.condition(item) * 100.0))
 	if info.has("art"):
-		var hits: int = player.mastery.get(Items.discipline(item), 0)
-		var level: int = player.Techniques.rank(hits)
 		lines.append("%s • %s. %s" % [Settings.key_name("shoot"), info.art, info.detail])
-		lines.append("Mastery %d/10 • +%d%% damage%s" % [level, 3 * level, " • %d hits to next rank" % (5 * (level + 1) * (level + 1) - hits) if level < 10 else ""])
 	elif info.has("damage"):
 		lines.append("A blow does %d, from %s m." % [info["damage"], String.num(info.get("reach", 3.5), 1)])
+	if info.has("damage") or item == "Bow":
+		var hits: int = player.mastery.get(Items.discipline(item), 0)
+		var level: int = player.Techniques.rank(hits)
+		lines.append("Mastery %d/10 • +%d%% damage%s" % [level, 3 * level, " • %d hits to next rank" % (5 * (level + 1) * (level + 1) - hits) if level < 10 else ""])
 	if info.has("food"):
 		lines.append("Eating one: +%d hunger%s." % [info["food"], ", +%d thirst" % info["water"] if info.has("water") else ""])
 	if info.has("meal"):
@@ -2182,6 +2188,8 @@ func _show_gear() -> void:
 	var field := Gear.slot(pack_item)
 	if field != "":
 		look[field] = pack_item
+		if field == "armor":
+			look.erase("skin")
 	mannequin.dress_gear(look)
 	var held: String = pack_item if Items.use_word(pack_item) == "Hold" else player.hand_item
 	if held != mannequin.shown:

@@ -7,6 +7,7 @@ const Beast := preload("res://src/creature.gd")
 const Legend := preload("res://src/legend.gd")
 const Chart := preload("res://src/chart.gd")
 const Skills := preload("res://src/skills.gd")
+const Paths := preload("res://src/ascension.gd")
 const PAGES := ["Quests","Waypoints","Bestiary","Resources","Achievements","Display"]
 const BADGES := {
 	"Trailblazer":"Chart 30 map cells",
@@ -14,7 +15,10 @@ const BADGES := {
 	"Cartographer":"Finish a regional expedition",
 	"Outfitted":"Wear three pieces of equipment",
 	"Specialist":"Reach level 10 in a skill",
-	"Pathfinder":"Save three personal markers"
+	"Pathfinder":"Save three personal markers",
+	"Weapon Adept":"Reach mastery 5 with a weapon",
+	"Ascendant":"Reach rank 6 in one path",
+	"Sixfold":"Reach rank 6 in every path"
 }
 var hud
 var player
@@ -71,10 +75,19 @@ func update(delta: float) -> void:
 func earn() -> void:
 	if Settings.badges.size() == BADGES.size():
 		return
-	var gear: Dictionary = player.outfit.duplicate()
-	gear.erase("dye")
-	var tests := [Chart.count(world.chart) >= 30,world.wake_bed,5 in world.atlas.progress.values(),gear.size() >= 3,
-		player.skills.keys().any(func(skill): return Skills.level_of(player.skills,skill) >= 10),world.marks.size() >= 3]
+	var gear := 0
+	for slot in Paths.Gear.Catalog.SLOTS:
+		if player.outfit.has(slot):
+			gear += 1
+	var progress := {"skills": player.skills, "mastery": player.mastery}
+	var mastered := 0
+	for path in Paths.NAMES.size():
+		if Paths.rank(progress, path) == Paths.STEPS.size():
+			mastered += 1
+	var tests := [Chart.count(world.chart) >= 30,world.wake_bed,5 in world.atlas.progress.values(),gear >= 3,
+		player.skills.keys().any(func(skill): return Skills.level_of(player.skills,skill) >= 10),world.marks.size() >= 3,
+		player.mastery.values().any(func(hits): return Paths.Techniques.rank(hits) >= 5),
+		mastered > 0, mastered == Paths.NAMES.size()]
 	var fresh := PackedStringArray()
 	for i in tests.size():
 		var name: String = BADGES.keys()[i]

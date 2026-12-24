@@ -15,6 +15,7 @@ const ACTIONS := [
 	["dodge", "Dodge a wild attack", KEY_Z],
 	["journal", "Field journal", KEY_K],
 	["charge", "Hold for heavy attack", KEY_J], ["focus", "Lock wild target", KEY_L],
+	["paths", "Specializations", KEY_U], ["signature", "Path ability", KEY_P],
 ]
 ## The letters written in prompts, and the action each stands for.
 const PROMPT_KEYS := {"E": "use", "X": "take_apart", "T": "trade", "R": "turn", "B": "mend", "Q": "shoot", "F": "eat", "H": "bandage", "C": "civ", "N": "map"}
@@ -153,7 +154,7 @@ static func load_file() -> void:
 	for action in ACTIONS:
 		keys[action[0]] = int(config.get_value("keys", action[0], action[2]))
 	# An older save may already use one of the new default keys.
-	for action in ["dodge", "charge", "focus", "journal"]:
+	for action in ["dodge", "charge", "focus", "journal", "paths", "signature"]:
 		if not config.has_section_key("keys", action) and action_for(keys[action]) != action:
 			keys[action] = 0
 

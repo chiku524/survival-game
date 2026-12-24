@@ -21,6 +21,8 @@ var has_target := false
 ## Ground speed in metres per second, so deer can tell sneaking from running.
 var speed := 0.0
 var label: Label3D
+var display_name := ""
+const Ascension := preload("res://src/ascension.gd")
 ## What was last said aloud, shown over the name, and for how much longer.
 var words: Label3D
 var words_left := 0.0
@@ -322,7 +324,13 @@ func _swap_rig(id: int, compact: bool) -> void:
 func dress_gear(look: Dictionary) -> void:
 	if quiet or look == outfit:
 		return
+	var rebuild: bool = outfit.get("hair", 0) != look.get("hair", 0) or outfit.get("pigment", 0) != look.get("pigment", 0)
 	outfit = look
+	if label != null:
+		set_player_name(display_name)
+	if rebuild and compact_id == 0:
+		_swap_rig(nearby_entry[0], false)
+		return
 	for part in armor_parts:
 		part.queue_free()
 	armor_parts.clear()
@@ -346,7 +354,7 @@ func _build_outfit() -> void:
 	for slot in Catalog.SLOTS:
 		if not outfit.has(slot) or (compact_id != 0 and slot != "armor"):
 			continue
-		var item: String = outfit[slot]
+		var item: String = outfit.get("skin", outfit[slot]) if slot == "armor" else outfit[slot]
 		var info: Dictionary = Items.ITEMS[item]
 		var metal: Color = [Color.WHITE, Color("955e42"), Color("ce7951"), Color("9faacc"), Color("535db2"), Color("b898df")][info.tier]
 		var edge := Color("ffcf79") if info.get("grade", 0) == 2 else trim.lightened(0.2)
@@ -411,8 +419,12 @@ func _dress(id: int) -> void:
 		match posmod(id, 6):
 			0: style = 6
 			3: style = 7
-	hair_style = style
 	var beard: bool = pick.randf() < 0.2 and style != 5
+	if outfit.get("hair", 0) > 0:
+		style = outfit.hair - 1
+	if outfit.get("pigment", 0) > 0:
+		hair = Color(Ascension.PIGMENTS[outfit.pigment - 1])
+	hair_style = style
 	var lip: Color = skin.lerp(Color(0.31, 0.08, 0.13), 0.68)
 
 	shirt = _stuff(shirt, Mat.PERSON_CLOTH)
@@ -1158,8 +1170,9 @@ static func _ear(batch: Mat.LoftBatch, skin: Color, side: float) -> void:
 
 
 func set_player_name(player_name: String) -> void:
+	display_name = player_name
 	if label != null:
-		label.text = player_name
+		label.text = player_name + ("\n✦ " + outfit.honor if outfit.has("honor") else "")
 
 
 ## Put something in the right hand, or "" for nothing.

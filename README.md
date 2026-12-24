@@ -917,7 +917,7 @@ A game started from the command line (`--solo`, `--host`) keeps no accounts unle
 
 ## Multiplayer
 
-This build uses network version 50. Use matching clients and servers for crafting queues, the Commons, guild halls, settlements, regional expeditions, mythical creatures, island events, equipment, crafted variants, combat feedback, Moonfall rewards and underground vaults.
+This build uses network version 51. Use matching clients and servers for specializations, saved equipment sets, crafting queues, the Commons, guild halls, settlements, regional expeditions, mythical creatures, island events, equipment, crafted variants, combat feedback, Moonfall rewards and underground vaults.
 
 One player hosts and the others join.
 
@@ -986,6 +986,25 @@ Follow a trail from the beach into the water. Boots leave alternating heel and t
 At dusk, look for brighter fireflies and luminous mushroom rims. Each region has its own roof and banner colours. The Deepwood gates have tiered eaves, Red Hills towers have kiln caps, Ironmoor gates have faceted domes, and Starfall Peaks gates rise to tall spires.
 
 These changes use the existing detailed character rig and materials. Distant silhouettes and the dedicated server skip facial animation. The hold test checks the poses at 30, 60 and 120 simulated frames per second.
+
+### Age of Ascension • Phase 3 specializations
+
+Press **U** to choose a path and **P** to use its signature ability. Both keys can be rebound. Train all six paths together, including before choosing one. Existing skill XP counts immediately. Each hit recorded for one of the weapons listed in the panel adds ten points toward its path.
+
+| Path | Skills | Signature ability |
+| --- | --- | --- |
+| Vanguard | Combat and Building | Ironwall reduces incoming attack damage by 28%. |
+| Bladedancer | Combat and Skinning | Petal Rush adds 25% melee damage against wildlife. |
+| Ranger | Hunting and Fishing | Sky Snare boosts bow damage against wildlife by 30% and sets a snare at your feet. The first ordinary wild predator within three metres staggers. |
+| Arcanist | Combat and Mining | Aether Surge boosts staff damage against wildlife by 30%. |
+| Warden | Taming and Foraging | Greenheart heals you for 22 and your companions within 16 metres for 30. It also reduces incoming attack damage by 15%. |
+| Artificer | Crafting and Building | Overclock processes up to two items from the current batch per tick, paying for each. Catapults deal 25% more damage to wildlife. |
+
+Ranks start at 0, 120, 360, 900, 2,000 and 4,500 points. Choose one passive at rank 2. At rank 4, extend the ability from 12 to 18 seconds or reduce the shared cooldown from 60 to 45 seconds. You can change paths and choices freely once the effect ends. Switching keeps the cooldown and each path remembers its choices. At rank 6 you can wear that path's title above your character even while training another path.
+
+Direct hits on wild creatures train ordinary weapons as well as weapon arts. Each mastery level adds 3% damage against wildlife, up to level 10. Check your journal for Weapon Adept, Ascendant and Sixfold.
+
+Save up to three equipment sets per character in this world. Each stores your current gear, hand choice and dye. Hover over Equip to see the items. If any are missing, the whole swap waits until you have them. Choose a hairstyle and color separately. You can wear the appearance of another armor piece you carry while keeping your equipped armor's stats.
 
 ### Trying a crowd
 

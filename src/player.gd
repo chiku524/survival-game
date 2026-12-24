@@ -276,6 +276,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		match Settings.action_for(event.physical_keycode):
 			"menu":
 				hud.toggle_menu()
+			"paths":
+				if hud.paths.panel.visible:
+					hud.toggle_menu()
+				else:
+					hud.paths.open()
+			"signature":
+				if captured:
+					world.request("ascend", ["cast", 0])
 			"journal":
 				if hud.journal.panel != null and hud.journal.panel.visible:
 					hud.toggle_menu()

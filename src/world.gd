@@ -155,7 +155,8 @@ var vaults: Array = []
 const Expedition := preload("res://src/expedition.gd")
 var atlas: Expedition
 # New gear and dishes can appear in inventories and exchange offers.
-const NET_VERSION := 50
+const NET_VERSION := 51
+const Ascension := preload("res://src/ascension.gd")
 var peer_versions := {}
 ## The day the weathering on show was reckoned for.
 var weather_day := -1
@@ -366,6 +367,7 @@ var saving
 var admin
 ## Server: seconds this world has been running, over all its sessions.
 var age := 0.0
+var snares := {}
 ## The garden plots, by structure id.
 var plots := {}
 var crop_wait := 0.0
@@ -3323,6 +3325,9 @@ func _admit(id: int, clean: String, key: String) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func cl_world_state(state: Dictionary) -> void:
+	if state.has("paths"):
+		hud.paths.receive(state.paths)
+		return
 	if state.has("queue_status"):
 		hud.show_queue(state.queue_status)
 		return
@@ -4316,15 +4321,26 @@ func _attack(peer: int, index: int) -> void:
 			c["stamina"] = minf(100.0, c["stamina"] + Balance.MOONLACE_STAMINA)
 		damage *= multiplier
 		field_event(peer, "hit", hits)
-	_hit_creature(peer, c, creature, damage)
+	_hit_creature(peer, c, creature, damage, 18.0, "", false, 0, weapon)
 	if not creature.is_alive():
 		combat.chains.erase(peer)
 
 
 ## Server: a blow or an arrow has landed on an animal.
-func _hit_creature(peer: int, c: Dictionary, creature, damage: float, force: float = 18.0, tag: String = "", crit: bool = false, mastery: int = 0, weapon: String = "") -> void:
+func _hit_creature(peer: int, c: Dictionary, creature, damage: float, force: float = 18.0, tag: String = "", crit: bool = false, mastery: int = 0, weapon: String = "", siege: bool = false) -> void:
 	if not creature.is_tame():
-		damage *= Gear.wild_bonus(c, creature.realm)
+		var boost := Ascension.strike(c, age, "" if tag == "Throw" else weapon, siege)
+		damage *= Gear.wild_bonus(c, creature.realm) * boost.x
+		force += boost.y
+		if weapon != "" and not Items.ITEMS[weapon].has("art"):
+			var style := Items.discipline(weapon)
+			var book: Dictionary = c.get_or_add("mastery", {})
+			var total := int(book.get(style, 0)) + 1
+			book[style] = total
+			mastery = Ascension.Techniques.rank(total)
+			damage *= 1.0 + mastery * 0.03
+			if mastery > Ascension.Techniques.rank(total - 1):
+				_notice(peer, "%s mastery %d  ·  +%d%%" % [style, mastery, mastery * 3])
 	if creature.fracture > 0.0:
 		damage *= 1.2
 	if creature.guardian():
@@ -4829,7 +4845,7 @@ func _tick_engines() -> void:
 		# And animals under it: wild ones, and the tame ones of an enemy.
 		for creature in creatures:
 			if creature.is_alive() and (not creature.is_tame() or _pet_foe(shot["peer"], creature)) and creature.global_position.distance_to(at) <= Balance.CATAPULT_BURST:
-				_hit_creature(shot["peer"], c, creature, Balance.CATAPULT_HURT)
+				_hit_creature(shot["peer"], c, creature, Balance.CATAPULT_HURT, 18.0, "", false, 0, "", true)
 
 
 ## Server: whoever has a siege engine's shafts works it. A ram strikes the
@@ -5225,6 +5241,7 @@ func _show_outfit(id: int, look: Dictionary) -> void:
 # Send only changes, never the private inventory behind the equipped slots.
 func _sync_outfit(id: int, c: Dictionary) -> void:
 	var look := Gear.outfit(c)
+	Ascension.decorate(c, look)
 	if outfits.get(id, {}) == look:
 		return
 	_show_outfit(id, look)
@@ -5288,7 +5305,7 @@ func _xp_one(peer: int, skill: String, amount: float) -> void:
 	var c = _char(peer)
 	if c == null or amount <= 0.0:
 		return
-	var gained: int = maxi(roundi(amount), 1)
+	var gained: int = maxi(roundi(amount * Ascension.xp_factor(c, skill)), 1)
 	var was: int = Skills.level_of(c["skills"], skill)
 	var total: int = int(c["skills"].get(skill, 0)) + gained
 	c["skills"][skill] = total
@@ -6032,6 +6049,8 @@ func _do(peer: int, action: String, arg: Variant) -> void:
 	var pos: Vector3 = at
 	var inv: Dictionary = c["inventory"]
 	match action:
+		"ascend":
+			Ascension.use(self, peer, c, pos, arg)
 		"commons":
 			commons.use(peer,c,pos,arg)
 		"homestead":
@@ -6742,6 +6761,8 @@ func _server_tick(delta: float) -> void:
 	homes.tick(delta)
 	commons.tick(delta)
 	_step_batches(delta)
+	if not snares.is_empty():
+		Ascension.step_snares(self)
 	crop_wait += delta
 	if crop_wait >= 1.0:
 		_grow_crops(crop_wait)
@@ -7992,12 +8013,15 @@ func _step_batches(delta: float) -> void:
 		var job: Array = jobs[0]
 		var c = _char(peer)
 		var pos = player_position(peer)
-		if c == null or pos == null or c.health <= 0 or not _make_one(peer,c,pos,job[0],job[2]):
-			jobs.clear()
-		else:
+		var boosted: bool = c != null and Ascension.selected(c) == 5 and Ascension.active(c, age)
+		for attempt in (2 if boosted else 1):
+			if c == null or pos == null or c.health <= 0 or not _make_one(peer,c,pos,job[0],job[2]):
+				jobs.clear()
+				break
 			job[1] -= 1
 			if job[1] == 0:
 				jobs.pop_front()
+				break
 		if jobs.is_empty():
 			batches.erase(peer)
 		if c != null:

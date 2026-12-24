@@ -158,7 +158,7 @@ func _run_debug(shot_path: String, delay: float, test_harvest: bool, test_surviv
 		var beast = nearest_threat(player.global_position, 400.0)
 		print("TEST region: %s tree='%s' nearest_predator='%s' health=%.0f bite=%.0f" % [terrain.REGION_NAME[look_region], nodes[tree["id"]].label() if nodes.has(tree["id"]) else "not made", beast.creature_name(), beast.max_health(), beast.bite()])
 	elif test_skills:
-		await _test_skills()
+		await _test_skills(shot_path)
 	elif test_survival:
 		await _test_survival()
 	elif test_taming:
@@ -2692,6 +2692,8 @@ func _test_saving(stage: int) -> void:
 		print("TEST atlas restored: %s" % (atlas.progress.get(2) == 4 and atlas.progress.get(5) == 5))
 		print("TEST guardian restored: %s" % (myths.beasts[0].stage() == 2 and myths.beasts[0].health == 800.0 and myths.beasts[6].owner_id == 1))
 		print("TEST event restored: %s" % (events.kind == events.RUINS and events.progress == 2 and events.claimed == day - 1))
+		var restored: Dictionary = _char(1).get("ascension", {})
+		print("TEST paths restored: %s" % (restored.get("path") == 2 and player.outfit.get("hair") == 8 and restored.kits[1].gear.boots == "Nightglass Boots"))
 		print("TEST gear restored: %s" % (player.outfit.get("boots") == "Nightglass Boots" and player.outfit.get("dye") == 2 and player.count("Tide Fine Greatsword") == 1 and Wear.in_use(player.wear, "Tide Fine Greatsword", 100) == 37))
 		print("TEST mastery restored: %s" % (player.mastery.get("Longbow") == 20 and player.mastery.get("Glaive") == 5))
 		var note: Dictionary = FileAccess.open(note_path, FileAccess.READ).get_var()
@@ -2766,6 +2768,9 @@ func _test_saving(stage: int) -> void:
 	wearer.inventory["Nightglass Boots"] = 1
 	wearer["equipment"] = {"boots": "Nightglass Boots"}
 	wearer["dye"] = 2
+	request("ascend", ["path", 2])
+	request("ascend", ["hair", 8])
+	request("ascend", ["save", 1])
 	day = 3
 	events.step(self, 0.2)
 	events.contribute(self, 2)
@@ -4854,6 +4859,16 @@ func _test_weapons() -> void:
 		print("TEST thrown level: fell=%.1f m off, spears=%d" % [fell, player.count("Copper Spear")])
 	await until.call(30.5)
 	await _combat_barrier()
+	if not is_host:
+		request("ascend", ["path", 2])
+		request("ascend", ["hair", 7])
+		await _test_until(func(): return hud.paths.data.get("hair") == 7)
+		print("TEST remote path: %s" % (hud.paths.data.get("path") == 2))
+	else:
+		var look = remote_players[other]
+		await _test_until(func(): return look.outfit.get("hair") == 7)
+		print("TEST remote style: %s" % (look.outfit.get("hair") == 7 and not look.outfit.has("path") and _char(other).ascension.path == 2))
+	await _combat_barrier()
 	await get_tree().create_timer(1.5 if is_host else 0.2).timeout
 	get_tree().quit()
 
@@ -5669,7 +5684,7 @@ func _test_death(shot_path: String = "") -> void:
 
 ## `--test-skills` checks that better trees and ore are locked behind skill
 ## and tools, then smelts a bar and makes a copper axe.
-func _test_skills() -> void:
+func _test_skills(shot_path: String) -> void:
 	var counts := {}
 	for node in field.everything():
 		var key: String = "%s%d" % [["tree", "rock", "bush"][node["kind"]], node["tier"]]
@@ -5729,6 +5744,68 @@ func _test_skills() -> void:
 	player.global_position = here + Vector3(0.0, 1.0, -3.5)
 	player.look_at_point(here + Vector3(1.0, 0.8, 1.2))
 	await get_tree().create_timer(0.4).timeout
+	await _test_ascension(shot_path)
+
+
+func _test_ascension(shot_path: String) -> void:
+	request("test_set", {"Copper Armor": 1, "Star Armor": 1, "Copper Sword": 1})
+	var c: Dictionary = _char(1)
+	c.skills = {}
+	request("ascend", ["path", 0])
+	request("ascend", ["branch", 1])
+	request("ascend", ["title", 0])
+	request("ascend", ["path", 6])
+	var a: Dictionary = c.ascension
+	var locked: bool = a == {"path": 0}
+	c.skills = {"Combat": 4500, "Hunting": 900, "Taming": 900, "Crafting": 900}
+	var effects := true
+	for i in 6:
+		request("ascend", ["path", i])
+		request("ascend", ["branch", 0])
+		request("ascend", ["branch", 3])
+		c.health = 60.0
+		request("ascend", ["cast", 0])
+		request("ascend", ["path", -1])
+		effects = effects and a.path == i and a.until == age + 18.0
+		match i:
+			0: effects = effects and is_equal_approx(Ascension.incoming(c, age, false, true), 0.612)
+			1: effects = effects and Ascension.strike(c, age, "Copper Sword").x > 1.32
+			2: effects = effects and Ascension.strike(c, age, "Bow").x > 1.39
+			3: effects = effects and Ascension.strike(c, age, "Arcane Staff").x > 1.39
+			4: effects = effects and c.health == 82 and Ascension.xp_factor(c, "Foraging") > 1.1
+			5: effects = effects and Ascension.strike(c, age, "", true).x == 1.25 and Ascension.xp_factor(c, "Building") == 1.0
+		if i == 2:
+			effects = effects and snares.has(1)
+			snares[1].expires = age
+			Ascension.step_snares(self)
+			effects = effects and snares.is_empty()
+		a.until = age
+		request("ascend", ["cast", 0])
+		effects = effects and not Ascension.active(c, age)
+		a.ready = age
+	request("ascend", ["path", 0])
+	request("ascend", ["title", 0])
+	request("ascend", ["hair", 7])
+	request("ascend", ["pigment", 4])
+	c.equipment = {"armor": "Star Armor"}
+	request("ascend", ["skin", "Copper Armor"])
+	player.hold("Copper Sword")
+	request("ascend", ["save", 0])
+	c.equipment = {}
+	player.hold("")
+	c.inventory.erase("Copper Sword")
+	request("ascend", ["wear", 0])
+	var atomic: bool = c.equipment.is_empty()
+	c.inventory["Copper Sword"] = 1
+	request("ascend", ["wear", 0])
+	var gear: bool = atomic and player.held == "Copper Sword" and Gear.worn(c, "armor") == "Star Armor" and outfits[1].get("skin") == "Copper Armor"
+	var saved: bool = bytes_to_var(var_to_bytes(a)) == a and outfits[1].get("honor") == Ascension.TITLES[0]
+	print("TEST ascension: locked=%s effects=%s gear=%s saved=%s" % [locked, effects, gear, saved])
+	hud.paths.open()
+	await get_tree().create_timer(0.4).timeout
+	if shot_path != "":
+		_test_capture(shot_path.replace(".png", "-paths.png"))
+	hud.close_menu()
 
 
 ## The record (see field.gd) of the nearest tree, rock, or bush of a tier.
