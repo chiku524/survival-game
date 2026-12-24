@@ -32,6 +32,51 @@ static var music := 0.6
 static var fov := 75.0
 static var fullscreen := false
 static var reduce_gpu_load := false
+const PRESETS := ["Low", "Medium", "High", "Ultra", "Cinematic"]
+const EFFECTS := {
+	"msaa": "Multisample anti-aliasing", "shadows": "Soft shadows",
+	"ao": "Contact shading (SSAO)", "indirect": "Indirect light (SSIL)",
+	"mist": "Volumetric fog", "particles": "Fireflies and petals",
+	"trails": "Footprints and splashes"
+}
+const FIRST_LEVEL := {"msaa": 2, "shadows": 2, "ao": 1, "indirect": 2, "mist": 2, "particles": 1, "trails": 1}
+static var quality := 2
+static var overrides := {}
+static var graphics_revision := 0
+
+
+static func choose_quality(level: int) -> void:
+	quality = clampi(level, 0, PRESETS.size() - 1)
+	overrides.clear()
+	graphics_revision += 1
+
+
+static func effect(key: String) -> bool:
+	if reduce_gpu_load:
+		return false
+	return overrides.get(key, quality >= FIRST_LEVEL[key])
+
+
+static func samples(original: Viewport.MSAA) -> Viewport.MSAA:
+	if not effect("msaa"):
+		return Viewport.MSAA_DISABLED
+	if quality == 4:
+		return Viewport.MSAA_8X
+	if quality == 3:
+		return Viewport.MSAA_4X
+	return original
+
+
+static func toggle_effect(key: String) -> void:
+	var on := not effect(key)
+	if on == (quality >= FIRST_LEVEL[key]):
+		overrides.erase(key)
+	else:
+		overrides[key] = on
+	graphics_revision += 1
+
+
+
 const FPS_LIMITS := [60, 90, 120, 144, 165, 240, 0]
 const DEFAULT_FPS := 120
 static var fps_limit := DEFAULT_FPS
@@ -64,6 +109,7 @@ static func defaults() -> void:
 	fov = 75.0
 	fullscreen = false
 	reduce_gpu_load = false
+	choose_quality(2)
 	fps_limit = DEFAULT_FPS
 	keys = {}
 	for action in ACTIONS:
@@ -82,6 +128,12 @@ static func load_file() -> void:
 	music = clampf(config.get_value("play", "music", 0.6), 0.0, 1.0)
 	fov = clampf(config.get_value("play", "fov", 75.0), 60.0, 100.0)
 	reduce_gpu_load = config.get_value("play", "reduce_gpu_load", false)
+	var level = config.get_value("graphics", "quality", 2)
+	choose_quality(level if level is int and level >= 0 and level < PRESETS.size() else 2)
+	for key in EFFECTS:
+		var value = config.get_value("graphics", key, null)
+		if value is bool:
+			overrides[key] = value
 	var cap = config.get_value("play", "fps_limit", DEFAULT_FPS)
 	fps_limit = cap if cap is int and cap in FPS_LIMITS else DEFAULT_FPS
 	fullscreen = config.get_value("play", "fullscreen", false)
@@ -115,6 +167,9 @@ static func save_file() -> void:
 	config.set_value("play", "music", music)
 	config.set_value("play", "fov", fov)
 	config.set_value("play", "reduce_gpu_load", reduce_gpu_load)
+	config.set_value("graphics", "quality", quality)
+	for key in overrides:
+		config.set_value("graphics", key, overrides[key])
 	config.set_value("play", "fps_limit", fps_limit)
 	config.set_value("play", "fullscreen", fullscreen)
 	config.set_value("play", "tutorial", tutorial)

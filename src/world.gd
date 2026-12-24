@@ -226,6 +226,8 @@ const MIST := 0.0015
 var moon: DirectionalLight3D
 var env: Environment
 var reduced_rendering := false
+var applied_graphics := -1
+var shadow_reach := 150.0
 var original_fps := 0
 var far_surfaces: Array = []
 var star_texture: ImageTexture
@@ -336,6 +338,7 @@ func _field_contacts() -> void:
 		var at: Vector3 = player.global_position
 		local = Vector4(at.x, at.y, at.z, clampf(Vector2(player.velocity.x, player.velocity.z).length() / 3.0, 0.0, 1.0))
 		var nearest := 22.0 * 22.0
+		var walker := 0
 		for id in remote_players:
 			var other = remote_players[id]
 			if not other.visible or not other.has_target:
@@ -344,7 +347,10 @@ func _field_contacts() -> void:
 			var d := at.distance_squared_to(there)
 			if d < nearest:
 				nearest = d
+				walker = id
 				friend = Vector4(there.x, there.y, there.z, clampf(other.speed / 3.0, 0.0, 1.0))
+		if player.trails != null:
+			player.trails.follow_neighbour(self, walker, Vector3(friend.x, friend.y, friend.z), walker != 0 and remote_players[walker].afloat)
 	RenderingServer.global_shader_parameter_set("field_walker", local)
 	RenderingServer.global_shader_parameter_set("field_friend", friend)
 
@@ -1053,7 +1059,7 @@ func _process(delta: float) -> void:
 			node.show_wear(weather_day)
 	# A server with nobody at it has no sky, rain, or display to keep up.
 	if not dedicated:
-		if Settings.reduce_gpu_load != reduced_rendering:
+		if Settings.reduce_gpu_load != reduced_rendering or applied_graphics != Settings.graphics_revision:
 			_set_render_load(Settings.reduce_gpu_load)
 		elif applied_limit != Settings.fps_limit:
 			_apply_frame_limit()
@@ -1065,7 +1071,7 @@ func _process(delta: float) -> void:
 		if terrain.draw_pressure != pressure:
 			terrain.draw_pressure = move_toward(terrain.draw_pressure, pressure, minf(delta, 0.05) * 1.5)
 			if not reduced_rendering:
-				sun.directional_shadow_max_distance = lerpf(150.0, 105.0, terrain.draw_pressure)
+				sun.directional_shadow_max_distance = lerpf(shadow_reach, shadow_reach * 0.7, terrain.draw_pressure)
 		var lit := flash > 0.0
 		_show_weather(delta)
 		# Keep particles and lightning tied to frames. The day advances
@@ -1316,7 +1322,7 @@ func _exit_tree() -> void:
 		report_task = -1
 	if applied_limit >= 0:
 		Engine.max_fps = original_fps
-	if reduced_rendering:
+	if applied_graphics >= 0:
 		get_viewport().msaa_3d = original_msaa
 		get_viewport().scaling_3d_scale = original_scale
 	save_world()
@@ -2204,7 +2210,7 @@ func _build_towns() -> void:
 		var town = TownScript.new()
 		add_child(town)
 		town.position = Vector3(best.x, terrain.height_at(best.x, best.y), best.y)
-		town.setup(entry[0], terrain, dedicated)
+		town.setup(entry[0], terrain, dedicated, entry[2])
 		if entry[2] == 1:
 			starters.append(towns.size())
 		towns.append(town)
@@ -7212,19 +7218,23 @@ func _apply_frame_limit() -> void:
 func _set_render_load(reduce: bool) -> void:
 	reduced_rendering = reduce
 	_apply_frame_limit()
-	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if reduce else original_msaa
+	applied_graphics = Settings.graphics_revision
+	var level := 0 if reduce else Settings.quality
+	get_viewport().msaa_3d = Settings.samples(original_msaa)
 	# Change the 3D buffers only when switching modes. Resizing them during
 	# a slow frame would itself stall rendering. The HUD stays native.
-	get_viewport().scaling_3d_scale = minf(original_scale, 0.8) if reduce else original_scale
-	env.ssao_enabled = not reduce
-	env.ssil_enabled = not reduce
+	get_viewport().scaling_3d_scale = minf(original_scale, 0.8 if level == 0 else 0.9) if level < 2 else original_scale
+	env.ssao_enabled = Settings.effect("ao")
+	env.ssil_enabled = Settings.effect("indirect")
 	# A point sun skips the variable penumbra search for soft shadows.
-	sun.light_angular_distance = 0.0 if reduce else 0.62
-	sun.shadow_blur = 1.0 if reduce else 1.48
-	env.volumetric_fog_enabled = not reduce
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if reduce else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_blend_splits = not reduce
-	sun.directional_shadow_max_distance = 85.0 if reduce else 150.0
+	var soft := Settings.effect("shadows")
+	sun.light_angular_distance = 0.62 if soft else 0.0
+	sun.shadow_blur = 1.48 if soft else 1.0
+	env.volumetric_fog_enabled = Settings.effect("mist")
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if soft else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_blend_splits = soft
+	shadow_reach = [85.0, 110.0, 150.0, 185.0, 225.0][level]
+	sun.directional_shadow_max_distance = shadow_reach if reduce or terrain == null else shadow_reach * (1.0 - 0.3 * terrain.draw_pressure)
 
 
 func _build_sky() -> void:
@@ -7575,8 +7585,6 @@ func _build_motes() -> void:
 	dot.width = 32
 	dot.height = 32
 	var fade := Gradient.new()
-	fade.colors = PackedColorArray([Color(1.0, 1.0, 1.0, 1.0), Color(1.0, 1.0, 1.0, 0.35), Color(1.0, 1.0, 1.0, 0.0)])
-	fade.offsets = PackedFloat32Array([0.0, 0.3, 1.0])
 	dot.gradient = fade
 	mote_mat = StandardMaterial3D.new()
 	mote_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -7587,7 +7595,11 @@ func _build_motes() -> void:
 	mote_mat.vertex_color_use_as_albedo = true
 	mote_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.11, 0.11)
+	# A small luminous core and a wider, soft halo. Lifetime jitter
+	# keeps neighbouring fireflies from pulsing in unison.
+	fade.colors = PackedColorArray([Color.WHITE, Color(1.0,1.0,1.0,0.94), Color(1.0,1.0,1.0,0.17), Color.TRANSPARENT])
+	fade.offsets = PackedFloat32Array([0.0, 0.12, 0.31, 1.0])
+	quad.size = Vector2(0.16, 0.16)
 	quad.material = mote_mat
 
 	var drift := ParticleProcessMaterial.new()
@@ -7598,6 +7610,7 @@ func _build_motes() -> void:
 	drift.initial_velocity_min = 0.05
 	drift.initial_velocity_max = 0.35
 	drift.gravity = Vector3.ZERO
+	drift.lifetime_randomness = 0.38
 	drift.turbulence_enabled = true
 	drift.turbulence_noise_strength = 0.6
 	drift.turbulence_noise_scale = 3.0
@@ -7664,6 +7677,14 @@ func _build_motes() -> void:
 func _show_motes(dark: float) -> void:
 	if motes == null or player == null:
 		return
+	if not Settings.effect("particles"):
+		motes.visible = false
+		motes.emitting = false
+		leaf_fall.visible = false
+		leaf_fall.emitting = false
+		return
+	motes.visible = true
+	motes.emitting = true
 	motes.global_position = player.global_position + Vector3(0.0, 2.2, 0.0)
 	var hue: Color = Mat.REGION_GLOW[clampi(player.region, 1, Mat.REGION_GLOW.size() - 1)]
 	var outdoors: bool = player.realm == 0 and player.global_position.y >= terrain.water_level and vault_at(player.global_position) == null
@@ -7690,7 +7711,10 @@ func _show_motes(dark: float) -> void:
 	if outdoors:
 		var pollen := Color("ffd57a") if season() == 0 else Color("ffa35b")
 		hue = pollen.lerp(hue, smoothstep(0.08,0.9,dark))
-	var bright: float = lerpf(0.3, 1.0, dark) * (1.0 - 0.8 * rain_amount)
+	var bright: float = lerpf(0.3, 1.15, dark) * (1.0 - 0.8 * rain_amount)
+	if outdoors and dark > 0.0:
+		var pulse := sin(Time.get_ticks_msec() * 0.0017 + player.region)
+		bright *= 1.0 + dark * 0.13 * pulse
 	mote_mat.albedo_color = Color(hue.r * 1.6, hue.g * 1.6, hue.b * 1.6, bright)
 	motes.amount_ratio = lerpf(0.25, 1.0, dark) * (1.0 - 0.7 * rain_amount)
 

@@ -23,6 +23,11 @@ const HOUSE_OUT := 14.5
 const NAMES := ["Marta", "Orrin", "Hesk", "Lida", "Bram", "Sela", "Tobin", "Wren", "Ada", "Corwin", "Edda", "Falk", "Greta", "Ivo", "Jory", "Kesa", "Lorn", "Mirel", "Nessa", "Odo", "Perrin", "Runa", "Stell", "Tam"]
 
 var town_name := ""
+# Port blue, deepwood jade, kiln red, moor violet and glacial slate.
+const ROOFS := ["228195", "287563", "ac482e", "654783", "54799f"]
+const EAVES := ["254668", "193f38", "542c35", "352651", "24385c"]
+const METALS := ["efaf55", "deb96c", "ffac4b", "d6a7df", "c2edff"]
+var district := 0
 var bare := false
 var paving_cells := {}
 var exchange: StaticBody3D
@@ -51,7 +56,8 @@ static func way_in(at: Vector2) -> bool:
 	return minf(absf(at.x), absf(at.y)) < WAY_HALF and maxf(absf(at.x), absf(at.y)) < RADIUS + WAY_OUT
 
 
-func setup(title: String, ground, dedicated: bool = false) -> void:
+func setup(title: String, ground, dedicated: bool = false, region: int = 1) -> void:
+	district = clampi(region - 1, 0, ROOFS.size() - 1)
 	bare = dedicated
 	town_name = title
 	terrain = ground
@@ -65,7 +71,7 @@ func setup(title: String, ground, dedicated: bool = false) -> void:
 	Mat.add_mesh(self, Mat.sphere(), Mat.timber(Color(0.36, 0.27, 0.19)), Vector3(0.0, 9.02, 0.0), Vector3.ONE * 0.2)
 	var flag := MeshInstance3D.new()
 	flag.mesh = _flag_mesh()
-	flag.material_override = _flag_material(Color(0.05, 0.41, 0.55))
+	flag.material_override = _flag_material(Color(ROOFS[district]))
 	flag.position = Vector3(0.08, 8.2, 0.0)
 	add_child(flag)
 	var sign := Label3D.new()
@@ -295,7 +301,7 @@ func _build_wall() -> void:
 		Mat.add_mesh(self, Mat.box(Vector3(GATE * 2.0 + 0.9, 0.35, 0.35)), wood, Vector3(over.x, high + 4.3, over.z), Vector3.ONE, Vector3(0.0, PI * 0.5 - gate, 0.0))
 		var gateway := Transform3D(Basis(Vector3.UP, PI * 0.5 - gate), Vector3(over.x, high + 4.47, over.z))
 		roofs.append(gateway)
-	var gallery := _gate_roof()
+	var gallery := _gate_roof(district)
 	_many(gallery, Mat._cache["gate_finish"], roofs)
 	# Each log leans a hair from upright and is a little thicker or thinner,
 	# from a generator of its own so the rest of the town is laid out as before.
@@ -316,14 +322,15 @@ func _build_wall() -> void:
 # A tiled gallery and two copper-tipped lantern towers. Each course is
 # a ring in the same mesh, instanced across all four gates. The bottom
 # of the gallery rests on the old beam and leaves the passage clear.
-static func _gate_roof() -> ArrayMesh:
-	if Mat._cache.has("gate_gallery"):
-		return Mat._cache["gate_gallery"]
+static func _gate_roof(zone: int) -> ArrayMesh:
+	var key := "gate_gallery_%d" % zone
+	if Mat._cache.has(key):
+		return Mat._cache[key]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var gold := Color("efaf55")
-	var blue := Color("254668")
-	var tile := Color("228195")
+	var gold := Color(METALS[zone])
+	var blue := Color(EAVES[zone])
+	var tile := Color(ROOFS[zone])
 	var cream := Color("ffdf9b")
 	var build := func(x: float, sides: int, layers: Array) -> void:
 		for j in range(1, layers.size()):
@@ -362,7 +369,9 @@ static func _gate_roof() -> ArrayMesh:
 		[0.91, 5.12, 0.005, gold]
 	])
 	for side in [-1, 1]:
-		build.call(side * 3.47, 8, [
+		# Distinct silhouettes above the unchanged gate opening. Forest
+		# pagodas, squat kiln caps, faceted moor domes and alpine spires.
+		var crown: Array = [
 			[-0.22, 0.51, 0.51], [0.17, 0.68, 0.68, blue], [0.25, 0.71, 0.71, gold],
 			[0.78, 0.58, 0.58, blue], [0.94, 0.64, 0.64, gold],
 			[1.52, 0.56, 0.56, cream], [1.61, 0.59, 0.59, blue],
@@ -370,7 +379,22 @@ static func _gate_roof() -> ArrayMesh:
 			[2.15, 0.52, 0.52, tile], [2.6, 0.26, 0.26, blue],
 			[2.66, 0.24, 0.24, gold], [3.1, 0.08, 0.08, tile],
 			[3.26, 0.13, 0.13, gold], [3.58, 0.008, 0.008, gold]
-		])
+		]
+		match zone:
+			1:
+				crown.insert(10, [2.34, 0.86, 0.86, gold])
+				crown.insert(11, [2.41, 0.87, 0.87, tile])
+			2:
+				crown.resize(9)
+				crown.append_array([[2.22, 0.56, 0.56, gold], [2.67, 0.54, 0.54, blue], [2.78, 0.65, 0.65, gold], [2.81, 0.008, 0.008, blue]])
+			3:
+				crown[9] = [2.15, 0.91, 0.91, tile]
+				crown[10] = [2.6, 0.6, 0.6, tile]
+			4:
+				crown[12] = [3.65, 0.12, 0.12, tile]
+				crown[13] = [3.8, 0.19, 0.19, gold]
+				crown[14] = [4.46, 0.008, 0.008, gold]
+		build.call(side * 3.47, [8, 6, 4, 10, 6][zone], crown)
 	# A gold-edged arch on each face, plus a pendant at the keystone.
 	# These share the gallery draw call and leave the road clear.
 	var strip := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, tint: Color) -> void:
@@ -395,6 +419,9 @@ static func _gate_roof() -> ArrayMesh:
 			strip.call(mid + tip, mid + span, mid - span, mid - tip, [gold, blue, cream][layer])
 	st.generate_normals()
 	st.index()
+	if Mat._cache.has("gate_finish"):
+		Mat._cache[key] = st.commit()
+		return Mat._cache[key]
 	var shader := Shader.new()
 	shader.code = """
 shader_type spatial;
@@ -410,8 +437,8 @@ void fragment() {
 	var finish := ShaderMaterial.new()
 	finish.shader = shader
 	Mat._cache["gate_finish"] = finish
-	Mat._cache["gate_gallery"] = st.commit()
-	return Mat._cache["gate_gallery"]
+	Mat._cache[key] = st.commit()
+	return Mat._cache[key]
 
 
 ## Flagstones over the square and along the four roads. They are drawn as
@@ -632,7 +659,7 @@ func _build_house(at: Vector3) -> void:
 	house.rotation.y = atan2(at.x, at.z)
 	var plaster := Mat.make(Color("ffe2b1"), 0.91)
 	var beams := []
-	var tile := Mat.slates(Color("24748a") if at.x * at.z > 0 else Color("49639c"))
+	var tile := Mat.slates(Color(ROOFS[district]) if at.x * at.z > 0 else Color(ROOFS[district]).lerp(Color(EAVES[district]), 0.42))
 	for x in [-2.44, -1.54, -0.26, 2.44]:
 		beams.append(house.transform * Transform3D(Basis.from_scale(Vector3(0.14, 2.5, 0.16)), Vector3(x, 1.63, -2.0)))
 	for y in [0.51, 2.53, 2.76]:

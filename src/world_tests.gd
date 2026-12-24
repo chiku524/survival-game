@@ -1854,6 +1854,7 @@ func _test_town(shot_path: String) -> void:
 	var people: Array = []
 	var named := true
 	var matching := true
+	var districts := {}
 	var paving := not _paving_near(Vector3(100000, 0, 100000))
 	for town in towns:
 		for offset in [Vector3.ZERO, Vector3.RIGHT * 31.0, Vector3.BACK * 31.0, Vector3.FORWARD * 31.0, Vector3.LEFT * 31.0]:
@@ -1863,7 +1864,8 @@ func _test_town(shot_path: String) -> void:
 		# The dedicated path keeps every collision and villager identity.
 		var mirror := TownScript.new()
 		mirror.position = town.position
-		mirror.setup(town.town_name, terrain, true)
+		mirror.setup(town.town_name, terrain, true, town.district + 1)
+		districts[TownScript._gate_roof(town.district)] = true
 		matching = matching and mirror.folk.size() == town.folk.size() and mirror.solid.get_child_count() == town.solid.get_child_count()
 		for i in mini(mirror.folk.size(), town.folk.size()):
 			var person = mirror.folk[i]
@@ -1928,7 +1930,7 @@ func _test_town(shot_path: String) -> void:
 		people.append(town.folk.size())
 		if names.size() != town.folk.size():
 			named = false
-	print("TEST town parity: dedicated=%s paving=%s" % [matching, paving])
+	print("TEST town parity: dedicated=%s paving=%s regional=%d" % [matching, paving, districts.size()])
 	print("TEST walls: %d towns; stopped at the wall %d of %d times; gateways clear %d of %d; places to stand that are taken %d" % [towns.size(), walls, towns.size() * 8, gates, towns.size() * 4, crowded])
 	print("TEST people: in each town %s; all named apart and with something to say=%s" % [people, named])
 
@@ -5435,6 +5437,25 @@ func _test_settings(shot_path: String) -> void:
 	print("TEST help: %s" % hud.help.text.split("\n")[2])
 	hud.open_panel(hud.settings)
 	hud.settings.open()
+	var profiles: OptionButton = hud.settings.preset
+	var switches: PopupMenu = hud.settings.effects.get_popup()
+	var levels_ok := profiles.item_count == 5
+	for level in 5:
+		profiles.item_selected.emit(level)
+		levels_ok = levels_ok and Settings.quality == level and Settings.effect("mist") == (level >= 2)
+		levels_ok = levels_ok and Settings.effect("ao") == (level >= 1)
+	profiles.item_selected.emit(1)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var medium := env.ssao_enabled and not env.ssil_enabled and is_equal_approx(get_viewport().scaling_3d_scale, minf(0.9, original_scale))
+	switches.index_pressed.emit(Settings.EFFECTS.keys().find("indirect"))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var custom := env.ssil_enabled and not env.volumetric_fog_enabled and Settings.overrides.size() == 1
+	profiles.item_selected.emit(2)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	print("TEST graphics: presets=%s medium=%s custom=%s reset=%s" % [levels_ok, medium, custom, Settings.overrides.is_empty() and env.volumetric_fog_enabled])
 	var picker: OptionButton = hud.settings.frame_limit
 	var paced := Engine.max_fps == Settings.frame_cap(original_fps, 120, false)
 	if original_fps == 0 or original_fps > 60:
@@ -6239,6 +6260,34 @@ func _test_lakeside(at: Vector3, shot_path: String) -> void:
 		_test_capture(shot_path.replace(".png", "-travellers.png"))
 		for actor in cast:
 			actor.visible = false
+		# Follow a short trail down a sandy bank, then frame a water entry.
+		var bank := at
+		var heading: Vector3 = (player.global_position - at).slide(Vector3.UP).normalized()
+		for j in 240:
+			bank = at + heading * (j * 0.25)
+			bank.y = terrain.ground_at(bank.x, bank.z)
+			if bank.y > terrain.water_level + 0.68:
+				break
+		var along := heading.cross(Vector3.UP)
+		for j in 7:
+			var foot := bank + along * (j - 3) * 0.53
+			foot.y = terrain.ground_at(foot.x, foot.z)
+			var ahead := foot + along * 0.1
+			var across := foot + heading * 0.1
+			ahead.y = terrain.ground_at(ahead.x, ahead.z)
+			across.y = terrain.ground_at(across.x, across.z)
+			var normal := (ahead - foot).cross(across - foot).normalized()
+			player.trails.contact(self, foot, along, normal, 1.0 if j % 2 else -1.0, 0.6, true)
+		view.fov = 52.0
+		view.global_position = bank - heading * 1.3 + Vector3.UP * 2.35
+		view.look_at(bank)
+		await get_tree().create_timer(0.35).timeout
+		_test_capture(shot_path.replace(".png", "-tracks.png"))
+		view.global_position = at + Vector3(0, 0.94, 1.45)
+		view.look_at(at + Vector3.UP * 0.24)
+		player.trails.contact(self, at - Vector3.UP * 0.25, Vector3.FORWARD, Vector3.UP, 1.0, 1.0, false)
+		await get_tree().create_timer(0.21).timeout
+		_test_capture(shot_path.replace(".png", "-splash.png"))
 		view.fov = 54.0
 		view.global_position = at + Vector3.UP * 1.2
 		for hour in [17.5, 22.0]:
@@ -6291,6 +6340,8 @@ func _test_raft(shot_path: String) -> void:
 					break
 	strict_moves = true
 	# Swum first, with no raft.
+	var swam := false
+	var dry_deck := false
 	var results: Array = []
 	var put_back := 0
 	for carried in [false, true]:
@@ -6307,6 +6358,8 @@ func _test_raft(shot_path: String) -> void:
 		moves.erase(1)
 		# Forty render timers accumulate frame overshoot on a busy GPU.
 		# Sample the same forty positions over exactly four physics seconds.
+		if player.trails != null:
+			player.trails.clear_marks()
 		var duration := 4 * Engine.physics_ticks_per_second
 		var elapsed := 0
 		for tick in 40:
@@ -6318,6 +6371,11 @@ func _test_raft(shot_path: String) -> void:
 				put_back += 1
 		var went: float = Vector2(player.global_position.x - start.x, player.global_position.z - start.z).length()
 		results.append("%s: aboard=%s on the server=%s feet %.1f m above the water, %.1f m in 4 s, warmth lost=%s" % ["with a raft and 80 stone" if carried else "swimming", player.aboard, afloat(_char(1), player.global_position), player.global_position.y - terrain.water_level, went, _char(1)["warmth"] < 99.5])
+		if player.trails != null:
+			if carried:
+				dry_deck = player.trails.spray == 0 and player.trails.boots == 0
+			else:
+				swam = player.trails.spray > 0
 		if carried and shot_path != "":
 			player.third = true
 			await get_tree().create_timer(0.8).timeout
@@ -6329,7 +6387,35 @@ func _test_raft(shot_path: String) -> void:
 	player.global_position = camp + Vector3(0.0, 0.6, 3.0)
 	await get_tree().create_timer(0.8).timeout
 	print("TEST ashore: aboard=%s raft shown=%s; a bite from a raft comes in %d%% of the time" % [player.aboard, player.raft != null and player.raft.visible, roundi(Balance.RAFT_BITE * 100.0)])
+	if player.trails != null:
+		var marks = player.trails
+		var site := _test_site(camp, 90.0)
+		site.y = terrain.ground_at(site.x, site.z)
+		marks.clear_marks()
+		marks.follow_neighbour(self, 2, site + Vector3.RIGHT * 1.2, false)
+		marks.follow_neighbour(self, 2, site, false)
+		marks.follow_neighbour(self, 3, site + Vector3.RIGHT * 1.2, false)
+		marks.follow_neighbour(self, 3, site + Vector3.RIGHT * 20.0, false)
+		var nearby: bool = marks.boots == 1
+		marks.clear_marks()
+		for i in 45:
+			marks.contact(self, site, Vector3.FORWARD, Vector3.UP, 1.0 if i % 2 else -1.0, 0.5, true)
+		var bounded: bool = marks.boots == 45 and marks.multimesh.instance_count == marks.CAPACITY
+		marks.contact(self, site + Vector3.UP * 2.0, Vector3.FORWARD, Vector3.UP, 1.0, 0.5, true)
+		bounded = bounded and marks.boots == 45
+		marks._process(12.0)
+		print("TEST trails: swim=%s raft=%s bounded=%s expired=%s nearby=%s" % [swam, dry_deck, bounded, not marks.visible and not marks.is_processing(), nearby])
 	await _test_lakeside(Vector3(from.x, terrain.water_level, from.z), shot_path)
+	# Exercise actual walking separately from the gallery's staged contacts.
+	if player.trails != null:
+		var lane := _test_site(camp, 90.0)
+		_test_go(lane)
+		await get_tree().create_timer(0.8).timeout
+		player.trails.clear_marks()
+		player.driven = {"move": Vector2.UP}
+		await get_tree().create_timer(1.35).timeout
+		player.driven = {}
+		print("TEST trail walk: alternating=%s" % (player.trails.boots >= 2 and player.trails.multimesh.get_instance_custom_data(0).a * player.trails.multimesh.get_instance_custom_data(1).a < 0.0))
 	get_tree().quit()
 
 

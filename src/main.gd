@@ -883,7 +883,7 @@ func _warm_materials() -> void:
 	view.name = "MaterialWarmup"
 	view.size = Vector2i(96, 64)
 	view.own_world_3d = true
-	view.msaa_3d = Viewport.MSAA_DISABLED if Settings.reduce_gpu_load else get_viewport().msaa_3d
+	view.msaa_3d = Settings.samples(get_viewport().msaa_3d)
 	view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(view)
 	var camera := Camera3D.new()
@@ -891,18 +891,18 @@ func _warm_materials() -> void:
 	# Match the world features that select depth, normal and lighting variants.
 	var environment := Environment.new()
 	environment.fog_enabled = true
-	environment.ssao_enabled = not Settings.reduce_gpu_load
-	environment.ssil_enabled = not Settings.reduce_gpu_load
-	environment.volumetric_fog_enabled = not Settings.reduce_gpu_load
+	environment.ssao_enabled = Settings.effect("ao")
+	environment.ssil_enabled = Settings.effect("indirect")
+	environment.volumetric_fog_enabled = Settings.effect("mist")
 	environment.glow_enabled = true
 	camera.environment = environment
 	view.add_child(camera)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-50, 30, 0)
 	sun.shadow_enabled = true
-	sun.light_angular_distance = 0.0 if Settings.reduce_gpu_load else 0.62
-	sun.directional_shadow_blend_splits = not Settings.reduce_gpu_load
-	if Settings.reduce_gpu_load:
+	sun.light_angular_distance = 0.62 if Settings.effect("shadows") else 0.0
+	sun.directional_shadow_blend_splits = Settings.effect("shadows")
+	if not Settings.effect("shadows"):
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	view.add_child(sun)
 	var scene := Node3D.new()

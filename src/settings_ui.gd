@@ -14,6 +14,8 @@ var sliders := {}
 var readouts := {}
 var full_box: CheckBox
 var gpu_box: CheckBox
+var preset: OptionButton
+var effects: MenuButton
 var frame_limit: OptionButton
 var guide_box: CheckBox
 var note: Label
@@ -50,8 +52,32 @@ func _ready() -> void:
 	gpu_box.focus_mode = Control.FOCUS_NONE
 	gpu_box.toggled.connect(func(on: bool):
 		Settings.reduce_gpu_load = on
-		frame_limit.disabled = on)
+		_refresh_graphics())
 	left.add_child(gpu_box)
+	var quality_row := HBoxContainer.new()
+	left.add_child(quality_row)
+	var label_graphics := Label.new()
+	label_graphics.text = "Graphics"
+	quality_row.add_child(label_graphics)
+	preset = OptionButton.new()
+	preset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preset.tooltip_text = "Choosing a preset resets individual effects. High uses the original resolution. Ultra and Cinematic increase shadows and anti-aliasing."
+	for title in Settings.PRESETS:
+		preset.add_item(title)
+	preset.item_selected.connect(func(index: int):
+		Settings.choose_quality(index)
+		_refresh_graphics())
+	quality_row.add_child(preset)
+	effects = MenuButton.new()
+	effects.tooltip_text = "Choose individual effects. An asterisk marks a customized preset."
+	var popup := effects.get_popup()
+	popup.hide_on_checkable_item_selection = false
+	for key in Settings.EFFECTS:
+		popup.add_check_item(Settings.EFFECTS[key])
+	popup.index_pressed.connect(func(index: int):
+		Settings.toggle_effect(Settings.EFFECTS.keys()[index])
+		_refresh_graphics())
+	quality_row.add_child(effects)
 	var pacing := HBoxContainer.new()
 	left.add_child(pacing)
 	var caption := Label.new()
@@ -112,6 +138,18 @@ func close() -> void:
 	closed.emit()
 
 
+func _refresh_graphics() -> void:
+	preset.select(Settings.quality)
+	preset.disabled = Settings.reduce_gpu_load
+	effects.disabled = Settings.reduce_gpu_load
+	frame_limit.disabled = Settings.reduce_gpu_load
+	effects.text = "Effects" if Settings.overrides.is_empty() else "Effects *"
+	var index := 0
+	for key in Settings.EFFECTS:
+		effects.get_popup().set_item_checked(index, Settings.effect(key))
+		index += 1
+
+
 func refresh() -> void:
 	for id in sliders:
 		sliders[id].set_value_no_signal(Settings.value(id))
@@ -119,7 +157,7 @@ func refresh() -> void:
 	full_box.set_pressed_no_signal(Settings.fullscreen)
 	gpu_box.set_pressed_no_signal(Settings.reduce_gpu_load)
 	frame_limit.select(Settings.FPS_LIMITS.find(Settings.fps_limit))
-	frame_limit.disabled = Settings.reduce_gpu_load
+	_refresh_graphics()
 	guide_box.set_pressed_no_signal(Settings.tutorial)
 	for action in key_buttons:
 		var b: Button = key_buttons[action]

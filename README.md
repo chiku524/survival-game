@@ -852,6 +852,18 @@ Island vegetation changes with the season. Look for spring pollen, copper autumn
 
 **Gameplay FPS limit** in Settings defaults to 120. Choose 60, 90, 120, 144, 165, 240 or Unlimited. A lower cap can leave capacity for other programs without reducing image quality. The main menu runs at up to 60 FPS. A lower engine launch limit still applies. Dedicated servers keep their own simulation rate.
 
+**Settings → Graphics** controls the 3D world. High is the default. The FPS limit stays independent. Pick **Effects** to change anti-aliasing, soft shadows, contact shading, indirect light, volumetric fog, fireflies and petals, or footprints and splashes. An asterisk marks custom choices. Selecting a preset resets them.
+
+| Preset | 3D resolution | Shadow reach | Main differences |
+| --- | --- | --- | --- |
+| Low | Up to 80% | 85 m | Simpler lighting, no trails or drifting particles |
+| Medium | Up to 90% | 110 m | Contact shading, particles, tracks, ripples and droplets |
+| High | Native | 150 m | Soft shadows, indirect lighting, volumetric fog and splash crowns |
+| Ultra | Native | 185 m | 4× multisampling |
+| Cinematic | Native | 225 m | 8× multisampling on supported devices |
+
+Shadow reach can shorten temporarily under pressure. **Reduce GPU load** temporarily overrides the preset and individual effects while keeping your choices saved.
+
 If frames hitch when sharing the PC with a busy server or another graphics application, try **Reduce GPU load (60 FPS cap)** in Settings. It caps gameplay at 60 frames per second and renders the 3D world at up to 80% of each screen dimension (1280 × 720 in the usual 1600 × 900 window). It thins distant grass, simplifies sun shadows and disables multisample anti-aliasing, screen-space ambient occlusion, indirect screen-space lighting and volumetric mist. Regular fog, screen-space anti-aliasing, and full-resolution menus and HUD remain. The world may look softer. If another application is using most of the GPU, the game can still hitch. Turn it off to restore the usual effects and frame limit.
 
 **Settings** is on the start menu, and in the game at the bottom of the Tab menu. It has mouse speed, sound level, field of view, full screen, and every key. To change a key, click it and press the one you want; if another action had that key, the two swap. Prompts and the list of keys in the corner follow your choices. The settings are kept in `settings.cfg` beside the saved world.
@@ -967,7 +979,11 @@ In third person, watch a traveller turn. Their eyes lead, the head follows, and 
 
 Some travellers now wear a long woven braid or a layered bob. At close range you can see the folded lapels, double piping, sculpted ears and curled thumbs. The character seed determines the hairstyle, so some existing travellers have a new look.
 
-In the Meadowlands and Deepwood, spring petals take the place of autumn leaves. Reduce GPU load turns off both effects. Watch a gust travel from the grass to the trees, or visit a lake at sunset to see the horizon tint on the water. The raft test saves portrait, sunset and moonlight views when run with screenshots and continuous rendering.
+In the Meadowlands and Deepwood, spring petals take the place of autumn leaves. Reduce GPU load turns off both effects. Watch a gust travel from the grass to the trees, or visit a lake at sunset to see the horizon tint on the water. The raft test saves portrait, footprint, splash, sunset and moonlight views when run with screenshots and continuous rendering.
+
+Follow a trail from the beach into the water. Boots leave alternating heel and toe marks on sand, earth and snow. Snow holds them longest, and rain speeds up fading. Wading, swimming and landing in water throw up rings and droplets. On the Ember Moon, the burning sea throws sparks. You can see your own trail and the nearest visible player's within 22 metres. Marks are temporary and local to your screen. They never change the wildlife tracks that lead to dens.
+
+At dusk, look for brighter fireflies and luminous mushroom rims. Each region has its own roof and banner colours. The Deepwood gates have tiered eaves, Red Hills towers have kiln caps, Ironmoor gates have faceted domes, and Starfall Peaks gates rise to tall spires.
 
 These changes use the existing detailed character rig and materials. Distant silhouettes and the dedicated server skip facial animation. The hold test checks the poses at 30, 60 and 120 simulated frames per second.
 
