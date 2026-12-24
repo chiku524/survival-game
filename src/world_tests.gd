@@ -3245,6 +3245,8 @@ func _test_ranks(shot_path: String) -> void:
 		request("civ_take", 1)
 		await get_tree().create_timer(0.4).timeout
 		var said: String = player.message
+		# The officer's disconnect notification would overwrite this denial.
+		await _sync_test("ranks/denial-recorded")
 		# Putting back what was taken earns nothing; more than that does.
 		request("civ_give", ["Coins", took + 50 + 20])
 		await get_tree().create_timer(0.5).timeout
@@ -3325,7 +3327,7 @@ func _test_ranks(shot_path: String) -> void:
 	_test_go(mark.call(5))
 	await _sync_test("ranks/officer")
 	await _test_until(func(): return player.message.contains("took 230"))
-	await get_tree().create_timer(0.5).timeout
+	await _sync_test("ranks/denial-recorded")
 	get_tree().quit()
 
 
