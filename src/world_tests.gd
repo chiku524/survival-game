@@ -6616,22 +6616,24 @@ func _test_kinds(shot_path: String) -> void:
 	var by_night: bool = bear.asleep()
 	var range_night: float = bear.roam()
 	# Standing still three metres from it in the dark: it sleeps on.
-	player.global_position = bear.lair + Vector3(3.0, 0.6, 0.0)
-	player.global_position.y = terrain.height_at(player.global_position.x, player.global_position.z) + 0.6
-	# Arriving out of nowhere counts as moving: let that pass.
+	# Clear the sprint velocity from the deer chase. Teleporting also
+	# counts as movement, so measure only after the player settles.
+	_test_go(bear.lair + Vector3.RIGHT * 3.0)
 	await get_tree().create_timer(1.2).timeout
+	var night_health: float = _char(1)["health"]
+	var lost := 0.0
 	var woke := false
 	for tick in 25:
 		await get_tree().create_timer(0.1).timeout
+		lost = maxf(lost, night_health - _char(1)["health"])
 		woke = woke or bear.gait == CreatureScript.Gait.RUN or bear.gait == CreatureScript.Gait.REAR or bear.wind > 0.0
-	var slept_on: bool = not woke
-	var hurt_before: float = _char(1)["health"]
+	var slept_on: bool = not woke and lost == 0.0
 	# The same place at noon.
 	time_of_day = 12.0
 	for tick in 30:
 		await get_tree().create_timer(0.1).timeout
 		woke = woke or bear.gait == CreatureScript.Gait.RUN or bear.gait == CreatureScript.Gait.REAR or bear.wind > 0.0
-	print("TEST bear: asleep by day=%s in winter=%s by night=%s; it goes %d m from its den by day and %d by night; a player standing still 3 m off at night is left alone=%s (health lost %d); at noon it goes for them=%s" % [by_day, in_winter, by_night, roundi(range_day), roundi(range_night), slept_on, roundi(100.0 - hurt_before), woke])
+	print("TEST bear: asleep by day=%s in winter=%s by night=%s; it goes %d m from its den by day and %d by night; a player standing still 3 m off at night is left alone=%s (health lost %d); at noon it goes for them=%s" % [by_day, in_winter, by_night, roundi(range_day), roundi(range_night), slept_on, roundi(lost), woke])
 	player.global_position = start
 	_char(1)["health"] = 100.0
 
