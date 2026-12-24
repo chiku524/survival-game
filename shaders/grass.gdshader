@@ -58,8 +58,9 @@ void vertex() {
 		// Grass clumps are randomly rotated. Transform the force back to local axes.
 		VERTEX += (vec3(push.x, -dot(push, push), push.y) * mat3(MODEL_MATRIX)) * tip * tip;
 	}
-	VERTEX.x += bend;
-	VERTEX.z += bend * 0.6;
+	vec3 wind = field_wind(w.xz, TIME, mat3(MODEL_MATRIX));
+	VERTEX += wind * (0.13 * tip * tip);
+	VERTEX += vec3(bend, 0.0, 0.6 * bend) * mat3(MODEL_MATRIX);
 }
 
 void fragment() {

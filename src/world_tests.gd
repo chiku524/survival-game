@@ -6207,6 +6207,57 @@ func _test_places(shot_path: String) -> void:
 	get_tree().quit()
 
 
+func _test_lakeside(at: Vector3, shot_path: String) -> void:
+	# Use the regular rig builder so this covers both seeded hairstyles,
+	# including skinning, head materials and the equipment-free silhouette.
+	var cast: Array[Node3D] = []
+	for style in [6, 7]:
+		for n in 8:
+			var actor := RemotePlayerScript.new()
+			actor.setup(6 * (n + 1) + (12 if style == 6 else 3), "", true)
+			if actor.hair_style != style:
+				actor.free()
+				continue
+			add_child(actor)
+			actor.global_position = at + Vector3(0.3 if style == 6 else -0.3, 0.0, 0.0)
+			actor.rotation.y = 2.55 if style == 6 else -0.32
+			cast.append(actor)
+			break
+	print("TEST lakeside: both styles=%s" % (cast.size() == 2))
+	# These camera cuts need continuous rendering. On-demand checks still
+	# exercise both meshes but skip the gallery to avoid stale frames.
+	if shot_path != "" and DisplayServer.get_name() != "headless" and "--disable-render-loop" not in OS.get_cmdline_args():
+		hud.visible = false
+		var view := Camera3D.new()
+		add_child(view)
+		view.current = true
+		view.fov = 27.0
+		var centre := at + Vector3.UP * 1.627
+		view.global_position = centre + Vector3(0,0.08,-1.87)
+		view.look_at(centre)
+		for frame in 5:
+			await RenderingServer.frame_post_draw
+		_test_capture(shot_path.replace(".png", "-travellers.png"))
+		for actor in cast:
+			actor.visible = false
+		view.fov = 54.0
+		view.global_position = at + Vector3.UP * 1.2
+		for hour in [17.5, 22.0]:
+			time_of_day = hour
+			_update_sky()
+			var key := sun if hour < 18.0 else moon
+			var direction := key.global_basis.z.slide(Vector3.UP).normalized()
+			view.look_at(view.global_position + direction - Vector3.UP * (0.08 if hour < 18.0 else 0.44))
+			for frame in 8:
+				await RenderingServer.frame_post_draw
+			_test_capture(shot_path.replace(".png", "-sunset.png" if hour < 18.0 else "-moon.png"))
+		player.camera.current = true
+		view.free()
+		hud.visible = true
+	for actor in cast:
+		actor.free()
+
+
 ## `--test-raft`: a raft is made, carries its owner over deep water faster
 ## than they could swim it, keeps them dry, and is not there without one.
 func _test_raft(shot_path: String) -> void:
@@ -6280,6 +6331,7 @@ func _test_raft(shot_path: String) -> void:
 	player.global_position = camp + Vector3(0.0, 0.6, 3.0)
 	await get_tree().create_timer(0.8).timeout
 	print("TEST ashore: aboard=%s raft shown=%s; a bite from a raft comes in %d%% of the time" % [player.aboard, player.raft != null and player.raft.visible, roundi(Balance.RAFT_BITE * 100.0)])
+	await _test_lakeside(Vector3(from.x, terrain.water_level, from.z), shot_path)
 	get_tree().quit()
 
 
@@ -6679,6 +6731,20 @@ func _test_weather(shot_path: String) -> void:
 	c["warmth"] = 100.0
 	print("TEST cold a second: %s; a night in the meadows by season %s" % ["; ".join(lines), nights])
 
+	# Compare the same emitter and sky under different seasons and light.
+	_update_sky()
+	var noon := env.fog_sun_scatter
+	time_of_day = 6.25
+	_update_sky()
+	var scatter := env.fog_sun_scatter > noon
+	var petals := fall_season == 0 and leaf_fall.amount_ratio < 1.0
+	season_fixed = 2
+	time_of_day = 12.0
+	_update_sky()
+	var leaves := fall_season == 2 and is_equal_approx(leaf_fall.amount_ratio, 1.0)
+	season_fixed = 0
+	_update_sky()
+	print("TEST weather art: petals=%s leaves=%s scatter=%s" % [petals, leaves, scatter])
 	# Two fires, one with a floor built over it.
 	player.global_position = camp + Vector3(0.0, 0.6, 3.0)
 	request("test_set", {"Wood": 10, "Stone": 6})

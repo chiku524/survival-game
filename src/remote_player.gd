@@ -32,6 +32,7 @@ var elbows: Array[Node3D] = []
 var phase := 0.0
 var head: Node3D
 var head_mesh: MeshInstance3D
+var hair_style := 0
 var last_heading := 0.0
 var heading_known := false
 var turn_weight := 0.0
@@ -404,6 +405,13 @@ func _dress(id: int) -> void:
 		style = 4
 	if style != 3 and posmod(id, 7) == 2:
 		style = 5
+	# Preserve the shaved, knotted and high-tail silhouettes. Use the
+	# character seed without consuming extra outfit random numbers.
+	if style < 3:
+		match posmod(id, 6):
+			0: style = 6
+			3: style = 7
+	hair_style = style
 	var beard: bool = pick.randf() < 0.2 and style != 5
 	var lip: Color = skin.lerp(Color(0.31, 0.08, 0.13), 0.68)
 
@@ -494,6 +502,25 @@ func _dress(id: int) -> void:
 		[Vector3(0, 1.57, 0), 0.092, 0.084, mantle],
 		[Vector3(0, 1.58, 0), 0.065, 0.064, braid],
 	])
+	# Scalloped double piping follows the curve of the mantle out to
+	# each shoulder. The inset folds sit just below the collar.
+	for side in [-1.0, 1.0]:
+		for row in 2:
+			var cord: Array = []
+			for j in 11:
+				var u := j * 0.1
+				var angle := u * 1.18
+				var y := 1.435 + 0.018 * row - 0.041 * sin(PI * u)
+				var stitch := 0.0035 if row == 0 else 0.0023
+				cord.append([Vector3(side * (0.207 - 0.013 * pow(u, 6.0)) * sin(angle), y, -0.136 * cos(angle)), stitch, stitch, braid if row == 0 else lining])
+			skin_roll_body.add(cord, 5, false)
+		# A folded lapel from the standing collar to the central clasp.
+		skin_roll_body.add([
+			[Vector3(side * 0.078, 1.526, -0.078), 0.008, 0.006, mantle],
+			[Vector3(side * 0.064, 1.498, -0.099), 0.021, 0.008, shirt],
+			[Vector3(side * 0.035, 1.466, -0.124), 0.017, 0.009, shirt],
+			[Vector3(side * 0.01, 1.44, -0.136), 0.008, 0.005, braid],
+		], 7)
 	# Gold seams from the brooch to the belt.
 	for side in [-1, 1]:
 		skin_roll_body.add([
@@ -657,7 +684,8 @@ func _dress(id: int) -> void:
 		# A hand with the thumb forward.
 		skin_elbow.add([
 			[Vector3(0.0, -0.235, 0.0), 0.02, 0.027, skin],
-			[Vector3(0.0, -0.28, -0.004), 0.019, 0.04, skin],
+			[Vector3(-0.002 * side, -0.26, -0.003), 0.021, 0.034, skin],
+			[Vector3(-0.002 * side, -0.28, -0.004), 0.019, 0.04, skin],
 			[Vector3(0.0, -0.303, -0.002), 0.016, 0.037, skin],
 		], 9)
 		# Stagger the fingertips and curl them slightly toward the palm.
@@ -672,7 +700,8 @@ func _dress(id: int) -> void:
 			var end: float = [-0.353, -0.361, -0.355, -0.342][finger]
 			skin_elbow.add([
 				[Vector3(0, -0.295, z), 0.013, 0.01, skin],
-				[Vector3(0, -0.32, z), 0.01, 0.0086, skin],
+				[Vector3(0.002 * side, -0.318, z), 0.009, 0.008, skin],
+				[Vector3(-0.002 * side, lerpf(-0.318, end, 0.36), z), 0.0095, 0.0085, skin],
 				[Vector3(-0.009 * side, end + 0.008, z), 0.008, 0.008, skin],
 				[Vector3(-0.014 * side, end, z), 0.005, 0.006, skin],
 			], 6)
@@ -682,9 +711,11 @@ func _dress(id: int) -> void:
 			[Vector3(0, -0.245, 0), 0.028, 0.03, leather],
 		], 9)
 		skin_elbow.add([
-			[Vector3(0.004 * side, -0.255, -0.022), 0.011, 0.011, skin],
-			[Vector3(0.002 * side, -0.29, -0.04), 0.009, 0.009, skin],
-			[Vector3(0.0, -0.31, -0.044), 0.007, 0.007, skin],
+			[Vector3(-0.005 * side, -0.253, -0.017), 0.011, 0.012, skin],
+			[Vector3(-0.012 * side, -0.271, -0.026), 0.015, 0.016, skin],
+			[Vector3(-0.017 * side, -0.29, -0.039), 0.01, 0.011, skin],
+			[Vector3(-0.021 * side, -0.303, -0.04), 0.009, 0.009, skin],
+			[Vector3(-0.022 * side, -0.31, -0.036), 0.005, 0.006, skin],
 		], 7)
 		arms.append(shoulder)
 		Mat.add_mesh(elbow, skin_elbow.commit(), look, Vector3.ZERO)
@@ -1003,6 +1034,50 @@ static func _hair(batch: Mat.LoftBatch, style: int, color: Color, pick: RandomNu
 		var root := Vector3(sin(a) * 0.08, 1.88, 0.026 - cos(a) * 0.09)
 		var tip := Vector3(sin(a) * 0.1, end + pick.randf_range(-0.02, 0.02), 0.03 - cos(a) * (0.13 if style == 2 else 0.12))
 		locks.append([root, tip, out, 0.034 if style == 2 else 0.03, 0.01, false])
+	if style >= 4:
+		# Gather the lower hair up from the nape beneath the outer locks.
+		# Offset the cap behind the ears to keep the cheeks clear.
+		batch.add([
+			[Vector3(0,1.857,0.054),0.079,0.077,color],
+			[Vector3(0,1.79,0.048),0.102,0.089,color],
+			[Vector3(0,1.73,0.052),0.095,0.072,color],
+			[Vector3(0,1.68,0.052),0.077,0.056,color],
+			[Vector3(0,1.646,0.046),0.044,0.03,color],
+		], 14)
+	if style == 6:
+		# Three interwoven strands. The depth oscillation alternates which
+		# strand crosses over the other. Taper to a bound brush of hair.
+		for strand in 3:
+			var plait: Array = []
+			var dye := _stuff(color.lightened(0.045 * strand), Mat.PERSON_HAIR)
+			for j in 31:
+				var t := j / 30.0
+				var angle := t * TAU * 2.5 + strand * TAU / 3.0
+				var width := lerpf(0.021, 0.011, t)
+				var centre := Vector3(0.069 * t + width * sin(angle), 1.81 - 0.431 * t, 0.133 + 0.065 * t + 0.024 * sin(PI * t) + width * 0.58 * sin(2.0 * angle))
+				plait.append([centre, width * 0.85, width * 0.79, dye])
+			batch.add(plait, 6, false)
+		var band := _stuff(Color("f4bc68"), Mat.PERSON_HAIR) # Follow the plait during turns.
+		batch.add([
+			[Vector3(0.068,1.405,0.197),0.023,0.021,band],
+			[Vector3(0.069,1.382,0.199),0.022,0.021,band],
+			[Vector3(0.07,1.374,0.2),0.019,0.018,color],
+			[Vector3(0.077,1.333,0.208),0.029,0.02,color],
+			[Vector3(0.095,1.296,0.208),0.003,0.003,color],
+		], 8)
+	if style == 7:
+		# A swept bob with graduated layers curving in below the jaw.
+		for side in [-1.0, 1.0]:
+			for j in 5:
+				var z := -0.045 + 0.034 * j
+				var low: float = 1.614 + j * 0.014 + 0.024 * side
+				var tone := _stuff(color.lightened(0.025 * j), Mat.PERSON_HAIR)
+				batch.add([
+					[Vector3(side * 0.066, 1.89, 0.024 + z * 0.5), 0.018, 0.022, color],
+					[Vector3(side * 0.111, 1.794, z), 0.014, 0.029, tone],
+					[Vector3(side * 0.118, low + 0.042, z + 0.016), 0.012, 0.024, tone],
+					[Vector3(side * 0.087, low, z + 0.002), 0.002, 0.004, tone],
+				], 6)
 	# Twin knots, bound with narrow bands and long ribbon tails.
 	if style == 5:
 		var ribbon := _stuff(Color("bb425f"), Mat.PERSON_CLOTH)
@@ -1066,6 +1141,14 @@ static func _hair(batch: Mat.LoftBatch, style: int, color: Color, pick: RandomNu
 
 
 static func _ear(batch: Mat.LoftBatch, skin: Color, side: float) -> void:
+	# A recessed bowl with a warm inner rim and a tapered lobe.
+	var inner := _stuff(skin.lerp(Color("9c4642"), 0.32), Mat.PERSON_SKIN)
+	batch.add([
+		[Vector3(0.101 * side, 1.766, 0.015), 0.003, 0.005, inner],
+		[Vector3(0.107 * side, 1.754, 0.021), 0.004, 0.012, inner],
+		[Vector3(0.106 * side, 1.74, 0.02), 0.004, 0.01, inner],
+		[Vector3(0.102 * side, 1.731, 0.016), 0.002, 0.004, inner],
+	], 7)
 	batch.add([
 		[Vector3(0.088 * side, 1.775, 0.02), 0.008, 0.012, skin],
 		[Vector3(0.096 * side, 1.757, 0.026), 0.012, 0.02, skin],

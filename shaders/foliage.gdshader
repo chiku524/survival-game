@@ -32,11 +32,10 @@ void vertex() {
 	lpos = VERTEX;
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	seed = MODEL_MATRIX[3].x * 0.37 + MODEL_MATRIX[3].z * 0.53;
-	float sway = sin(TIME * 1.2 + w.x * 0.5 + w.z * 0.4);
+	vec3 wind = field_wind(w.xz, TIME, mat3(MODEL_MATRIX));
 	float flutter = sin(TIME * 3.1 + w.x * 2.3 + w.y * 1.9 + w.z * 2.7);
-	VERTEX.x += sway * 0.04 + flutter * 0.012;
-	VERTEX.z += sway * 0.025 - flutter * 0.01;
-	VERTEX.y += flutter * 0.01;
+	VERTEX += wind * mix(0.038, 0.093, COLOR.r);
+	VERTEX += vec3(0.012, 0.01, -0.01) * flutter * (1.0 + surface_rain * 0.4);
 	round_normal = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 

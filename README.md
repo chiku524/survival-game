@@ -961,9 +961,13 @@ At launch, sound generation overlaps menu setup and the deterministic night sky 
 
 On a dedicated server, calm ordinary wildlife within 60 m of the nearest player updates every physics step. Farther animals accumulate time between staggered updates, every third step out to 130 m and every sixth step beyond that or when the nearby grid is empty. Pets, combat and boss encounters retain their separate behavior. In a server trace, `wildlife_us` is the simulated-creature portion of `other_physics_us`.
 
-### Age of Ascension • Phase 2 character animation
+### Age of Ascension • Phase 2 characters and landscape
 
 In third person, watch a traveller turn. Their eyes lead, the head follows, and the loose hair and cloak swing back into place. Pupils widen after sunset. Swimmers alternate wide pulls with bent elbows, and climbers look up and extend a hand before pulling themselves higher. Picking plants and mining bring the gaze down toward the work. The free arm balances each strike unless it is guarding or holding equipment.
+
+Some travellers now wear a long woven braid or a layered bob. At close range you can see the folded lapels, double piping, sculpted ears and curled thumbs. The character seed determines the hairstyle, so some existing travellers have a new look.
+
+In the Meadowlands and Deepwood, spring petals take the place of autumn leaves. Reduce GPU load turns off both effects. Watch a gust travel from the grass to the trees, or visit a lake at sunset to see the horizon tint on the water. The raft test saves portrait, sunset and moonlight views when run with screenshots and continuous rendering.
 
 These changes use the existing detailed character rig and materials. Distant silhouettes and the dedicated server skip facial animation. The hold test checks the poses at 30, 60 and 120 simulated frames per second.
 

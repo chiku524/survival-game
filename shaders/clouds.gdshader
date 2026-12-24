@@ -58,7 +58,11 @@ void fragment() {
 	float silver = smoothstep(0.022, 0.09, loft) * (1.0 - smoothstep(0.57, 0.64, n));
 	float sunset = (1.0 - smoothstep(0.04, 0.46, sky_key.y)) * (1.0 - night);
 	vec3 rim = mix(vec3(0.61, 0.52, 0.39), vec3(1.0, 0.39, 0.16), sunset);
-	cloud += cloud_color * silver * rim * (1.0 - cover);
+	// Only the edges facing the solar disc catch the bright backlight.
+	float facing_sun = max(0.0, dot(normalize(wpos - CAMERA_POSITION_WORLD), sky_key));
+	float halo = smoothstep(0.76, 1.0, facing_sun) * (1.0 - night) * (1.0 - cover);
+	cloud += cloud_color * silver * rim * (1.0 - cover) * (1.0 + 1.8 * halo);
+	cloud += mix(vec3(0.24, 0.22, 0.17), vec3(0.41, 0.15, 0.05), sunset) * halo * lit;
 	cloud *= mix(vec3(1.0), vec3(0.79, 0.85, 1.0), (1.0 - lit) * (1.0 - cover));
 	float cirrus = smoothstep(0.56, 0.86, wisp) * (1.0 - night) * (1.0 - cover);
 	float veil = max(a * 0.96, cirrus * 0.32 * (1.0 - smoothstep(900.0, 2300.0, dist)));

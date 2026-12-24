@@ -17,6 +17,8 @@ uniform vec3 deep_color : source_color = vec3(0.025, 0.1, 0.14);
 // and its foam is flame.
 uniform float fire = 0.0;
 global uniform vec3 sky_key;
+global uniform vec3 water_horizon;
+global uniform vec4 moon_key;
 
 varying vec3 wpos;
 
@@ -92,6 +94,10 @@ void fragment() {
 	// Drawn as clean white bands, as foam is painted in an anime.
 	float foam = (1.0 - smoothstep(0.14 + lap * 0.16, 0.18 + lap * 0.16, thickness)) * smoothstep(0.42, 0.48, churn + lap * 0.25) * smoothstep(0.38, 0.44, lace) * 0.9;
 
+	// A second wash retreats down the beach in scalloped foam islands.
+	float wash = thickness - (0.16 + 0.35 * lap + 0.19 * (churn - 0.5));
+	float fringe = 1.0 - smoothstep(0.018, 0.085, abs(wash));
+	foam = max(foam, fringe * smoothstep(0.42, 0.62, lace) * calm * (1.0 - fire) * 0.78);
 	if (dist < 32.0) {
 		float rings = max(wake(wpos, field_walker, TIME, lace), wake(wpos, field_friend, TIME, lace));
 		foam = max(foam, rings * smoothstep(0.22, 0.54, churn) * (1.0 - fire));
@@ -119,7 +125,17 @@ void fragment() {
 	// wave normals and soften the highlights at the horizon and in rain.
 	vec3 eye = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz;
 	vec3 wave = normalize(vec3(ripple.x * calm, 1.0, ripple.y * calm));
-	float alignment = clamp(dot(reflect(-eye, wave), sky_key), 0.0, 1.0);
+	vec3 reflected = reflect(-eye, wave);
+	float alignment = clamp(dot(reflected, sky_key), 0.0, 1.0);
+	// Use the actual horizon tint and moon direction without a second
+	// camera. Ripples break the reflected moon into a path of flecks.
+	float mirror = (1.0 - fire) * (1.0 - foam) * smoothstep(0.0, 0.4, thickness);
+	float fresnel = 1.0 - clamp(dot(eye, wave), 0.0, 1.0);
+	EMISSION += water_horizon * mirror * fresnel * fresnel * (0.34 - 0.14 * surface_rain);
+	float lunar = smoothstep(0.90, 0.998, dot(reflected, moon_key.xyz));
+	vec3 moonlight = mix(vec3(0.44, 0.68, 1.0), vec3(1.0, 0.13, 0.055), moon_key.w);
+	EMISSION += moonlight * lunar * lunar * night * mirror * (1.0 - surface_rain)
+		* (0.09 + 0.83 * smoothstep(0.46, 0.69, lace));
 	float glitter = smoothstep(0.965, 0.998, alignment) * smoothstep(0.31, 0.64, lace);
 	float sunpath = smoothstep(0.78, 0.99, alignment) * 0.16 + glitter * 1.6;
 	vec3 glint = mix(vec3(1.0, 0.51, 0.19), vec3(1.0, 0.94, 0.79), smoothstep(0.0, 0.48, sky_key.y));

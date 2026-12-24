@@ -326,6 +326,7 @@ var allow_tests := false
 ## Motes of light adrift round the player, and what they are drawn with.
 var motes: GPUParticles3D
 var leaf_fall: GPUParticles3D
+var fall_season := -1
 const NO_WALKER := Vector4(0,-1000,0,0)
 
 func _field_contacts() -> void:
@@ -7405,6 +7406,15 @@ func _update_sky() -> void:
 	var wetness := rain_seen * (1.0 - snow_here) if chamber == null else 0.0
 	RenderingServer.global_shader_parameter_set("surface_rain", wetness)
 	RenderingServer.global_shader_parameter_set("sky_key", sun.global_basis.z)
+	# Reflect the final sky tint, including realm colours and weather.
+	var water_tint := sky_mat.sky_horizon_color.srgb_to_linear()
+	var lunar := moon.global_basis.z
+	RenderingServer.global_shader_parameter_set("water_horizon", Vector3(water_tint.r, water_tint.g, water_tint.b))
+	RenderingServer.global_shader_parameter_set("moon_key", Vector4(lunar.x, lunar.y, lunar.z, 1.0 if events.blood and realm == 0 else 0.0))
+	# A low sun scatters through the haze. Keep storm and vault silhouettes clear.
+	var low_sun := warmth * daylight * (1.0 - dull) if chamber == null else 0.0
+	env.fog_sun_scatter = 0.09 + 0.34 * low_sun
+	env.fog_aerial_perspective = 0.75 - 0.17 * low_sun
 	env.ambient_light_sky_contribution = 0.65 if chamber == null else 0.12
 	if chamber != null:
 		sun.light_energy = 0.0
@@ -7658,7 +7668,25 @@ func _show_motes(dark: float) -> void:
 	var hue: Color = Mat.REGION_GLOW[clampi(player.region, 1, Mat.REGION_GLOW.size() - 1)]
 	var outdoors: bool = player.realm == 0 and player.global_position.y >= terrain.water_level and vault_at(player.global_position) == null
 	leaf_fall.global_position = player.global_position + Vector3.UP * 6.0
-	leaf_fall.emitting = outdoors and season() == 2 and not reduced_rendering and rain_amount < 0.7
+	# One emitter serves both seasons. Change the mesh and drift only at
+	# a season boundary, never per tree or per sky update.
+	var current := season()
+	if fall_season != current:
+		fall_season = current
+		var spring := current == 0
+		var blade := leaf_fall.draw_pass_1 as QuadMesh
+		var paint := blade.material as StandardMaterial3D
+		var drift := leaf_fall.process_material as ParticleProcessMaterial
+		blade.size = Vector2(0.058, 0.078) if spring else Vector2(0.065, 0.145)
+		paint.albedo_color = Color("ffb8ce") if spring else Color("eb8532")
+		var oval := paint.albedo_texture as GradientTexture2D
+		oval.gradient.set_color(1, Color("ffe4f4") if spring else Color("ffc167"))
+		drift.gravity = Vector3(0.17, -0.12, 0.1) if spring else Vector3(0.14, -0.21, 0.08)
+		leaf_fall.amount_ratio = 0.65 if spring else 1.0
+	var in_bloom: bool = current == 0 and player.region in [1, 2]
+	var falling: bool = outdoors and (current == 2 or in_bloom) and not reduced_rendering and rain_amount < 0.7
+	leaf_fall.emitting = falling
+	leaf_fall.visible = falling
 	if outdoors:
 		var pollen := Color("ffd57a") if season() == 0 else Color("ffa35b")
 		hue = pollen.lerp(hue, smoothstep(0.08,0.9,dark))
