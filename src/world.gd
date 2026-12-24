@@ -188,6 +188,9 @@ var watch_timer := 0.0
 ## Server: players and animals sorted into squares, and where fires burn.
 var near_cells := {}
 var wildlife_candidates := {}
+var grid_players: Array = []
+var grid_cells: Array[Vector2i] = []
+var grid_reuses := 0
 var herd_cells := {}
 var fires := {}
 ## The towns new characters begin in, as places in `towns`.
@@ -222,6 +225,11 @@ var original_fps := 0
 var far_surfaces: Array = []
 var star_texture: ImageTexture
 var applied_limit := -1
+var draw_begin_us := 0
+var pressure_window_ms := 0
+var slow_draws := 0
+var recovery_until_ms := 0
+var recovery_frames := 0
 var original_msaa: Viewport.MSAA
 var original_scale := 1.0
 var sky_mat: ProceduralSkyMaterial
@@ -1020,6 +1028,8 @@ func _process(delta: float) -> void:
 			_set_render_load(Settings.reduce_gpu_load)
 		elif applied_limit != Settings.fps_limit:
 			_apply_frame_limit()
+		if recovery_until_ms > 0:
+			recovery_frames += 1
 		var lit := flash > 0.0
 		_show_weather(delta)
 		# Keep particles and lightning tied to frames. The day advances
@@ -1027,7 +1037,7 @@ func _process(delta: float) -> void:
 		sky_wait -= delta
 		if sky_wait <= 0.0 or lit or flash > 0.0:
 			_update_sky()
-			sky_wait = 0.05
+			sky_wait = 0.1 if recovery_until_ms > 0 else 0.05
 		if player != null:
 			voyage.keep_stone(terrain.realm_at(player.global_position.x, player.global_position.z))
 		if moonfall_shown != day:
@@ -1187,7 +1197,8 @@ func _count_stats(delta: float, tick_us: int) -> void:
 			for us in frame_samples:
 				if us > 50000:
 					late += 1
-			report.append("PACING frames=%d over_50ms=%d" % [frame_samples.size(), late])
+			report.append("PACING frames=%d over_50ms=%d grid_reuses=%d" % [frame_samples.size(), late, grid_reuses])
+			grid_reuses = 0
 		longest_frame_us = 0
 		peak_send_us = 0
 		peak_physics_us = 0
@@ -1246,6 +1257,9 @@ func _notification(what: int) -> void:
 
 
 func _exit_tree() -> void:
+	if RenderingServer.frame_pre_draw.is_connected(_draw_started):
+		RenderingServer.frame_pre_draw.disconnect(_draw_started)
+		RenderingServer.frame_post_draw.disconnect(_draw_finished)
 	if report_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(report_task)
 		report_task = -1
@@ -1307,6 +1321,13 @@ func nearest_player(from: Vector3) -> Dictionary:
 ## Server: sort everyone into squares, once each step, for the many things
 ## that ask who is near a place.
 func _sort_players() -> void:
+	# Reuse the cell lists only while membership, order and vault flags
+	# match. Within-cell movement still updates every candidate in place.
+	if dedicated and _same_grid():
+		grid_reuses += 1
+		return
+	grid_players.clear()
+	grid_cells.clear()
 	wildlife_candidates.clear()
 	near_cells.clear()
 	if not dedicated:
@@ -1326,6 +1347,30 @@ func _sort_players() -> void:
 		entry[2] = avatar.speed
 		entry[3] = vault_at(pos) != null
 		near_cells[cell].append(entry)
+		if dedicated:
+			grid_players.append(avatar)
+			grid_cells.append(cell)
+
+
+func _same_grid() -> bool:
+	var index := 0
+	for id in remote_players:
+		var avatar = remote_players[id]
+		if not avatar.has_target:
+			continue
+		if index >= grid_players.size() or grid_players[index] != avatar:
+			return false
+		var entry: Array = avatar.nearby_entry
+		var pos: Vector3 = avatar.global_position
+		if pos != entry[1] and _cell(pos, NEAR_CELL) != grid_cells[index]:
+			return false
+		if entry[3] != (vault_at(pos) != null):
+			return false
+		# Both the grid and its cached candidate lists reference this entry.
+		entry[1] = pos
+		entry[2] = avatar.speed
+		index += 1
+	return index == grid_players.size()
 
 
 ## Server: the players within `reach` of a place, as network ids.
@@ -1438,8 +1483,10 @@ func pet_kill(owner_id: int, victim) -> void:
 
 ## Server: true if this player has a burning torch in their hand.
 func torch_lit(id: int) -> bool:
+	if shown.get(id, "") != "Torch":
+		return false
 	var c = _char(id)
-	return c != null and shown.get(id, "") == "Torch" and Items.has(c["inventory"], "Torch")
+	return c != null and Items.has(c["inventory"], "Torch")
 
 
 ## The season: 0 spring, 1 summer, 2 autumn, 3 winter.
@@ -1582,8 +1629,10 @@ func _turn_weather() -> void:
 
 ## True if a campfire is burning within `radius` of the point.
 func near_fire(point: Vector3, radius: float) -> bool:
-	for at in fires.values():
-		if at.distance_to(point) < radius:
+	if fires.is_empty() or radius <= 0.0:
+		return false
+	for id in fires:
+		if point.distance_squared_to(fires[id]) < radius * radius:
 			return true
 	return false
 
@@ -1607,8 +1656,10 @@ func forge_at(point: Vector3) -> int:
 
 ## The name of the market town a point is in, or "". `extra` widens the ring.
 func town_at(point: Vector3, extra: float = 0.0) -> String:
+	var radius := TownScript.RADIUS + extra
 	for town in towns:
-		if Vector2(point.x - town.position.x, point.z - town.position.z).length() < TownScript.RADIUS + extra:
+		var offset: Vector3 = point - town.position
+		if radius > 0.0 and offset.x * offset.x + offset.z * offset.z < radius * radius:
 			return town.town_name
 	return ""
 
@@ -7013,7 +7064,40 @@ func _on_peer_disconnected(id: int) -> void:
 
 # --- World building ---------------------------------------------------------
 
+func _draw_started() -> void:
+	draw_begin_us = Time.get_ticks_usec()
+
+
+func _draw_finished() -> void:
+	if draw_begin_us > 0:
+		_track_pressure(Time.get_ticks_msec(), Time.get_ticks_usec() - draw_begin_us)
+		draw_begin_us = 0
+
+
+## At the default 120 FPS, leave headroom after repeated long draw waits.
+## Do not count physics, loading or the limiter's own sleep as GPU work.
+func _track_pressure(now: int, draw_us: int) -> void:
+	if reduced_rendering or applied_limit != Settings.DEFAULT_FPS or (original_fps > 0 and original_fps <= 60):
+		return
+	if now < pressure_window_ms:
+		return
+	if now - pressure_window_ms >= 1000:
+		pressure_window_ms = now
+		slow_draws = 0
+	if draw_us >= 14000:
+		slow_draws += 1
+		if slow_draws >= 4 or draw_us >= 100000:
+			recovery_until_ms = now + 6000
+			Engine.max_fps = 60
+			slow_draws = 0
+	if recovery_until_ms > 0 and now >= recovery_until_ms:
+		_apply_frame_limit()
+
+
 func _apply_frame_limit() -> void:
+	recovery_until_ms = 0
+	pressure_window_ms = Time.get_ticks_msec() + 3000
+	slow_draws = 0
 	applied_limit = Settings.fps_limit
 	Engine.max_fps = Settings.frame_cap(original_fps, applied_limit, reduced_rendering)
 
@@ -7083,6 +7167,9 @@ func _build_sky() -> void:
 	original_msaa = get_viewport().msaa_3d
 	original_scale = get_viewport().scaling_3d_scale
 	_set_render_load(Settings.reduce_gpu_load)
+	if DisplayServer.get_name() != "headless":
+		RenderingServer.frame_pre_draw.connect(_draw_started)
+		RenderingServer.frame_post_draw.connect(_draw_finished)
 	sun.light_volumetric_fog_energy = 1.0
 	add_child(sun)
 

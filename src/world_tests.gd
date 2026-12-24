@@ -2928,6 +2928,7 @@ func exercise_player() -> void:
 				var current := int(Performance.get_monitor(monitor))
 				compiled += " %s=%d" % [pipeline_counters[monitor], current - initial[monitor]]
 				initial[monitor] = current
+			print("TEST pacing recovery_frames=%d current_cap=%d" % [recovery_frames, Engine.max_fps])
 			print("TEST interval %d/%d day=%d corrections=%d pipelines%s" % [window, windows, day, corrections, compiled])
 			if window >= windows:
 				RenderingServer.frame_pre_draw.disconnect(_before_draw)
@@ -5333,6 +5334,17 @@ func _test_settings(shot_path: String) -> void:
 	hud.settings.open()
 	var picker: OptionButton = hud.settings.frame_limit
 	var paced := Engine.max_fps == Settings.frame_cap(original_fps, 120, false)
+	if original_fps == 0 or original_fps > 60:
+		var stamp := pressure_window_ms + 1000
+		for n in 3:
+			_track_pressure(stamp + n, 15000)
+		paced = paced and recovery_until_ms == 0
+		_track_pressure(stamp + 3, 15000)
+		paced = paced and Engine.max_fps == 60
+		_track_pressure(stamp + 6004, 2000)
+		paced = paced and Engine.max_fps == Settings.frame_cap(original_fps, 120, false)
+		_track_pressure(pressure_window_ms + 1, 120000)
+		paced = paced and Engine.max_fps == 60
 	picker.select(Settings.FPS_LIMITS.find(90))
 	picker.item_selected.emit(picker.selected)
 	await get_tree().create_timer(0.1).timeout
@@ -6286,6 +6298,34 @@ func _test_kinds(shot_path: String) -> void:
 	animal_test.owner_id = 3
 	paced = paced and animal_test._wild_stride(true, INF, true) == 1
 	animal_test.free()
+	# Exercise dedicated grid reuse synchronously, before the next physics step.
+	var previous_mode := dedicated
+	dedicated = true
+	var probe := RemotePlayerScript.new()
+	probe.setup(-17, "", false, true)
+	add_child(probe)
+	remote_players[-17] = probe
+	probe.has_target = true
+	probe.global_position = Vector3(1, 1, 1)
+	_sort_players()
+	var grid_ok: bool = nearest_player(Vector3.ZERO).id == -17
+	var reused := grid_reuses
+	probe.global_position.x = 2.0
+	probe.speed = 5.0
+	_sort_players()
+	var winner := nearest_player(Vector3.ZERO)
+	grid_ok = grid_ok and grid_reuses == reused + 1 and winner.pos == probe.global_position and winner.speed == 5.0
+	probe.global_position.x = NEAR_CELL * 4.0
+	_sort_players()
+	grid_ok = grid_ok and nearest_player(Vector3.ZERO).id == 0 and nearest_player(probe.global_position).id == -17
+	probe.has_target = false
+	_sort_players()
+	grid_ok = grid_ok and nearest_player(probe.global_position).id == 0
+	remote_players.erase(-17)
+	probe.free()
+	dedicated = previous_mode
+	_sort_players()
+	print("TEST wildlife grid: %s" % grid_ok)
 	print("TEST wildlife scheduling: %s" % paced)
 	# How they were put down.
 	var herds := {K.DEER: 0, K.RAM: 0, K.ELK: 0, K.WOLF: 0}

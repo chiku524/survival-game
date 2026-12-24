@@ -41,6 +41,61 @@ def report_gpu_load():
     print("Pre-launch busiest GPU process:", reading or "no activity reported", flush=True)
 
 
+def observe_gpu(root, pid):
+    """Read engine deltas out of process without pausing the game or log reader."""
+    shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    script = r"""
+    $ErrorActionPreference = 'SilentlyContinue'
+    Get-Counter '\GPU Engine(*)\Utilization Percentage' -Continuous | ForEach-Object {
+        $game = 0.0
+        $other = 0.0
+        $otherId = 0
+        $found = $false
+        foreach ($sample in $_.CounterSamples) {
+            if ($sample.InstanceName -notmatch '^pid_(\d+)_.*_engtype_3d$') { continue }
+            $value = $sample.CookedValue
+            if ($value -lt 0 -or $value -gt 100) { continue }
+            $owner = [int]$Matches[1]
+            if ($owner -eq GAME_PID) {
+                $found = $true
+                $game = [Math]::Max($game, $value)
+            } elseif ($value -gt $other) {
+                $other = $value
+                $otherId = $owner
+            }
+        }
+        if ($found) {
+            $ms = ([DateTimeOffset]$_.Timestamp).ToUnixTimeMilliseconds()
+            "$ms $([int]$game) $([int]$other) $otherId"
+        }
+    }
+    """
+    try:
+        with (root / "gpu").open("wb") as log:
+            return subprocess.Popen([str(shell), "-NoProfile", "-NonInteractive", "-Command",
+                                     script.replace("GAME_PID", str(pid))], stdout=log,
+                                    stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+    except OSError:
+        return None
+
+
+def gpu_summary(log, worst):
+    samples = [tuple(map(int, row)) for row in re.findall(r"^(\d+) (\d+) (\d+) (\d+)\s*$", log, re.M)]
+    end = re.search(r"end_ms=(\d+)", worst[1])
+    if not samples or not end:
+        print("Per-process GPU samples unavailable")
+        return
+    stop = int(end[1])
+    start = stop - int(worst[0])
+    # Counters cover roughly the preceding second. Do not infer that
+    # independent engine maxima can be added or prove causality.
+    overlap = [(t-stop, game, other, pid) for t, game, other, pid in samples
+               if start <= t <= stop + 1000]
+    print("GPU 3D samples:", len(samples), "mean game / busiest other %",
+          *(round(sum(row[i] for row in samples)/len(samples), 1) for i in (1, 2)))
+    print("Worst frame samples (ms from end, game %, busiest other %, PID):", overlap or "none")
+
+
 def private_mib(proc):
     """Private commit, including paged-out allocations, from the child handle."""
     class Counters(ctypes.Structure):
@@ -76,6 +131,7 @@ def run(root):
         port = sock.getsockname()[1]
     stop = root / "stop"
     children = {}
+    observer = None
 
     def start(name, *args):
         graphics = ["--rendering-driver", "d3d12"] if name == "player" else ["--headless"]
@@ -127,6 +183,7 @@ def run(root):
         before_load = read("host").count("FRAMES p99_us=")
         start("player", *opts, "--name=Benchmark", "--profile=shared-pc-test", "--active-test")
         wait("player", "TEST client ready", 145)
+        observer = observe_gpu(root, children["player"].pid)
         # Include the partial five-second sample spanning client readiness.
         after_load = read("host").count("FRAMES p99_us=") + 1
         wait("host", "STATS players=100 ", 20)
@@ -185,7 +242,12 @@ def run(root):
         traces = re.findall(r"TEST (?:active|settled) [^\n]*max_ms=(\d+)\s+TEST budget [^\n]*\nTEST longest interval in ms: ([^\n]+)", player)
         if len(traces) != windows:
             raise RuntimeError("Missing client stall diagnostics")
-        print("Worst client frame:", max(traces, key=lambda pair: int(pair[0])))
+        worst_client = max(traces, key=lambda pair: int(pair[0]))
+        print("Worst client frame:", worst_client)
+        if observer is not None:
+            gpu_summary(read("gpu"), worst_client)
+        print("Client recovery frames:", re.findall(r"TEST pacing recovery_frames=(\d+)", player)[-1])
+        print("Host grid reuses:", sum(map(int, re.findall(r"grid_reuses=(\d+)", read("host")))))
         print("Windows above 25 ms p99:", sum(int(w[3]) > 25 for w in walks), "of", windows)
         lines = [s for s in read("host").splitlines() if s.startswith(("BOOT", "FRAMES", "JOIN", "STATS", "LONGEST"))]
         peaks = [int(value) for value in re.findall(r"FRAMES p99_us=\d+ max_us=(\d+)", read("host"))]
@@ -238,6 +300,10 @@ def run(root):
             clean_stop("reload")
             print("PASS managed restart:", loaded[0])
     finally:
+        if observer is not None:
+            if observer.poll() is None:
+                observer.terminate()
+            observer.wait()
         for name in ("player", "bots", "host", "reload"):
             proc = children.get(name)
             if proc and proc.poll() is None:

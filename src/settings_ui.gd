@@ -60,7 +60,7 @@ func _ready() -> void:
 	pacing.add_child(caption)
 	frame_limit = OptionButton.new()
 	frame_limit.focus_mode = Control.FOCUS_NONE
-	frame_limit.tooltip_text = "Lower limits leave more GPU headroom. Reduce GPU load overrides this setting at 60 FPS."
+	frame_limit.tooltip_text = "120 FPS temporarily drops to 60 during heavy rendering. Reduce GPU load caps all settings at 60 FPS."
 	for fps in Settings.FPS_LIMITS:
 		frame_limit.add_item(str(fps) if fps else "Unlimited", fps)
 	frame_limit.item_selected.connect(func(index: int): Settings.fps_limit = frame_limit.get_item_id(index))

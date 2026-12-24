@@ -651,7 +651,10 @@ func _simulate(delta: float) -> void:
 				velocity = velocity.rotated(Vector3.UP, dodge_side * 1.25)
 			var before: Vector3 = global_position
 			var wanted: float = Vector2(velocity.x, velocity.z).length() * step
-			move_and_slide()
+			# Stationary wild animals need occasional overlap recovery when
+			# something moves into them. Stagger these zero-motion queries.
+			if not world.dedicated or wanted > 0.0 or gait != Gait.IDLE or owner_id != 0 or kind in GREAT or global_position != grounded_at or (Engine.get_physics_frames() + index) % 4 == 0:
+				move_and_slide()
 			if wanted > 0.01 and Vector2(global_position.x - before.x, global_position.z - before.z).length() < wanted * 0.25:
 				held_up += step
 				if held_up > 0.35 and dodge <= 0.0:
